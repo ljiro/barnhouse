@@ -163,9 +163,14 @@ dependencies = [
 name = "barnhouse-indexer"
 version = "0.1.0"
 dependencies = [
+ "barnhouse-database",
  "barnhouse-domain",
+ "barnhouse-parsers",
  "barnhouse-shared",
+ "blake3",
  "ignore",
+ "rusqlite",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tracing",
