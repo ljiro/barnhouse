@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Regenerate fixtures/databases/schema-v<N>-sample.db with the current build.
+# Produces a small but realistic database (workspace, two repositories, one
+# index snapshot each) used to test migrations against real prior schemas.
+# Usage: scripts/generate-db-fixture.sh <schema-version>
+set -euo pipefail
+version="${1:?schema version required (e.g. 3)}"
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+out="$repo_root/fixtures/databases/schema-v${version}-sample.db"
+[[ -e "$out" ]] && { echo "$out exists; delete it first to regenerate" >&2; exit 1; }
+
+cargo build -q --manifest-path "$repo_root/Cargo.toml" -p barnhouse-cli
+bin="$repo_root/target/debug/barnhouse"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+g() { git -C "$1" -c user.name=Fixture -c user.email=fixture@example.invalid -c init.defaultBranch=main -c commit.gpgsign=false "${@:2}"; }
+mkrepo() {
+  mkdir -p "$work/ws/$1/src"
+  printf '%s\n' "$2" > "$work/ws/$1/src/index.ts"
+  printf '# %s\n' "$1" > "$work/ws/$1/README.md"
+  g "$work/ws/$1" init -q && g "$work/ws/$1" add -A && g "$work/ws/$1" commit -q -m init
+}
+
+mkdir -p "$work/ws"
+(cd "$work/ws" && "$bin" init --id fixture --name "Fixture Workspace" -q)
+mkrepo backend "import { User } from '@fixture/shared';
+export class UserService { find(id: string): User | undefined { return undefined; } }
+app.get('/api/users/:id', (req, res) => res.json({}));"
+mkrepo shared "export interface User { id: string; name: string }"
+(cd "$work/ws" && "$bin" repo add backend -q && "$bin" repo add shared -q && "$bin" index -q)
+
+db="$work/ws/.barnhouse/state/barnhouse.db"
+root="$(cd "$work/ws" && pwd -P)"
+# Neutral paths so the fixture carries no machine-specific locations.
+sqlite3 "$db" "UPDATE workspaces SET root_path = replace(root_path, '$root', '/fixture/ws');
+               UPDATE repositories SET path = replace(path, '$root', '/fixture/ws');"
+sqlite3 "$db" "VACUUM INTO '$out'"
+actual="$(sqlite3 "$out" 'SELECT MAX(version) FROM schema_migrations')"
+[[ "$actual" == "$version" ]] || { rm -f "$out"; echo "built schema v$actual, expected v$version" >&2; exit 1; }
+echo "wrote $out"

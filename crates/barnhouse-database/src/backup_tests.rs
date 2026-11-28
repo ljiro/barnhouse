@@ -287,3 +287,58 @@ fn restoring_an_older_backup_migrates_it() {
     // The original source is never modified.
     assert_eq!(schema_version(&old), 2);
 }
+
+/// Every committed fixture database (real data from earlier schema versions)
+/// must open, migrate to the latest schema with a backup, and keep its data.
+#[test]
+fn committed_schema_fixtures_migrate_with_data_intact() {
+    use barnhouse_domain::ports::IndexStore;
+
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/databases");
+    let mut fixtures: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "db"))
+        .collect();
+    fixtures.sort();
+    assert!(!fixtures.is_empty(), "no fixtures in {}", dir.display());
+
+    for fixture in fixtures {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("state/barnhouse.db");
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        std::fs::copy(&fixture, &db).unwrap();
+        let from = schema_version(&db);
+
+        let store = SqliteStore::open(&db, OpenMode::ExistingOnly)
+            .unwrap_or_else(|e| panic!("{}: {e}", fixture.display()));
+        assert_eq!(schema_version(&db), LATEST_VERSION);
+        assert_eq!(backups(&db).len(), usize::from(from < LATEST_VERSION));
+
+        let health = store.health().unwrap();
+        assert!(health.integrity_errors.is_empty());
+        assert_eq!(health.foreign_key_violations, 0);
+
+        let ws = store.list_workspaces().unwrap();
+        assert_eq!(ws.len(), 1, "{}", fixture.display());
+        let repos = store.list_repositories(&ws[0].id).unwrap();
+        assert_eq!(repos.len(), 2);
+        let backend = RepositoryId::new("backend").unwrap();
+        let snap = store
+            .current_snapshot(&backend)
+            .unwrap()
+            .expect("indexed fixture");
+        let file = store
+            .snapshot_file(&snap.id, "src/index.ts")
+            .unwrap()
+            .unwrap();
+        assert!(
+            file.extraction
+                .symbols
+                .iter()
+                .any(|s| s.name == "UserService"),
+            "{}: symbols lost",
+            fixture.display()
+        );
+    }
+}
