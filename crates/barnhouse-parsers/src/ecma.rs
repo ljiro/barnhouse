@@ -285,6 +285,7 @@ impl<'s> Ctx<'s> {
                 let body = node.child_by_field_name("body");
                 let sig = self.signature(node, body);
                 let id = self.push_symbol(node, &name, SymbolKind::Class, parent, prefix, sig);
+                self.set_heritage(id, node);
                 if let Some(body) = body {
                     let q = self.qualified(Some(id));
                     self.class_body(body, id, &q);
@@ -298,6 +299,7 @@ impl<'s> Ctx<'s> {
                 let body = node.child_by_field_name("body");
                 let sig = self.signature(node, body);
                 let id = self.push_symbol(node, &name, SymbolKind::Interface, parent, prefix, sig);
+                self.set_heritage(id, node);
                 if let Some(body) = body {
                     let q = self.qualified(Some(id));
                     self.type_members(body, id, &q);
@@ -382,6 +384,70 @@ impl<'s> Ctx<'s> {
                 names
             }
             _ => Vec::new(),
+        }
+    }
+
+    /// Name of a heritage type/expression, without type arguments. Dynamic
+    /// expressions (e.g. `mixin(B)`) yield `None`.
+    fn heritage_name(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "identifier" | "type_identifier" | "member_expression" | "nested_type_identifier" => {
+                Some(collapse_ws(self.text(node)))
+            }
+            "generic_type" => node
+                .child_by_field_name("name")
+                .and_then(|n| self.heritage_name(n)),
+            _ => None,
+        }
+    }
+
+    /// Record `extends` / `implements` names in the symbol's metadata.
+    fn set_heritage(&mut self, id: u32, decl: Node<'_>) {
+        let mut extends = Vec::new();
+        let mut implements = Vec::new();
+        for child in named_children(decl) {
+            match child.kind() {
+                "class_heritage" => {
+                    for part in named_children(child) {
+                        match part.kind() {
+                            "extends_clause" => {
+                                if let Some(v) = part
+                                    .child_by_field_name("value")
+                                    .and_then(|v| self.heritage_name(v))
+                                {
+                                    extends.push(v);
+                                }
+                            }
+                            "implements_clause" => implements.extend(
+                                named_children(part)
+                                    .into_iter()
+                                    .filter_map(|t| self.heritage_name(t)),
+                            ),
+                            // JavaScript: the heritage expression is a direct child.
+                            _ => extends.extend(self.heritage_name(part)),
+                        }
+                    }
+                }
+                "extends_type_clause" => extends.extend(
+                    named_children(child)
+                        .into_iter()
+                        .filter_map(|t| self.heritage_name(t)),
+                ),
+                _ => {}
+            }
+        }
+        if extends.is_empty() && implements.is_empty() {
+            return;
+        }
+        if let Some(sym) = self.out.symbols.get_mut(id as usize) {
+            let mut meta = serde_json::Map::new();
+            if !extends.is_empty() {
+                meta.insert("extends".into(), serde_json::json!(extends));
+            }
+            if !implements.is_empty() {
+                meta.insert("implements".into(), serde_json::json!(implements));
+            }
+            sym.metadata = serde_json::Value::Object(meta);
         }
     }
 

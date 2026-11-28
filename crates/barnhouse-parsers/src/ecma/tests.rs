@@ -386,3 +386,27 @@ apiRouter.post('/api/users', validate, (req, res) => {});
         .unwrap();
     assert_eq!(ep.metadata["route_pattern"], "/api/users");
 }
+
+#[test]
+fn records_class_and_interface_heritage() {
+    let ts = "class A extends B.C<T> implements I, J<K> {}\ninterface X extends Y, Z<T> {}\nclass Plain {}\n";
+    let x = extract("a.ts", ts);
+    assert_eq!(sym(&x, "A").metadata["extends"], serde_json::json!(["B.C"]));
+    assert_eq!(
+        sym(&x, "A").metadata["implements"],
+        serde_json::json!(["I", "J"])
+    );
+    assert_eq!(
+        sym(&x, "X").metadata["extends"],
+        serde_json::json!(["Y", "Z"])
+    );
+    assert!(sym(&x, "Plain").metadata.is_null());
+
+    let js = "class A extends mixin(B) {}\nclass D extends E {}\n";
+    let x = extract("a.js", js);
+    assert!(
+        sym(&x, "A").metadata.is_null(),
+        "dynamic heritage is not claimed"
+    );
+    assert_eq!(sym(&x, "D").metadata["extends"], serde_json::json!(["E"]));
+}
