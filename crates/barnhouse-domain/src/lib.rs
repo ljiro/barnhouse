@@ -5,11 +5,17 @@
 
 pub mod event;
 pub mod git;
+pub mod index;
 pub mod ports;
 pub mod repository;
 pub mod workspace;
 
 pub use event::{Event, EventType};
 pub use git::{GitRemote, GitSnapshot, WorkingTreeChanges};
+pub use index::{
+    ExportKind, ExtractedExport, ExtractedImport, ExtractedSymbol, Extraction, ExtractionMethod,
+    FileStatus, ImportBinding, ImportKind, Language, LanguageCoverage, SnapshotStatus,
+    SnapshotSummary, SymbolKind,
+};
 pub use repository::{Repository, RepositoryId, RepositoryStatus};
 pub use workspace::{Workspace, WorkspaceId, WorkspaceName, WorkspaceNameError};

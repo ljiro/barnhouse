@@ -1,0 +1,273 @@
+//! Indexing domain types: languages, extracted symbols, imports, exports and
+//! snapshots. Extraction is *syntactic*: an import edge records what the
+//! source text says, not a proven runtime dependency.
+
+use std::fmt;
+
+use barnhouse_shared::{Timestamp, Uid};
+use serde::{Deserialize, Serialize};
+
+use crate::repository::RepositoryId;
+
+macro_rules! string_enum {
+    ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident => $text:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        pub enum $name { $($(#[$vmeta])* #[serde(rename = $text)] $variant),+ }
+
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$variant),+];
+
+            pub fn as_str(&self) -> &'static str {
+                match self { $($name::$variant => $text),+ }
+            }
+
+            pub fn parse(value: &str) -> Option<Self> {
+                match value { $($text => Some($name::$variant),)+ _ => None }
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+    };
+}
+
+string_enum! {
+    /// Detected source language. Only some languages have parsers; the rest
+    /// still receive file metadata and content hashes.
+    Language {
+        TypeScript => "typescript",
+        JavaScript => "javascript",
+        Python => "python",
+        Go => "go",
+        Rust => "rust",
+        Java => "java",
+        CSharp => "csharp",
+        Php => "php",
+        C => "c",
+        Cpp => "cpp",
+        Json => "json",
+        Yaml => "yaml",
+        Toml => "toml",
+        Markdown => "markdown",
+        Html => "html",
+        Css => "css",
+        Shell => "shell",
+        Sql => "sql",
+        Other => "other",
+    }
+}
+
+string_enum! {
+    /// Symbol kinds (spec §4).
+    SymbolKind {
+        File => "file",
+        Module => "module",
+        Namespace => "namespace",
+        Class => "class",
+        Interface => "interface",
+        Function => "function",
+        Method => "method",
+        Constructor => "constructor",
+        Variable => "variable",
+        Constant => "constant",
+        Type => "type",
+        Enum => "enum",
+        Property => "property",
+        ApiEndpoint => "api_endpoint",
+    }
+}
+
+string_enum! {
+    /// Per-file indexing outcome.
+    FileStatus {
+        Parsed => "parsed",
+        ParsedWithErrors => "parsed_with_errors",
+        Unsupported => "unsupported",
+        SkippedLarge => "skipped_large",
+        SkippedBinary => "skipped_binary",
+        Failed => "failed",
+    }
+}
+
+string_enum! {
+    ImportKind {
+        Static => "static",
+        Dynamic => "dynamic",
+        Require => "require",
+        ReExport => "reexport",
+    }
+}
+
+string_enum! {
+    ExportKind {
+        Named => "named",
+        Default => "default",
+        ReExport => "reexport",
+        All => "all",
+        CommonJs => "commonjs",
+    }
+}
+
+string_enum! {
+    /// How a fact was extracted; drives its confidence.
+    ExtractionMethod {
+        /// Directly from the syntax tree (high confidence about the text).
+        Syntactic => "syntactic",
+        /// Pattern-based guess (e.g. `app.get('/x', ...)` as an endpoint).
+        Heuristic => "heuristic",
+    }
+}
+
+string_enum! {
+    SnapshotStatus {
+        Running => "running",
+        Complete => "complete",
+        Failed => "failed",
+        Cancelled => "cancelled",
+        /// A running snapshot whose process died; detected on the next run.
+        Interrupted => "interrupted",
+    }
+}
+
+impl FileStatus {
+    pub fn is_parsed(&self) -> bool {
+        matches!(self, FileStatus::Parsed | FileStatus::ParsedWithErrors)
+    }
+}
+
+/// A symbol extracted from one file. `local_id`/`parent` are indices into the
+/// file's symbol list (parents always precede children).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtractedSymbol {
+    pub local_id: u32,
+    pub parent: Option<u32>,
+    pub name: String,
+    /// Dotted path within the file, e.g. `UserService.create`.
+    pub qualified_name: String,
+    pub kind: SymbolKind,
+    /// 1-based, inclusive.
+    pub start_line: u32,
+    pub end_line: u32,
+    /// Declaration header with whitespace collapsed (bounded length).
+    pub signature: Option<String>,
+    /// BLAKE3 of the symbol's source text.
+    pub content_hash: String,
+    pub method: ExtractionMethod,
+    pub confidence: f64,
+    pub metadata: serde_json::Value,
+}
+
+/// One binding introduced by an import (`imported` is `default`, `*` or a name).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportBinding {
+    pub imported: String,
+    pub local: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtractedImport {
+    /// Module specifier exactly as written (e.g. `./user`, `react`).
+    pub specifier: String,
+    pub kind: ImportKind,
+    pub type_only: bool,
+    pub bindings: Vec<ImportBinding>,
+    pub line: u32,
+    pub method: ExtractionMethod,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtractedExport {
+    /// Exported name (`default`, `*`, or an identifier).
+    pub name: String,
+    /// Local binding, when different from `name`.
+    pub local_name: Option<String>,
+    pub kind: ExportKind,
+    /// Source module for re-exports.
+    pub source: Option<String>,
+    pub line: u32,
+    pub method: ExtractionMethod,
+    pub confidence: f64,
+}
+
+/// Everything extracted from one file. Source text is never retained.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Extraction {
+    pub symbols: Vec<ExtractedSymbol>,
+    pub imports: Vec<ExtractedImport>,
+    pub exports: Vec<ExtractedExport>,
+    /// Number of syntax-error nodes recovered by the parser.
+    pub error_count: u32,
+}
+
+/// Metadata for an index snapshot of one repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnapshotSummary {
+    pub id: Uid,
+    pub repository_id: RepositoryId,
+    pub commit_sha: Option<String>,
+    pub branch: Option<String>,
+    /// The working tree had uncommitted changes when indexed; the snapshot
+    /// reflects working-tree content, not the commit alone.
+    pub dirty: bool,
+    pub status: SnapshotStatus,
+    pub file_count: u64,
+    pub symbol_count: u64,
+    pub parser_version: String,
+    pub started_at: Timestamp,
+    pub completed_at: Option<Timestamp>,
+    pub error: Option<String>,
+}
+
+/// Parser coverage for one language within a snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LanguageCoverage {
+    pub language: Language,
+    pub files: u64,
+    pub parsed: u64,
+    pub with_errors: u64,
+    pub skipped: u64,
+    pub symbols: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn string_enums_round_trip() {
+        for l in Language::ALL {
+            assert_eq!(Language::parse(l.as_str()), Some(*l));
+        }
+        for k in SymbolKind::ALL {
+            assert_eq!(SymbolKind::parse(k.as_str()), Some(*k));
+        }
+        for s in FileStatus::ALL {
+            assert_eq!(FileStatus::parse(s.as_str()), Some(*s));
+        }
+        for s in SnapshotStatus::ALL {
+            assert_eq!(SnapshotStatus::parse(s.as_str()), Some(*s));
+        }
+        assert_eq!(
+            SymbolKind::ALL.len(),
+            14,
+            "spec §4 defines 14 initial symbol kinds"
+        );
+    }
+
+    #[test]
+    fn serde_matches_as_str() {
+        let json = serde_json::to_string(&SymbolKind::ApiEndpoint).unwrap();
+        assert_eq!(json, "\"api_endpoint\"");
+        for l in Language::ALL {
+            assert_eq!(
+                serde_json::to_string(l).unwrap(),
+                format!("\"{}\"", l.as_str())
+            );
+        }
+    }
+}
