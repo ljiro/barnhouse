@@ -13,18 +13,24 @@ use crate::workspace::WorkspaceId;
 #[serde(rename_all = "snake_case")]
 pub enum EventType {
     WorkspaceInitialized,
+    RepositoryRegistered,
+    RepositoryUnregistered,
 }
 
 impl EventType {
     pub fn as_str(&self) -> &'static str {
         match self {
             EventType::WorkspaceInitialized => "workspace_initialized",
+            EventType::RepositoryRegistered => "repository_registered",
+            EventType::RepositoryUnregistered => "repository_unregistered",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "workspace_initialized" => Some(EventType::WorkspaceInitialized),
+            "repository_registered" => Some(EventType::RepositoryRegistered),
+            "repository_unregistered" => Some(EventType::RepositoryUnregistered),
             _ => None,
         }
     }
@@ -71,8 +77,13 @@ mod tests {
 
     #[test]
     fn event_type_string_round_trip() {
-        let t = EventType::WorkspaceInitialized;
-        assert_eq!(EventType::parse(t.as_str()), Some(t));
+        for t in [
+            EventType::WorkspaceInitialized,
+            EventType::RepositoryRegistered,
+            EventType::RepositoryUnregistered,
+        ] {
+            assert_eq!(EventType::parse(t.as_str()), Some(t));
+        }
         assert_eq!(EventType::parse("nope"), None);
     }
 }
