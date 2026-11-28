@@ -1,0 +1,21 @@
+[package]
+name = "barnhouse-indexer"
+description = "File discovery and the incremental, cancellable indexing pipeline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+barnhouse-domain.workspace = true
+barnhouse-shared.workspace = true
+ignore.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

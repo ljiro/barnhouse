@@ -3,11 +3,13 @@
 //! This crate is deliberately small and dependency-light. It must not depend on
 //! any other Barnhouse crate or on infrastructure (SQLite, CLI, MCP, HTTP).
 
+pub mod cancel;
 pub mod id;
 pub mod redact;
 pub mod slug;
 pub mod timestamp;
 
+pub use cancel::CancelToken;
 pub use id::Uid;
 pub use slug::{Slug, SlugError};
 pub use timestamp::{Timestamp, TimestampError};
