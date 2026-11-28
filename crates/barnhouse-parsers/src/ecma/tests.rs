@@ -332,3 +332,57 @@ fn unsupported_languages_return_none() {
     assert!(Parsers::new().supports(Language::TypeScript));
     assert!(!Parsers::new().supports(Language::Go));
 }
+
+#[test]
+fn extracts_http_client_calls() {
+    let src = r#"
+export async function load(id: string) {
+  await fetch(`/api/users/${id}?full=1`);
+  await fetch('/api/users', { method: 'post', body: '{}' });
+  await axios.get(`https://api.example.com/v1/orders/${id}`);
+  await apiClient.delete('/api/users/' + id); // concatenation is not a literal: skipped
+  await http.put('/api/settings', { a: 1 });
+}
+app.get('/health', (req, res) => res.send('ok'));
+apiRouter.post('/api/users', validate, (req, res) => {});
+"#;
+    let x = extract("src/client.ts", src);
+    let calls: Vec<(&str, &str, &str)> = x
+        .api_calls
+        .iter()
+        .map(|c| {
+            (
+                c.http_method.as_str(),
+                c.pattern.as_str(),
+                c.client.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        vec![
+            ("GET", "/api/users/{}", "fetch"),
+            ("POST", "/api/users", "fetch"),
+            ("GET", "/v1/orders/{}", "axios.get"),
+            ("PUT", "/api/settings", "http.put"),
+        ]
+    );
+    assert!(
+        x.api_calls
+            .iter()
+            .all(|c| c.method == ExtractionMethod::Heuristic)
+    );
+    let endpoints: Vec<&str> = x
+        .symbols
+        .iter()
+        .filter(|s| s.kind == SymbolKind::ApiEndpoint)
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(endpoints, vec!["GET /health", "POST /api/users"]);
+    let ep = x
+        .symbols
+        .iter()
+        .find(|s| s.name == "POST /api/users")
+        .unwrap();
+    assert_eq!(ep.metadata["route_pattern"], "/api/users");
+}

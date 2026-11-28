@@ -5,8 +5,8 @@
 //! `import()` calls are collected anywhere in the file.
 
 use barnhouse_domain::{
-    ExportKind, ExtractedExport, ExtractedImport, ExtractedSymbol, Extraction, ExtractionMethod,
-    ImportBinding, ImportKind, Language, SymbolKind,
+    ExportKind, ExtractedApiCall, ExtractedExport, ExtractedImport, ExtractedSymbol, Extraction,
+    ExtractionMethod, ImportBinding, ImportKind, Language, SymbolKind,
 };
 use tree_sitter::{Node, Parser};
 
@@ -17,6 +17,22 @@ const HTTP_METHODS: &[&str] = &[
 ];
 /// Confidence assigned to heuristic endpoint detection.
 const ENDPOINT_CONFIDENCE: f64 = 0.6;
+/// Confidence assigned to heuristic HTTP client call detection.
+const CONSUMER_CONFIDENCE: f64 = 0.5;
+/// Receiver names that indicate route registration.
+const SERVER_RECEIVERS: &[&str] = &["app", "router", "server", "route", "fastify"];
+/// Receiver names that indicate an HTTP client.
+const CLIENT_RECEIVERS: &[&str] = &[
+    "axios",
+    "http",
+    "client",
+    "api",
+    "request",
+    "ky",
+    "got",
+    "superagent",
+    "fetcher",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dialect {
@@ -709,14 +725,111 @@ impl<'s> Ctx<'s> {
                     });
                 }
             }
-            "member_expression" => self.endpoint(call, callee, first_arg),
+            "identifier" if self.text(callee) == "fetch" => {
+                if let Some(args) = args {
+                    self.fetch_call(call, args);
+                }
+            }
+            "member_expression" => {
+                if let Some(args) = args {
+                    self.http_member_call(call, callee, args);
+                }
+            }
             _ => {}
         }
     }
 
-    /// Heuristic: `<obj>.<httpMethod>('/path', ...)` registers an HTTP route
-    /// (Express, Koa-router, Fastify and similar).
-    fn endpoint(&mut self, call: Node<'_>, callee: Node<'_>, first_arg: Option<Node<'_>>) {
+    /// URL pattern from a string or template literal (`${x}` becomes `{}`).
+    fn url_pattern(&self, node: Node<'_>) -> Option<String> {
+        let raw = match node.kind() {
+            "string" => self.string_value(node)?,
+            "template_string" => {
+                let mut out = String::new();
+                let mut cursor = node.walk();
+                for part in node.children(&mut cursor) {
+                    match part.kind() {
+                        "template_substitution" => out.push_str("{}"),
+                        "string_fragment" => out.push_str(self.text(part)),
+                        "`" => {}
+                        _ if !part.is_named() => {}
+                        _ => out.push_str(self.text(part)),
+                    }
+                }
+                // Grammars without string_fragment nodes: fall back to raw text.
+                if out.is_empty() {
+                    let text = self.text(node).trim_matches('`');
+                    let mut fallback = String::new();
+                    let mut rest = text;
+                    while let Some(start) = rest.find("${") {
+                        fallback.push_str(&rest[..start]);
+                        match rest[start..].find('}') {
+                            Some(end) => {
+                                fallback.push_str("{}");
+                                rest = &rest[start + end + 1..];
+                            }
+                            None => {
+                                rest = "";
+                            }
+                        }
+                    }
+                    fallback.push_str(rest);
+                    out = fallback;
+                }
+                out
+            }
+            _ => return None,
+        };
+        barnhouse_domain::api::normalize_route(&raw)
+    }
+
+    fn push_api_call(
+        &mut self,
+        call: Node<'_>,
+        http: &str,
+        pattern: String,
+        client: &str,
+        confidence: f64,
+    ) {
+        self.out.api_calls.push(ExtractedApiCall {
+            http_method: http.to_owned(),
+            pattern,
+            client: collapse_ws(client),
+            line: line(call),
+            method: ExtractionMethod::Heuristic,
+            confidence,
+        });
+    }
+
+    /// `fetch(url, { method: 'POST' })`.
+    fn fetch_call(&mut self, call: Node<'_>, args: Node<'_>) {
+        let list = named_children(args);
+        let Some(pattern) = list.first().and_then(|a| self.url_pattern(*a)) else {
+            return;
+        };
+        let mut http = "GET".to_owned();
+        if let Some(opts) = list.get(1).filter(|o| o.kind() == "object") {
+            for pair in named_children(*opts) {
+                if pair.kind() != "pair" {
+                    continue;
+                }
+                let key = pair
+                    .child_by_field_name("key")
+                    .map(|k| self.text(k).trim_matches(|c| c == '"' || c == '\''));
+                if key == Some("method")
+                    && let Some(v) = pair
+                        .child_by_field_name("value")
+                        .and_then(|v| self.string_value(v))
+                {
+                    http = v.to_ascii_uppercase();
+                }
+            }
+        }
+        self.push_api_call(call, &http, pattern, "fetch", CONSUMER_CONFIDENCE);
+    }
+
+    /// `<receiver>.<httpMethod>(path, ...)`: a server route registration
+    /// (Express, Koa-router, Fastify, ...) or a client call (axios, ky, ...).
+    fn http_member_call(&mut self, call: Node<'_>, callee: Node<'_>, args: Node<'_>) {
         let Some(property) = callee.child_by_field_name("property") else {
             return;
         };
@@ -724,30 +837,50 @@ impl<'s> Ctx<'s> {
         if !HTTP_METHODS.contains(&method.as_str()) {
             return;
         }
-        let Some(path) = first_arg.and_then(|a| self.string_value(a)) else {
+        let list = named_children(args);
+        let Some(first) = list.first().copied() else {
             return;
         };
-        if !path.starts_with('/') {
-            return;
-        }
         let receiver = callee
             .child_by_field_name("object")
             .map(|o| self.text(o).to_owned())
             .unwrap_or_default();
-        let http = method.to_ascii_uppercase();
-        let name = format!("{http} {path}");
-        let id = self.push_symbol(call, &name, SymbolKind::ApiEndpoint, None, "", None);
-        let signature = format!("{}({path:?}, …)", collapse_ws(self.text(callee)));
-        if let Some(sym) = self.out.symbols.get_mut(id as usize) {
-            sym.signature = Some(signature);
-            sym.method = ExtractionMethod::Heuristic;
-            sym.confidence = ENDPOINT_CONFIDENCE;
-            sym.metadata = serde_json::json!({
-                "http_method": http,
-                "path": path,
-                "receiver": receiver,
-                "pattern": "receiver.method(path, handler)",
+        let lower = receiver.to_ascii_lowercase();
+        let handler_last = list.len() >= 2
+            && list.last().is_some_and(|a| {
+                matches!(
+                    a.kind(),
+                    "arrow_function" | "function_expression" | "function"
+                )
             });
+        let server = SERVER_RECEIVERS.iter().any(|r| lower.contains(r));
+        let client = CLIENT_RECEIVERS.iter().any(|r| lower.contains(r));
+        let http = method.to_ascii_uppercase();
+
+        if server || (handler_last && !client) {
+            let Some(path) = self.string_value(first).filter(|p| p.starts_with('/')) else {
+                return;
+            };
+            let pattern =
+                barnhouse_domain::api::normalize_route(&path).unwrap_or_else(|| path.clone());
+            let name = format!("{http} {path}");
+            let id = self.push_symbol(call, &name, SymbolKind::ApiEndpoint, None, "", None);
+            let signature = format!("{}({path:?}, …)", collapse_ws(self.text(callee)));
+            if let Some(sym) = self.out.symbols.get_mut(id as usize) {
+                sym.signature = Some(signature);
+                sym.method = ExtractionMethod::Heuristic;
+                sym.confidence = ENDPOINT_CONFIDENCE;
+                sym.metadata = serde_json::json!({
+                    "http_method": http,
+                    "path": path,
+                    "route_pattern": pattern,
+                    "receiver": receiver,
+                    "heuristic": "receiver.method(path, handler)",
+                });
+            }
+        } else if client && let Some(pattern) = self.url_pattern(first) {
+            let client_text = self.text(callee).to_owned();
+            self.push_api_call(call, &http, pattern, &client_text, CONSUMER_CONFIDENCE);
         }
     }
 }

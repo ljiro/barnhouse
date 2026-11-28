@@ -112,6 +112,7 @@ fn extraction(tag: &str) -> Extraction {
             method: ExtractionMethod::Syntactic,
             confidence: 1.0,
         }],
+        api_calls: Vec::new(),
         error_count: 0,
     }
 }

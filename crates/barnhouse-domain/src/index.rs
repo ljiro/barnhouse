@@ -194,12 +194,28 @@ pub struct ExtractedExport {
     pub confidence: f64,
 }
 
+/// An outgoing HTTP call found in client code (e.g. `fetch('/api/users')`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtractedApiCall {
+    /// Upper-case HTTP method.
+    pub http_method: String,
+    /// Normalized route pattern (see [`crate::api::normalize_route`]).
+    pub pattern: String,
+    /// Client expression, e.g. `fetch` or `axios.get`.
+    pub client: String,
+    pub line: u32,
+    pub method: ExtractionMethod,
+    pub confidence: f64,
+}
+
 /// Everything extracted from one file. Source text is never retained.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Extraction {
     pub symbols: Vec<ExtractedSymbol>,
     pub imports: Vec<ExtractedImport>,
     pub exports: Vec<ExtractedExport>,
+    #[serde(default)]
+    pub api_calls: Vec<ExtractedApiCall>,
     /// Number of syntax-error nodes recovered by the parser.
     pub error_count: u32,
 }
