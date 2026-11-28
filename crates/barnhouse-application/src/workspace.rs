@@ -284,7 +284,11 @@ impl<P: StoreProvider> WorkspaceService for LocalWorkspaceService<P> {
                 StoreError::Corrupt("workspace record missing".into()),
             )
         })?;
-        let mut warnings = Vec::new();
+        let mut warnings: Vec<String> = cfg
+            .warnings()
+            .into_iter()
+            .map(|d| format!("config.toml {d}"))
+            .collect();
         if workspace.root_path != layout.root() {
             warnings.push(format!(
                 "workspace was initialized at {} but is now at {}",
@@ -325,6 +329,17 @@ impl<P: StoreProvider> WorkspaceService for LocalWorkspaceService<P> {
                     Pass,
                     format!("{}", layout.config_path().display()),
                 );
+                let notes = cfg.warnings();
+                if notes.is_empty() {
+                    report.push(
+                        "config.deprecations",
+                        Pass,
+                        "no deprecated or unused settings",
+                    );
+                } else {
+                    let list: Vec<String> = notes.iter().map(ToString::to_string).collect();
+                    report.push("config.deprecations", Warn, list.join("; "));
+                }
                 cfg
             }
             Err(e) => {

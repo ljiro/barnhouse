@@ -335,3 +335,64 @@ fn config_schema_is_printed() {
     let v = json_of(&out);
     assert!(v["properties"]["workspace"].is_object());
 }
+
+#[test]
+fn legacy_config_sections_warn_but_keep_working() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    barnhouse(root)
+        .args(["init", "--id", "legacy", "-q"])
+        .assert()
+        .success();
+    let cfg = root.join(".barnhouse/config.toml");
+    let mut text = fs::read_to_string(&cfg).unwrap();
+    assert!(
+        !text.contains("[orchestration]"),
+        "new configs omit deprecated sections"
+    );
+    text.push_str(
+        "\n[context]\ndefault_token_budget = 8000\nmax_token_budget = 20000\ninclude_provenance = true\n\n[orchestration]\nmax_parallel_agents = 2\nrequire_plan_approval = true\nrequire_merge_approval = true\n",
+    );
+    fs::write(&cfg, &text).unwrap();
+
+    let out = barnhouse(root)
+        .args(["workspace", "status", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let warnings = json_of(&out)["data"]["warnings"].to_string();
+    assert!(
+        warnings.contains("orchestration") && warnings.contains("context"),
+        "{warnings}"
+    );
+
+    let out = barnhouse(root)
+        .args(["doctor", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v = json_of(&out);
+    let check = v["data"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "config.deprecations")
+        .unwrap()
+        .clone();
+    assert_eq!(check["status"], "warn");
+
+    barnhouse(root)
+        .args(["config", "show"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("[orchestration]"))
+        .stderr(predicate::str::contains(
+            "warning: config.toml orchestration",
+        ));
+    // The file is never rewritten.
+    assert_eq!(fs::read_to_string(&cfg).unwrap(), text);
+}

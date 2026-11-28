@@ -460,6 +460,11 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         Command::Config(ConfigCommand::Show) => {
             let layout = locate(cli)?;
             let cfg = service().config(&layout)?;
+            if !cli.global.quiet {
+                for w in cfg.warnings() {
+                    eprintln!("warning: config.toml {w}");
+                }
+            }
             if out.is_json() {
                 out.success(&cfg, String::new);
             } else {
