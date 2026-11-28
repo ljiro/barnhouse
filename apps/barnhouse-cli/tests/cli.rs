@@ -1,6 +1,8 @@
 //! Contract tests for the `barnhouse` binary: exit codes, JSON envelope and
 //! end-to-end M1 workflows. Each test uses an isolated temporary directory.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
+
 use std::fs;
 use std::path::Path;
 
