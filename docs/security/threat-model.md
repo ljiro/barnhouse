@@ -5,11 +5,11 @@ Spec §10 lists the security requirements. Status per requirement:
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Canonicalize paths; defend against traversal and symlink escapes | **M1–M2**: workspace and repository roots canonicalized; state dirs must resolve inside root; storage paths relative without `..`; `PathScope` rejects traversal, absolute, NUL and symlink escapes (used by indexing from M3). |
-| 2 | Scope operations to registered repositories | **Partial (M2)**: registrations are explicit, canonical and non-overlapping; per-task scopes in M8–M9 |
+| 2 | Scope operations to registered repositories | **Implemented**: registrations are explicit, canonical and non-overlapping; backups are refused inside repositories; MCP scoping arrives with the MCP server |
 | 3 | Read-only mode | **Partial (M1)**: read-only store mode used by `doctor` |
-| 4 | Command allowlists | M9 |
-| 5 | Approval for merges/destructive ops | M8–M9 |
-| 6 | Isolated worktrees | M9 |
+| 4 | Command allowlists | **Out of scope**: Barnhouse never executes commands for agents (see TARGET_ARCHITECTURE.md) |
+| 5 | Approval for destructive ops | **Implemented for Barnhouse-owned data**: `db restore` requires `--yes` and keeps a pre-restore copy; memory approvals arrive with the memory engine. Merges are out of scope |
+| 6 | Isolated worktrees | **Out of scope**: owned by external agents |
 | 7 | Preserve user modifications | **M1**: `init` never overwrites config; existing dirs untouched |
 | 8 | Exclude secrets; redact logs | **M3**: no source content logged; remote URL credentials redacted; secret-like files (`.env*` except templates, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfvars`, `id_rsa`-style keys, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `credentials(.json)`, `secrets.*`) are never read, hashed or stored |
 | 9 | Validate every MCP request | M7 |

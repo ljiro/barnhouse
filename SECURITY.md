@@ -18,6 +18,8 @@ Barnhouse is local-first. By default it:
 - never overwrites an existing workspace configuration;
 - treats `barnhouse doctor` as strictly read-only.
 
-Command execution, worktrees, MCP input validation and approvals arrive in
-later milestones; see [docs/security/threat-model.md](docs/security/threat-model.md)
-for the full model and its current implementation status.
+Barnhouse never edits source files or runs commands on behalf of agents.
+Database migrations are preceded by automatic backups. MCP input validation
+arrives with the MCP server; see
+[docs/security/threat-model.md](docs/security/threat-model.md) for the full
+model and its current implementation status.
