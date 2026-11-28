@@ -3,11 +3,16 @@
 
 pub mod doctor;
 pub mod error;
+pub mod index;
 pub mod repository;
 pub mod workspace;
 
 pub use doctor::doctor;
 pub use error::{AppError, AppResult, ErrorKind};
+pub use index::{
+    Freshness, FreshnessState, IndexOutcome, IndexReport, IndexRequest, IndexService,
+    LocalIndexService, RepositoryIndexResult, RepositoryIndexStatus,
+};
 pub use repository::{
     LocalRepositoryService, RegisterRepository, RegisteredRepository, RepositoryService,
     RepositoryView,

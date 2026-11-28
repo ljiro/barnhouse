@@ -94,7 +94,7 @@ impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
 }
 
 /// Resolve a configured repository path (relative to the workspace root or absolute).
-fn resolve_entry_path(layout: &WorkspaceLayout, entry: &RepositoryEntry) -> PathBuf {
+pub(crate) fn resolve_entry_path(layout: &WorkspaceLayout, entry: &RepositoryEntry) -> PathBuf {
     let raw = Path::new(&entry.path);
     let joined = if raw.is_absolute() {
         raw.to_owned()
@@ -112,7 +112,7 @@ struct Observation {
     problem: Option<String>,
 }
 
-fn workspace_id(cfg: &Config) -> AppResult<WorkspaceId> {
+pub(crate) fn workspace_id(cfg: &Config) -> AppResult<WorkspaceId> {
     WorkspaceId::new(cfg.workspace.id.clone()).map_err(|e| AppError::Internal(e.to_string()))
 }
 
@@ -136,7 +136,12 @@ fn overlap(candidate: &Path, existing: &Path) -> Option<&'static str> {
 }
 
 impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
-    fn open(&self, layout: &WorkspaceLayout, cfg: &Config, mode: OpenMode) -> AppResult<P::Store> {
+    pub(crate) fn open(
+        &self,
+        layout: &WorkspaceLayout,
+        cfg: &Config,
+        mode: OpenMode,
+    ) -> AppResult<P::Store> {
         self.stores
             .open(&layout.database_path(cfg), mode)
             .map_err(|e| {
@@ -281,7 +286,7 @@ impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
     }
 
     /// Inspect one configured repository and persist the observation.
-    fn refresh_entry(
+    pub(crate) fn refresh_entry(
         &self,
         layout: &WorkspaceLayout,
         store: &P::Store,
