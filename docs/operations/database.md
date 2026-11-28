@@ -5,7 +5,11 @@
 
 ## Migrations
 
-Applied automatically, atomically, by any read-write command. The
+Applied automatically, atomically, by any read-write command. **Before any
+pending migration runs on an existing database, Barnhouse writes a backup** to
+`.barnhouse/state/backups/pre-migration-v{from}-to-v{to}-<UTC>.db`; if that
+backup fails, the migration is refused. Automatic backups are never deleted by
+Barnhouse; remove old ones manually when no longer needed. The
 `schema_migrations` table records version, name, BLAKE3 checksum and time.
 A database created by a newer Barnhouse is refused rather than modified.
 `barnhouse doctor` opens the database read-only and reports pending migrations.
@@ -17,9 +21,21 @@ verifies the schema and that the configured workspace is recorded.
 
 ## Backup and restore
 
-`barnhouse db backup` is planned (M12). Until then, stop all Barnhouse
-processes and copy `barnhouse.db` **together with** any `-wal`/`-shm` files, or
-use `sqlite3 barnhouse.db ".backup backup.db"`.
+```sh
+barnhouse db backup ~/backups/barnhouse-$(date +%F).db   # consistent, safe while in use
+barnhouse db restore ~/backups/barnhouse-2026-11-28.db --yes
+```
+
+- Backups use `VACUUM INTO`: a consistent, compacted copy including data still in the WAL.
+- Restore validates the source (SQLite integrity, known migrations with matching
+  checksums, not newer than this build, same workspace ID), saves the current
+  database as `.barnhouse/state/backups/pre-restore-<UTC>.db`, copies the backup
+  in with SQLite's online backup API, and applies pending migrations.
+- Restore replaces observed state only. Repository registrations live in
+  `config.toml`, which restore does not touch; the next `barnhouse repo list`
+  or `barnhouse index` reconciles them.
+- Rolling back after an upgrade: restore the matching `pre-migration-…` backup
+  and use the older Barnhouse binary.
 
 ## Troubleshooting
 

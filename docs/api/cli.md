@@ -25,7 +25,17 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse index status [REPO...]` | Read-only: current snapshot (commit, branch, files, symbols), per-language coverage, parse errors, last run if not current, and freshness: `fresh`, `stale` (HEAD or parser changed), `dirty` (uncommitted changes), `never_indexed`, `unavailable`. |
 | `barnhouse config show` | Effective configuration (defaults applied), TOML or `--json`. |
 | `barnhouse config schema` | JSON Schema for `config.toml`. |
-| `barnhouse doctor` | Read-only health checks (config, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records). |
+| `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records). |
+| `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |
+| `barnhouse db restore <SRC> --yes` | Replace the workspace database with a validated backup of the same workspace. Writes a pre-restore copy to `.barnhouse/state/backups/`, then applies pending migrations. Refused while an index run holds a lock (exit 11). |
+
+## Configuration warnings
+
+Deprecated or not-yet-implemented settings (`[orchestration]`, `[context]`,
+`indexing.watch_files = true`, `indexing.incremental = false`) never fail a
+command. They appear in `workspace status` (`warnings`), as the
+`config.deprecations` doctor check, and on stderr for `config show`. Files are
+never rewritten automatically.
 
 ## JSON envelope (schema_version 1)
 
