@@ -1,0 +1,168 @@
+//! Integration tests against the real `git` executable, isolated from the
+//! user's global/system Git configuration.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use super::*;
+
+fn git(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?} failed");
+}
+
+fn repo_with_commit(dir: &Path) {
+    fs::create_dir_all(dir).unwrap();
+    git(dir, &["init", "-q"]);
+    fs::write(dir.join("a.txt"), "a").unwrap();
+    git(dir, &["add", "a.txt"]);
+    git(dir, &["commit", "-q", "-m", "init"]);
+}
+
+#[test]
+fn version_is_reported() {
+    assert!(GitCli::new().version().unwrap().starts_with("git version"));
+}
+
+#[test]
+fn missing_executable_is_reported() {
+    let g = GitCli::with_program("/nonexistent/barnhouse-git");
+    assert!(matches!(g.version().unwrap_err(), GitError::NotInstalled));
+}
+
+#[test]
+fn discovers_root_from_subdirectory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    let sub = repo.join("x/y");
+    fs::create_dir_all(&sub).unwrap();
+    let root = GitCli::new().discover_root(&sub).unwrap();
+    assert_eq!(root, fs::canonicalize(&repo).unwrap());
+}
+
+#[test]
+fn non_repository_is_reported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let err = GitCli::new().discover_root(tmp.path()).unwrap_err();
+    assert!(matches!(err, GitError::NotARepository { .. }), "{err}");
+}
+
+#[test]
+fn bare_repository_is_rejected() {
+    let tmp = tempfile::tempdir().unwrap();
+    git(tmp.path(), &["init", "-q", "--bare", "b.git"]);
+    let err = GitCli::new()
+        .discover_root(&tmp.path().join("b.git"))
+        .unwrap_err();
+    assert!(matches!(err, GitError::Bare { .. }), "{err}");
+}
+
+#[test]
+fn inspects_branch_changes_and_redacted_remotes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    git(
+        &repo,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://user:s3cret@example.invalid/o/r.git",
+        ],
+    );
+    git(
+        &repo,
+        &["remote", "add", "mirror", "git@example.invalid:o/r.git"],
+    );
+    fs::write(repo.join("a.txt"), "changed").unwrap();
+    fs::write(repo.join("new.txt"), "n").unwrap();
+
+    let snap = GitCli::new().inspect(&repo).unwrap();
+    assert_eq!(snap.branch.as_deref(), Some("main"));
+    assert_eq!(snap.head_commit.as_ref().map(String::len), Some(40));
+    assert!(!snap.detached);
+    assert_eq!(snap.changes.unstaged, 1);
+    assert_eq!(snap.changes.untracked, 1);
+    assert_eq!(
+        snap.primary_remote_url(),
+        Some("https://example.invalid/o/r.git")
+    );
+    assert!(snap.remotes.iter().all(|r| !r.url.contains("s3cret")));
+    assert_eq!(snap.remotes.len(), 2);
+}
+
+#[test]
+fn inspects_empty_repository() {
+    let tmp = tempfile::tempdir().unwrap();
+    git(tmp.path(), &["init", "-q"]);
+    let snap = GitCli::new().inspect(tmp.path()).unwrap();
+    assert_eq!(snap.head_commit, None);
+    assert!(snap.remotes.is_empty());
+}
+
+#[test]
+fn inspection_does_not_modify_the_repository() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    fs::write(repo.join("a.txt"), "dirty").unwrap();
+    let index = repo.join(".git/index");
+    let before = fs::read(&index).unwrap();
+    GitCli::new().inspect(&repo).unwrap();
+    assert_eq!(
+        fs::read(&index).unwrap(),
+        before,
+        "index must not be rewritten"
+    );
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "dirty");
+}
+
+#[test]
+fn repository_fsmonitor_config_is_not_executed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    let marker = tmp.path().join("pwned");
+    let script = tmp.path().join("hook.sh");
+    fs::write(
+        &script,
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    git(
+        &repo,
+        &["config", "core.fsmonitor", script.to_str().unwrap()],
+    );
+    GitCli::new().inspect(&repo).unwrap();
+    assert!(
+        !marker.exists(),
+        "repository-controlled fsmonitor must not run"
+    );
+}

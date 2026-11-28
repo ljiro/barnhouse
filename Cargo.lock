@@ -166,6 +166,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "barnhouse-repositories"
+version = "0.1.0"
+dependencies = [
+ "barnhouse-domain",
+ "barnhouse-shared",
+ "tempfile",
+ "tracing",
+ "wait-timeout",
+]
+
+[[package]]
 name = "barnhouse-shared"
 version = "0.1.0"
 dependencies = [

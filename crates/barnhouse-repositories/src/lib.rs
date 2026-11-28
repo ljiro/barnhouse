@@ -1,0 +1,307 @@
+//! Git CLI adapter.
+//!
+//! Safety properties:
+//! - Executes `git` directly with an argument vector; never through a shell.
+//! - Read-only commands only (`rev-parse`, `status`, `config --get-regexp`,
+//!   `symbolic-ref` reads).
+//! - `GIT_OPTIONAL_LOCKS=0` so `status` never takes the index lock the user's
+//!   own Git operations need; `core.fsmonitor=false` so a repository's config
+//!   cannot make Barnhouse execute an arbitrary fsmonitor program.
+//! - No terminal prompts (`GIT_TERMINAL_PROMPT=0`), bounded runtime.
+//! - Remote URLs are credential-redacted before leaving this crate.
+
+mod porcelain;
+
+use std::ffi::OsStr;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use barnhouse_domain::ports::{GitError, GitInspector};
+use barnhouse_domain::{GitRemote, GitSnapshot};
+use barnhouse_shared::redact::redact_url;
+use wait_timeout::ChildExt;
+
+pub use porcelain::parse_status_v2;
+
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// [`GitInspector`] backed by the `git` executable.
+#[derive(Debug, Clone)]
+pub struct GitCli {
+    program: PathBuf,
+    timeout: Duration,
+}
+
+impl Default for GitCli {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+struct Output {
+    code: Option<i32>,
+    stdout: Vec<u8>,
+    stderr: String,
+}
+
+impl GitCli {
+    pub fn new() -> Self {
+        Self {
+            program: PathBuf::from("git"),
+            timeout: DEFAULT_TIMEOUT,
+        }
+    }
+
+    pub fn with_program(program: impl Into<PathBuf>) -> Self {
+        Self {
+            program: program.into(),
+            timeout: DEFAULT_TIMEOUT,
+        }
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    fn run<I, S>(&self, cwd: Option<&Path>, args: I) -> Result<Output, GitError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let args: Vec<_> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
+        let display_cmd = format!(
+            "git {}",
+            args.iter()
+                .map(|a| a.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        let mut cmd = Command::new(&self.program);
+        cmd.args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"]);
+        if let Some(dir) = cwd {
+            cmd.arg("-C").arg(dir);
+        }
+        cmd.args(&args)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        tracing::debug!(command = %display_cmd, "running git");
+        let mut child = cmd.spawn().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                GitError::NotInstalled
+            } else {
+                GitError::Failed {
+                    command: display_cmd.clone(),
+                    message: e.to_string(),
+                }
+            }
+        })?;
+
+        // Drain pipes on threads so large outputs cannot deadlock the child.
+        let mut out_pipe = child.stdout.take();
+        let mut err_pipe = child.stderr.take();
+        let out_thread = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(p) = out_pipe.as_mut() {
+                let _ = p.read_to_end(&mut buf);
+            }
+            buf
+        });
+        let err_thread = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(p) = err_pipe.as_mut() {
+                let _ = p.read_to_end(&mut buf);
+            }
+            buf
+        });
+
+        let status = match child.wait_timeout(self.timeout) {
+            Ok(Some(status)) => status,
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(GitError::Timeout {
+                    command: display_cmd,
+                    seconds: self.timeout.as_secs(),
+                });
+            }
+            Err(e) => {
+                return Err(GitError::Failed {
+                    command: display_cmd,
+                    message: e.to_string(),
+                });
+            }
+        };
+        let stdout = out_thread.join().unwrap_or_default();
+        let stderr = String::from_utf8_lossy(&err_thread.join().unwrap_or_default())
+            .trim()
+            .to_owned();
+        Ok(Output {
+            code: status.code(),
+            stdout,
+            stderr,
+        })
+    }
+
+    fn run_ok<I, S>(&self, cwd: Option<&Path>, args: I) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator<Item = S> + Clone,
+        S: AsRef<OsStr>,
+    {
+        let out = self.run(cwd, args.clone())?;
+        if out.code == Some(0) {
+            Ok(out.stdout)
+        } else {
+            Err(GitError::Failed {
+                command: format!(
+                    "git {}",
+                    args.into_iter()
+                        .map(|a| a.as_ref().to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+                message: out.stderr,
+            })
+        }
+    }
+
+    fn remotes(&self, root: &Path) -> Result<Vec<GitRemote>, GitError> {
+        let out = self.run(
+            Some(root),
+            ["config", "--local", "--get-regexp", r"^remote\..*\.url$"],
+        )?;
+        // Exit code 1 means "no matching keys".
+        match out.code {
+            Some(0) => {}
+            Some(1) => return Ok(Vec::new()),
+            _ => {
+                return Err(GitError::Failed {
+                    command: "git config --get-regexp remote urls".into(),
+                    message: out.stderr,
+                });
+            }
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut remotes = Vec::new();
+        for line in text.lines() {
+            let Some((key, url)) = line.split_once(' ') else {
+                continue;
+            };
+            let Some(name) = key
+                .strip_prefix("remote.")
+                .and_then(|k| k.strip_suffix(".url"))
+            else {
+                continue;
+            };
+            remotes.push(GitRemote {
+                name: name.to_owned(),
+                url: redact_url(url.trim()),
+            });
+        }
+        Ok(remotes)
+    }
+
+    fn default_branch(&self, root: &Path) -> Result<Option<String>, GitError> {
+        let out = self.run(
+            Some(root),
+            ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
+        )?;
+        if out.code != Some(0) {
+            return Ok(None);
+        }
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        Ok(text
+            .strip_prefix("origin/")
+            .map(str::to_owned)
+            .or(Some(text))
+            .filter(|s| !s.is_empty()))
+    }
+}
+
+fn canonical(path: &Path) -> Result<PathBuf, GitError> {
+    std::fs::canonicalize(path).map_err(|e| GitError::Failed {
+        command: "canonicalize".into(),
+        message: format!("{}: {e}", path.display()),
+    })
+}
+
+impl GitInspector for GitCli {
+    fn version(&self) -> Result<String, GitError> {
+        let out = self.run_ok(None, ["--version"])?;
+        Ok(String::from_utf8_lossy(&out).trim().to_owned())
+    }
+
+    fn discover_root(&self, path: &Path) -> Result<PathBuf, GitError> {
+        let out = self.run(
+            Some(path),
+            ["rev-parse", "--is-bare-repository", "--show-toplevel"],
+        )?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut lines = text.lines();
+        let bare = lines.next().map(str::trim);
+        if bare == Some("true") {
+            return Err(GitError::Bare {
+                path: path.to_owned(),
+            });
+        }
+        if out.code != Some(0) {
+            if out.stderr.contains("not a git repository")
+                || out.stderr.contains("must be run in a work tree")
+            {
+                return Err(GitError::NotARepository {
+                    path: path.to_owned(),
+                });
+            }
+            return Err(GitError::Failed {
+                command: "git rev-parse --show-toplevel".into(),
+                message: out.stderr,
+            });
+        }
+        let top = lines
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| GitError::NotARepository {
+                path: path.to_owned(),
+            })?;
+        canonical(Path::new(top))
+    }
+
+    fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
+        let root = canonical(root)?;
+        let status = self.run_ok(
+            Some(&root),
+            [
+                "status",
+                "--porcelain=v2",
+                "--branch",
+                "-z",
+                "--untracked-files=normal",
+                "--ignore-submodules=dirty",
+            ],
+        )?;
+        let parsed = parse_status_v2(&status)?;
+        Ok(GitSnapshot {
+            head_commit: parsed.head_commit,
+            branch: parsed.branch,
+            detached: parsed.detached,
+            upstream: parsed.upstream,
+            ahead: parsed.ahead,
+            behind: parsed.behind,
+            default_branch: self.default_branch(&root)?,
+            remotes: self.remotes(&root)?,
+            changes: parsed.changes,
+            root,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

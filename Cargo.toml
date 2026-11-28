@@ -9,6 +9,7 @@ members = [
     "crates/barnhouse-database",
     "crates/barnhouse-observability",
     "crates/barnhouse-application",
+    "crates/barnhouse-repositories",
 ]
 
 [workspace.package]
@@ -27,6 +28,7 @@ barnhouse-workspace = { path = "crates/barnhouse-workspace" }
 barnhouse-database = { path = "crates/barnhouse-database" }
 barnhouse-observability = { path = "crates/barnhouse-observability" }
 barnhouse-application = { path = "crates/barnhouse-application" }
+barnhouse-repositories = { path = "crates/barnhouse-repositories" }
 
 # External crates (pinned to compatible minor versions; Cargo.lock pins exact)
 blake3 = "1.8.8"
@@ -41,6 +43,7 @@ toml = "1.2.3"
 toml_edit = "0.25.21"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+wait-timeout = "0.2.1"
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 
 # Test-only
