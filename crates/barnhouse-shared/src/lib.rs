@@ -4,6 +4,7 @@
 //! any other Barnhouse crate or on infrastructure (SQLite, CLI, MCP, HTTP).
 
 pub mod id;
+pub mod redact;
 pub mod slug;
 pub mod timestamp;
 
