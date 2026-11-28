@@ -153,6 +153,19 @@ impl Config {
                     format!("duplicate repository path `{}`", repo.path),
                 );
             }
+            if let Some(role) = &repo.role {
+                if role.trim().is_empty() {
+                    push(
+                        &format!("{base}.role"),
+                        "must not be blank when present".into(),
+                    );
+                } else if role.chars().count() > 64 || role.chars().any(char::is_control) {
+                    push(
+                        &format!("{base}.role"),
+                        "must be at most 64 characters without control characters".into(),
+                    );
+                }
+            }
             for (j, lang) in repo.languages.iter().enumerate() {
                 if Slug::new(lang.clone()).is_err() {
                     push(
