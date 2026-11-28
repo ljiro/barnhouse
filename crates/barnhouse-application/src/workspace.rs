@@ -61,7 +61,7 @@ pub enum CheckStatus {
 #[derive(Debug, Clone, Serialize)]
 pub struct Check {
     /// Stable check identifier, e.g. `config.valid`.
-    pub id: &'static str,
+    pub id: String,
     pub status: CheckStatus,
     pub detail: String,
 }
@@ -75,16 +75,34 @@ pub struct ValidationReport {
     pub store_health: Option<StoreHealth>,
 }
 
-impl ValidationReport {
-    fn push(&mut self, id: &'static str, status: CheckStatus, detail: impl Into<String>) {
-        if status == CheckStatus::Fail {
-            self.ok = false;
-        }
-        self.checks.push(Check {
-            id,
+impl Check {
+    pub fn new(id: impl Into<String>, status: CheckStatus, detail: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
             status,
             detail: detail.into(),
-        });
+        }
+    }
+}
+
+impl ValidationReport {
+    fn push(&mut self, id: &str, status: CheckStatus, detail: impl Into<String>) {
+        self.add(Check::new(id, status, detail));
+    }
+
+    /// Append a check, updating `ok` when it fails.
+    pub fn add(&mut self, check: Check) {
+        if check.status == CheckStatus::Fail {
+            self.ok = false;
+        }
+        self.checks.push(check);
+    }
+
+    /// Whether the configuration loaded successfully.
+    pub fn config_ok(&self) -> bool {
+        self.checks
+            .iter()
+            .any(|c| c.id == "config.valid" && c.status == CheckStatus::Pass)
     }
 }
 

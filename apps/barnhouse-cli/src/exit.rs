@@ -18,6 +18,9 @@ pub enum Exit {
     /// `doctor` found failing checks.
     Unhealthy = 7,
     Io = 8,
+    NotFound = 9,
+    /// Git is unavailable or a Git command failed.
+    Git = 10,
 }
 
 impl From<Exit> for ExitCode {
@@ -31,6 +34,8 @@ pub fn for_error(err: &AppError) -> Exit {
         ErrorKind::InvalidInput => Exit::InvalidInput,
         ErrorKind::InvalidConfig => Exit::InvalidConfig,
         ErrorKind::NotAWorkspace => Exit::NotAWorkspace,
+        ErrorKind::NotFound => Exit::NotFound,
+        ErrorKind::Git => Exit::Git,
         ErrorKind::AlreadyExists => Exit::AlreadyExists,
         ErrorKind::Storage => Exit::Storage,
         ErrorKind::Io => Exit::Io,

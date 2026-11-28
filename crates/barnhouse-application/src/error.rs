@@ -1,5 +1,5 @@
 use barnhouse_config::{ConfigError, Diagnostic};
-use barnhouse_domain::ports::StoreError;
+use barnhouse_domain::ports::{GitError, StoreError};
 use barnhouse_workspace::WorkspaceError;
 use serde::Serialize;
 
@@ -14,7 +14,9 @@ pub enum ErrorKind {
     InvalidInput,
     InvalidConfig,
     NotAWorkspace,
+    NotFound,
     AlreadyExists,
+    Git,
     Storage,
     Io,
     Internal,
@@ -26,7 +28,9 @@ impl ErrorKind {
             ErrorKind::InvalidInput => "invalid_input",
             ErrorKind::InvalidConfig => "invalid_config",
             ErrorKind::NotAWorkspace => "not_a_workspace",
+            ErrorKind::NotFound => "not_found",
             ErrorKind::AlreadyExists => "already_exists",
+            ErrorKind::Git => "git",
             ErrorKind::Storage => "storage",
             ErrorKind::Io => "io",
             ErrorKind::Internal => "internal",
@@ -38,6 +42,12 @@ impl ErrorKind {
 pub enum AppError {
     #[error("{0}")]
     InvalidInput(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    AlreadyExists(String),
+    #[error(transparent)]
+    Git(#[from] GitError),
     #[error(transparent)]
     Config(#[from] ConfigError),
     #[error(transparent)]
@@ -72,6 +82,12 @@ impl AppError {
     pub fn kind(&self) -> ErrorKind {
         match self {
             AppError::InvalidInput(_) => ErrorKind::InvalidInput,
+            AppError::NotFound(_) => ErrorKind::NotFound,
+            AppError::AlreadyExists(_) => ErrorKind::AlreadyExists,
+            AppError::Git(GitError::NotARepository { .. } | GitError::Bare { .. }) => {
+                ErrorKind::InvalidInput
+            }
+            AppError::Git(_) => ErrorKind::Git,
             AppError::Config(ConfigError::Io { .. }) => ErrorKind::Io,
             AppError::Config(_) => ErrorKind::InvalidConfig,
             AppError::Workspace(e) => match e {
