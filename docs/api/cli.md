@@ -1,6 +1,6 @@
 # CLI reference
 
-Implemented through M2. Commands from spec §8 not listed here are not yet implemented.
+Commands from spec §8 not listed here are not yet implemented.
 
 ## Global options
 
@@ -21,6 +21,8 @@ Implemented through M2. Commands from spec §8 not listed here are not yet imple
 | `barnhouse repo list` | Registered repositories with live branch, head, change counts. Refreshes stored metadata. |
 | `barnhouse repo status <ID>` | Detailed status: branch, head, upstream ahead/behind, default branch, remotes (credentials redacted), changes. |
 | `barnhouse repo remove <ID>` | Unregister. Never touches repository files; history is kept with status `unregistered`. |
+| `barnhouse index [REPO...] [--full]` | Incrementally index all (or the named) repositories. Progress goes to stderr on a terminal. Ctrl-C cancels at a consistent point (press twice to exit immediately); the previous snapshot stays current and the next run reuses finished work. `--full` re-reads and re-parses everything. |
+| `barnhouse index status [REPO...]` | Read-only: current snapshot (commit, branch, files, symbols), per-language coverage, parse errors, last run if not current, and freshness: `fresh`, `stale` (HEAD or parser changed), `dirty` (uncommitted changes), `never_indexed`, `unavailable`. |
 | `barnhouse config show` | Effective configuration (defaults applied), TOML or `--json`. |
 | `barnhouse config schema` | JSON Schema for `config.toml`. |
 | `barnhouse doctor` | Read-only health checks (config, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records). |
@@ -33,7 +35,15 @@ Implemented through M2. Commands from spec §8 not listed here are not yet imple
 ```
 
 Error `kind` values: `invalid_input`, `invalid_config`, `not_a_workspace`,
-`not_found`, `already_exists`, `git`, `storage`, `io`, `internal`.
+`not_found`, `already_exists`, `git`, `busy`, `storage`, `io`, `internal`.
+
+## Index report (`barnhouse index --json`)
+
+`data.results[]` has `repository_id`, `outcome` (`completed`, `cancelled`,
+`skipped`, `failed`), `snapshot` (when completed), `counters` (`seen`,
+`parsed`, `reused`, `deleted`, `skipped` = metadata-only, `excluded` =
+secret-like files), `duration_ms` and `message`. `data.cancelled` is true
+after Ctrl-C. A skipped repository (missing, not Git) does not fail the run.
 
 ## Repository status values
 
@@ -55,3 +65,6 @@ Error `kind` values: `invalid_input`, `invalid_config`, `not_a_workspace`,
 | 8 | Filesystem I/O error (including config lock contention) |
 | 9 | Not found (e.g. unknown repository ID) |
 | 10 | Git unavailable or a Git command failed |
+| 11 | Busy: another Barnhouse process holds a required lock |
+| 12 | Indexing finished but at least one repository failed |
+| 130 | Cancelled with Ctrl-C |
