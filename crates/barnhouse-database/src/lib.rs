@@ -1,0 +1,17 @@
+//! SQLite adapter for Barnhouse storage ports.
+//!
+//! SQLite-specific types never leave this crate: callers see only the
+//! `barnhouse_domain::ports` traits and [`StoreError`].
+//!
+//! Connection policy (revisit only with benchmark evidence):
+//! - `foreign_keys = ON`
+//! - `journal_mode = WAL` (read/write connections)
+//! - `synchronous = FULL` (durability first)
+//! - `busy_timeout = 5000 ms`
+//! - `trusted_schema = OFF`
+
+mod migrations;
+mod store;
+
+pub use migrations::{LATEST_VERSION, MIGRATIONS, Migration};
+pub use store::{SqliteStore, SqliteStoreProvider};
