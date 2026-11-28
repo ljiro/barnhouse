@@ -22,13 +22,31 @@ Rules for every contract:
 | `IndexStore` | Stable | `SqliteStore` | begin → write_entries* → complete \| abandon. Current snapshot switches atomically only after consistency checks; baseline includes interrupted work |
 | `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect. Never modifies repositories; credentials redacted |
 | `StoreProvider` | Stable (to be split) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
-| `SearchStore` | Planned | `SqliteStore` | FTS5 queries over symbols, paths and code chunks restricted to current snapshots |
-| `GraphStore` | Planned | `SqliteStore` | Load resolution inputs; replace derived edges atomically; neighbor queries with depth/limit |
+| `SearchStore` | Planned | `SqliteStore` | Minimal FTS5 symbol/path queries restricted to current snapshots (backs `NativeBackend`) |
 | `MemoryStore` | Planned | `SqliteStore` | Versioned records; supersession; approved records immutable except via explicit supersede |
 | `SessionStore` | Planned | `SqliteStore` | Agent clients, sessions, tasks, checkpoints, events |
 
 Before more than two planned stores are added, `StoreProvider` will be split
 into per-subsystem providers so services depend only on what they use.
+
+## Knowledge backends
+
+`barnhouse-domain::knowledge` — **Stable (interface)**; no implementations yet.
+
+| Element | Contract |
+|---|---|
+| `BackendDescriptor` | Backend id, display name, self-reported version, and a map `Capability → CapabilityInfo` (languages: all or a set; cross-repository flag; limits; caveat notes) |
+| `Capability` | `symbol_search`, `text_search`, `file_search`, `symbol_lookup`, `snippet`, `dependency_trace`, `impact_analysis`, `change_detection`, `index_coverage`, `indexing`. A variant is added only together with its trait and accessor |
+| `KnowledgeBackend` | Core: `descriptor`, `health` (available / degraded / unavailable), `binding` (repository → opaque external ref), `freshness`. Capability accessors default to `None`; a backend implements only what it supports |
+| Capability traits | `SymbolSearch`, `TextSearch`, `FileSearch`, `SymbolLookup`, `SnippetSource`, `DependencyTrace`, `ImpactAnalysis`, `ChangeDetection`, `IndexCoverage`, `BackendIndexing`. All take a `CancelToken`; searches return bounded `Page`s |
+| `EvidenceItem` | Backend id + version, opaque native ref, repository, path, line range, `SourceState` (snapshot / commit / generation / unknown), evidence class, method, confidence (**only if supplied**), freshness, bounded summary. `problems()` enforces the contract |
+| `descriptor_problems` | Every implementation's tests must assert it returns no problems (advertised ⇔ implemented) |
+| `select_backend` | First usable backend, in configured priority order, that supports the capability for the language |
+| Bounds | Page size ≤ 200, trace depth ≤ 15, summary ≤ 500 chars, repository-relative path prefixes only |
+| Errors | `unavailable`, `unsupported`, `not_indexed`, `invalid_request`, `timeout`, `cancelled`, `contract` (external API drift), `backend` |
+
+Planned implementations: `NativeBackend` (Phase 2), codebase-memory-mcp adapter
+(Phase 5, optional, read-only allowlist, user-installed binary).
 
 ## Application services (`barnhouse-application`)
 
@@ -39,8 +57,7 @@ into per-subsystem providers so services depend only on what they use.
 | `IndexService` | Stable | `index(request, cancel, progress)`, `status(repos)` |
 | `doctor` | Stable | Composes read-only checks from all services |
 | `DatabaseService` | Stage 1 | `backup(destination)`, `restore(source)` |
-| `SearchService` | Planned | `search_code`, `search_symbols`, `search_files`, `lookup_symbol` |
-| `GraphService` | Planned | `rebuild`, `trace`, `impact`, `query`, `contract_lookup` |
+| `KnowledgeRouter` | Planned | Routes search/lookup/trace/impact/changes to backends via `select_backend`; records which backend produced each item |
 | `MemoryService` | Planned | `search`, `get`, `propose`, `approve`, `update`, `supersede` |
 | `ContextService` | Planned | `compile(request) → ContextPacket`, `expand`, `explain`, `feedback` |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
