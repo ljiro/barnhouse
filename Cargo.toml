@@ -4,6 +4,7 @@ members = [
     "crates/barnhouse-shared",
     "crates/barnhouse-domain",
     "crates/barnhouse-config",
+    "crates/barnhouse-workspace",
 ]
 
 [workspace.package]
@@ -18,6 +19,7 @@ publish = false
 barnhouse-shared = { path = "crates/barnhouse-shared" }
 barnhouse-domain = { path = "crates/barnhouse-domain" }
 barnhouse-config = { path = "crates/barnhouse-config" }
+barnhouse-workspace = { path = "crates/barnhouse-workspace" }
 
 # External crates (pinned to compatible minor versions; Cargo.lock pins exact)
 blake3 = "1.8.8"

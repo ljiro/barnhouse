@@ -1,0 +1,360 @@
+//! Workspace on-disk layout, discovery and safe filesystem operations.
+//!
+//! ```text
+//! <root>/
+//!   .barnhouse/            operational state (ignored by Git via .barnhouse/.gitignore)
+//!     config.toml
+//!     state/barnhouse.db
+//!     cache/
+//!     logs/
+//!   .barnhouse-context/    human-readable, shareable knowledge
+//!     architecture/ decisions/ contracts/ tasks/
+//! ```
+//!
+//! The workspace root does not need to be a Git repository.
+//! `config.toml` is the "initialized" marker and is written last.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use barnhouse_config::Config;
+
+pub const STATE_DIR: &str = ".barnhouse";
+pub const CONTEXT_DIR: &str = ".barnhouse-context";
+pub const CONFIG_FILE: &str = "config.toml";
+pub const CONTEXT_SUBDIRS: [&str; 4] = ["architecture", "decisions", "contracts", "tasks"];
+
+#[derive(Debug, thiserror::Error)]
+pub enum WorkspaceError {
+    #[error("no Barnhouse workspace found at or above {start} (run `barnhouse init`)")]
+    NotFound { start: PathBuf },
+    #[error("{path} is not a Barnhouse workspace (missing {STATE_DIR}/{CONFIG_FILE})")]
+    NotAWorkspace { path: PathBuf },
+    #[error("a Barnhouse workspace is already initialized at {root}")]
+    AlreadyInitialized { root: PathBuf },
+    #[error("{path} is not a directory")]
+    NotADirectory { path: PathBuf },
+    #[error("{path} resolves outside the workspace root {root}; refusing to follow it")]
+    Escape { path: PathBuf, root: PathBuf },
+    #[error("workspace path {path} is not valid UTF-8")]
+    NonUtf8 { path: PathBuf },
+    #[error("filesystem error at {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> WorkspaceError + '_ {
+    move |source| WorkspaceError::Io {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// Paths of a workspace rooted at a canonical directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceLayout {
+    root: PathBuf,
+}
+
+impl WorkspaceLayout {
+    /// Layout for `root`, which must be an existing directory. The root is
+    /// canonicalized (symlinks resolved) and must be valid UTF-8.
+    pub fn at(root: &Path) -> Result<Self, WorkspaceError> {
+        let canonical = fs::canonicalize(root).map_err(io_err(root))?;
+        if !canonical.is_dir() {
+            return Err(WorkspaceError::NotADirectory { path: canonical });
+        }
+        if canonical.to_str().is_none() {
+            return Err(WorkspaceError::NonUtf8 { path: canonical });
+        }
+        Ok(Self { root: canonical })
+    }
+
+    /// Walk up from `start` looking for an initialized workspace.
+    pub fn discover(start: &Path) -> Result<Self, WorkspaceError> {
+        let start = fs::canonicalize(start).map_err(io_err(start))?;
+        let mut dir = Some(start.as_path());
+        while let Some(current) = dir {
+            if current.join(STATE_DIR).join(CONFIG_FILE).is_file() {
+                return Self::at(current);
+            }
+            dir = current.parent();
+        }
+        Err(WorkspaceError::NotFound { start })
+    }
+
+    /// Like [`WorkspaceLayout::at`] but requires the workspace to be initialized.
+    pub fn open_existing(root: &Path) -> Result<Self, WorkspaceError> {
+        let layout = Self::at(root)?;
+        if !layout.is_initialized() {
+            return Err(WorkspaceError::NotAWorkspace { path: layout.root });
+        }
+        Ok(layout)
+    }
+
+    /// The nearest *ancestor* (excluding the root itself) that is an
+    /// initialized workspace, if any.
+    pub fn enclosing_workspace(&self) -> Option<PathBuf> {
+        let mut dir = self.root.parent();
+        while let Some(current) = dir {
+            if current.join(STATE_DIR).join(CONFIG_FILE).is_file() {
+                return Some(current.to_owned());
+            }
+            dir = current.parent();
+        }
+        None
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Root as UTF-8 (guaranteed by construction).
+    pub fn root_str(&self) -> &str {
+        self.root.to_str().unwrap_or_default()
+    }
+
+    pub fn state_dir(&self) -> PathBuf {
+        self.root.join(STATE_DIR)
+    }
+
+    pub fn config_path(&self) -> PathBuf {
+        self.state_dir().join(CONFIG_FILE)
+    }
+
+    pub fn logs_dir(&self) -> PathBuf {
+        self.state_dir().join("logs")
+    }
+
+    pub fn context_dir(&self) -> PathBuf {
+        self.root.join(CONTEXT_DIR)
+    }
+
+    pub fn is_initialized(&self) -> bool {
+        self.config_path().is_file()
+    }
+
+    /// Database path from configuration. Config validation guarantees the
+    /// value is relative and free of `..`.
+    pub fn database_path(&self, config: &Config) -> PathBuf {
+        self.root.join(&config.storage.database)
+    }
+
+    pub fn cache_dir(&self, config: &Config) -> PathBuf {
+        self.root.join(&config.storage.cache)
+    }
+
+    /// Every directory a healthy workspace contains.
+    pub fn required_dirs(&self, config: &Config) -> Vec<PathBuf> {
+        let mut dirs = vec![self.state_dir(), self.logs_dir(), self.cache_dir(config)];
+        if let Some(parent) = self.database_path(config).parent() {
+            dirs.push(parent.to_owned());
+        }
+        dirs.push(self.context_dir());
+        dirs.extend(CONTEXT_SUBDIRS.iter().map(|s| self.context_dir().join(s)));
+        dirs
+    }
+
+    /// Directories from [`required_dirs`](Self::required_dirs) that are missing.
+    pub fn missing_dirs(&self, config: &Config) -> Vec<PathBuf> {
+        self.required_dirs(config)
+            .into_iter()
+            .filter(|d| !d.is_dir())
+            .collect()
+    }
+
+    /// Create the workspace directory structure. Existing directories are
+    /// kept as-is. Every created or existing directory must resolve inside
+    /// the root (defends against symlinked `.barnhouse` escapes).
+    /// Returns the directories that were newly created.
+    pub fn create_dirs(&self, config: &Config) -> Result<Vec<PathBuf>, WorkspaceError> {
+        let mut created = Vec::new();
+        for dir in self.required_dirs(config) {
+            let existed = dir.exists();
+            fs::create_dir_all(&dir).map_err(io_err(&dir))?;
+            self.ensure_within_root(&dir)?;
+            if !existed {
+                created.push(dir);
+            }
+        }
+        // Keep operational state out of Git without touching user files.
+        let gitignore = self.state_dir().join(".gitignore");
+        if !gitignore.exists() {
+            write_new_file(
+                &gitignore,
+                b"# Barnhouse operational state; do not commit.\n*\n",
+            )?;
+        }
+        Ok(created)
+    }
+
+    /// Fail with [`WorkspaceError::Escape`] if `path` resolves outside the root.
+    pub fn ensure_within_root(&self, path: &Path) -> Result<PathBuf, WorkspaceError> {
+        let canonical = fs::canonicalize(path).map_err(io_err(path))?;
+        if canonical.starts_with(&self.root) {
+            Ok(canonical)
+        } else {
+            Err(WorkspaceError::Escape {
+                path: path.to_owned(),
+                root: self.root.clone(),
+            })
+        }
+    }
+
+    /// Write `config.toml` without ever overwriting an existing file.
+    /// Returns [`WorkspaceError::AlreadyInitialized`] if it already exists.
+    pub fn write_config_new(&self, text: &str) -> Result<PathBuf, WorkspaceError> {
+        let path = self.config_path();
+        match write_new_file(&path, text.as_bytes()) {
+            Ok(()) => Ok(path),
+            Err(WorkspaceError::Io { source, .. })
+                if source.kind() == std::io::ErrorKind::AlreadyExists =>
+            {
+                Err(WorkspaceError::AlreadyInitialized {
+                    root: self.root.clone(),
+                })
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// Write a file that must not already exist. The content is written to a
+/// temporary sibling and hard-linked into place, so readers never observe a
+/// partially written file and an existing file is never replaced. Falls back
+/// to an exclusive create on filesystems without hard-link support.
+fn write_new_file(path: &Path, contents: &[u8]) -> Result<(), WorkspaceError> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let tmp = parent.join(format!(".{file_name}.tmp-{}", std::process::id()));
+
+    let write_tmp = || -> std::io::Result<()> {
+        let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        f.write_all(contents)?;
+        f.sync_all()
+    };
+    if let Err(e) = write_tmp() {
+        let _ = fs::remove_file(&tmp);
+        return Err(WorkspaceError::Io {
+            path: tmp,
+            source: e,
+        });
+    }
+
+    let linked = fs::hard_link(&tmp, path);
+    let _ = fs::remove_file(&tmp);
+    match linked {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(WorkspaceError::Io {
+            path: path.to_owned(),
+            source: e,
+        }),
+        Err(e) => {
+            tracing::debug!(error = %e, "hard link unsupported; falling back to exclusive create");
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+                .map_err(io_err(path))?;
+            f.write_all(contents).map_err(io_err(path))?;
+            f.sync_all().map_err(io_err(path))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use barnhouse_config::Config;
+    use barnhouse_config::to_toml_string;
+
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::new(&"w".parse().unwrap(), "W")
+    }
+
+    #[test]
+    fn create_dirs_builds_layout_and_is_idempotent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        let created = layout.create_dirs(&cfg()).unwrap();
+        assert!(!created.is_empty());
+        assert!(layout.missing_dirs(&cfg()).is_empty());
+        assert!(layout.state_dir().join(".gitignore").is_file());
+        for sub in CONTEXT_SUBDIRS {
+            assert!(layout.context_dir().join(sub).is_dir());
+        }
+        assert!(layout.create_dirs(&cfg()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn config_is_never_overwritten() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        let text = to_toml_string(&cfg()).unwrap();
+        layout.write_config_new(&text).unwrap();
+        let err = layout.write_config_new("garbage").unwrap_err();
+        assert!(matches!(err, WorkspaceError::AlreadyInitialized { .. }));
+        assert_eq!(fs::read_to_string(layout.config_path()).unwrap(), text);
+        // No temporary files are left behind.
+        let leftovers: Vec<_> = fs::read_dir(layout.state_dir())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+            .collect();
+        assert!(leftovers.is_empty());
+    }
+
+    #[test]
+    fn discover_walks_up_from_subdirectories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        layout
+            .write_config_new(&to_toml_string(&cfg()).unwrap())
+            .unwrap();
+        let nested = tmp.path().join("a/b/c");
+        fs::create_dir_all(&nested).unwrap();
+        let found = WorkspaceLayout::discover(&nested).unwrap();
+        assert_eq!(found.root(), layout.root());
+
+        let child = WorkspaceLayout::at(&nested).unwrap();
+        assert_eq!(child.enclosing_workspace().as_deref(), Some(layout.root()));
+    }
+
+    #[test]
+    fn discover_fails_outside_a_workspace() {
+        let tmp = tempfile::tempdir().unwrap();
+        let err = WorkspaceLayout::discover(tmp.path()).unwrap_err();
+        assert!(matches!(err, WorkspaceError::NotFound { .. }));
+        let err = WorkspaceLayout::open_existing(tmp.path()).unwrap_err();
+        assert!(matches!(err, WorkspaceError::NotAWorkspace { .. }));
+    }
+
+    #[test]
+    fn root_must_be_a_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("f");
+        fs::write(&file, "x").unwrap();
+        assert!(matches!(
+            WorkspaceLayout::at(&file).unwrap_err(),
+            WorkspaceError::NotADirectory { .. }
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_symlinked_state_dir_escaping_root() {
+        let outside = tempfile::tempdir().unwrap();
+        let ws = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), ws.path().join(STATE_DIR)).unwrap();
+        let layout = WorkspaceLayout::at(ws.path()).unwrap();
+        let err = layout.create_dirs(&cfg()).unwrap_err();
+        assert!(matches!(err, WorkspaceError::Escape { .. }), "{err}");
+    }
+}
