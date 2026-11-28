@@ -8,6 +8,7 @@
 //! versions will be migrated explicitly by dedicated migration functions when
 //! a new version is introduced; unknown or newer versions are rejected.
 
+pub mod edit;
 mod model;
 mod validate;
 
