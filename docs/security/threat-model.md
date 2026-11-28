@@ -11,11 +11,21 @@ Spec §10 lists the security requirements. Status per requirement:
 | 5 | Approval for merges/destructive ops | M8–M9 |
 | 6 | Isolated worktrees | M9 |
 | 7 | Preserve user modifications | **M1**: `init` never overwrites config; existing dirs untouched |
-| 8 | Exclude secrets; redact logs | **Partial (M2)**: no source content logged; remote URL credentials redacted before display/storage. Secret-file exclusion in M3 |
+| 8 | Exclude secrets; redact logs | **M3**: no source content logged; remote URL credentials redacted; secret-like files (`.env*` except templates, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfvars`, `id_rsa`-style keys, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `credentials(.json)`, `secrets.*`) are never read, hashed or stored |
 | 9 | Validate every MCP request | M7 |
 | 10 | No network listeners by default | **M1**: none exist |
 | 11 | No shell string execution | **M2**: only `git` is executed, with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse) |
 | 12 | No source upload via sync | M11 |
+
+## Indexing safety (M3)
+
+- Discovery never follows symlinks and never descends into nested Git repositories.
+- Files are read only inside the canonical repository root returned by Git.
+- Extractor panics are contained per file; the file is recorded as `failed`.
+- Index runs are serialized per repository with an advisory lock.
+
+Tests: `excludes_secret_files_without_reading_them`, `never_follows_symlinks`,
+`skips_nested_repositories`, `secret_name_rules` (discovery).
 
 ## Security tests in M2
 

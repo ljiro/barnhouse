@@ -4,7 +4,7 @@ Barnhouse is a modular monolith: a Cargo workspace whose crates are code
 organization boundaries, not processes. See the
 [specification](../BARNHOUSE-SPECIFICATION.md) §2 and §4.
 
-## Crates (M1–M2)
+## Crates
 
 | Crate | Layer | Responsibility |
 |---|---|---|
@@ -14,8 +14,10 @@ organization boundaries, not processes. See the
 | `barnhouse-workspace` | infrastructure (fs) | On-disk layout, discovery, `PathScope`, config lock, atomic config writes |
 | `barnhouse-database` | infrastructure | SQLite adapter implementing domain ports; checksummed migrations |
 | `barnhouse-repositories` | infrastructure | Read-only Git CLI adapter implementing `GitInspector` |
+| `barnhouse-parsers` | infrastructure | Language detection; `LanguageAdapter` interface; Tree-sitter TS/TSX/JS/JSX extractor |
+| `barnhouse-indexer` | infrastructure | File discovery and the incremental, cancellable indexing pipeline |
 | `barnhouse-observability` | infrastructure | `tracing` subscriber setup (stderr only) |
-| `barnhouse-application` | application | `WorkspaceService`, `RepositoryService`, `doctor` composition |
+| `barnhouse-application` | application | `WorkspaceService`, `RepositoryService`, `IndexService`, `doctor` composition |
 | `apps/barnhouse-cli` | adapter | `barnhouse` binary: argument parsing and rendering only |
 
 Crates for later milestones (`indexer`, `parsers`, `search`, `memory`,
@@ -30,6 +32,8 @@ barnhouse-cli ──► barnhouse-application ──► barnhouse-domain ──�
      │                    └──────────────► barnhouse-config
      ├──► barnhouse-database ──► barnhouse-domain   (implements store ports)
      ├──► barnhouse-repositories ──► barnhouse-domain   (implements GitInspector)
+barnhouse-application ──► barnhouse-indexer ──► barnhouse-parsers ──► barnhouse-domain
+                                 └──────────► IndexStore port (implemented by barnhouse-database)
      ├──► barnhouse-workspace
      └──► barnhouse-observability
 ```
@@ -42,6 +46,24 @@ Rules:
   (it is a dev-dependency only, for tests).
 - `barnhouse-domain` must not depend on SQLite, CLI, MCP, HTTP or dashboard crates.
 - SQLite types never leave `barnhouse-database`.
+
+## Indexing pipeline
+
+```text
+discovery thread ──candidates──► N parser workers ──results──► writer (caller thread)
+   │ gitignore + config ignores, no symlinks,      read, BLAKE3,     batched transactions
+   │ no nested repos, secret files excluded        parse, extract    into a running snapshot
+   └── size+mtime unchanged → reuse without reading ─────────────────►┘
+                                                    complete: consistency checks → atomic switch → prune
+```
+
+Storage model: content-addressed `files` (per path + hash + parser version)
+with their `symbols`, `file_imports` and `file_exports`; `snapshot_files`
+defines snapshot membership; `repositories.current_snapshot_id` is what
+readers use. See [ADR 0005](../decisions/0005-index-storage-and-change-detection.md).
+
+Adding a language: implement `LanguageAdapter` in `barnhouse-parsers`,
+register it in `Parsers::new`, and bump `PARSER_VERSION`.
 
 ## Repository registration protocol
 
