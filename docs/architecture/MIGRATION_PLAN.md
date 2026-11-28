@@ -1,0 +1,86 @@
+# Migration Plan
+
+How existing workspaces move to the target architecture without data loss.
+
+## 1. Database
+
+### Current schema (version 3)
+
+`schema_migrations`, `workspaces`, `events`, `repositories`
+(+`current_snapshot_id`), `index_snapshots`, `files`, `snapshot_files`,
+`symbols`, `file_imports`, `file_exports`, `index_jobs`. See
+[ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).
+
+### Safety net (Stage 1)
+
+1. **Automatic pre-migration backup.** Before applying any pending migration
+   to an existing database (schema version ≥ 1), Barnhouse writes a
+   consistent copy with `VACUUM INTO` to
+   `.barnhouse/state/backups/pre-migration-v{from}-to-v{to}-{UTC timestamp}.db`.
+   If the backup fails, the migration is not attempted and the command fails.
+   Backups are never deleted automatically.
+2. **Each migration runs in its own `BEGIN IMMEDIATE` transaction** with its
+   `schema_migrations` row (existing behaviour); a failure leaves the previous
+   version intact.
+3. **Checksums** of applied migrations are verified on every open (existing).
+4. **`barnhouse db backup <dest>`** produces a consistent copy (never overwrites).
+5. **`barnhouse db restore <src> --yes`** validates the source (SQLite
+   integrity, known migrations, matching checksums, not newer than this build),
+   writes a pre-restore backup of the current database, copies the source in
+   with SQLite's online backup API, then applies any pending migrations
+   (backing up first, as above).
+6. **Fixture**: `fixtures/databases/schema-v3-sample.db` is a real database
+   produced by the current schema; tests open and migrate it so every future
+   migration is tested against actual prior data.
+
+### Planned additive migrations
+
+All planned changes add tables, columns or indexes. None drops or rewrites
+existing data.
+
+| Migration | Adds | Stage |
+|---|---|---|
+| 0004 | `file_api_calls`, `file_chunks` + contentless FTS5 `chunks_fts`, `symbols_fts`, `files_path_fts`, `graph_edges`, `graph_builds` | 3 |
+| 0005 | `memories`, `memory_sources`, `contracts` (+ FTS) | 4 |
+| 0006 | `context_packets`, `retrieval_events`, `context_feedback` | 5 |
+| 0007 | `file_changes` | 6 |
+| 0008 | `agent_clients`, `agent_sessions`, `tasks`, `task_repositories`, `task_dependencies`, `checkpoints`; FK for `events.task_id` via new column | 7 |
+
+New FTS tables are populated by the next index run (a parser-version bump
+triggers re-extraction). Until then search reports "not indexed".
+
+### Known schema debt (non-blocking)
+
+- `index_snapshots` rows are never pruned; a future migration may add pruning
+  of abandoned snapshots older than the retained ones (metadata only).
+- `events.task_id` has no FK; a nullable FK column will be added alongside
+  `tasks` rather than altering the existing column.
+
+### Rollback
+
+Restore the automatic pre-migration backup with `barnhouse db restore`. Older
+Barnhouse builds refuse databases newer than they support (existing check), so
+rolling back the binary requires restoring the matching backup.
+
+## 2. Configuration (`config.toml`)
+
+Configuration is never rewritten automatically.
+
+| Key | Status | Handling |
+|---|---|---|
+| `[orchestration]` (`max_parallel_agents`, `require_plan_approval`, `require_merge_approval`) | **Deprecated** — Barnhouse no longer orchestrates agents or merges | Parsed and ignored with a warning; omitted from new configs; removed in config version 2 |
+| `[context]` | Not implemented yet | Parsed with a warning ("not used yet"); omitted from new configs until the context engine ships |
+| `indexing.watch_files = true` | Not implemented yet | Warning; default changed to `false` |
+| `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
+
+Warnings appear in `barnhouse workspace status`, `barnhouse config show`
+(stderr) and as a `config.deprecations` doctor check. Config version 2 will
+come with an explicit `barnhouse config migrate` command that rewrites the file
+only on request, keeping a `.bak` copy.
+
+## 3. Documentation
+
+`docs/milestones.md` (original M1–M12 roadmap) is replaced by
+[`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md). The original
+specification is kept for history; superseded sections are listed in
+[`TARGET_ARCHITECTURE.md`](TARGET_ARCHITECTURE.md).
