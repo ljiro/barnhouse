@@ -1,0 +1,108 @@
+# Target Architecture
+
+Barnhouse is **a local-first, agent-agnostic engineering intelligence platform
+for understanding, indexing, remembering and retrieving knowledge across
+multiple software repositories.** It gives every coding agent (Claude Code,
+Cursor, Cline, OpenBot, …) one persistent, structured, source-backed view of
+a workspace.
+
+External agents own reasoning, planning, code generation, editing, command
+execution and testing. Barnhouse owns understanding, memory and retrieval. It
+never edits source files and never runs commands on behalf of an agent.
+
+This document supersedes the agent-orchestration and execution parts of
+[`docs/BARNHOUSE-SPECIFICATION.md`](../BARNHOUSE-SPECIFICATION.md) (§4
+orchestration/execution services, §7 execution tools, M8–M9). The rest of the
+specification (local-first, Rust core, SQLite/FTS5, Tree-sitter, provenance,
+safety) remains in force. The current state is tracked in
+[`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md); audited baseline in
+[`ARCHITECTURE_AUDIT.md`](ARCHITECTURE_AUDIT.md).
+
+## Principles
+
+1. Rust core; SQLite (FTS5) storage; no hosted model API, vector database or
+   cloud service required.
+2. Source stays local. Indexing and analysis never modify repositories.
+3. Every fact carries provenance (repository, path, lines, snapshot/commit),
+   confidence, and an evidence class: **observed**, **statically derived**,
+   **inferred** or **contract-based**. Inferred facts are never presented as certain.
+4. One set of application services; CLI, MCP, hooks, HTTP API, SDKs and the
+   dashboard are thin adapters.
+5. Agent-specific formats live only in the Agent Integration Engine.
+6. Existing data is preserved: additive migrations, automatic backups.
+7. Nothing is documented as implemented until it is tested.
+
+## Subsystems
+
+```text
+            ┌──────────── adapters ─────────────────────────────────────────┐
+            │ CLI (command + interactive) · MCP (stdio) · hook adapters ·    │
+            │ HTTP API (opt-in) · Rust SDK · TS SDK (opt) · dashboard (opt)  │
+            └───────────────────────────────┬───────────────────────────────┘
+                                            ▼
+                      application services (barnhouse-application)
+   ┌───────────────┬──────────────┬───────────────┬──────────────┬───────────────┬─────────────────┐
+   │ A Repository  │ B Knowledge  │ C Engineering │ D Context    │ E Change      │ F Agent         │
+   │ Intelligence  │ Engine       │ Memory        │ Intelligence │ Intelligence  │ Integration     │
+   └──────┬────────┴──────┬───────┴───────┬───────┴──────┬───────┴───────┬───────┴────────┬────────┘
+          ▼               ▼               ▼              ▼               ▼                ▼
+                 domain model + ports (barnhouse-domain) — no infrastructure types
+          ▲               ▲               ▲              ▲               ▲                ▲
+   SQLite/FTS5 (barnhouse-database) · filesystem/locks (barnhouse-workspace) · Git CLI (barnhouse-repositories)
+```
+
+| Subsystem | Responsibility | Crates (existing → planned) |
+|---|---|---|
+| **A. Repository Intelligence** | Workspace & repository registration, Git inspection, discovery, ignores, hashing, Tree-sitter parsing, symbol/import/export extraction, snapshots, freshness, coverage | `workspace`, `repositories`, `parsers`, `indexer` (existing) |
+| **B. Knowledge Engine** | Workspace graph (file, symbol, package, repository, API nodes), import resolution, cross-repo dependencies, trace, impact, contracts, lexical search | `knowledge`, `search` (planned) |
+| **C. Engineering Memory** | Decisions, constraints, conventions, contracts, learnings, known bugs, task outcomes; scopes workspace/repository/package/task/session; categories OBSERVED/DERIVED/LEARNED; provenance, versioning, supersession, approval | `memory` (planned) |
+| **D. Context Intelligence** (flagship) | Deterministic task-context packets: candidates, expansion, memory/contract retrieval, freshness, ranking (configurable weights), dedupe, token estimate, budget, explain/expand, feedback, evaluation | `context` (planned) |
+| **E. Change Intelligence** | File/symbol change detection between snapshots and from reported events, signature changes, downstream consumers (marked inferred), stale marking, reindex scheduling, change summaries | `changes` (planned) |
+| **F. Agent Integration** | Agent clients, sessions, versioned lifecycle events, task association, checkpoints, memory proposals, integration health. Only place that knows Claude Code / OpenBot formats (under `integrations/`) | `agent-integration` (planned), `integrations/claude-code` |
+
+Supporting: `config`, `database`, `observability`, `shared`, `domain`,
+`application`, `apps/barnhouse-cli`, later `mcp`, `api`.
+
+### Crate policy
+
+Crates are created when their subsystem's first change lands, never as empty
+placeholders. Existing crate names are kept (`barnhouse-repositories` is the
+Git adapter; `barnhouse-application` hosts the services). A subsystem may start
+as a module inside `barnhouse-application` and be extracted once its port
+surface stabilizes.
+
+## Generic agent event model
+
+Versioned, validated JSON events (`schema_version`, `event_type`, `session_id`,
+`client`, `occurred_at`, typed `payload`). Initial types: `SESSION_STARTED`,
+`SESSION_UPDATED`, `TASK_STARTED`, `CONTEXT_REQUESTED`, `FILES_MODIFIED`,
+`TASK_CHECKPOINTED`, `TASK_COMPLETED`, `SESSION_ENDED`, `MEMORY_PROPOSED`.
+Adapters translate agent-specific payloads (e.g. Claude Code hook JSON) into
+these events; the core never sees agent-specific formats. Events are stored in
+`events` and drive change intelligence and memory proposals.
+
+## Interfaces
+
+- **MCP** (stdio default; authenticated HTTP only when configured): tool groups
+  workspace, indexing, search, knowledge graph, memory, context, changes,
+  tasks/sessions, feedback. Read operations by default; no shell execution, no
+  arbitrary filesystem writes. Catalogue in `docs/api/MCP_TOOLS.md` (when implemented).
+- **Hooks**: optional. MCP works without them.
+- **CLI**: command mode (existing) plus interactive mode (`barnhouse` with no
+  arguments) for deterministic exploration — not a coding agent.
+
+## Removed from scope (never implemented)
+
+Autonomous agent runtime, model hosting or provider management, agent-to-agent
+messaging, browser/computer automation, general command execution, agent
+source editing, mandatory worktrees, autonomous merges. Retained as supporting
+data only: task records, status, task↔repository links, checkpoints, session
+metadata, history, approval metadata for Barnhouse-owned memory/config.
+
+## Data ownership
+
+All state lives in `<workspace>/.barnhouse/` (operational) and
+`<workspace>/.barnhouse-context/` (shareable knowledge). No source code is
+copied into the database: the index stores hashes, symbols, signatures and
+line ranges; lexical search uses a contentless FTS index and reads snippets
+from disk at query time with a hash check.
