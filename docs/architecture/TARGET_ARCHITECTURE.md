@@ -10,6 +10,16 @@ External agents own reasoning, planning, code generation, editing, command
 execution and testing. Barnhouse owns understanding, memory and retrieval. It
 never edits source files and never runs commands on behalf of an agent.
 
+**Positioning (approved 2026-11-28).** Barnhouse is the **engineering memory,
+context and session layer** for a workspace. Code intelligence (parsing,
+symbol search, graphs, impact) is consumed through pluggable
+[`KnowledgeBackend`](MODULE_CONTRACTS.md#knowledge-backends)s: the native
+Barnhouse index (dependency-free baseline) and optional external engines such
+as codebase-memory-mcp. Barnhouse differentiates on structured, provenance-
+governed memory, task-specific context compilation with token budgets,
+agent-independent session continuity and retrieval evaluation — see the
+[competitive assessment](COMPETITIVE_ASSESSMENT_CODEBASE_MEMORY.md).
+
 This document supersedes the agent-orchestration and execution parts of
 [`docs/BARNHOUSE-SPECIFICATION.md`](../BARNHOUSE-SPECIFICATION.md) (§4
 orchestration/execution services, §7 execution tools, M8–M9). The rest of the
@@ -54,7 +64,7 @@ safety) remains in force. The current state is tracked in
 | Subsystem | Responsibility | Crates (existing → planned) |
 |---|---|---|
 | **A. Repository Intelligence** | Workspace & repository registration, Git inspection, discovery, ignores, hashing, Tree-sitter parsing, symbol/import/export extraction, snapshots, freshness, coverage | `workspace`, `repositories`, `parsers`, `indexer` (existing) |
-| **B. Knowledge Engine** | Workspace graph (file, symbol, package, repository, API nodes), import resolution, cross-repo dependencies, trace, impact, contracts, lexical search | `knowledge`, `search` (planned) |
+| **B. Knowledge Engine** | Routes code-intelligence requests (search, lookup, trace, impact, changes, coverage) to the best available backend by declared capability and language; normalizes results into provenance-carrying evidence; contracts | `barnhouse-domain::knowledge` (interface, implemented); native backend and adapters (planned) |
 | **C. Engineering Memory** | Decisions, constraints, conventions, contracts, learnings, known bugs, task outcomes; scopes workspace/repository/package/task/session; categories OBSERVED/DERIVED/LEARNED; provenance, versioning, supersession, approval | `memory` (planned) |
 | **D. Context Intelligence** (flagship) | Deterministic task-context packets: candidates, expansion, memory/contract retrieval, freshness, ranking (configurable weights), dedupe, token estimate, budget, explain/expand, feedback, evaluation | `context` (planned) |
 | **E. Change Intelligence** | File/symbol change detection between snapshots and from reported events, signature changes, downstream consumers (marked inferred), stale marking, reindex scheduling, change summaries | `changes` (planned) |
@@ -70,6 +80,15 @@ placeholders. Existing crate names are kept (`barnhouse-repositories` is the
 Git adapter; `barnhouse-application` hosts the services). A subsystem may start
 as a module inside `barnhouse-application` and be extracted once its port
 surface stabilizes.
+
+### Native indexer scope (frozen)
+
+The native index remains the zero-dependency baseline and is not removed. Its
+scope is limited to what offline context compilation needs: TS/JS extraction
+(existing), persistence of already-extracted heritage and HTTP calls, minimal
+FTS5 symbol/path search and relative-import resolution. Additional languages,
+call graphs, type resolution, infrastructure graphs, semantic search and visual
+exploration are obtained from external backends rather than rebuilt.
 
 ## Generic agent event model
 
