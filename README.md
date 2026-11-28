@@ -7,10 +7,10 @@ multiple independent Git repositories.
 Barnhouse is **not** a coding agent and does not host a model. Core
 functionality works offline without any hosted API.
 
-> **Status: early development — milestones M1–M2 complete.**
-> Workspace initialization, configuration, diagnostics and Git repository
-> registration/status work today. Indexing, search, memory, context
-> compilation, MCP, tasks and worktrees are planned (see
+> **Status: early development.** Workspace initialization, configuration,
+> diagnostics, Git repository registration and native incremental indexing
+> (TypeScript/JavaScript symbols, imports and exports) work today. Search,
+> memory, context compilation, MCP, tasks and worktrees are planned (see
 > [docs/milestones.md](docs/milestones.md)).
 
 Requires Git on `PATH`.
@@ -34,6 +34,8 @@ barnhouse repo add ./frontend --role user-interface --language typescript
 barnhouse repo add ../elsewhere/backend
 barnhouse repo list
 barnhouse repo status frontend
+barnhouse index
+barnhouse index status
 barnhouse workspace status
 barnhouse doctor
 barnhouse config show
