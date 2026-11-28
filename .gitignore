@@ -1,0 +1,6 @@
+/target
+**/*.rs.bk
+.DS_Store
+# Barnhouse operational state created when running against this repo as a workspace
+/.barnhouse/
+CLAUDE.md
