@@ -49,6 +49,8 @@ pub enum WorkspaceError {
     NonUtf8 { path: PathBuf },
     #[error("another Barnhouse process is modifying {path}; retry when it finishes")]
     Locked { path: PathBuf },
+    #[error("repository `{repository}` is already being indexed by another Barnhouse process")]
+    IndexInProgress { repository: String },
     #[error("configuration {path} changed on disk while it was being edited; retry")]
     ConcurrentModification { path: PathBuf },
     #[error("filesystem error at {path}: {source}")]
@@ -235,6 +237,39 @@ impl WorkspaceLayout {
     }
 }
 
+/// Exclusive advisory lock held while a repository is being indexed.
+#[derive(Debug)]
+pub struct IndexLock {
+    _file: File,
+}
+
+/// Open `path` and take an exclusive advisory lock, waiting up to `wait`.
+/// Returns `None` if the lock is still held by someone else.
+fn lock_file(path: &Path, wait: Duration) -> Result<Option<File>, WorkspaceError> {
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .map_err(io_err(path))?;
+    let deadline = Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(fs::TryLockError::Error(e)) => {
+                return Err(WorkspaceError::Io {
+                    path: path.to_owned(),
+                    source: e,
+                });
+            }
+        }
+    }
+}
+
 /// Exclusive advisory lock serializing configuration edits across processes.
 /// Released when dropped (or when the process exits).
 #[derive(Debug)]
@@ -250,26 +285,23 @@ impl WorkspaceLayout {
     /// Acquire the configuration lock, waiting briefly for other processes.
     pub fn lock_config(&self) -> Result<ConfigLock, WorkspaceError> {
         let path = self.lock_path();
-        let file = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .map_err(io_err(&path))?;
-        let deadline = Instant::now() + CONFIG_LOCK_WAIT;
-        loop {
-            match file.try_lock() {
-                Ok(()) => return Ok(ConfigLock { _file: file }),
-                Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                Err(fs::TryLockError::WouldBlock) => {
-                    return Err(WorkspaceError::Locked { path });
-                }
-                Err(fs::TryLockError::Error(e)) => {
-                    return Err(WorkspaceError::Io { path, source: e });
-                }
-            }
+        match lock_file(&path, CONFIG_LOCK_WAIT)? {
+            Some(file) => Ok(ConfigLock { _file: file }),
+            None => Err(WorkspaceError::Locked { path }),
+        }
+    }
+
+    /// Exclusive per-repository indexing lock (fails immediately if held).
+    pub fn lock_index(&self, repository_id: &str) -> Result<IndexLock, WorkspaceError> {
+        let dir = self.state_dir().join("locks");
+        fs::create_dir_all(&dir).map_err(io_err(&dir))?;
+        self.ensure_within_root(&dir)?;
+        let path = dir.join(format!("index-{repository_id}.lock"));
+        match lock_file(&path, Duration::ZERO)? {
+            Some(file) => Ok(IndexLock { _file: file }),
+            None => Err(WorkspaceError::IndexInProgress {
+                repository: repository_id.to_owned(),
+            }),
         }
     }
 
@@ -468,6 +500,23 @@ mod tests {
             .unwrap();
         assert!(matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
         drop(held);
+        assert!(file.try_lock().is_ok());
+    }
+
+    #[test]
+    fn index_lock_is_per_repository_and_exclusive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        let a = layout.lock_index("a").unwrap();
+        let _b = layout.lock_index("b").unwrap();
+        // A second handle contends for the same lock file.
+        let file = OpenOptions::new()
+            .write(true)
+            .open(layout.state_dir().join("locks/index-a.lock"))
+            .unwrap();
+        assert!(matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        drop(a);
         assert!(file.try_lock().is_ok());
     }
 

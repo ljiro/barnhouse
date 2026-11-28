@@ -17,6 +17,8 @@ pub enum ErrorKind {
     NotFound,
     AlreadyExists,
     Git,
+    /// Another process holds a required lock.
+    Busy,
     Storage,
     Io,
     Internal,
@@ -31,6 +33,7 @@ impl ErrorKind {
             ErrorKind::NotFound => "not_found",
             ErrorKind::AlreadyExists => "already_exists",
             ErrorKind::Git => "git",
+            ErrorKind::Busy => "busy",
             ErrorKind::Storage => "storage",
             ErrorKind::Io => "io",
             ErrorKind::Internal => "internal",
@@ -98,6 +101,7 @@ impl AppError {
                 WorkspaceError::Locked { .. } | WorkspaceError::ConcurrentModification { .. } => {
                     ErrorKind::Io
                 }
+                WorkspaceError::IndexInProgress { .. } => ErrorKind::Busy,
                 WorkspaceError::NotADirectory { .. }
                 | WorkspaceError::NonUtf8 { .. }
                 | WorkspaceError::Escape { .. } => ErrorKind::InvalidInput,

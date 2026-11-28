@@ -21,6 +21,8 @@ pub enum Exit {
     NotFound = 9,
     /// Git is unavailable or a Git command failed.
     Git = 10,
+    /// Another Barnhouse process holds a required lock.
+    Busy = 11,
 }
 
 impl From<Exit> for ExitCode {
@@ -36,6 +38,7 @@ pub fn for_error(err: &AppError) -> Exit {
         ErrorKind::NotAWorkspace => Exit::NotAWorkspace,
         ErrorKind::NotFound => Exit::NotFound,
         ErrorKind::Git => Exit::Git,
+        ErrorKind::Busy => Exit::Busy,
         ErrorKind::AlreadyExists => Exit::AlreadyExists,
         ErrorKind::Storage => Exit::Storage,
         ErrorKind::Io => Exit::Io,
