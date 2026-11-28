@@ -1,0 +1,620 @@
+//! Repository service: register, unregister, list and inspect repositories.
+//!
+//! Source of truth: `[[repositories]]` in `config.toml` (human-editable).
+//! The database holds observed operational state (branch, head, remote,
+//! availability) and is reconciled with the configuration on every
+//! read-write operation. `config.toml` is written last and is the commit
+//! point of a registration change.
+//!
+//! Barnhouse never modifies a registered repository's files.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use barnhouse_config::{self as config, Config, RepositoryEntry};
+use barnhouse_domain::ports::{
+    GitError, GitInspector, OpenMode, RepositoryStore, StoreError, StoreProvider,
+};
+use barnhouse_domain::{
+    Event, EventType, GitSnapshot, Repository, RepositoryId, RepositoryStatus, WorkspaceId,
+};
+use barnhouse_shared::{Slug, Timestamp};
+use barnhouse_workspace::{PathScope, WorkspaceLayout};
+use serde::Serialize;
+
+use crate::error::{AppError, AppResult};
+use crate::workspace::{Check, CheckStatus};
+
+#[derive(Debug, Clone, Default)]
+pub struct RegisterRepository {
+    /// Path to the repository (or any directory inside it).
+    pub path: PathBuf,
+    /// Repository ID; derived from the directory name when absent.
+    pub id: Option<String>,
+    pub role: Option<String>,
+    pub languages: Vec<String>,
+}
+
+/// Configuration plus observed state for one repository.
+#[derive(Debug, Clone, Serialize)]
+pub struct RepositoryView {
+    pub id: String,
+    pub name: String,
+    /// Path exactly as written in `config.toml`.
+    pub config_path: String,
+    /// Resolved absolute path.
+    pub path: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    pub languages: Vec<String>,
+    pub status: RepositoryStatus,
+    /// Live Git state, when the repository could be inspected.
+    pub git: Option<GitSnapshot>,
+    pub indexed_commit: Option<String>,
+    pub registered_at: Option<Timestamp>,
+    pub last_inspected_at: Option<Timestamp>,
+    /// Human-readable explanation when the repository is not healthy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RegisteredRepository {
+    pub repository: RepositoryView,
+    pub warnings: Vec<String>,
+}
+
+/// Repository use cases shared by all adapters.
+pub trait RepositoryService {
+    fn register(
+        &self,
+        layout: &WorkspaceLayout,
+        request: RegisterRepository,
+    ) -> AppResult<RegisteredRepository>;
+    /// Remove a registration. Repository files are never touched; the record
+    /// is kept with status `unregistered`.
+    fn unregister(&self, layout: &WorkspaceLayout, id: &str) -> AppResult<RepositoryView>;
+    /// All registered repositories with live Git state.
+    fn list(&self, layout: &WorkspaceLayout) -> AppResult<Vec<RepositoryView>>;
+    fn status(&self, layout: &WorkspaceLayout, id: &str) -> AppResult<RepositoryView>;
+    /// Read-only health checks for `doctor`.
+    fn checks(&self, layout: &WorkspaceLayout) -> Vec<Check>;
+}
+
+#[derive(Debug, Clone)]
+pub struct LocalRepositoryService<P, G> {
+    stores: P,
+    git: G,
+}
+
+impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
+    pub fn new(stores: P, git: G) -> Self {
+        Self { stores, git }
+    }
+}
+
+/// Resolve a configured repository path (relative to the workspace root or absolute).
+fn resolve_entry_path(layout: &WorkspaceLayout, entry: &RepositoryEntry) -> PathBuf {
+    let raw = Path::new(&entry.path);
+    let joined = if raw.is_absolute() {
+        raw.to_owned()
+    } else {
+        layout.root().join(raw)
+    };
+    std::fs::canonicalize(&joined).unwrap_or(joined)
+}
+
+/// Result of inspecting a configured repository.
+struct Observation {
+    path: PathBuf,
+    status: RepositoryStatus,
+    git: Option<GitSnapshot>,
+    problem: Option<String>,
+}
+
+fn workspace_id(cfg: &Config) -> AppResult<WorkspaceId> {
+    WorkspaceId::new(cfg.workspace.id.clone()).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+fn dir_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+/// Describe how `candidate` overlaps an existing repository path, if it does.
+fn overlap(candidate: &Path, existing: &Path) -> Option<&'static str> {
+    if candidate == existing {
+        Some("is the same directory as")
+    } else if candidate.starts_with(existing) {
+        Some("is nested inside")
+    } else if existing.starts_with(candidate) {
+        Some("contains")
+    } else {
+        None
+    }
+}
+
+impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
+    fn open(&self, layout: &WorkspaceLayout, cfg: &Config, mode: OpenMode) -> AppResult<P::Store> {
+        self.stores
+            .open(&layout.database_path(cfg), mode)
+            .map_err(|e| {
+                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+            })
+    }
+
+    fn observe(&self, layout: &WorkspaceLayout, entry: &RepositoryEntry) -> AppResult<Observation> {
+        let path = resolve_entry_path(layout, entry);
+        if !path.is_dir() {
+            return Ok(Observation {
+                problem: Some(format!("{} does not exist", path.display())),
+                path,
+                status: RepositoryStatus::Missing,
+                git: None,
+            });
+        }
+        let not_git = |path: PathBuf, msg: String| Observation {
+            path,
+            status: RepositoryStatus::NotGit,
+            git: None,
+            problem: Some(msg),
+        };
+        match self.git.discover_root(&path) {
+            Ok(root) if root == path => match self.git.inspect(&root) {
+                Ok(snapshot) => Ok(Observation {
+                    path,
+                    status: RepositoryStatus::Active,
+                    git: Some(snapshot),
+                    problem: None,
+                }),
+                Err(GitError::NotInstalled) => Err(GitError::NotInstalled.into()),
+                Err(e) => Ok(Observation {
+                    path,
+                    status: RepositoryStatus::Active,
+                    git: None,
+                    problem: Some(e.to_string()),
+                }),
+            },
+            Ok(root) => Ok(not_git(
+                path,
+                format!("not a repository root (it is inside {})", root.display()),
+            )),
+            Err(e @ (GitError::NotARepository { .. } | GitError::Bare { .. })) => {
+                Ok(not_git(path, e.to_string()))
+            }
+            Err(GitError::NotInstalled) => Err(GitError::NotInstalled.into()),
+            Err(e) => Ok(Observation {
+                path,
+                status: RepositoryStatus::Active,
+                git: None,
+                problem: Some(e.to_string()),
+            }),
+        }
+    }
+
+    fn record(
+        ws: &WorkspaceId,
+        entry: &RepositoryEntry,
+        obs: &Observation,
+        prior: Option<&Repository>,
+    ) -> AppResult<Repository> {
+        let now = Timestamp::now();
+        let id =
+            RepositoryId::new(entry.id.clone()).map_err(|e| AppError::Internal(e.to_string()))?;
+        let git = obs.git.as_ref();
+        let keep = |new: Option<String>, old: Option<&String>| {
+            if git.is_some() { new } else { old.cloned() }
+        };
+        Ok(Repository {
+            id,
+            workspace_id: ws.clone(),
+            name: dir_name(&obs.path),
+            path: obs.path.clone(),
+            remote_url: keep(
+                git.and_then(|g| g.primary_remote_url().map(str::to_owned)),
+                prior.and_then(|p| p.remote_url.as_ref()),
+            ),
+            default_branch: keep(
+                git.and_then(|g| g.default_branch.clone()),
+                prior.and_then(|p| p.default_branch.as_ref()),
+            ),
+            current_branch: keep(
+                git.and_then(|g| g.branch.clone()),
+                prior.and_then(|p| p.current_branch.as_ref()),
+            ),
+            head_commit: keep(
+                git.and_then(|g| g.head_commit.clone()),
+                prior.and_then(|p| p.head_commit.as_ref()),
+            ),
+            indexed_commit: prior.and_then(|p| p.indexed_commit.clone()),
+            status: obs.status,
+            created_at: prior.map_or(now, |p| p.created_at),
+            updated_at: now,
+            last_inspected_at: if git.is_some() {
+                Some(now)
+            } else {
+                prior.and_then(|p| p.last_inspected_at)
+            },
+        })
+    }
+
+    fn view(
+        entry: &RepositoryEntry,
+        obs: Observation,
+        record: Option<&Repository>,
+    ) -> RepositoryView {
+        RepositoryView {
+            id: entry.id.clone(),
+            name: dir_name(&obs.path),
+            config_path: entry.path.clone(),
+            path: obs.path,
+            role: entry.role.clone(),
+            languages: entry.languages.clone(),
+            status: obs.status,
+            git: obs.git,
+            indexed_commit: record.and_then(|r| r.indexed_commit.clone()),
+            registered_at: record.map(|r| r.created_at),
+            last_inspected_at: record.and_then(|r| r.last_inspected_at),
+            problem: obs.problem,
+        }
+    }
+
+    /// Mark DB rows that are no longer in the configuration as unregistered.
+    fn reconcile_removed(&self, store: &P::Store, ws: &WorkspaceId, cfg: &Config) -> AppResult<()> {
+        let configured: HashSet<&str> = cfg.repositories.iter().map(|r| r.id.as_str()).collect();
+        for mut repo in store.list_repositories(ws)? {
+            if repo.status != RepositoryStatus::Unregistered
+                && !configured.contains(repo.id.as_str())
+            {
+                repo.status = RepositoryStatus::Unregistered;
+                repo.updated_at = Timestamp::now();
+                let event = Event::new(
+                    ws.clone(),
+                    EventType::RepositoryUnregistered,
+                    serde_json::json!({ "repository_id": repo.id, "reason": "removed_from_config" }),
+                );
+                store.upsert_repository(&repo, Some(&event))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Inspect one configured repository and persist the observation.
+    fn refresh_entry(
+        &self,
+        layout: &WorkspaceLayout,
+        store: &P::Store,
+        ws: &WorkspaceId,
+        entry: &RepositoryEntry,
+    ) -> AppResult<RepositoryView> {
+        let mut obs = self.observe(layout, entry)?;
+        let id =
+            RepositoryId::new(entry.id.clone()).map_err(|e| AppError::Internal(e.to_string()))?;
+        let prior = store.get_repository(&id)?;
+        let record = Self::record(ws, entry, &obs, prior.as_ref())?;
+        match store.upsert_repository(&record, None) {
+            Ok(()) => Ok(Self::view(entry, obs, Some(&record))),
+            Err(StoreError::Conflict(msg)) => {
+                obs.problem = Some(format!("{msg}; fix the duplicate entry in config.toml"));
+                Ok(Self::view(entry, obs, prior.as_ref()))
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
+impl<P: StoreProvider, G: GitInspector> RepositoryService for LocalRepositoryService<P, G> {
+    #[tracing::instrument(name = "barnhouse.repository.register", skip_all)]
+    fn register(
+        &self,
+        layout: &WorkspaceLayout,
+        request: RegisterRepository,
+    ) -> AppResult<RegisteredRepository> {
+        let mut warnings = Vec::new();
+
+        // Resolve and validate the target before taking any locks.
+        let input = std::fs::canonicalize(&request.path).map_err(|e| {
+            AppError::InvalidInput(format!("cannot access {}: {e}", request.path.display()))
+        })?;
+        if !input.is_dir() {
+            return Err(AppError::InvalidInput(format!(
+                "{} is not a directory",
+                input.display()
+            )));
+        }
+        let root = self.git.discover_root(&input)?;
+        if root != input {
+            warnings.push(format!(
+                "{} is inside a repository; registering its root {}",
+                input.display(),
+                root.display()
+            ));
+        }
+        if layout.root().starts_with(&root) {
+            return Err(AppError::InvalidInput(format!(
+                "{} contains the workspace root; register the repositories inside the workspace instead",
+                root.display()
+            )));
+        }
+        if root.starts_with(layout.state_dir()) || root.starts_with(layout.context_dir()) {
+            return Err(AppError::InvalidInput(format!(
+                "{} is inside Barnhouse-managed directories",
+                root.display()
+            )));
+        }
+        let root_str = root.to_str().ok_or_else(|| {
+            AppError::InvalidInput(format!("{} is not valid UTF-8", root.display()))
+        })?;
+
+        let id = match &request.id {
+            Some(id) => RepositoryId::new(id.clone()).map_err(|e| {
+                AppError::InvalidInput(format!("invalid repository id `{id}`: {e}"))
+            })?,
+            None => {
+                let name = dir_name(&root);
+                RepositoryId::from_slug(Slug::suggest_from(&name).ok_or_else(|| {
+                    AppError::InvalidInput(format!("cannot derive an id from `{name}`; pass --id"))
+                })?)
+            }
+        };
+
+        let lock = layout.lock_config()?;
+        let original = layout.read_config_text()?;
+        let cfg = config::parse(&original, &layout.config_path())?;
+        let ws = workspace_id(&cfg)?;
+
+        if cfg.repositories.iter().any(|r| r.id == id.as_str()) {
+            return Err(AppError::AlreadyExists(format!(
+                "repository `{id}` is already registered"
+            )));
+        }
+        for existing in &cfg.repositories {
+            let other = resolve_entry_path(layout, existing);
+            if let Some(how) = overlap(&root, &other) {
+                return Err(AppError::AlreadyExists(format!(
+                    "{} {how} registered repository `{}` ({})",
+                    root.display(),
+                    existing.id,
+                    other.display()
+                )));
+            }
+        }
+
+        let scope = PathScope::new(layout.root()).map_err(|e| AppError::Internal(e.to_string()))?;
+        let config_path = match scope.relative(&root) {
+            Some(rel) => format!("./{rel}"),
+            None => root_str.to_owned(),
+        };
+        let entry = RepositoryEntry {
+            id: id.to_string(),
+            path: config_path,
+            role: request.role.clone(),
+            languages: request.languages.clone(),
+        };
+        // Validate the edited configuration before touching any state.
+        let (new_text, new_cfg) =
+            config::edit::add_repository(&original, &layout.config_path(), &entry)?;
+
+        let snapshot = self.git.inspect(&root)?;
+        let store = self.open(layout, &cfg, OpenMode::ExistingOnly)?;
+        self.reconcile_removed(&store, &ws, &cfg)?;
+        let prior = store.get_repository(&id)?;
+        let obs = Observation {
+            path: root.clone(),
+            status: RepositoryStatus::Active,
+            git: Some(snapshot),
+            problem: None,
+        };
+        let record = Self::record(&ws, &entry, &obs, prior.as_ref())?;
+        let event = Event::new(
+            ws.clone(),
+            EventType::RepositoryRegistered,
+            serde_json::json!({ "repository_id": id, "path": entry.path }),
+        );
+        store.upsert_repository(&record, Some(&event))?;
+
+        // Commit point.
+        layout.replace_config(&lock, &original, &new_text)?;
+        drop(lock);
+        debug_assert!(new_cfg.repositories.iter().any(|r| r.id == id.as_str()));
+        tracing::info!(repository = %id, "repository registered");
+
+        Ok(RegisteredRepository {
+            repository: Self::view(&entry, obs, Some(&record)),
+            warnings,
+        })
+    }
+
+    #[tracing::instrument(name = "barnhouse.repository.unregister", skip_all, fields(id))]
+    fn unregister(&self, layout: &WorkspaceLayout, id: &str) -> AppResult<RepositoryView> {
+        let lock = layout.lock_config()?;
+        let original = layout.read_config_text()?;
+        let cfg = config::parse(&original, &layout.config_path())?;
+        let ws = workspace_id(&cfg)?;
+        let entry = cfg
+            .repositories
+            .iter()
+            .find(|r| r.id == id)
+            .cloned()
+            .ok_or_else(|| AppError::NotFound(format!("repository `{id}` is not registered")))?;
+        let (new_text, _) = config::edit::remove_repository(&original, &layout.config_path(), id)?
+            .ok_or_else(|| AppError::NotFound(format!("repository `{id}` is not registered")))?;
+
+        // Commit point first: config no longer lists the repository.
+        layout.replace_config(&lock, &original, &new_text)?;
+        drop(lock);
+
+        let store = self.open(layout, &cfg, OpenMode::ExistingOnly)?;
+        let rid = RepositoryId::new(id).map_err(|e| AppError::Internal(e.to_string()))?;
+        let prior = store.get_repository(&rid)?;
+        let obs = Observation {
+            path: resolve_entry_path(layout, &entry),
+            status: RepositoryStatus::Unregistered,
+            git: None,
+            problem: None,
+        };
+        let record = Self::record(&ws, &entry, &obs, prior.as_ref())?;
+        let event = Event::new(
+            ws,
+            EventType::RepositoryUnregistered,
+            serde_json::json!({ "repository_id": id, "reason": "user_request" }),
+        );
+        store.upsert_repository(&record, Some(&event))?;
+        tracing::info!(repository = %id, "repository unregistered");
+        Ok(Self::view(&entry, obs, Some(&record)))
+    }
+
+    fn list(&self, layout: &WorkspaceLayout) -> AppResult<Vec<RepositoryView>> {
+        let cfg = config::load(&layout.config_path())?;
+        let ws = workspace_id(&cfg)?;
+        let store = self.open(layout, &cfg, OpenMode::ExistingOnly)?;
+        self.reconcile_removed(&store, &ws, &cfg)?;
+        cfg.repositories
+            .iter()
+            .map(|entry| self.refresh_entry(layout, &store, &ws, entry))
+            .collect()
+    }
+
+    fn status(&self, layout: &WorkspaceLayout, id: &str) -> AppResult<RepositoryView> {
+        let cfg = config::load(&layout.config_path())?;
+        let ws = workspace_id(&cfg)?;
+        let entry = cfg
+            .repositories
+            .iter()
+            .find(|r| r.id == id)
+            .ok_or_else(|| AppError::NotFound(format!("repository `{id}` is not registered")))?;
+        let store = self.open(layout, &cfg, OpenMode::ExistingOnly)?;
+        self.refresh_entry(layout, &store, &ws, entry)
+    }
+
+    fn checks(&self, layout: &WorkspaceLayout) -> Vec<Check> {
+        use CheckStatus::{Fail, Pass, Warn};
+        let mut checks = Vec::new();
+        let Ok(cfg) = config::load(&layout.config_path()) else {
+            return checks;
+        };
+
+        match self.git.version() {
+            Ok(v) => checks.push(Check::new("git.available", Pass, v)),
+            Err(e) => {
+                let status = if cfg.repositories.is_empty() {
+                    Warn
+                } else {
+                    Fail
+                };
+                checks.push(Check::new("git.available", status, e.to_string()));
+                return checks;
+            }
+        }
+
+        if cfg.repositories.is_empty() {
+            checks.push(Check::new(
+                "repositories.paths",
+                Pass,
+                "no repositories registered",
+            ));
+            return checks;
+        }
+
+        let resolved: Vec<(&RepositoryEntry, PathBuf)> = cfg
+            .repositories
+            .iter()
+            .map(|e| (e, resolve_entry_path(layout, e)))
+            .collect();
+
+        let mut overlaps = Vec::new();
+        for (i, (a, pa)) in resolved.iter().enumerate() {
+            for (b, pb) in &resolved[i + 1..] {
+                if let Some(how) = overlap(pa, pb) {
+                    overlaps.push(format!("`{}` {how} `{}`", a.id, b.id));
+                }
+            }
+        }
+        if overlaps.is_empty() {
+            checks.push(Check::new(
+                "repositories.overlap",
+                Pass,
+                "no overlapping repositories",
+            ));
+        } else {
+            checks.push(Check::new(
+                "repositories.overlap",
+                Fail,
+                overlaps.join("; "),
+            ));
+        }
+
+        let mut problems = Vec::new();
+        for (entry, path) in &resolved {
+            if !path.is_dir() {
+                problems.push(format!("`{}`: {} does not exist", entry.id, path.display()));
+                continue;
+            }
+            match self.git.discover_root(path) {
+                Ok(root) if root == *path => {}
+                Ok(root) => problems.push(format!(
+                    "`{}`: not a repository root (inside {})",
+                    entry.id,
+                    root.display()
+                )),
+                Err(e) => problems.push(format!("`{}`: {e}", entry.id)),
+            }
+        }
+        if problems.is_empty() {
+            checks.push(Check::new(
+                "repositories.paths",
+                Pass,
+                format!("{} repositories reachable", resolved.len()),
+            ));
+        } else {
+            checks.push(Check::new("repositories.paths", Warn, problems.join("; ")));
+        }
+
+        let records = self
+            .stores
+            .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+            .map_err(AppError::from)
+            .and_then(|store| {
+                let ws = workspace_id(&cfg)?;
+                Ok(store.list_repositories(&ws)?)
+            });
+        match records {
+            Ok(rows) => {
+                let by_id: HashMap<&str, &Repository> =
+                    rows.iter().map(|r| (r.id.as_str(), r)).collect();
+                let unsynced: Vec<&str> = resolved
+                    .iter()
+                    .filter(|(e, p)| {
+                        by_id.get(e.id.as_str()).is_none_or(|r| {
+                            r.status == RepositoryStatus::Unregistered || r.path != *p
+                        })
+                    })
+                    .map(|(e, _)| e.id.as_str())
+                    .collect();
+                if unsynced.is_empty() {
+                    checks.push(Check::new(
+                        "repositories.records",
+                        Pass,
+                        "database records match config.toml",
+                    ));
+                } else {
+                    checks.push(Check::new(
+                        "repositories.records",
+                        Warn,
+                        format!(
+                            "records out of date for {}; run `barnhouse repo list` to refresh",
+                            unsynced.join(", ")
+                        ),
+                    ));
+                }
+            }
+            Err(e) => checks.push(Check::new("repositories.records", Fail, e.to_string())),
+        }
+        checks
+    }
+}
+
+#[cfg(test)]
+#[path = "repository_tests.rs"]
+mod tests;

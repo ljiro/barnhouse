@@ -95,6 +95,7 @@ dependencies = [
  "barnhouse-config",
  "barnhouse-database",
  "barnhouse-domain",
+ "barnhouse-repositories",
  "barnhouse-shared",
  "barnhouse-workspace",
  "serde",
