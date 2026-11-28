@@ -1,0 +1,20 @@
+[package]
+name = "barnhouse-parsers"
+description = "Language detection and Tree-sitter based structural extraction"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+barnhouse-domain.workspace = true
+blake3.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tree-sitter.workspace = true
+tree-sitter-javascript.workspace = true
+tree-sitter-typescript.workspace = true
+
+[lints]
+workspace = true

@@ -10,6 +10,7 @@ members = [
     "crates/barnhouse-observability",
     "crates/barnhouse-application",
     "crates/barnhouse-repositories",
+    "crates/barnhouse-parsers",
 ]
 
 [workspace.package]
@@ -29,6 +30,7 @@ barnhouse-database = { path = "crates/barnhouse-database" }
 barnhouse-observability = { path = "crates/barnhouse-observability" }
 barnhouse-application = { path = "crates/barnhouse-application" }
 barnhouse-repositories = { path = "crates/barnhouse-repositories" }
+barnhouse-parsers = { path = "crates/barnhouse-parsers" }
 
 # External crates (pinned to compatible minor versions; Cargo.lock pins exact)
 blake3 = "1.8.8"
@@ -41,6 +43,9 @@ thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
 toml = "1.2.3"
 toml_edit = "0.25.21"
+tree-sitter = "0.27.2"
+tree-sitter-javascript = "0.25.0"
+tree-sitter-typescript = "0.23.2"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
 wait-timeout = "0.2.1"
