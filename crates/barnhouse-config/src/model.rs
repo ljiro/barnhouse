@@ -16,10 +16,15 @@ pub struct Config {
     pub storage: StorageConfig,
     #[serde(default)]
     pub indexing: IndexingConfig,
-    #[serde(default)]
-    pub context: ContextConfig,
-    #[serde(default)]
-    pub orchestration: OrchestrationConfig,
+    /// Context compilation settings. **Not used yet**: accepted for forward
+    /// compatibility and reported as a warning. Omitted from new configs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<ContextConfig>,
+    /// **Deprecated**: Barnhouse no longer orchestrates agents or merges.
+    /// Parsed and ignored with a warning; removed in configuration version 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("deprecated" = true))]
+    pub orchestration: Option<OrchestrationConfig>,
     /// Registered repositories. Paths may be relative to the workspace root or absolute.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<RepositoryEntry>,
@@ -64,7 +69,9 @@ impl Default for StorageConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, default)]
 pub struct IndexingConfig {
+    /// Indexing is always incremental; `false` is not supported (use `barnhouse index --full`).
     pub incremental: bool,
+    /// File watching (daemon). **Not implemented yet**; `true` produces a warning.
     pub watch_files: bool,
     /// Upper bound on concurrent parser workers (1–64).
     pub max_parallel_parsers: u32,
@@ -78,7 +85,7 @@ impl Default for IndexingConfig {
     fn default() -> Self {
         Self {
             incremental: true,
-            watch_files: true,
+            watch_files: false,
             max_parallel_parsers: 4,
             max_file_size_bytes: 2_000_000,
             ignore: [
@@ -164,8 +171,8 @@ impl Config {
             },
             storage: StorageConfig::default(),
             indexing: IndexingConfig::default(),
-            context: ContextConfig::default(),
-            orchestration: OrchestrationConfig::default(),
+            context: None,
+            orchestration: None,
             repositories: Vec::new(),
         }
     }

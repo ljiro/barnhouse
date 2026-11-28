@@ -101,27 +101,29 @@ impl Config {
             }
         }
 
-        let cx = &self.context;
-        if cx.max_token_budget == 0 {
-            push("context.max_token_budget", "must be greater than 0".into());
-        }
-        if cx.default_token_budget == 0 {
-            push(
-                "context.default_token_budget",
-                "must be greater than 0".into(),
-            );
-        } else if cx.default_token_budget > cx.max_token_budget {
-            push(
-                "context.default_token_budget",
-                format!(
-                    "({}) must not exceed context.max_token_budget ({})",
-                    cx.default_token_budget, cx.max_token_budget
-                ),
-            );
+        if let Some(cx) = &self.context {
+            if cx.max_token_budget == 0 {
+                push("context.max_token_budget", "must be greater than 0".into());
+            }
+            if cx.default_token_budget == 0 {
+                push(
+                    "context.default_token_budget",
+                    "must be greater than 0".into(),
+                );
+            } else if cx.default_token_budget > cx.max_token_budget {
+                push(
+                    "context.default_token_budget",
+                    format!(
+                        "({}) must not exceed context.max_token_budget ({})",
+                        cx.default_token_budget, cx.max_token_budget
+                    ),
+                );
+            }
         }
 
-        let or = &self.orchestration;
-        if or.max_parallel_agents == 0 || or.max_parallel_agents > MAX_AGENTS {
+        if let Some(or) = &self.orchestration
+            && (or.max_parallel_agents == 0 || or.max_parallel_agents > MAX_AGENTS)
+        {
             push(
                 "orchestration.max_parallel_agents",
                 format!(
@@ -176,6 +178,40 @@ impl Config {
             }
         }
 
+        out
+    }
+}
+
+impl Config {
+    /// Settings that are accepted but deprecated or not implemented yet.
+    /// These never make a configuration invalid.
+    pub fn warnings(&self) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        if self.orchestration.is_some() {
+            out.push(Diagnostic::new(
+                "orchestration",
+                "deprecated and ignored: Barnhouse does not orchestrate agents or merges; \
+                 remove this section (it will be rejected in configuration version 2)",
+            ));
+        }
+        if self.context.is_some() {
+            out.push(Diagnostic::new(
+                "context",
+                "not used yet: context compilation is not implemented; settings are ignored",
+            ));
+        }
+        if self.indexing.watch_files {
+            out.push(Diagnostic::new(
+                "indexing.watch_files",
+                "not implemented yet: indexing runs on demand (`barnhouse index`); setting ignored",
+            ));
+        }
+        if !self.indexing.incremental {
+            out.push(Diagnostic::new(
+                "indexing.incremental",
+                "not supported: indexing is always incremental; use `barnhouse index --full` to rebuild",
+            ));
+        }
         out
     }
 }

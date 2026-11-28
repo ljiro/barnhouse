@@ -72,8 +72,9 @@ fn minimal_config_gets_safe_defaults() {
     )
     .unwrap();
     assert_eq!(cfg.storage, StorageConfig::default());
-    assert!(cfg.orchestration.require_merge_approval);
-    assert!(cfg.orchestration.require_plan_approval);
+    assert!(cfg.orchestration.is_none());
+    assert!(cfg.context.is_none());
+    assert!(cfg.warnings().is_empty(), "{:?}", cfg.warnings());
 }
 
 #[test]
@@ -200,4 +201,38 @@ fn committed_json_schema_is_current() {
         committed, generated,
         "schemas/config.v1.schema.json is stale; rerun with BARNHOUSE_UPDATE_SCHEMAS=1"
     );
+}
+
+#[test]
+fn legacy_sections_parse_with_warnings() {
+    let cfg = parse(SPEC_EXAMPLE, origin()).unwrap();
+    let warnings = cfg.warnings();
+    let keys: Vec<&str> = warnings.iter().map(|d| d.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        vec!["orchestration", "context", "indexing.watch_files"]
+    );
+    // Re-serialization keeps the user's sections (configs are never pruned silently).
+    let back = parse(&to_toml_string(&cfg).unwrap(), origin()).unwrap();
+    assert!(back.orchestration.is_some() && back.context.is_some());
+}
+
+#[test]
+fn new_configs_have_no_warnings_or_legacy_sections() {
+    let cfg = Config::new(&Slug::new("dev").unwrap(), "Dev");
+    let text = to_toml_string(&cfg).unwrap();
+    assert!(!text.contains("[orchestration]"));
+    assert!(!text.contains("[context]"));
+    assert!(text.contains("watch_files = false"));
+    assert!(cfg.warnings().is_empty());
+}
+
+#[test]
+fn incremental_false_warns() {
+    let cfg = parse(
+        "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n[indexing]\nincremental = false\n",
+        origin(),
+    )
+    .unwrap();
+    assert_eq!(cfg.warnings()[0].key, "indexing.incremental");
 }

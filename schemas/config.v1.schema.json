@@ -46,6 +46,7 @@
         },
         "incremental": {
           "default": true,
+          "description": "Indexing is always incremental; `false` is not supported (use `barnhouse index --full`).",
           "type": "boolean"
         },
         "max_file_size_bytes": {
@@ -63,7 +64,8 @@
           "type": "integer"
         },
         "watch_files": {
-          "default": true,
+          "default": false,
+          "description": "File watching (daemon). **Not implemented yet**; `true` produces a warning.",
           "type": "boolean"
         }
       },
@@ -175,12 +177,15 @@
   "description": "Root of `.barnhouse/config.toml`.",
   "properties": {
     "context": {
-      "$ref": "#/$defs/ContextConfig",
-      "default": {
-        "default_token_budget": 8000,
-        "include_provenance": true,
-        "max_token_budget": 20000
-      }
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ContextConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Context compilation settings. **Not used yet**: accepted for forward\ncompatibility and reported as a warning. Omitted from new configs."
     },
     "indexing": {
       "$ref": "#/$defs/IndexingConfig",
@@ -198,16 +203,20 @@
         "incremental": true,
         "max_file_size_bytes": 2000000,
         "max_parallel_parsers": 4,
-        "watch_files": true
+        "watch_files": false
       }
     },
     "orchestration": {
-      "$ref": "#/$defs/OrchestrationConfig",
-      "default": {
-        "max_parallel_agents": 2,
-        "require_merge_approval": true,
-        "require_plan_approval": true
-      }
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OrchestrationConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "deprecated": true,
+      "description": "**Deprecated**: Barnhouse no longer orchestrates agents or merges.\nParsed and ignored with a warning; removed in configuration version 2."
     },
     "repositories": {
       "description": "Registered repositories. Paths may be relative to the workspace root or absolute.",
