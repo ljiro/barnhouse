@@ -69,6 +69,18 @@ impl SqliteStore {
                 .map_err(backend)?;
             conn.pragma_update(None, "synchronous", "FULL")
                 .map_err(backend)?;
+            if exists {
+                let status = migrations::status(&conn)?;
+                if status.current_version > 0 && status.current_version < migrations::LATEST_VERSION
+                {
+                    crate::backup::pre_migration_backup(
+                        &conn,
+                        path,
+                        status.current_version,
+                        migrations::LATEST_VERSION,
+                    )?;
+                }
+            }
             let applied = migrations::migrate(&mut conn)?;
             if !applied.is_empty() {
                 tracing::info!(?applied, db = %path.display(), "database migrated");

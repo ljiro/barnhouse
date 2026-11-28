@@ -187,6 +187,31 @@ pub trait IndexStore {
     fn snapshot_paths(&self, snapshot: &barnhouse_shared::Uid) -> Result<Vec<String>, StoreError>;
 }
 
+/// Result of restoring a database from a backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RestoreOutcome {
+    /// Copy of the database as it was before the restore, if one existed.
+    pub pre_restore_backup: Option<PathBuf>,
+    /// Schema version of the restored backup (before any pending migrations).
+    pub restored_schema_version: u32,
+}
+
+/// Consistent backup and restore of a store's database file.
+pub trait DatabaseMaintenance {
+    /// Write a consistent copy of `database` to `destination`, which must not
+    /// exist. Returns the size of the copy in bytes.
+    fn backup(&self, database: &Path, destination: &Path) -> Result<u64, StoreError>;
+
+    /// Validate a backup without modifying it: integrity, known migrations,
+    /// matching checksums, not newer than this build. Returns its workspaces.
+    fn inspect_backup(&self, source: &Path) -> Result<(SchemaStatus, Vec<Workspace>), StoreError>;
+
+    /// Replace `database` with the contents of `source` after validating it.
+    /// The current database is backed up first. Pending migrations are
+    /// applied afterwards (with their own pre-migration backup).
+    fn restore(&self, source: &Path, database: &Path) -> Result<RestoreOutcome, StoreError>;
+}
+
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
     type Store: WorkspaceStore + RepositoryStore + IndexStore;

@@ -1,0 +1,289 @@
+use std::path::{Path, PathBuf};
+
+use barnhouse_domain::ports::{
+    DatabaseMaintenance, OpenMode, RepositoryStore, StoreError, WorkspaceStore,
+};
+use barnhouse_domain::{
+    Event, EventType, Repository, RepositoryId, RepositoryStatus, Workspace, WorkspaceId,
+    WorkspaceName,
+};
+use barnhouse_shared::Timestamp;
+use rusqlite::{Connection, params};
+
+use super::BACKUP_DIR;
+use crate::migrations::{LATEST_VERSION, MIGRATIONS};
+use crate::{SqliteStore, SqliteStoreProvider};
+
+fn workspace(id: &str) -> Workspace {
+    let now = Timestamp::now();
+    Workspace {
+        id: WorkspaceId::new(id).unwrap(),
+        name: WorkspaceName::new("W").unwrap(),
+        root_path: PathBuf::from("/w"),
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+fn add_repo(store: &SqliteStore, ws: &WorkspaceId, id: &str) {
+    let now = Timestamp::now();
+    store
+        .upsert_repository(
+            &Repository {
+                id: RepositoryId::new(id).unwrap(),
+                workspace_id: ws.clone(),
+                name: id.into(),
+                path: PathBuf::from(format!("/w/{id}")),
+                remote_url: None,
+                default_branch: None,
+                current_branch: None,
+                head_commit: None,
+                indexed_commit: None,
+                status: RepositoryStatus::Active,
+                created_at: now,
+                updated_at: now,
+                last_inspected_at: None,
+            },
+            None,
+        )
+        .unwrap();
+}
+
+fn seeded(dir: &Path) -> PathBuf {
+    let db = dir.join("state/barnhouse.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    let store = SqliteStore::open(&db, OpenMode::CreateIfMissing).unwrap();
+    let ws = workspace("w");
+    store
+        .create_workspace(
+            &ws,
+            "{}",
+            &Event::new(
+                ws.id.clone(),
+                EventType::WorkspaceInitialized,
+                serde_json::json!({}),
+            ),
+        )
+        .unwrap();
+    add_repo(&store, &ws.id, "a");
+    db
+}
+
+fn repo_ids(db: &Path) -> Vec<String> {
+    let store = SqliteStore::open(db, OpenMode::ReadOnly).unwrap();
+    store
+        .list_repositories(&WorkspaceId::new("w").unwrap())
+        .unwrap()
+        .into_iter()
+        .map(|r| r.id.to_string())
+        .collect()
+}
+
+fn backups(db: &Path) -> Vec<PathBuf> {
+    let dir = db.parent().unwrap().join(BACKUP_DIR);
+    let mut out: Vec<PathBuf> = match std::fs::read_dir(dir) {
+        Ok(rd) => rd.map(|e| e.unwrap().path()).collect(),
+        Err(_) => Vec::new(),
+    };
+    out.sort();
+    out
+}
+
+fn schema_version(db: &Path) -> u32 {
+    let conn = Connection::open(db).unwrap();
+    conn.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+/// A database at an older schema version, built from the real migrations.
+fn database_at_version(path: &Path, version: u32) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let conn = Connection::open(path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL,
+             checksum TEXT NOT NULL, applied_at TEXT NOT NULL) STRICT;",
+    )
+    .unwrap();
+    for m in MIGRATIONS.iter().filter(|m| m.version <= version) {
+        conn.execute_batch(m.sql).unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations VALUES (?1, ?2, ?3, '2026-01-01T00:00:00.000Z')",
+            params![m.version, m.name, m.checksum()],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO workspaces VALUES ('w', 'W', '/w', '{}', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+        [],
+    )
+    .unwrap();
+}
+
+#[test]
+fn backup_is_consistent_and_never_overwrites() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = seeded(tmp.path());
+    let dest = tmp.path().join("copy.db");
+    let size = SqliteStoreProvider.backup(&db, &dest).unwrap();
+    assert!(size > 0);
+    // Data still in the WAL is included.
+    assert_eq!(repo_ids(&dest), vec!["a"]);
+    let err = SqliteStoreProvider.backup(&db, &dest).unwrap_err();
+    assert!(matches!(err, StoreError::Conflict(_)), "{err}");
+    assert!(matches!(
+        SqliteStoreProvider.backup(&tmp.path().join("missing.db"), &tmp.path().join("x.db")),
+        Err(StoreError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn pre_migration_backup_preserves_old_version() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("state/barnhouse.db");
+    database_at_version(&db, 2);
+    SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+
+    let found = backups(&db);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let name = found[0].file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        name.starts_with(&format!("pre-migration-v2-to-v{LATEST_VERSION}-")),
+        "{name}"
+    );
+    assert_eq!(schema_version(&found[0]), 2);
+    assert_eq!(schema_version(&db), LATEST_VERSION);
+    let store = SqliteStore::open(&db, OpenMode::ReadOnly).unwrap();
+    assert_eq!(
+        store.list_workspaces().unwrap().len(),
+        1,
+        "data survives migration"
+    );
+
+    // Already current: no further backups.
+    SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+    assert_eq!(backups(&db).len(), 1);
+}
+
+#[test]
+fn fresh_database_needs_no_backup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = seeded(tmp.path());
+    assert!(backups(&db).is_empty());
+}
+
+#[test]
+fn failed_backup_blocks_migration() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("state/barnhouse.db");
+    database_at_version(&db, 1);
+    // A file where the backup directory should be makes the backup fail.
+    std::fs::write(db.parent().unwrap().join(BACKUP_DIR), "not a dir").unwrap();
+    let err = SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap_err();
+    assert!(err.to_string().contains("refusing to migrate"), "{err}");
+    assert_eq!(schema_version(&db), 1, "database must be untouched");
+}
+
+#[test]
+fn inspect_backup_rejects_invalid_sources() {
+    let tmp = tempfile::tempdir().unwrap();
+    let junk = tmp.path().join("junk.db");
+    std::fs::write(&junk, "definitely not sqlite").unwrap();
+    assert!(SqliteStoreProvider.inspect_backup(&junk).is_err());
+
+    let empty = tmp.path().join("empty.db");
+    Connection::open(&empty)
+        .unwrap()
+        .execute_batch("CREATE TABLE t (x);")
+        .unwrap();
+    let err = SqliteStoreProvider.inspect_backup(&empty).unwrap_err();
+    assert!(
+        err.to_string().contains("not a Barnhouse database"),
+        "{err}"
+    );
+
+    let db = seeded(tmp.path());
+    let tampered = tmp.path().join("tampered.db");
+    SqliteStoreProvider.backup(&db, &tampered).unwrap();
+    Connection::open(&tampered)
+        .unwrap()
+        .execute(
+            "UPDATE schema_migrations SET checksum = 'x' WHERE version = 1",
+            [],
+        )
+        .unwrap();
+    assert!(matches!(
+        SqliteStoreProvider.inspect_backup(&tampered),
+        Err(StoreError::MigrationMismatch { .. })
+    ));
+
+    let newer = tmp.path().join("newer.db");
+    SqliteStoreProvider.backup(&db, &newer).unwrap();
+    Connection::open(&newer)
+        .unwrap()
+        .execute(
+            "INSERT INTO schema_migrations VALUES (999, 'future', 'c', 't')",
+            [],
+        )
+        .unwrap();
+    assert!(matches!(
+        SqliteStoreProvider.inspect_backup(&newer),
+        Err(StoreError::SchemaTooNew { .. })
+    ));
+
+    assert!(matches!(
+        SqliteStoreProvider.inspect_backup(&tmp.path().join("missing.db")),
+        Err(StoreError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn restore_round_trip_keeps_pre_restore_copy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = seeded(tmp.path());
+    let snapshot = tmp.path().join("snapshot.db");
+    SqliteStoreProvider.backup(&db, &snapshot).unwrap();
+
+    {
+        let store = SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+        add_repo(&store, &WorkspaceId::new("w").unwrap(), "b");
+    }
+    assert_eq!(repo_ids(&db), vec!["a", "b"]);
+
+    let outcome = SqliteStoreProvider.restore(&snapshot, &db).unwrap();
+    assert_eq!(outcome.restored_schema_version, LATEST_VERSION);
+    assert_eq!(repo_ids(&db), vec!["a"]);
+    let pre = outcome.pre_restore_backup.unwrap();
+    assert_eq!(
+        repo_ids(&pre),
+        vec!["a", "b"],
+        "state before restore is kept"
+    );
+
+    let err = SqliteStoreProvider.restore(&db, &db).unwrap_err();
+    assert!(matches!(err, StoreError::Conflict(_)));
+}
+
+#[test]
+fn restoring_an_older_backup_migrates_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = seeded(tmp.path());
+    let old = tmp.path().join("old/v2.db");
+    database_at_version(&old, 2);
+    let outcome = SqliteStoreProvider.restore(&old, &db).unwrap();
+    assert_eq!(outcome.restored_schema_version, 2);
+    assert_eq!(schema_version(&db), LATEST_VERSION);
+    assert!(
+        backups(&db).iter().any(|p| p
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("pre-migration-v2")),
+        "restored older schema is backed up before migrating"
+    );
+    // The original source is never modified.
+    assert_eq!(schema_version(&old), 2);
+}

@@ -10,9 +10,11 @@
 //! - `busy_timeout = 5000 ms`
 //! - `trusted_schema = OFF`
 
+mod backup;
 mod index_store;
 mod migrations;
 mod store;
 
+pub use backup::{BACKUP_DIR, automatic_backup_path};
 pub use migrations::{LATEST_VERSION, MIGRATIONS, Migration};
 pub use store::{SqliteStore, SqliteStoreProvider};
