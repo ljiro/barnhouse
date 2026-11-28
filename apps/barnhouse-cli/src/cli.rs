@@ -44,6 +44,9 @@ pub enum Command {
     /// Workspace commands.
     #[command(subcommand)]
     Workspace(WorkspaceCommand),
+    /// Repository registration and status.
+    #[command(subcommand)]
+    Repo(RepoCommand),
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -67,6 +70,39 @@ pub struct InitArgs {
 pub enum WorkspaceCommand {
     /// Show workspace identity, storage and schema status.
     Status,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RepoCommand {
+    /// Register a Git repository (its root is used if PATH is inside it).
+    Add(RepoAddArgs),
+    /// List registered repositories with live Git state.
+    List,
+    /// Show detailed status for one repository.
+    Status {
+        /// Repository ID.
+        repo: String,
+    },
+    /// Unregister a repository. Never touches the repository's files.
+    Remove {
+        /// Repository ID.
+        repo: String,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct RepoAddArgs {
+    /// Path to the repository.
+    pub path: PathBuf,
+    /// Repository ID. Defaults to the repository directory name.
+    #[arg(long)]
+    pub id: Option<String>,
+    /// Free-form role, e.g. "api-service".
+    #[arg(long)]
+    pub role: Option<String>,
+    /// Expected language (repeatable), e.g. --language typescript.
+    #[arg(long = "language", value_name = "LANGUAGE")]
+    pub languages: Vec<String>,
 }
 
 #[derive(Debug, Subcommand)]

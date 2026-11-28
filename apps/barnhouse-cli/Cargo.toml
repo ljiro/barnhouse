@@ -16,6 +16,7 @@ barnhouse-application.workspace = true
 barnhouse-config.workspace = true
 barnhouse-database.workspace = true
 barnhouse-observability.workspace = true
+barnhouse-repositories.workspace = true
 barnhouse-workspace.workspace = true
 clap.workspace = true
 serde.workspace = true

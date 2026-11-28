@@ -114,6 +114,7 @@ dependencies = [
  "barnhouse-config",
  "barnhouse-database",
  "barnhouse-observability",
+ "barnhouse-repositories",
  "barnhouse-workspace",
  "clap",
  "predicates",
