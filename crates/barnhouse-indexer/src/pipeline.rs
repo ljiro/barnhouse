@@ -313,6 +313,11 @@ fn run<S: IndexStore>(
     if let Some(e) = write_error {
         return Err(e.into());
     }
+    // A cancellation requested at any point before completion is honored:
+    // the snapshot is not switched even if all work happened to finish.
+    if cancel.is_cancelled() {
+        stop.cancel();
+    }
     counters.excluded = discovery.excluded_secrets;
     counters.deleted = (baseline.len() as u64).saturating_sub(found_in_baseline);
     Ok((counters, discovery.into(), stop.is_cancelled()))
