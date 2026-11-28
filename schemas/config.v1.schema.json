@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "ContextConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "default_token_budget": {
+          "default": 8000,
+          "description": "Default estimated-token budget for compiled context packets.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "include_provenance": {
+          "default": true,
+          "type": "boolean"
+        },
+        "max_token_budget": {
+          "default": 20000,
+          "description": "Hard ceiling for any requested budget.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "IndexingConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "ignore": {
+          "default": [
+            "node_modules",
+            "vendor",
+            "dist",
+            "build",
+            "coverage",
+            ".git",
+            ".next",
+            "target"
+          ],
+          "description": "Directory or file names excluded from discovery, in addition to repository ignore files.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "incremental": {
+          "default": true,
+          "type": "boolean"
+        },
+        "max_file_size_bytes": {
+          "default": 2000000,
+          "description": "Files larger than this are recorded but not parsed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_parallel_parsers": {
+          "default": 4,
+          "description": "Upper bound on concurrent parser workers (1–64).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "watch_files": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "OrchestrationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_parallel_agents": {
+          "default": 2,
+          "description": "Maximum concurrent implementation agents (1–8; v1 recommends 2).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "require_merge_approval": {
+          "default": true,
+          "type": "boolean"
+        },
+        "require_plan_approval": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "RepositoryEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Stable repository identifier (slug rules).",
+          "type": "string"
+        },
+        "languages": {
+          "description": "Languages expected in the repository (hints; detection is automatic).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "Repository path, relative to the workspace root or absolute.",
+          "type": "string"
+        },
+        "role": {
+          "description": "Free-form role, e.g. \"api-service\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "type": "object"
+    },
+    "StorageConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "cache": {
+          "default": ".barnhouse/cache",
+          "description": "Cache directory, relative to the workspace root.",
+          "type": "string"
+        },
+        "database": {
+          "default": ".barnhouse/state/barnhouse.db",
+          "description": "SQLite database path, relative to the workspace root.",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/StorageMode",
+          "default": "local"
+        }
+      },
+      "type": "object"
+    },
+    "StorageMode": {
+      "oneOf": [
+        {
+          "const": "local",
+          "description": "All state is stored on the local machine. The only mode in v1.",
+          "type": "string"
+        }
+      ]
+    },
+    "WorkspaceSection": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Stable workspace identifier: lowercase letters, digits, '-' and '_' (max 64).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable workspace name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Root of `.barnhouse/config.toml`.",
+  "properties": {
+    "context": {
+      "$ref": "#/$defs/ContextConfig",
+      "default": {
+        "default_token_budget": 8000,
+        "include_provenance": true,
+        "max_token_budget": 20000
+      }
+    },
+    "indexing": {
+      "$ref": "#/$defs/IndexingConfig",
+      "default": {
+        "ignore": [
+          "node_modules",
+          "vendor",
+          "dist",
+          "build",
+          "coverage",
+          ".git",
+          ".next",
+          "target"
+        ],
+        "incremental": true,
+        "max_file_size_bytes": 2000000,
+        "max_parallel_parsers": 4,
+        "watch_files": true
+      }
+    },
+    "orchestration": {
+      "$ref": "#/$defs/OrchestrationConfig",
+      "default": {
+        "max_parallel_agents": 2,
+        "require_merge_approval": true,
+        "require_plan_approval": true
+      }
+    },
+    "repositories": {
+      "description": "Registered repositories. Paths may be relative to the workspace root or absolute.",
+      "items": {
+        "$ref": "#/$defs/RepositoryEntry"
+      },
+      "type": "array"
+    },
+    "storage": {
+      "$ref": "#/$defs/StorageConfig",
+      "default": {
+        "cache": ".barnhouse/cache",
+        "database": ".barnhouse/state/barnhouse.db",
+        "mode": "local"
+      }
+    },
+    "version": {
+      "description": "Configuration format version. Must be 1.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "workspace": {
+      "$ref": "#/$defs/WorkspaceSection"
+    }
+  },
+  "required": [
+    "version",
+    "workspace"
+  ],
+  "title": "Barnhouse workspace configuration (version 1)",
+  "type": "object"
+}

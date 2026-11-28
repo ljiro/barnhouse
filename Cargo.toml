@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/barnhouse-shared",
     "crates/barnhouse-domain",
+    "crates/barnhouse-config",
 ]
 
 [workspace.package]
@@ -16,6 +17,7 @@ publish = false
 # Internal crates
 barnhouse-shared = { path = "crates/barnhouse-shared" }
 barnhouse-domain = { path = "crates/barnhouse-domain" }
+barnhouse-config = { path = "crates/barnhouse-config" }
 
 # External crates (pinned to compatible minor versions; Cargo.lock pins exact)
 blake3 = "1.8.8"

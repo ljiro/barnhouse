@@ -1,0 +1,203 @@
+use std::path::Path;
+
+use barnhouse_shared::Slug;
+
+use super::*;
+
+const SPEC_EXAMPLE: &str = r#"
+version = 1
+
+[workspace]
+id = "main-workspace"
+name = "Main Software Workspace"
+
+[storage]
+mode = "local"
+database = ".barnhouse/state/barnhouse.db"
+cache = ".barnhouse/cache"
+
+[indexing]
+incremental = true
+watch_files = true
+max_parallel_parsers = 4
+max_file_size_bytes = 2000000
+ignore = ["node_modules", "vendor", "dist", "build", "coverage", ".git", ".next", "target"]
+
+[context]
+default_token_budget = 8000
+max_token_budget = 20000
+include_provenance = true
+
+[orchestration]
+max_parallel_agents = 2
+require_plan_approval = true
+require_merge_approval = true
+
+[[repositories]]
+id = "frontend"
+path = "./frontend"
+role = "user-interface"
+languages = ["typescript", "javascript"]
+
+[[repositories]]
+id = "backend"
+path = "./backend"
+role = "api-service"
+languages = ["typescript"]
+
+[[repositories]]
+id = "auth-service"
+path = "./auth-service"
+role = "authentication"
+"#;
+
+fn origin() -> &'static Path {
+    Path::new("config.toml")
+}
+
+#[test]
+fn parses_specification_example() {
+    let cfg = parse(SPEC_EXAMPLE, origin()).unwrap();
+    assert_eq!(cfg.workspace.id, "main-workspace");
+    assert_eq!(cfg.repositories.len(), 3);
+    assert_eq!(cfg.repositories[2].role.as_deref(), Some("authentication"));
+    assert!(cfg.repositories[2].languages.is_empty());
+}
+
+#[test]
+fn minimal_config_gets_safe_defaults() {
+    let cfg = parse(
+        "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n",
+        origin(),
+    )
+    .unwrap();
+    assert_eq!(cfg.storage, StorageConfig::default());
+    assert!(cfg.orchestration.require_merge_approval);
+    assert!(cfg.orchestration.require_plan_approval);
+}
+
+#[test]
+fn default_config_round_trips() {
+    let cfg = Config::new(&Slug::new("dev").unwrap(), "Dev Workspace");
+    let text = to_toml_string(&cfg).unwrap();
+    let back = parse(&text, origin()).unwrap();
+    assert_eq!(back, cfg);
+}
+
+#[test]
+fn config_with_repositories_round_trips() {
+    let cfg = parse(SPEC_EXAMPLE, origin()).unwrap();
+    let back = parse(&to_toml_string(&cfg).unwrap(), origin()).unwrap();
+    assert_eq!(back, cfg);
+}
+
+#[test]
+fn missing_version_is_reported() {
+    let err = parse("[workspace]\nid = \"w\"\nname = \"W\"\n", origin()).unwrap_err();
+    assert!(matches!(err, ConfigError::MissingVersion { .. }), "{err}");
+}
+
+#[test]
+fn newer_version_is_rejected_with_upgrade_hint() {
+    let err = parse("version = 2\n", origin()).unwrap_err();
+    assert!(err.to_string().contains("upgrade Barnhouse"), "{err}");
+}
+
+#[test]
+fn non_integer_version_is_rejected() {
+    let err = parse("version = \"1\"\n", origin()).unwrap_err();
+    assert_eq!(err.diagnostics()[0].key, "version");
+}
+
+#[test]
+fn unknown_keys_are_rejected() {
+    let err = parse(
+        "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n[indexing]\nmax_parsers = 3\n",
+        origin(),
+    )
+    .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("max_parsers"), "{msg}");
+}
+
+#[test]
+fn syntax_errors_are_reported() {
+    let err = parse("version = 1\n[workspace\n", origin()).unwrap_err();
+    assert!(matches!(err, ConfigError::Syntax { .. }), "{err}");
+}
+
+#[test]
+fn collects_all_semantic_errors() {
+    let text = r#"
+version = 1
+[workspace]
+id = "Bad ID"
+name = "  "
+[storage]
+database = "../outside.db"
+cache = "/abs/cache"
+[indexing]
+max_parallel_parsers = 0
+max_file_size_bytes = 0
+ignore = [""]
+[context]
+default_token_budget = 30000
+max_token_budget = 20000
+[orchestration]
+max_parallel_agents = 0
+[[repositories]]
+id = "a"
+path = "./a"
+[[repositories]]
+id = "a"
+path = "./a"
+languages = ["Type Script"]
+"#;
+    let err = parse(text, origin()).unwrap_err();
+    let keys: Vec<&str> = err.diagnostics().iter().map(|d| d.key.as_str()).collect();
+    for expected in [
+        "workspace.id",
+        "workspace.name",
+        "storage.database",
+        "storage.cache",
+        "indexing.max_parallel_parsers",
+        "indexing.max_file_size_bytes",
+        "indexing.ignore[0]",
+        "context.default_token_budget",
+        "orchestration.max_parallel_agents",
+        "repositories[1].id",
+        "repositories[1].path",
+        "repositories[1].languages[0]",
+    ] {
+        assert!(keys.contains(&expected), "missing {expected} in {keys:?}");
+    }
+}
+
+#[test]
+fn storage_mode_must_be_known() {
+    let err = parse(
+        "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n[storage]\nmode = \"cloud\"\n",
+        origin(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("cloud"), "{err}");
+}
+
+/// Contract test: the committed JSON Schema must match the Rust types.
+/// Regenerate with `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`.
+#[test]
+fn committed_json_schema_is_current() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/config.v1.schema.json");
+    let generated = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&json_schema()).unwrap()
+    );
+    if std::env::var_os("BARNHOUSE_UPDATE_SCHEMAS").is_some() {
+        std::fs::write(&path, &generated).unwrap();
+    }
+    let committed = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(
+        committed, generated,
+        "schemas/config.v1.schema.json is stale; rerun with BARNHOUSE_UPDATE_SCHEMAS=1"
+    );
+}
