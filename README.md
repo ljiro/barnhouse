@@ -1,17 +1,22 @@
 # Barnhouse
 
-Local-first, CLI-first, agent-agnostic infrastructure that gives MCP-compatible
-coding agents a shared, source-backed understanding of software spread across
-multiple independent Git repositories.
+**A local-first, agent-agnostic engineering intelligence platform** for
+understanding, indexing, remembering and retrieving knowledge across multiple
+software repositories.
 
-Barnhouse is **not** a coding agent and does not host a model. Core
-functionality works offline without any hosted API.
+Coding agents such as Claude Code, Cursor or Cline do the reasoning, editing
+and command execution. Barnhouse gives all of them one persistent, structured,
+source-backed understanding of your workspace: repository intelligence, a
+cross-repository knowledge graph, engineering memory and task-specific context.
+It runs entirely on your machine, needs no hosted model API, and never modifies
+your source code.
 
-> **Status: early development.** Workspace initialization, configuration,
-> diagnostics, Git repository registration and native incremental indexing
-> (TypeScript/JavaScript symbols, imports and exports) work today. Search,
-> memory, context compilation, MCP, tasks and worktrees are planned (see
-> [docs/milestones.md](docs/milestones.md)).
+> **Status: early development.** Workspace and repository management, native
+> incremental indexing of TypeScript/JavaScript (symbols, imports, exports),
+> diagnostics, and database backup/restore work today. Search, the knowledge
+> graph, memory, context compilation, MCP and agent integrations are planned.
+> See [implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) and the
+> [target architecture](docs/architecture/TARGET_ARCHITECTURE.md).
 
 Requires Git on `PATH`.
 
@@ -38,6 +43,7 @@ barnhouse index
 barnhouse index status
 barnhouse workspace status
 barnhouse doctor
+barnhouse db backup ../workspace-backup.db
 barnhouse config show
 ```
 
@@ -46,8 +52,11 @@ Every command supports `--json` (machine-readable output on stdout),
 
 ## Documentation
 
-- [Specification](docs/BARNHOUSE-SPECIFICATION.md) — product and architecture source of truth
-- [Architecture](docs/architecture/overview.md) — crates and dependency rules
+- [Target architecture](docs/architecture/TARGET_ARCHITECTURE.md) — subsystems and principles
+- [Implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) — what works today
+- [Architecture overview](docs/architecture/overview.md) — crates and dependency rules
+- [Module contracts](docs/architecture/MODULE_CONTRACTS.md) · [Migration plan](docs/architecture/MIGRATION_PLAN.md)
+- [Original specification](docs/BARNHOUSE-SPECIFICATION.md) — partly superseded (see target architecture)
 - [CLI reference](docs/api/cli.md) — commands, JSON envelope, exit codes
 - [Operations](docs/operations/database.md) — database, migrations, backup
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
