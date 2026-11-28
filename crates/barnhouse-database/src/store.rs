@@ -33,7 +33,7 @@ impl StoreProvider for SqliteStoreProvider {
 /// A SQLite-backed store bound to one database file.
 #[derive(Debug)]
 pub struct SqliteStore {
-    conn: Connection,
+    pub(crate) conn: Connection,
     path: PathBuf,
     read_only: bool,
 }
@@ -129,7 +129,11 @@ impl RawWorkspace {
     }
 }
 
-fn insert_event(conn: &Connection, event: &Event, payload: &str) -> Result<(), StoreError> {
+pub(crate) fn insert_event(
+    conn: &Connection,
+    event: &Event,
+    payload: &str,
+) -> Result<(), StoreError> {
     conn.prepare_cached(
         "INSERT INTO events (id, workspace_id, task_id, event_type, payload_json, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

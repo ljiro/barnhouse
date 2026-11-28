@@ -10,6 +10,7 @@
 //! - `busy_timeout = 5000 ms`
 //! - `trusted_schema = OFF`
 
+mod index_store;
 mod migrations;
 mod store;
 

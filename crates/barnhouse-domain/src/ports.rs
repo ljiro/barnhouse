@@ -9,6 +9,10 @@ use serde::Serialize;
 
 use crate::event::Event;
 use crate::git::GitSnapshot;
+use crate::index::{
+    BaselineFile, IndexCounters, LanguageCoverage, NewSnapshot, SnapshotEntry, SnapshotStatus,
+    SnapshotSummary, StoredFile,
+};
 use crate::repository::{Repository, RepositoryId};
 use crate::workspace::{Workspace, WorkspaceId};
 
@@ -118,9 +122,74 @@ pub trait RepositoryStore {
     fn list_repositories(&self, workspace_id: &WorkspaceId) -> Result<Vec<Repository>, StoreError>;
 }
 
+/// Persistence for index snapshots. One writer per repository at a time
+/// (callers hold a per-repository lock).
+pub trait IndexStore {
+    /// Record a new running snapshot and job. Any other `running` snapshot of
+    /// the repository is marked `interrupted` (its process died).
+    fn begin_snapshot(&self, snapshot: &NewSnapshot) -> Result<(), StoreError>;
+
+    /// File versions to compare against: the current complete snapshot plus
+    /// newer incomplete snapshots (so interrupted work is reused). For each
+    /// path the most recently observed version wins.
+    fn baseline(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
+
+    /// Add files to a running snapshot in one transaction.
+    fn write_entries(
+        &self,
+        snapshot: &NewSnapshot,
+        entries: &[SnapshotEntry],
+    ) -> Result<(), StoreError>;
+
+    /// Verify consistency, mark the snapshot complete, switch the repository's
+    /// current snapshot atomically, and prune data no longer referenced.
+    fn complete_snapshot(
+        &self,
+        snapshot: &NewSnapshot,
+        counters: &IndexCounters,
+    ) -> Result<SnapshotSummary, StoreError>;
+
+    /// End a snapshot without completing it (`failed` or `cancelled`). The
+    /// current snapshot is left untouched.
+    fn abandon_snapshot(
+        &self,
+        snapshot: &NewSnapshot,
+        status: SnapshotStatus,
+        error: Option<&str>,
+        counters: &IndexCounters,
+    ) -> Result<(), StoreError>;
+
+    /// The repository's current (last complete) snapshot.
+    fn current_snapshot(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Option<SnapshotSummary>, StoreError>;
+
+    /// The most recently started snapshot, whatever its status.
+    fn latest_snapshot(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Option<SnapshotSummary>, StoreError>;
+
+    fn coverage(
+        &self,
+        snapshot: &barnhouse_shared::Uid,
+    ) -> Result<Vec<LanguageCoverage>, StoreError>;
+
+    /// A file in a snapshot with its extraction, if present.
+    fn snapshot_file(
+        &self,
+        snapshot: &barnhouse_shared::Uid,
+        path: &str,
+    ) -> Result<Option<StoredFile>, StoreError>;
+
+    /// Paths in a snapshot, sorted.
+    fn snapshot_paths(&self, snapshot: &barnhouse_shared::Uid) -> Result<Vec<String>, StoreError>;
+}
+
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
-    type Store: WorkspaceStore + RepositoryStore;
+    type Store: WorkspaceStore + RepositoryStore + IndexStore;
 
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
 }

@@ -36,6 +36,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "repositories",
         sql: include_str!("../../../migrations/0002_repositories.sql"),
     },
+    Migration {
+        version: 3,
+        name: "index",
+        sql: include_str!("../../../migrations/0003_index.sql"),
+    },
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
@@ -188,7 +193,7 @@ mod tests {
     #[test]
     fn migrate_is_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
-        assert_eq!(migrate(&mut conn).unwrap(), vec![1, 2]);
+        assert_eq!(migrate(&mut conn).unwrap(), vec![1, 2, 3]);
         assert!(migrate(&mut conn).unwrap().is_empty());
         let s = status(&conn).unwrap();
         assert_eq!(s.current_version, LATEST_VERSION);

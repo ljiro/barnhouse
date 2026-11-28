@@ -13,9 +13,10 @@ pub mod workspace;
 pub use event::{Event, EventType};
 pub use git::{GitRemote, GitSnapshot, WorkingTreeChanges};
 pub use index::{
-    ExportKind, ExtractedExport, ExtractedImport, ExtractedSymbol, Extraction, ExtractionMethod,
-    FileStatus, ImportBinding, ImportKind, Language, LanguageCoverage, SnapshotStatus,
-    SnapshotSummary, SymbolKind,
+    BaselineFile, ExportKind, ExtractedExport, ExtractedImport, ExtractedSymbol, Extraction,
+    ExtractionMethod, FileStatus, ImportBinding, ImportKind, IndexCounters, IndexedFile, Language,
+    LanguageCoverage, NewSnapshot, SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile,
+    SymbolKind,
 };
 pub use repository::{Repository, RepositoryId, RepositoryStatus};
 pub use workspace::{Workspace, WorkspaceId, WorkspaceName, WorkspaceNameError};

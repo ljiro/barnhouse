@@ -1,0 +1,747 @@
+//! SQLite implementation of [`IndexStore`].
+
+use std::collections::HashMap;
+
+use barnhouse_domain::ports::{IndexStore, StoreError};
+use barnhouse_domain::{
+    BaselineFile, ExportKind, ExtractedExport, ExtractedImport, ExtractedSymbol, Extraction,
+    ExtractionMethod, FileStatus, ImportBinding, ImportKind, IndexCounters, IndexedFile, Language,
+    LanguageCoverage, NewSnapshot, RepositoryId, SnapshotEntry, SnapshotStatus, SnapshotSummary,
+    StoredFile, SymbolKind,
+};
+use barnhouse_shared::{Timestamp, Uid};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+
+use crate::store::{SqliteStore, backend};
+
+fn corrupt(what: impl std::fmt::Display) -> StoreError {
+    StoreError::Corrupt(what.to_string())
+}
+
+fn to_i64(v: u64) -> i64 {
+    i64::try_from(v).unwrap_or(i64::MAX)
+}
+
+fn to_u64(v: i64) -> u64 {
+    u64::try_from(v).unwrap_or(0)
+}
+
+const SNAPSHOT_COLUMNS: &str = "id, repository_id, commit_sha, branch, dirty, status, file_count, \
+     symbol_count, parser_version, started_at, completed_at, error";
+
+fn snapshot_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawSnapshot> {
+    Ok(RawSnapshot {
+        id: row.get(0)?,
+        repository_id: row.get(1)?,
+        commit_sha: row.get(2)?,
+        branch: row.get(3)?,
+        dirty: row.get(4)?,
+        status: row.get(5)?,
+        file_count: row.get(6)?,
+        symbol_count: row.get(7)?,
+        parser_version: row.get(8)?,
+        started_at: row.get(9)?,
+        completed_at: row.get(10)?,
+        error: row.get(11)?,
+    })
+}
+
+struct RawSnapshot {
+    id: String,
+    repository_id: String,
+    commit_sha: Option<String>,
+    branch: Option<String>,
+    dirty: bool,
+    status: String,
+    file_count: i64,
+    symbol_count: i64,
+    parser_version: String,
+    started_at: String,
+    completed_at: Option<String>,
+    error: Option<String>,
+}
+
+impl RawSnapshot {
+    fn into_domain(self) -> Result<SnapshotSummary, StoreError> {
+        let ts = |v: &str| Timestamp::parse(v).map_err(corrupt);
+        Ok(SnapshotSummary {
+            id: self.id.parse().map_err(corrupt)?,
+            repository_id: RepositoryId::new(self.repository_id).map_err(corrupt)?,
+            commit_sha: self.commit_sha,
+            branch: self.branch,
+            dirty: self.dirty,
+            status: SnapshotStatus::parse(&self.status)
+                .ok_or_else(|| corrupt(format!("snapshot status `{}`", self.status)))?,
+            file_count: to_u64(self.file_count),
+            symbol_count: to_u64(self.symbol_count),
+            parser_version: self.parser_version,
+            started_at: ts(&self.started_at)?,
+            completed_at: self.completed_at.as_deref().map(ts).transpose()?,
+            error: self.error,
+        })
+    }
+}
+
+fn query_snapshot(
+    conn: &Connection,
+    sql_where: &str,
+    param: &str,
+) -> Result<Option<SnapshotSummary>, StoreError> {
+    let sql = format!("SELECT {SNAPSHOT_COLUMNS} FROM index_snapshots WHERE {sql_where}");
+    conn.prepare_cached(&sql)
+        .map_err(backend)?
+        .query_row([param], snapshot_from_row)
+        .optional()
+        .map_err(backend)?
+        .map(RawSnapshot::into_domain)
+        .transpose()
+}
+
+/// Insert a file version (or find the existing identical version) and its
+/// extraction. Returns the file id.
+fn upsert_file(
+    tx: &Transaction<'_>,
+    snapshot: &NewSnapshot,
+    file: &IndexedFile,
+    now: &str,
+) -> Result<i64, StoreError> {
+    let repo = snapshot.repository_id.as_str();
+    let existing: Option<i64> = tx
+        .prepare_cached(
+            "SELECT id FROM files
+             WHERE repository_id = ?1 AND path = ?2 AND content_hash = ?3 AND parser_version = ?4",
+        )
+        .map_err(backend)?
+        .query_row(
+            params![repo, file.path, file.content_hash, file.parser_version],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(backend)?;
+    if let Some(id) = existing {
+        return Ok(id);
+    }
+
+    let error_count = file.extraction.as_ref().map_or(0, |e| e.error_count);
+    tx.prepare_cached(
+        "INSERT INTO files (repository_id, snapshot_id, path, language, content_hash, size_bytes,
+             status, parser_version, error_count, error, last_indexed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+    )
+    .map_err(backend)?
+    .execute(params![
+        repo,
+        snapshot.id.to_string(),
+        file.path,
+        file.language.as_str(),
+        file.content_hash,
+        to_i64(file.size_bytes),
+        file.status.as_str(),
+        file.parser_version,
+        error_count,
+        file.error,
+        now,
+    ])
+    .map_err(backend)?;
+    let file_id = tx.last_insert_rowid();
+
+    if let Some(x) = &file.extraction {
+        insert_extraction(tx, snapshot, file_id, x)?;
+    }
+    Ok(file_id)
+}
+
+fn insert_extraction(
+    tx: &Transaction<'_>,
+    snapshot: &NewSnapshot,
+    file_id: i64,
+    x: &Extraction,
+) -> Result<(), StoreError> {
+    let snapshot_id = snapshot.id.to_string();
+    let mut ids: HashMap<u32, i64> = HashMap::with_capacity(x.symbols.len());
+    {
+        let mut stmt = tx
+            .prepare_cached(
+                "INSERT INTO symbols (repository_id, file_id, snapshot_id, parent_symbol_id, name,
+                     qualified_name, kind, start_line, end_line, signature, content_hash,
+                     extraction_method, confidence, metadata_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            )
+            .map_err(backend)?;
+        for s in &x.symbols {
+            let parent = match s.parent {
+                Some(p) => Some(*ids.get(&p).ok_or_else(|| {
+                    StoreError::Backend(format!("symbol `{}` references a later parent", s.name))
+                })?),
+                None => None,
+            };
+            let metadata = (!s.metadata.is_null()).then(|| s.metadata.to_string());
+            stmt.execute(params![
+                snapshot.repository_id.as_str(),
+                file_id,
+                snapshot_id,
+                parent,
+                s.name,
+                s.qualified_name,
+                s.kind.as_str(),
+                s.start_line,
+                s.end_line,
+                s.signature,
+                s.content_hash,
+                s.method.as_str(),
+                s.confidence,
+                metadata,
+            ])
+            .map_err(backend)?;
+            ids.insert(s.local_id, tx.last_insert_rowid());
+        }
+    }
+    {
+        let mut stmt = tx
+            .prepare_cached(
+                "INSERT INTO file_imports (file_id, specifier, kind, type_only, bindings_json, line,
+                     extraction_method, confidence)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            )
+            .map_err(backend)?;
+        for i in &x.imports {
+            let bindings: Vec<serde_json::Value> = i
+                .bindings
+                .iter()
+                .map(|b| serde_json::json!([b.imported, b.local]))
+                .collect();
+            stmt.execute(params![
+                file_id,
+                i.specifier,
+                i.kind.as_str(),
+                i.type_only,
+                serde_json::Value::Array(bindings).to_string(),
+                i.line,
+                i.method.as_str(),
+                i.confidence,
+            ])
+            .map_err(backend)?;
+        }
+    }
+    {
+        let mut stmt = tx
+            .prepare_cached(
+                "INSERT INTO file_exports (file_id, name, local_name, kind, source, line,
+                     extraction_method, confidence)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            )
+            .map_err(backend)?;
+        for e in &x.exports {
+            stmt.execute(params![
+                file_id,
+                e.name,
+                e.local_name,
+                e.kind.as_str(),
+                e.source,
+                e.line,
+                e.method.as_str(),
+                e.confidence,
+            ])
+            .map_err(backend)?;
+        }
+    }
+    Ok(())
+}
+
+fn parse_enum<T>(value: &str, parse: fn(&str) -> Option<T>, what: &str) -> Result<T, StoreError> {
+    parse(value).ok_or_else(|| corrupt(format!("{what} `{value}`")))
+}
+
+impl IndexStore for SqliteStore {
+    fn begin_snapshot(&self, s: &NewSnapshot) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let repo = s.repository_id.as_str();
+        tx.execute(
+            "UPDATE index_snapshots SET status = 'interrupted', completed_at = ?2,
+                 error = 'process ended before the snapshot completed'
+             WHERE repository_id = ?1 AND status = 'running'",
+            params![repo, s.started_at.to_rfc3339()],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "UPDATE index_jobs SET status = 'interrupted', finished_at = ?2
+             WHERE repository_id = ?1 AND status = 'running'",
+            params![repo, s.started_at.to_rfc3339()],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "INSERT INTO index_snapshots (id, repository_id, commit_sha, branch, dirty, status,
+                 parser_version, started_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'running', ?6, ?7)",
+            params![
+                s.id.to_string(),
+                repo,
+                s.commit_sha,
+                s.branch,
+                s.dirty,
+                s.parser_version,
+                s.started_at.to_rfc3339()
+            ],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "INSERT INTO index_jobs (id, repository_id, snapshot_id, status, full_rebuild, started_at)
+             VALUES (?1, ?2, ?3, 'running', ?4, ?5)",
+            params![
+                s.job_id.to_string(),
+                repo,
+                s.id.to_string(),
+                s.full_rebuild,
+                s.started_at.to_rfc3339()
+            ],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)
+    }
+
+    fn baseline(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
+        // Current snapshot plus any snapshot started after it (interrupted or
+        // abandoned work), newest first; first occurrence per path wins.
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "WITH cur AS (
+                     SELECT s.started_at FROM repositories r
+                     JOIN index_snapshots s ON s.id = r.current_snapshot_id
+                     WHERE r.id = ?1
+                 )
+                 SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
+                        sf.mtime_ns, f.status
+                 FROM index_snapshots s
+                 JOIN snapshot_files sf ON sf.snapshot_id = s.id
+                 JOIN files f ON f.id = sf.file_id
+                 WHERE s.repository_id = ?1
+                   AND (s.id = (SELECT current_snapshot_id FROM repositories WHERE id = ?1)
+                        OR s.started_at > COALESCE((SELECT started_at FROM cur), ''))
+                 ORDER BY s.started_at DESC, s.rowid DESC",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([repository.as_str()], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, Option<i64>>(5)?,
+                    r.get::<_, String>(6)?,
+                ))
+            })
+            .map_err(backend)?;
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for row in rows {
+            let (file_id, path, hash, pv, size, mtime, status) = row.map_err(backend)?;
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            out.push(BaselineFile {
+                file_id,
+                path,
+                content_hash: hash,
+                parser_version: pv,
+                size_bytes: to_u64(size),
+                mtime_ns: mtime,
+                status: parse_enum(&status, FileStatus::parse, "file status")?,
+            });
+        }
+        Ok(out)
+    }
+
+    fn write_entries(&self, s: &NewSnapshot, entries: &[SnapshotEntry]) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let now = Timestamp::now().to_rfc3339();
+        let snapshot_id = s.id.to_string();
+        for entry in entries {
+            let (file_id, size, mtime) = match entry {
+                SnapshotEntry::Reused {
+                    file_id,
+                    size_bytes,
+                    mtime_ns,
+                } => (*file_id, *size_bytes, *mtime_ns),
+                SnapshotEntry::New(file) => (
+                    upsert_file(&tx, s, file, &now)?,
+                    file.size_bytes,
+                    file.mtime_ns,
+                ),
+            };
+            tx.prepare_cached(
+                "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (snapshot_id, file_id) DO UPDATE SET
+                     mtime_ns = excluded.mtime_ns, size_bytes = excluded.size_bytes",
+            )
+            .map_err(backend)?
+            .execute(params![snapshot_id, file_id, mtime, to_i64(size)])
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn complete_snapshot(
+        &self,
+        s: &NewSnapshot,
+        counters: &IndexCounters,
+    ) -> Result<SnapshotSummary, StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let snapshot_id = s.id.to_string();
+        let repo = s.repository_id.as_str();
+
+        // Consistency checks before the snapshot may become current.
+        let status: Option<String> = tx
+            .query_row(
+                "SELECT status FROM index_snapshots WHERE id = ?1 AND repository_id = ?2",
+                params![snapshot_id, repo],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(backend)?;
+        if status.as_deref() != Some("running") {
+            return Err(corrupt(format!(
+                "snapshot {snapshot_id} is {status:?}, expected running"
+            )));
+        }
+        let (file_count, foreign, paths): (i64, i64, i64) = tx
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(f.repository_id <> ?2), 0), COUNT(DISTINCT f.path)
+                 FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
+                 WHERE sf.snapshot_id = ?1",
+                params![snapshot_id, repo],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(backend)?;
+        if to_u64(file_count) != counters.seen {
+            return Err(corrupt(format!(
+                "snapshot has {file_count} files but {} were indexed",
+                counters.seen
+            )));
+        }
+        if foreign != 0 {
+            return Err(corrupt("snapshot references files of another repository"));
+        }
+        if paths != file_count {
+            return Err(corrupt("snapshot contains more than one version of a path"));
+        }
+        let symbol_count: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM snapshot_files sf JOIN symbols y ON y.file_id = sf.file_id
+                 WHERE sf.snapshot_id = ?1",
+                [&snapshot_id],
+                |r| r.get(0),
+            )
+            .map_err(backend)?;
+
+        let now = Timestamp::now().to_rfc3339();
+        let previous: Option<String> = tx
+            .query_row(
+                "SELECT current_snapshot_id FROM repositories WHERE id = ?1",
+                [repo],
+                |r| r.get(0),
+            )
+            .map_err(backend)?;
+        tx.execute(
+            "UPDATE index_snapshots SET status = 'complete', file_count = ?2, symbol_count = ?3,
+                 completed_at = ?4
+             WHERE id = ?1",
+            params![snapshot_id, file_count, symbol_count, now],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "UPDATE repositories SET current_snapshot_id = ?2, indexed_commit = ?3, updated_at = ?4
+             WHERE id = ?1",
+            params![repo, snapshot_id, s.commit_sha, now],
+        )
+        .map_err(backend)?;
+        finish_job(&tx, s, "complete", None, counters, &now)?;
+
+        // Prune: keep file memberships only for the new and previous current
+        // snapshots, then drop file versions nothing references.
+        tx.execute(
+            "DELETE FROM snapshot_files WHERE snapshot_id IN (
+                 SELECT id FROM index_snapshots
+                 WHERE repository_id = ?1 AND id <> ?2 AND id IS NOT ?3)",
+            params![repo, snapshot_id, previous],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "DELETE FROM files WHERE repository_id = ?1 AND NOT EXISTS (
+                 SELECT 1 FROM snapshot_files sf WHERE sf.file_id = files.id)",
+            [repo],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+
+        query_snapshot(&self.conn, "id = ?1", &snapshot_id)?
+            .ok_or_else(|| corrupt("completed snapshot vanished"))
+    }
+
+    fn abandon_snapshot(
+        &self,
+        s: &NewSnapshot,
+        status: SnapshotStatus,
+        error: Option<&str>,
+        counters: &IndexCounters,
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let now = Timestamp::now().to_rfc3339();
+        tx.execute(
+            "UPDATE index_snapshots SET status = ?2, completed_at = ?3, error = ?4
+             WHERE id = ?1 AND status = 'running'",
+            params![s.id.to_string(), status.as_str(), now, error],
+        )
+        .map_err(backend)?;
+        finish_job(&tx, s, status.as_str(), error, counters, &now)?;
+        tx.commit().map_err(backend)
+    }
+
+    fn current_snapshot(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Option<SnapshotSummary>, StoreError> {
+        query_snapshot(
+            &self.conn,
+            "id = (SELECT current_snapshot_id FROM repositories WHERE id = ?1)",
+            repository.as_str(),
+        )
+    }
+
+    fn latest_snapshot(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Option<SnapshotSummary>, StoreError> {
+        query_snapshot(
+            &self.conn,
+            "repository_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT 1",
+            repository.as_str(),
+        )
+    }
+
+    fn coverage(&self, snapshot: &Uid) -> Result<Vec<LanguageCoverage>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT f.language,
+                        COUNT(*),
+                        SUM(f.status IN ('parsed', 'parsed_with_errors')),
+                        SUM(f.status = 'parsed_with_errors'),
+                        SUM(f.status NOT IN ('parsed', 'parsed_with_errors')),
+                        COALESCE(SUM((SELECT COUNT(*) FROM symbols y WHERE y.file_id = f.id)), 0)
+                 FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
+                 WHERE sf.snapshot_id = ?1
+                 GROUP BY f.language ORDER BY COUNT(*) DESC, f.language",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([snapshot.to_string()], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(backend)?;
+        rows.map(|row| {
+            let (lang, files, parsed, errors, skipped, symbols) = row.map_err(backend)?;
+            Ok(LanguageCoverage {
+                language: parse_enum(&lang, Language::parse, "language")?,
+                files: to_u64(files),
+                parsed: to_u64(parsed),
+                with_errors: to_u64(errors),
+                skipped: to_u64(skipped),
+                symbols: to_u64(symbols),
+            })
+        })
+        .collect()
+    }
+
+    fn snapshot_file(&self, snapshot: &Uid, path: &str) -> Result<Option<StoredFile>, StoreError> {
+        let row = self
+            .conn
+            .prepare_cached(
+                "SELECT f.id, f.language, f.status, f.content_hash, sf.size_bytes, f.error
+                 FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
+                 WHERE sf.snapshot_id = ?1 AND f.path = ?2",
+            )
+            .map_err(backend)?
+            .query_row(params![snapshot.to_string(), path], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                ))
+            })
+            .optional()
+            .map_err(backend)?;
+        let Some((file_id, lang, status, hash, size, error)) = row else {
+            return Ok(None);
+        };
+        let mut extraction = Extraction {
+            error_count: self
+                .conn
+                .query_row(
+                    "SELECT error_count FROM files WHERE id = ?1",
+                    [file_id],
+                    |r| r.get(0),
+                )
+                .map_err(backend)?,
+            ..Extraction::default()
+        };
+
+        let mut local: HashMap<i64, u32> = HashMap::new();
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, parent_symbol_id, name, qualified_name, kind, start_line, end_line,
+                        signature, content_hash, extraction_method, confidence, metadata_json
+                 FROM symbols WHERE file_id = ?1 ORDER BY id",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt.query([file_id]).map_err(backend)?;
+        while let Some(r) = rows.next().map_err(backend)? {
+            let id: i64 = r.get(0).map_err(backend)?;
+            let parent: Option<i64> = r.get(1).map_err(backend)?;
+            let local_id = u32::try_from(extraction.symbols.len()).unwrap_or(u32::MAX);
+            local.insert(id, local_id);
+            let kind: String = r.get(4).map_err(backend)?;
+            let method: String = r.get(9).map_err(backend)?;
+            let metadata: Option<String> = r.get(11).map_err(backend)?;
+            extraction.symbols.push(ExtractedSymbol {
+                local_id,
+                parent: parent.and_then(|p| local.get(&p).copied()),
+                name: r.get(2).map_err(backend)?,
+                qualified_name: r.get(3).map_err(backend)?,
+                kind: parse_enum(&kind, SymbolKind::parse, "symbol kind")?,
+                start_line: r.get(5).map_err(backend)?,
+                end_line: r.get(6).map_err(backend)?,
+                signature: r.get(7).map_err(backend)?,
+                content_hash: r.get(8).map_err(backend)?,
+                method: parse_enum(&method, ExtractionMethod::parse, "extraction method")?,
+                confidence: r.get(10).map_err(backend)?,
+                metadata: metadata
+                    .map(|m| serde_json::from_str(&m).map_err(corrupt))
+                    .transpose()?
+                    .unwrap_or(serde_json::Value::Null),
+            });
+        }
+        drop(rows);
+
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT specifier, kind, type_only, bindings_json, line, extraction_method, confidence
+                 FROM file_imports WHERE file_id = ?1 ORDER BY id",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt.query([file_id]).map_err(backend)?;
+        while let Some(r) = rows.next().map_err(backend)? {
+            let kind: String = r.get(1).map_err(backend)?;
+            let bindings_json: String = r.get(3).map_err(backend)?;
+            let method: String = r.get(5).map_err(backend)?;
+            let pairs: Vec<(String, String)> =
+                serde_json::from_str(&bindings_json).map_err(corrupt)?;
+            extraction.imports.push(ExtractedImport {
+                specifier: r.get(0).map_err(backend)?,
+                kind: parse_enum(&kind, ImportKind::parse, "import kind")?,
+                type_only: r.get(2).map_err(backend)?,
+                bindings: pairs
+                    .into_iter()
+                    .map(|(imported, local)| ImportBinding { imported, local })
+                    .collect(),
+                line: r.get(4).map_err(backend)?,
+                method: parse_enum(&method, ExtractionMethod::parse, "extraction method")?,
+                confidence: r.get(6).map_err(backend)?,
+            });
+        }
+        drop(rows);
+
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT name, local_name, kind, source, line, extraction_method, confidence
+                 FROM file_exports WHERE file_id = ?1 ORDER BY id",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt.query([file_id]).map_err(backend)?;
+        while let Some(r) = rows.next().map_err(backend)? {
+            let kind: String = r.get(2).map_err(backend)?;
+            let method: String = r.get(5).map_err(backend)?;
+            extraction.exports.push(ExtractedExport {
+                name: r.get(0).map_err(backend)?,
+                local_name: r.get(1).map_err(backend)?,
+                kind: parse_enum(&kind, ExportKind::parse, "export kind")?,
+                source: r.get(3).map_err(backend)?,
+                line: r.get(4).map_err(backend)?,
+                method: parse_enum(&method, ExtractionMethod::parse, "extraction method")?,
+                confidence: r.get(6).map_err(backend)?,
+            });
+        }
+
+        Ok(Some(StoredFile {
+            path: path.to_owned(),
+            language: parse_enum(&lang, Language::parse, "language")?,
+            status: parse_enum(&status, FileStatus::parse, "file status")?,
+            content_hash: hash,
+            size_bytes: to_u64(size),
+            error,
+            extraction,
+        }))
+    }
+
+    fn snapshot_paths(&self, snapshot: &Uid) -> Result<Vec<String>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT f.path FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
+                 WHERE sf.snapshot_id = ?1 ORDER BY f.path",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([snapshot.to_string()], |r| r.get(0))
+            .map_err(backend)?;
+        rows.collect::<Result<_, _>>().map_err(backend)
+    }
+}
+
+fn finish_job(
+    tx: &Transaction<'_>,
+    s: &NewSnapshot,
+    status: &str,
+    error: Option<&str>,
+    c: &IndexCounters,
+    now: &str,
+) -> Result<(), StoreError> {
+    tx.execute(
+        "UPDATE index_jobs SET status = ?2, finished_at = ?3, files_seen = ?4, files_parsed = ?5,
+             files_reused = ?6, files_deleted = ?7, files_skipped = ?8, error = ?9
+         WHERE id = ?1",
+        params![
+            s.job_id.to_string(),
+            status,
+            now,
+            to_i64(c.seen),
+            to_i64(c.parsed),
+            to_i64(c.reused),
+            to_i64(c.deleted),
+            to_i64(c.skipped),
+            error
+        ],
+    )
+    .map_err(backend)?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "index_store_tests.rs"]
+mod tests;

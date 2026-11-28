@@ -234,6 +234,85 @@ pub struct LanguageCoverage {
     pub symbols: u64,
 }
 
+/// A file version known from earlier runs, used for change detection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaselineFile {
+    pub file_id: i64,
+    pub path: String,
+    pub content_hash: String,
+    pub parser_version: String,
+    pub size_bytes: u64,
+    pub mtime_ns: Option<i64>,
+    pub status: FileStatus,
+}
+
+/// Parameters of a snapshot being started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSnapshot {
+    pub id: Uid,
+    pub job_id: Uid,
+    pub repository_id: RepositoryId,
+    pub commit_sha: Option<String>,
+    pub branch: Option<String>,
+    pub dirty: bool,
+    pub parser_version: String,
+    pub full_rebuild: bool,
+    pub started_at: Timestamp,
+}
+
+/// A newly observed file version.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndexedFile {
+    pub path: String,
+    pub language: Language,
+    pub content_hash: String,
+    pub size_bytes: u64,
+    pub mtime_ns: Option<i64>,
+    pub status: FileStatus,
+    pub parser_version: String,
+    pub error: Option<String>,
+    /// Present for parsed files.
+    pub extraction: Option<Extraction>,
+}
+
+/// One file's membership in a snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SnapshotEntry {
+    /// Unchanged since a baseline file version.
+    Reused {
+        file_id: i64,
+        size_bytes: u64,
+        mtime_ns: Option<i64>,
+    },
+    New(IndexedFile),
+}
+
+/// Counters for an index job.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexCounters {
+    /// Files included in the snapshot.
+    pub seen: u64,
+    pub parsed: u64,
+    pub reused: u64,
+    pub deleted: u64,
+    /// Unsupported, large, binary or failed files (metadata only).
+    pub skipped: u64,
+    /// Secret-like files excluded entirely.
+    pub excluded: u64,
+}
+
+/// A file as stored in a snapshot, with its extraction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredFile {
+    pub path: String,
+    pub language: Language,
+    pub status: FileStatus,
+    pub content_hash: String,
+    pub size_bytes: u64,
+    pub error: Option<String>,
+    pub extraction: Extraction,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
