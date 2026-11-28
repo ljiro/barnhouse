@@ -40,11 +40,17 @@ existing data.
 
 | Migration | Adds | Stage |
 |---|---|---|
-| 0004 | `file_api_calls`, `file_chunks` + contentless FTS5 `chunks_fts`, `symbols_fts`, `files_path_fts`, `graph_edges`, `graph_builds` | 3 |
-| 0005 | `memories`, `memory_sources`, `contracts` (+ FTS) | 4 |
-| 0006 | `context_packets`, `retrieval_events`, `context_feedback` | 5 |
-| 0007 | `file_changes` | 6 |
-| 0008 | `agent_clients`, `agent_sessions`, `tasks`, `task_repositories`, `task_dependencies`, `checkpoints`; FK for `events.task_id` via new column | 7 |
+Revised after the [competitive assessment](COMPETITIVE_ASSESSMENT_CODEBASE_MEMORY.md)
+(native graph breadth is no longer planned; numbers are assigned when a
+migration lands):
+
+| Adds | Phase |
+|---|---|
+| `file_api_calls`, symbol heritage persistence, `symbols_fts`, `files_path_fts` | 2 (native backend) |
+| `memories`, `memory_sources`, `contracts` (+ FTS) | 3 (memory) |
+| `context_packets`, `retrieval_events`, `context_feedback` | 4 (context) |
+| `backend_bindings` (repository ↔ external backend ref) | 5 (adapter) |
+| `agent_clients`, `agent_sessions`, `tasks`, `task_repositories`, `task_dependencies`, `checkpoints`, `file_changes`; FK for `events.task_id` via new column | 7 (sessions) |
 
 New FTS tables are populated by the next index run (a parser-version bump
 triggers re-extraction). Until then search reports "not indexed".

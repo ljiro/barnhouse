@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-11-28 · 196 tests passing.
+Last updated: 2026-11-28 · 205 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -20,10 +20,14 @@ Last updated: 2026-11-28 · 196 tests passing.
 | Python, Go, Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
 | File watching | Not started (`watch_files` warns) | — |
 
-## B. Knowledge Engine — not started
+## B. Knowledge Engine — interface implemented
 
-Lexical search (FTS5), graph edges, import resolution, trace, impact, contracts.
-Planned migration `0004`.
+| Capability | Status |
+|---|---|
+| `KnowledgeBackend` interface, capabilities as data, normalized evidence, contract check, backend selection | Implemented (types and pure functions; tested with fake backends) |
+| Native backend (minimal FTS5 symbol/path search, persisted heritage and HTTP calls) | Planned (Phase 2) |
+| codebase-memory-mcp adapter (optional, read-only) | Planned (Phase 5) |
+| Native call graphs, extra languages, type resolution, semantic search | **Not planned** — obtained from external backends |
 
 ## C. Engineering Memory — not started
 
@@ -51,6 +55,18 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
 | Migration tested against a committed real database (schema v3) | Implemented | `fixtures/databases/` |
 | Benchmarks | Not started | — |
+
+## Roadmap (approved phases)
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | `KnowledgeBackend` interface, documentation | **Done** |
+| 2 | Native backend + minimal search | Next |
+| 3 | Engineering memory engine | Planned |
+| 4 | Context compiler, budgets, evaluation harness | Planned |
+| 5 | codebase-memory-mcp adapter (optional) | Planned |
+| 6 | Barnhouse MCP server | Planned |
+| 7 | Sessions, tasks, checkpoints, Claude Code hooks | Planned |
 
 ## Interfaces
 
