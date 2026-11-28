@@ -1,0 +1,90 @@
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand};
+
+/// Barnhouse: local-first, multi-repository context infrastructure for coding agents.
+#[derive(Debug, Parser)]
+#[command(name = "barnhouse", version, about, propagate_version = true)]
+pub struct Cli {
+    #[command(flatten)]
+    pub global: GlobalArgs,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Args)]
+pub struct GlobalArgs {
+    /// Workspace root. Defaults to the nearest workspace at or above the current directory.
+    #[arg(
+        long,
+        short = 'w',
+        global = true,
+        env = "BARNHOUSE_WORKSPACE",
+        value_name = "PATH"
+    )]
+    pub workspace: Option<PathBuf>,
+
+    /// Emit machine-readable JSON on stdout.
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// Only print errors.
+    #[arg(long, short = 'q', global = true, conflicts_with = "verbose")]
+    pub quiet: bool,
+
+    /// Increase log verbosity (-v info, -vv debug, -vvv trace). Logs go to stderr.
+    #[arg(long, short = 'v', global = true, action = clap::ArgAction::Count)]
+    pub verbose: u8,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Initialize a new workspace (never overwrites an existing one).
+    Init(InitArgs),
+    /// Workspace commands.
+    #[command(subcommand)]
+    Workspace(WorkspaceCommand),
+    /// Configuration commands.
+    #[command(subcommand)]
+    Config(ConfigCommand),
+    /// Check workspace, configuration and database health (read-only).
+    Doctor,
+}
+
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    /// Directory to initialize. Defaults to --workspace or the current directory.
+    pub path: Option<PathBuf>,
+    /// Workspace ID (lowercase letters, digits, '-', '_'). Defaults to the directory name.
+    #[arg(long)]
+    pub id: Option<String>,
+    /// Display name. Defaults to the directory name.
+    #[arg(long)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WorkspaceCommand {
+    /// Show workspace identity, storage and schema status.
+    Status,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Print the effective configuration (defaults applied).
+    Show,
+    /// Print the JSON Schema for config.toml.
+    Schema,
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    #[test]
+    fn cli_definition_is_consistent() {
+        Cli::command().debug_assert();
+    }
+}

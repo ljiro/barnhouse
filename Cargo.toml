@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "apps/barnhouse-cli",
     "crates/barnhouse-shared",
     "crates/barnhouse-domain",
     "crates/barnhouse-config",

@@ -1,0 +1,39 @@
+//! Stable process exit codes (documented in docs/api/cli.md).
+
+use std::process::ExitCode;
+
+use barnhouse_application::{AppError, ErrorKind};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Exit {
+    Success = 0,
+    Internal = 1,
+    /// Also used by clap for usage errors.
+    InvalidInput = 2,
+    InvalidConfig = 3,
+    NotAWorkspace = 4,
+    AlreadyExists = 5,
+    Storage = 6,
+    /// `doctor` found failing checks.
+    Unhealthy = 7,
+    Io = 8,
+}
+
+impl From<Exit> for ExitCode {
+    fn from(e: Exit) -> Self {
+        ExitCode::from(e as u8)
+    }
+}
+
+pub fn for_error(err: &AppError) -> Exit {
+    match err.kind() {
+        ErrorKind::InvalidInput => Exit::InvalidInput,
+        ErrorKind::InvalidConfig => Exit::InvalidConfig,
+        ErrorKind::NotAWorkspace => Exit::NotAWorkspace,
+        ErrorKind::AlreadyExists => Exit::AlreadyExists,
+        ErrorKind::Storage => Exit::Storage,
+        ErrorKind::Io => Exit::Io,
+        ErrorKind::Internal => Exit::Internal,
+    }
+}
