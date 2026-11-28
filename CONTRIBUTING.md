@@ -27,6 +27,9 @@ cargo test --workspace
   migration — checksums are verified on open.
 - Config schema changes: regenerate `schemas/config.v1.schema.json` with
   `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`.
+- Changing extraction output or bumping a Tree-sitter grammar requires bumping
+  `PARSER_VERSION` in `crates/barnhouse-parsers/src/lib.rs` so stored files are re-parsed.
+- New dependencies must have permissive licenses; record them in `THIRD_PARTY_NOTICES.md`.
 - Never log source contents, credentials, secrets or agent transcripts.
 - Do not claim performance improvements without benchmark evidence.
 - Record significant decisions as ADRs in `docs/decisions/`.
