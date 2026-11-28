@@ -1,0 +1,25 @@
+[package]
+name = "barnhouse-application"
+description = "Barnhouse application services shared by the CLI, MCP server and local API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+barnhouse-config.workspace = true
+barnhouse-domain.workspace = true
+barnhouse-shared.workspace = true
+barnhouse-workspace.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+barnhouse-database.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
