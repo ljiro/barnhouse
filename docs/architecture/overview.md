@@ -4,17 +4,18 @@ Barnhouse is a modular monolith: a Cargo workspace whose crates are code
 organization boundaries, not processes. See the
 [specification](../BARNHOUSE-SPECIFICATION.md) §2 and §4.
 
-## Crates (M1)
+## Crates (M1–M2)
 
 | Crate | Layer | Responsibility |
 |---|---|---|
 | `barnhouse-shared` | primitives | `Timestamp` (UTC RFC 3339), `Uid` (UUIDv7), `Slug` IDs |
 | `barnhouse-domain` | domain | `Workspace`, `Event`, storage **ports** (`WorkspaceStore`, `StoreProvider`) |
 | `barnhouse-config` | domain support | Versioned `config.toml` model, strict parsing, validation, JSON Schema |
-| `barnhouse-workspace` | infrastructure (fs) | On-disk layout, discovery, safe directory creation, no-clobber config writes |
+| `barnhouse-workspace` | infrastructure (fs) | On-disk layout, discovery, `PathScope`, config lock, atomic config writes |
 | `barnhouse-database` | infrastructure | SQLite adapter implementing domain ports; checksummed migrations |
+| `barnhouse-repositories` | infrastructure | Read-only Git CLI adapter implementing `GitInspector` |
 | `barnhouse-observability` | infrastructure | `tracing` subscriber setup (stderr only) |
-| `barnhouse-application` | application | `WorkspaceService` use cases shared by all adapters |
+| `barnhouse-application` | application | `WorkspaceService`, `RepositoryService`, `doctor` composition |
 | `apps/barnhouse-cli` | adapter | `barnhouse` binary: argument parsing and rendering only |
 
 Crates for later milestones (`indexer`, `parsers`, `search`, `memory`,
@@ -27,7 +28,8 @@ added when their milestone starts — no placeholder crates exist.
 barnhouse-cli ──► barnhouse-application ──► barnhouse-domain ──► barnhouse-shared
      │                    │   └──────────► barnhouse-workspace ──► barnhouse-config ──► barnhouse-shared
      │                    └──────────────► barnhouse-config
-     ├──► barnhouse-database ──► barnhouse-domain   (implements ports)
+     ├──► barnhouse-database ──► barnhouse-domain   (implements store ports)
+     ├──► barnhouse-repositories ──► barnhouse-domain   (implements GitInspector)
      ├──► barnhouse-workspace
      └──► barnhouse-observability
 ```
@@ -40,6 +42,22 @@ Rules:
   (it is a dev-dependency only, for tests).
 - `barnhouse-domain` must not depend on SQLite, CLI, MCP, HTTP or dashboard crates.
 - SQLite types never leave `barnhouse-database`.
+
+## Repository registration protocol
+
+`config.toml` `[[repositories]]` is the source of truth; the `repositories`
+table holds observed state (branch, head, remote, availability).
+
+1. Canonicalize the path; resolve the Git working-tree root; reject bare repos,
+   repos containing the workspace, and Barnhouse-managed directories.
+2. Take the exclusive config lock (`.barnhouse/config.lock`, OS advisory lock).
+3. Reject duplicate IDs and overlapping/nested paths.
+4. Produce the edited config with `toml_edit` (comments preserved) and validate it.
+5. Upsert the DB record + `repository_registered` event (one transaction).
+6. Atomically replace `config.toml` (temp + rename) if unchanged since step 2 — the commit point.
+
+Every read-write repository command reconciles: DB rows absent from config are
+marked `unregistered`; configured repositories are re-inspected.
 
 ## Workspace initialization protocol
 

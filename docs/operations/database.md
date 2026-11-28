@@ -28,3 +28,6 @@ use `sqlite3 barnhouse.db ".backup backup.db"`.
 | `database not found` (exit 6) | The state directory was removed. Move `.barnhouse/config.toml` aside and rerun `barnhouse init --id <id>`. |
 | `applied migration ... does not match` | The database was modified or created by an incompatible build; restore from backup. |
 | `schema version N is newer` | Upgrade Barnhouse. |
+| `another Barnhouse process is modifying ...config.toml` (exit 8) | Wait for the other command; the lock is released automatically when a process exits. |
+| `records out of date` in doctor | Run `barnhouse repo list` to re-inspect and reconcile. |
+| Repository `missing` | The path moved. `barnhouse repo remove <id>` then `barnhouse repo add <new path>`, or fix `path` in config.toml. |

@@ -4,18 +4,26 @@ Spec §10 lists the security requirements. Status per requirement:
 
 | # | Requirement | Status |
 |---|---|---|
-| 1 | Canonicalize paths; defend against traversal and symlink escapes | **Partial (M1)**: workspace root canonicalized; state dirs must resolve inside root; config storage paths must be relative without `..`. Repository scopes in M2. |
-| 2 | Scope operations to registered repositories | M2 |
+| 1 | Canonicalize paths; defend against traversal and symlink escapes | **M1–M2**: workspace and repository roots canonicalized; state dirs must resolve inside root; storage paths relative without `..`; `PathScope` rejects traversal, absolute, NUL and symlink escapes (used by indexing from M3). |
+| 2 | Scope operations to registered repositories | **Partial (M2)**: registrations are explicit, canonical and non-overlapping; per-task scopes in M8–M9 |
 | 3 | Read-only mode | **Partial (M1)**: read-only store mode used by `doctor` |
 | 4 | Command allowlists | M9 |
 | 5 | Approval for merges/destructive ops | M8–M9 |
 | 6 | Isolated worktrees | M9 |
 | 7 | Preserve user modifications | **M1**: `init` never overwrites config; existing dirs untouched |
-| 8 | Exclude secrets; redact logs | **Partial (M1)**: logging policy, no source content logged. Redaction in M3 |
+| 8 | Exclude secrets; redact logs | **Partial (M2)**: no source content logged; remote URL credentials redacted before display/storage. Secret-file exclusion in M3 |
 | 9 | Validate every MCP request | M7 |
 | 10 | No network listeners by default | **M1**: none exist |
-| 11 | No shell string execution | **M1**: no command execution exists |
+| 11 | No shell string execution | **M2**: only `git` is executed, with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse) |
 | 12 | No source upload via sync | M11 |
+
+## Security tests in M2
+
+- `barnhouse-workspace::scope`: traversal, absolute, NUL, symlink escape, internal symlinks
+- `barnhouse-repositories`: `repository_fsmonitor_config_is_not_executed`, `inspection_does_not_modify_the_repository`
+- `barnhouse-shared::redact`: credential stripping
+- CLI: `remote_credentials_are_never_printed` (stdout, stderr and database file), `repo_remove_preserves_files`
+- Application: overlap/nesting rejection, workspace-containment rejection, user changes preserved
 
 ## Security tests in M1
 
