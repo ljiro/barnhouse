@@ -25,11 +25,18 @@ impl Migration {
 }
 
 /// All migrations, in ascending version order with no gaps.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "initial",
-    sql: include_str!("../../../migrations/0001_initial.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "initial",
+        sql: include_str!("../../../migrations/0001_initial.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "repositories",
+        sql: include_str!("../../../migrations/0002_repositories.sql"),
+    },
+];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
 
@@ -181,7 +188,7 @@ mod tests {
     #[test]
     fn migrate_is_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
-        assert_eq!(migrate(&mut conn).unwrap(), vec![1]);
+        assert_eq!(migrate(&mut conn).unwrap(), vec![1, 2]);
         assert!(migrate(&mut conn).unwrap().is_empty());
         let s = status(&conn).unwrap();
         assert_eq!(s.current_version, LATEST_VERSION);
@@ -190,6 +197,24 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(uv, LATEST_VERSION);
+    }
+
+    #[test]
+    fn upgrades_from_older_schema_version() {
+        // A database created by a build that only knew migration 1.
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(BOOTSTRAP).unwrap();
+        let m1 = &MIGRATIONS[0];
+        conn.execute_batch(m1.sql).unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations VALUES (1, ?1, ?2, '2026-01-01T00:00:00.000Z')",
+            params![m1.name, m1.checksum()],
+        )
+        .unwrap();
+        assert_eq!(status(&conn).unwrap().current_version, 1);
+        let applied = migrate(&mut conn).unwrap();
+        assert_eq!(applied, (2..=LATEST_VERSION).collect::<Vec<_>>());
+        assert_eq!(status(&conn).unwrap().current_version, LATEST_VERSION);
     }
 
     #[test]
@@ -235,6 +260,7 @@ mod tests {
         assert!(migrate(&mut conn).is_err());
         let s = status(&conn).unwrap();
         assert_eq!(s.current_version, 0);
+        assert!(s.applied.is_empty());
         let workspaces_exists: Option<i64> = conn
             .query_row(
                 "SELECT 1 FROM sqlite_schema WHERE name = 'workspaces'",

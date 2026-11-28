@@ -3,11 +3,13 @@
 //!
 //! No SQLite-specific types may appear here.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
 use crate::event::Event;
+use crate::git::GitSnapshot;
+use crate::repository::{Repository, RepositoryId};
 use crate::workspace::{Workspace, WorkspaceId};
 
 /// Errors surfaced by a persistence adapter, expressed without leaking the
@@ -100,9 +102,54 @@ pub trait WorkspaceStore {
     fn health(&self) -> Result<StoreHealth, StoreError>;
 }
 
+/// Persistence for repository records.
+pub trait RepositoryStore {
+    /// Insert or update a repository record, optionally appending an audit
+    /// event in the same transaction.
+    fn upsert_repository(
+        &self,
+        repository: &Repository,
+        event: Option<&Event>,
+    ) -> Result<(), StoreError>;
+
+    fn get_repository(&self, id: &RepositoryId) -> Result<Option<Repository>, StoreError>;
+
+    /// All repository records for a workspace, including unregistered ones.
+    fn list_repositories(&self, workspace_id: &WorkspaceId) -> Result<Vec<Repository>, StoreError>;
+}
+
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
-    type Store: WorkspaceStore;
+    type Store: WorkspaceStore + RepositoryStore;
 
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
+}
+
+/// Errors from a Git adapter.
+#[derive(Debug, thiserror::Error)]
+pub enum GitError {
+    #[error("git executable not found; install Git and make sure it is on PATH")]
+    NotInstalled,
+    #[error("{path} is not inside a Git working tree")]
+    NotARepository { path: PathBuf },
+    #[error("{path} is a bare repository; register a working tree instead")]
+    Bare { path: PathBuf },
+    #[error("`{command}` failed: {message}")]
+    Failed { command: String, message: String },
+    #[error("`{command}` timed out after {seconds}s")]
+    Timeout { command: String, seconds: u64 },
+    #[error("unexpected git output: {0}")]
+    InvalidOutput(String),
+}
+
+/// Read-only Git inspection. Implementations must never modify repositories.
+pub trait GitInspector {
+    /// Version string of the Git implementation.
+    fn version(&self) -> Result<String, GitError>;
+
+    /// Canonical root of the working tree containing `path`.
+    fn discover_root(&self, path: &Path) -> Result<PathBuf, GitError>;
+
+    /// Snapshot of branch, commit, remotes and working-tree changes at `root`.
+    fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError>;
 }

@@ -2,9 +2,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use barnhouse_domain::ports::{
-    OpenMode, SchemaStatus, StoreError, StoreHealth, StoreProvider, WorkspaceStore,
+    OpenMode, RepositoryStore, SchemaStatus, StoreError, StoreHealth, StoreProvider, WorkspaceStore,
 };
-use barnhouse_domain::{Event, Workspace, WorkspaceId, WorkspaceName};
+use barnhouse_domain::{
+    Event, Repository, RepositoryId, RepositoryStatus, Workspace, WorkspaceId, WorkspaceName,
+};
 use barnhouse_shared::Timestamp;
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, params};
 
@@ -127,6 +129,94 @@ impl RawWorkspace {
     }
 }
 
+fn insert_event(conn: &Connection, event: &Event, payload: &str) -> Result<(), StoreError> {
+    conn.prepare_cached(
+        "INSERT INTO events (id, workspace_id, task_id, event_type, payload_json, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )
+    .map_err(backend)?
+    .execute(params![
+        event.id.to_string(),
+        event.workspace_id.as_str(),
+        event.task_id,
+        event.event_type.as_str(),
+        payload,
+        event.created_at.to_rfc3339(),
+    ])
+    .map_err(backend)?;
+    Ok(())
+}
+
+fn utf8_path(path: &Path) -> Result<&str, StoreError> {
+    path.to_str()
+        .ok_or_else(|| StoreError::Backend(format!("path {} is not valid UTF-8", path.display())))
+}
+
+const REPOSITORY_COLUMNS: &str = "id, workspace_id, name, path, remote_url, default_branch, \
+     current_branch, head_commit, indexed_commit, status, created_at, updated_at, last_inspected_at";
+
+struct RawRepository {
+    fields: [Option<String>; 13],
+}
+
+impl RawRepository {
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        let mut fields: [Option<String>; 13] = Default::default();
+        for (i, f) in fields.iter_mut().enumerate() {
+            *f = row.get(i)?;
+        }
+        Ok(Self { fields })
+    }
+
+    fn into_domain(self) -> Result<Repository, StoreError> {
+        let [
+            id,
+            ws,
+            name,
+            path,
+            remote,
+            default_branch,
+            branch,
+            head,
+            indexed,
+            status,
+            created,
+            updated,
+            inspected,
+        ] = self.fields;
+        let id = id.unwrap_or_default();
+        let corrupt = |field: &str, e: String| {
+            StoreError::Corrupt(format!("repositories.{field} for `{id}`: {e}"))
+        };
+        let ts = |field: &str, v: Option<String>| -> Result<Timestamp, StoreError> {
+            Timestamp::parse(&v.unwrap_or_default()).map_err(|e| corrupt(field, e.to_string()))
+        };
+        Ok(Repository {
+            id: RepositoryId::new(id.clone()).map_err(|e| corrupt("id", e.to_string()))?,
+            workspace_id: WorkspaceId::new(ws.unwrap_or_default())
+                .map_err(|e| corrupt("workspace_id", e.to_string()))?,
+            name: name.unwrap_or_default(),
+            path: PathBuf::from(path.unwrap_or_default()),
+            remote_url: remote,
+            default_branch,
+            current_branch: branch,
+            head_commit: head,
+            indexed_commit: indexed,
+            status: status
+                .as_deref()
+                .and_then(RepositoryStatus::parse)
+                .ok_or_else(|| corrupt("status", format!("{status:?}")))?,
+            created_at: ts("created_at", created)?,
+            updated_at: ts("updated_at", updated)?,
+            last_inspected_at: inspected
+                .map(|v| {
+                    Timestamp::parse(&v).map_err(|e| corrupt("last_inspected_at", e.to_string()))
+                })
+                .transpose()?,
+        })
+    }
+}
+
 const WORKSPACE_COLUMNS: &str = "id, name, root_path, created_at, updated_at";
 
 impl WorkspaceStore for SqliteStore {
@@ -172,19 +262,7 @@ impl WorkspaceStore for SqliteStore {
             }
             Err(e) => return Err(backend(e)),
         }
-        tx.execute(
-            "INSERT INTO events (id, workspace_id, task_id, event_type, payload_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                event.id.to_string(),
-                event.workspace_id.as_str(),
-                event.task_id,
-                event.event_type.as_str(),
-                payload,
-                event.created_at.to_rfc3339(),
-            ],
-        )
-        .map_err(backend)?;
+        insert_event(&tx, event, &payload)?;
         tx.commit().map_err(backend)
     }
 
@@ -295,6 +373,97 @@ impl WorkspaceStore for SqliteStore {
     }
 }
 
+impl RepositoryStore for SqliteStore {
+    fn upsert_repository(
+        &self,
+        repository: &Repository,
+        event: Option<&Event>,
+    ) -> Result<(), StoreError> {
+        let path = utf8_path(&repository.path)?;
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        // `created_at` is preserved on update.
+        let result = tx
+            .prepare_cached(
+                "INSERT INTO repositories (id, workspace_id, name, path, remote_url, default_branch,
+                     current_branch, head_commit, indexed_commit, status, created_at, updated_at,
+                     last_inspected_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                 ON CONFLICT (id) DO UPDATE SET
+                     workspace_id = excluded.workspace_id,
+                     name = excluded.name,
+                     path = excluded.path,
+                     remote_url = excluded.remote_url,
+                     default_branch = excluded.default_branch,
+                     current_branch = excluded.current_branch,
+                     head_commit = excluded.head_commit,
+                     indexed_commit = excluded.indexed_commit,
+                     status = excluded.status,
+                     updated_at = excluded.updated_at,
+                     last_inspected_at = excluded.last_inspected_at",
+            )
+            .map_err(backend)?
+            .execute(params![
+                repository.id.as_str(),
+                repository.workspace_id.as_str(),
+                repository.name,
+                path,
+                repository.remote_url,
+                repository.default_branch,
+                repository.current_branch,
+                repository.head_commit,
+                repository.indexed_commit,
+                repository.status.as_str(),
+                repository.created_at.to_rfc3339(),
+                repository.updated_at.to_rfc3339(),
+                repository.last_inspected_at.map(|t| t.to_rfc3339()),
+            ]);
+        match result {
+            Ok(_) => {}
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == ErrorCode::ConstraintViolation =>
+            {
+                return Err(StoreError::Conflict(format!(
+                    "another registered repository already uses {path}"
+                )));
+            }
+            Err(e) => return Err(backend(e)),
+        }
+        if let Some(event) = event {
+            let payload = serde_json::to_string(&event.payload)
+                .map_err(|e| StoreError::Backend(e.to_string()))?;
+            insert_event(&tx, event, &payload)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn get_repository(&self, id: &RepositoryId) -> Result<Option<Repository>, StoreError> {
+        let raw = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {REPOSITORY_COLUMNS} FROM repositories WHERE id = ?1"
+            ))
+            .map_err(backend)?
+            .query_row([id.as_str()], RawRepository::from_row)
+            .optional()
+            .map_err(backend)?;
+        raw.map(RawRepository::into_domain).transpose()
+    }
+
+    fn list_repositories(&self, workspace_id: &WorkspaceId) -> Result<Vec<Repository>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {REPOSITORY_COLUMNS} FROM repositories WHERE workspace_id = ?1 ORDER BY id"
+            ))
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([workspace_id.as_str()], RawRepository::from_row)
+            .map_err(backend)?;
+        rows.map(|r| r.map_err(backend).and_then(RawRepository::into_domain))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use barnhouse_domain::EventType;
@@ -399,6 +568,91 @@ mod tests {
         assert_eq!(ro.list_workspaces().unwrap().len(), 1);
         let other = workspace("beta");
         assert!(ro.create_workspace(&other, "{}", &event(&other)).is_err());
+    }
+
+    fn repository(ws: &Workspace, id: &str, path: &str) -> Repository {
+        let now = Timestamp::now();
+        Repository {
+            id: RepositoryId::new(id).unwrap(),
+            workspace_id: ws.id.clone(),
+            name: id.to_owned(),
+            path: PathBuf::from(path),
+            remote_url: Some("https://example.invalid/r.git".into()),
+            default_branch: Some("main".into()),
+            current_branch: Some("main".into()),
+            head_commit: Some("abc".into()),
+            indexed_commit: None,
+            status: RepositoryStatus::Active,
+            created_at: now,
+            updated_at: now,
+            last_inspected_at: Some(now),
+        }
+    }
+
+    #[test]
+    fn repository_upsert_round_trip_preserves_created_at() {
+        let (_dir, store) = temp_store();
+        let ws = workspace("alpha");
+        store.create_workspace(&ws, "{}", &event(&ws)).unwrap();
+        let repo = repository(&ws, "frontend", "/w/frontend");
+        let ev = Event::new(
+            ws.id.clone(),
+            EventType::RepositoryRegistered,
+            serde_json::json!({}),
+        );
+        store.upsert_repository(&repo, Some(&ev)).unwrap();
+        assert_eq!(store.get_repository(&repo.id).unwrap(), Some(repo.clone()));
+        assert_eq!(store.count_events(&ws.id).unwrap(), 2);
+
+        let mut updated = repo.clone();
+        updated.current_branch = Some("feature".into());
+        updated.created_at = Timestamp::parse("2030-01-01T00:00:00Z").unwrap();
+        store.upsert_repository(&updated, None).unwrap();
+        let got = store.get_repository(&repo.id).unwrap().unwrap();
+        assert_eq!(got.current_branch.as_deref(), Some("feature"));
+        assert_eq!(
+            got.created_at, repo.created_at,
+            "created_at must not change on update"
+        );
+        assert_eq!(store.list_repositories(&ws.id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn registered_paths_are_unique_but_unregistered_rows_may_share() {
+        let (_dir, store) = temp_store();
+        let ws = workspace("alpha");
+        store.create_workspace(&ws, "{}", &event(&ws)).unwrap();
+        let mut a = repository(&ws, "a", "/w/shared");
+        store.upsert_repository(&a, None).unwrap();
+        let b = repository(&ws, "b", "/w/shared");
+        assert!(matches!(
+            store.upsert_repository(&b, None).unwrap_err(),
+            StoreError::Conflict(_)
+        ));
+        a.status = RepositoryStatus::Unregistered;
+        store.upsert_repository(&a, None).unwrap();
+        store.upsert_repository(&b, None).unwrap();
+    }
+
+    #[test]
+    fn failed_repository_upsert_writes_no_event() {
+        let (_dir, store) = temp_store();
+        let ws = workspace("alpha");
+        store.create_workspace(&ws, "{}", &event(&ws)).unwrap();
+        store
+            .upsert_repository(&repository(&ws, "a", "/w/x"), None)
+            .unwrap();
+        let ev = Event::new(
+            ws.id.clone(),
+            EventType::RepositoryRegistered,
+            serde_json::json!({}),
+        );
+        assert!(
+            store
+                .upsert_repository(&repository(&ws, "b", "/w/x"), Some(&ev))
+                .is_err()
+        );
+        assert_eq!(store.count_events(&ws.id).unwrap(), 1);
     }
 
     #[test]
