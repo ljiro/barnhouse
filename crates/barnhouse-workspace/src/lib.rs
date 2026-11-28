@@ -16,13 +16,17 @@
 
 pub mod scope;
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use barnhouse_config::Config;
 
 pub use scope::{PathScope, ScopeError};
+
+/// How long to wait for another Barnhouse process to release the config lock.
+const CONFIG_LOCK_WAIT: Duration = Duration::from_secs(10);
 
 pub const STATE_DIR: &str = ".barnhouse";
 pub const CONTEXT_DIR: &str = ".barnhouse-context";
@@ -43,6 +47,10 @@ pub enum WorkspaceError {
     Escape { path: PathBuf, root: PathBuf },
     #[error("workspace path {path} is not valid UTF-8")]
     NonUtf8 { path: PathBuf },
+    #[error("another Barnhouse process is modifying {path}; retry when it finishes")]
+    Locked { path: PathBuf },
+    #[error("configuration {path} changed on disk while it was being edited; retry")]
+    ConcurrentModification { path: PathBuf },
     #[error("filesystem error at {path}: {source}")]
     Io {
         path: PathBuf,
@@ -227,6 +235,84 @@ impl WorkspaceLayout {
     }
 }
 
+/// Exclusive advisory lock serializing configuration edits across processes.
+/// Released when dropped (or when the process exits).
+#[derive(Debug)]
+pub struct ConfigLock {
+    _file: File,
+}
+
+impl WorkspaceLayout {
+    pub fn lock_path(&self) -> PathBuf {
+        self.state_dir().join("config.lock")
+    }
+
+    /// Acquire the configuration lock, waiting briefly for other processes.
+    pub fn lock_config(&self) -> Result<ConfigLock, WorkspaceError> {
+        let path = self.lock_path();
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(io_err(&path))?;
+        let deadline = Instant::now() + CONFIG_LOCK_WAIT;
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(ConfigLock { _file: file }),
+                Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(fs::TryLockError::WouldBlock) => {
+                    return Err(WorkspaceError::Locked { path });
+                }
+                Err(fs::TryLockError::Error(e)) => {
+                    return Err(WorkspaceError::Io { path, source: e });
+                }
+            }
+        }
+    }
+
+    /// Read the raw configuration text.
+    pub fn read_config_text(&self) -> Result<String, WorkspaceError> {
+        let path = self.config_path();
+        fs::read_to_string(&path).map_err(io_err(&path))
+    }
+
+    /// Atomically replace `config.toml` with `new_text`, provided its current
+    /// contents still equal `expected_current`. Requires the config lock.
+    pub fn replace_config(
+        &self,
+        _lock: &ConfigLock,
+        expected_current: &str,
+        new_text: &str,
+    ) -> Result<(), WorkspaceError> {
+        let path = self.config_path();
+        if self.read_config_text()? != expected_current {
+            return Err(WorkspaceError::ConcurrentModification { path });
+        }
+        let tmp = self
+            .state_dir()
+            .join(format!(".config.toml.tmp-{}", std::process::id()));
+        let write = || -> std::io::Result<()> {
+            let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+            f.write_all(new_text.as_bytes())?;
+            f.sync_all()?;
+            fs::rename(&tmp, &path)?;
+            #[cfg(unix)]
+            File::open(self.state_dir())?.sync_all()?;
+            Ok(())
+        };
+        write().map_err(|source| {
+            let _ = fs::remove_file(&tmp);
+            WorkspaceError::Io {
+                path: path.clone(),
+                source,
+            }
+        })
+    }
+}
+
 /// Write a file that must not already exist. The content is written to a
 /// temporary sibling and hard-linked into place, so readers never observe a
 /// partially written file and an existing file is never replaced. Falls back
@@ -349,6 +435,40 @@ mod tests {
             WorkspaceLayout::at(&file).unwrap_err(),
             WorkspaceError::NotADirectory { .. }
         ));
+    }
+
+    #[test]
+    fn replace_config_is_atomic_and_detects_concurrent_edits() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        let original = to_toml_string(&cfg()).unwrap();
+        layout.write_config_new(&original).unwrap();
+
+        let lock = layout.lock_config().unwrap();
+        layout
+            .replace_config(&lock, &original, "version = 1\n# new\n")
+            .unwrap();
+        assert_eq!(layout.read_config_text().unwrap(), "version = 1\n# new\n");
+        let err = layout.replace_config(&lock, &original, "x").unwrap_err();
+        assert!(matches!(err, WorkspaceError::ConcurrentModification { .. }));
+        assert_eq!(layout.read_config_text().unwrap(), "version = 1\n# new\n");
+    }
+
+    #[test]
+    fn config_lock_is_exclusive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        let held = layout.lock_config().unwrap();
+        // A second handle in the same process contends for the same lock.
+        let file = OpenOptions::new()
+            .write(true)
+            .open(layout.lock_path())
+            .unwrap();
+        assert!(matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        drop(held);
+        assert!(file.try_lock().is_ok());
     }
 
     #[cfg(unix)]

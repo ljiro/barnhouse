@@ -79,6 +79,9 @@ impl AppError {
                     ErrorKind::NotAWorkspace
                 }
                 WorkspaceError::AlreadyInitialized { .. } => ErrorKind::AlreadyExists,
+                WorkspaceError::Locked { .. } | WorkspaceError::ConcurrentModification { .. } => {
+                    ErrorKind::Io
+                }
                 WorkspaceError::NotADirectory { .. }
                 | WorkspaceError::NonUtf8 { .. }
                 | WorkspaceError::Escape { .. } => ErrorKind::InvalidInput,
