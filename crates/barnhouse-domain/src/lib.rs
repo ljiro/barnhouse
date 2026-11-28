@@ -3,6 +3,9 @@
 //! Domain types and the *ports* (traits) that infrastructure implements. This
 //! crate must not depend on CLI, MCP, HTTP, SQLite or dashboard frameworks.
 
+#[macro_use]
+mod macros;
+
 pub mod api;
 pub mod event;
 pub mod git;
