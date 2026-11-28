@@ -47,6 +47,8 @@ pub enum Command {
     /// Repository registration and status.
     #[command(subcommand)]
     Repo(RepoCommand),
+    /// Index repositories (incremental). `barnhouse index status` shows index state.
+    Index(IndexArgs),
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -103,6 +105,29 @@ pub struct RepoAddArgs {
     /// Expected language (repeatable), e.g. --language typescript.
     #[arg(long = "language", value_name = "LANGUAGE")]
     pub languages: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+pub struct IndexArgs {
+    #[command(subcommand)]
+    pub command: Option<IndexCommand>,
+    /// Repository IDs to index. Defaults to all registered repositories.
+    #[arg(value_name = "REPO")]
+    pub repos: Vec<String>,
+    /// Re-read and re-parse every file, ignoring previous snapshots.
+    #[arg(long)]
+    pub full: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum IndexCommand {
+    /// Show snapshot, coverage and freshness per repository (read-only).
+    Status {
+        /// Repository IDs. Defaults to all registered repositories.
+        #[arg(value_name = "REPO")]
+        repos: Vec<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

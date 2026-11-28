@@ -1,16 +1,18 @@
 use std::fmt::Write as _;
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use barnhouse_application::{
-    AppError, AppResult, CheckStatus, InitializeWorkspace, LocalRepositoryService,
-    LocalWorkspaceService, RegisterRepository, RepositoryService, RepositoryView, WorkspaceService,
-    doctor,
+    AppError, AppResult, CheckStatus, IndexOutcome, IndexRequest, IndexService,
+    InitializeWorkspace, LocalIndexService, LocalRepositoryService, LocalWorkspaceService,
+    RegisterRepository, RepositoryService, RepositoryView, WorkspaceService, doctor,
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
+use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
 
-use crate::cli::{Cli, Command, ConfigCommand, RepoCommand, WorkspaceCommand};
+use crate::cli::{Cli, Command, ConfigCommand, IndexCommand, RepoCommand, WorkspaceCommand};
 use crate::exit::Exit;
 use crate::output::Output;
 
@@ -20,6 +22,131 @@ fn service() -> LocalWorkspaceService<SqliteStoreProvider> {
 
 fn repositories() -> LocalRepositoryService<SqliteStoreProvider, GitCli> {
     LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
+}
+
+fn indexer() -> LocalIndexService<SqliteStoreProvider, GitCli> {
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+}
+
+/// Install a Ctrl-C handler: the first press requests cancellation (jobs stop
+/// at a consistent point); a second press exits immediately.
+fn cancel_on_ctrl_c() -> CancelToken {
+    let token = CancelToken::new();
+    let handler_token = token.clone();
+    let result = ctrlc::set_handler(move || {
+        if handler_token.is_cancelled() {
+            std::process::exit(130);
+        }
+        handler_token.cancel();
+        eprintln!("\ncancelling... (press Ctrl-C again to exit immediately)");
+    });
+    if let Err(e) = result {
+        tracing::debug!(error = %e, "could not install Ctrl-C handler");
+    }
+    token
+}
+
+fn index_status_text(statuses: &[barnhouse_application::RepositoryIndexStatus]) -> String {
+    let mut s = String::new();
+    for st in statuses {
+        let f = &st.freshness;
+        let state = serde_json::to_value(f.state)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        match &st.current {
+            Some(c) => {
+                let _ = writeln!(
+                    s,
+                    "{:<20} {:<13} {}@{}  {} files  {} symbols  indexed {}",
+                    st.repository_id,
+                    state,
+                    c.branch.as_deref().unwrap_or("(detached)"),
+                    short(c.commit_sha.as_deref()),
+                    c.file_count,
+                    c.symbol_count,
+                    c.completed_at.map(|t| t.to_string()).unwrap_or_default()
+                );
+                for cov in &st.coverage {
+                    let errors = if cov.with_errors > 0 {
+                        format!(", {} with errors", cov.with_errors)
+                    } else {
+                        String::new()
+                    };
+                    let _ = writeln!(
+                        s,
+                        "    {:<12} {:>6} files {:>6} parsed{errors} {:>7} symbols",
+                        cov.language.as_str(),
+                        cov.files,
+                        cov.parsed,
+                        cov.symbols
+                    );
+                }
+            }
+            None => {
+                let _ = writeln!(s, "{:<20} {:<13} -", st.repository_id, state);
+            }
+        }
+        if f.state != barnhouse_application::FreshnessState::Fresh {
+            let _ = writeln!(s, "    {}", f.detail);
+        }
+        if let Some(l) = &st.latest_run {
+            let _ = writeln!(
+                s,
+                "    last run {} at {}{}",
+                l.status,
+                l.started_at,
+                l.error
+                    .as_deref()
+                    .map(|e| format!(": {e}"))
+                    .unwrap_or_default()
+            );
+        }
+    }
+    if statuses.is_empty() {
+        s.push_str("No repositories registered.\n");
+    }
+    s
+}
+
+fn index_report_text(report: &barnhouse_application::IndexReport) -> String {
+    let mut s = String::new();
+    for r in &report.results {
+        let outcome = match r.outcome {
+            IndexOutcome::Completed => "completed",
+            IndexOutcome::Cancelled => "cancelled",
+            IndexOutcome::Skipped => "skipped",
+            IndexOutcome::Failed => "FAILED",
+        };
+        let secs = r.duration_ms as f64 / 1000.0;
+        match &r.snapshot {
+            Some(snap) => {
+                let c = r.counters;
+                let _ = writeln!(
+                    s,
+                    "{:<20} {:<10} {} files, {} symbols ({} parsed, {} reused, {} deleted, {} metadata-only) in {secs:.1}s",
+                    r.repository_id,
+                    outcome,
+                    snap.file_count,
+                    snap.symbol_count,
+                    c.parsed,
+                    c.reused,
+                    c.deleted,
+                    c.skipped
+                );
+            }
+            None => {
+                let _ = writeln!(s, "{:<20} {:<10}", r.repository_id, outcome);
+            }
+        }
+        if let Some(m) = &r.message {
+            let _ = writeln!(s, "    {m}");
+        }
+    }
+    if report.results.is_empty() {
+        s.push_str("No repositories registered. Add one with `barnhouse repo add <path>`.\n");
+    }
+    s
 }
 
 fn short(commit: Option<&str>) -> &str {
@@ -243,6 +370,49 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             });
             Ok(Exit::Success)
         }
+
+        Command::Index(args) => match &args.command {
+            Some(IndexCommand::Status { repos }) => {
+                let layout = locate(cli)?;
+                let statuses = indexer().status(&layout, repos)?;
+                out.success(&statuses, || index_status_text(&statuses));
+                Ok(Exit::Success)
+            }
+            None => {
+                let layout = locate(cli)?;
+                let cancel = cancel_on_ctrl_c();
+                let show_progress =
+                    !cli.global.quiet && !cli.global.json && std::io::stderr().is_terminal();
+                let progress = |repo: &str, p: barnhouse_indexer::IndexProgress| {
+                    if show_progress {
+                        eprint!(
+                            "\r\x1b[2K  indexing {repo}: {} files ({} parsed, {} reused)",
+                            p.seen, p.parsed, p.reused
+                        );
+                    }
+                };
+                let report = indexer().index(
+                    &layout,
+                    &IndexRequest {
+                        repositories: args.repos.clone(),
+                        full_rebuild: args.full,
+                    },
+                    &cancel,
+                    &progress,
+                )?;
+                if show_progress {
+                    eprint!("\r\x1b[2K");
+                }
+                out.success(&report, || index_report_text(&report));
+                Ok(if report.cancelled {
+                    Exit::Cancelled
+                } else if report.any_failed() {
+                    Exit::IndexIncomplete
+                } else {
+                    Exit::Success
+                })
+            }
+        },
 
         Command::Config(ConfigCommand::Show) => {
             let layout = locate(cli)?;

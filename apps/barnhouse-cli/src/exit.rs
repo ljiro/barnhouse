@@ -23,6 +23,10 @@ pub enum Exit {
     Git = 10,
     /// Another Barnhouse process holds a required lock.
     Busy = 11,
+    /// At least one repository failed to index.
+    IndexIncomplete = 12,
+    /// Interrupted by the user (Ctrl-C).
+    Cancelled = 130,
 }
 
 impl From<Exit> for ExitCode {
