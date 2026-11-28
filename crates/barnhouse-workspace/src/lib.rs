@@ -14,11 +14,15 @@
 //! The workspace root does not need to be a Git repository.
 //! `config.toml` is the "initialized" marker and is written last.
 
+pub mod scope;
+
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use barnhouse_config::Config;
+
+pub use scope::{PathScope, ScopeError};
 
 pub const STATE_DIR: &str = ".barnhouse";
 pub const CONTEXT_DIR: &str = ".barnhouse-context";
