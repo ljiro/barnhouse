@@ -1,0 +1,78 @@
+//! Append-only audit events.
+
+use std::fmt;
+
+use barnhouse_shared::{Timestamp, Uid};
+use serde::{Deserialize, Serialize};
+
+use crate::workspace::WorkspaceId;
+
+/// Kinds of events recorded in the audit log. New variants are added as
+/// milestones introduce new state changes; existing names are stable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EventType {
+    WorkspaceInitialized,
+}
+
+impl EventType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            EventType::WorkspaceInitialized => "workspace_initialized",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "workspace_initialized" => Some(EventType::WorkspaceInitialized),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for EventType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// An audit event. Payloads must never contain source contents, credentials or
+/// agent transcripts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Event {
+    pub id: Uid,
+    pub workspace_id: WorkspaceId,
+    pub task_id: Option<String>,
+    pub event_type: EventType,
+    pub payload: serde_json::Value,
+    pub created_at: Timestamp,
+}
+
+impl Event {
+    pub fn new(
+        workspace_id: WorkspaceId,
+        event_type: EventType,
+        payload: serde_json::Value,
+    ) -> Self {
+        Self {
+            id: Uid::new(),
+            workspace_id,
+            task_id: None,
+            event_type,
+            payload,
+            created_at: Timestamp::now(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn event_type_string_round_trip() {
+        let t = EventType::WorkspaceInitialized;
+        assert_eq!(EventType::parse(t.as_str()), Some(t));
+        assert_eq!(EventType::parse("nope"), None);
+    }
+}

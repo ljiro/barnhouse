@@ -3,6 +3,16 @@
 version = 4
 
 [[package]]
+name = "barnhouse-domain"
+version = "0.1.0"
+dependencies = [
+ "barnhouse-shared",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "barnhouse-shared"
 version = "0.1.0"
 dependencies = [
