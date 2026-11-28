@@ -1,12 +1,14 @@
 //! Application services. Every interface adapter (CLI, MCP, local HTTP API)
 //! calls these services; adapters must not re-implement business logic.
 
+pub mod database;
 pub mod doctor;
 pub mod error;
 pub mod index;
 pub mod repository;
 pub mod workspace;
 
+pub use database::{BackupReport, DatabaseService, LocalDatabaseService, RestoreReport};
 pub use doctor::doctor;
 pub use error::{AppError, AppResult, ErrorKind};
 pub use index::{

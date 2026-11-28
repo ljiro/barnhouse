@@ -3,16 +3,19 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use barnhouse_application::{
-    AppError, AppResult, CheckStatus, IndexOutcome, IndexRequest, IndexService,
-    InitializeWorkspace, LocalIndexService, LocalRepositoryService, LocalWorkspaceService,
-    RegisterRepository, RepositoryService, RepositoryView, WorkspaceService, doctor,
+    AppError, AppResult, CheckStatus, DatabaseService, IndexOutcome, IndexRequest, IndexService,
+    InitializeWorkspace, LocalDatabaseService, LocalIndexService, LocalRepositoryService,
+    LocalWorkspaceService, RegisterRepository, RepositoryService, RepositoryView, WorkspaceService,
+    doctor,
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
 use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
 
-use crate::cli::{Cli, Command, ConfigCommand, IndexCommand, RepoCommand, WorkspaceCommand};
+use crate::cli::{
+    Cli, Command, ConfigCommand, DbCommand, IndexCommand, RepoCommand, WorkspaceCommand,
+};
 use crate::exit::Exit;
 use crate::output::Output;
 
@@ -413,6 +416,46 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 })
             }
         },
+
+        Command::Db(DbCommand::Backup { destination }) => {
+            let layout = locate(cli)?;
+            let report =
+                LocalDatabaseService::new(SqliteStoreProvider).backup(&layout, destination)?;
+            out.success(&report, || {
+                format!(
+                    "Backed up {} to {} ({} bytes)",
+                    report.database.display(),
+                    report.destination.display(),
+                    report.size_bytes
+                )
+            });
+            Ok(Exit::Success)
+        }
+
+        Command::Db(DbCommand::Restore { source, yes }) => {
+            if !yes {
+                return Err(AppError::InvalidInput(
+                    "restore replaces the current workspace database (a backup of it is kept); \
+                     rerun with --yes to confirm"
+                        .into(),
+                ));
+            }
+            let layout = locate(cli)?;
+            let report = LocalDatabaseService::new(SqliteStoreProvider).restore(&layout, source)?;
+            out.success(&report, || {
+                let mut s = format!(
+                    "Restored {} from {} (schema v{})",
+                    report.database.display(),
+                    report.source.display(),
+                    report.restored_schema_version
+                );
+                if let Some(pre) = &report.pre_restore_backup {
+                    s.push_str(&format!("\nPrevious database saved to {}", pre.display()));
+                }
+                s
+            });
+            Ok(Exit::Success)
+        }
 
         Command::Config(ConfigCommand::Show) => {
             let layout = locate(cli)?;

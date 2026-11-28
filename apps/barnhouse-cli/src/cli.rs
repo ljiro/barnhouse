@@ -54,6 +54,9 @@ pub enum Command {
     Config(ConfigCommand),
     /// Check workspace, configuration and database health (read-only).
     Doctor,
+    /// Database backup and restore.
+    #[command(subcommand)]
+    Db(DbCommand),
 }
 
 #[derive(Debug, Args)]
@@ -127,6 +130,24 @@ pub enum IndexCommand {
         /// Repository IDs. Defaults to all registered repositories.
         #[arg(value_name = "REPO")]
         repos: Vec<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DbCommand {
+    /// Write a consistent copy of the workspace database (never overwrites).
+    Backup {
+        /// Destination file (must not exist).
+        destination: PathBuf,
+    },
+    /// Replace the workspace database with a backup of the same workspace.
+    /// The current database is backed up first.
+    Restore {
+        /// Backup file to restore.
+        source: PathBuf,
+        /// Confirm replacing the current database.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
