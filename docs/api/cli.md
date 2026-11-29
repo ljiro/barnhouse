@@ -35,6 +35,11 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse memory show <ID>` | Content, sources, decision and version history |
 | `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search; approved memories by default |
 | `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
+| `barnhouse context compile <TASK>... [--repo R]... [--budget N] [--seed T]... [--no-memories] [--no-code] [--no-dependencies] [--task-ref ID] [--session ID] [--role R]` | Compile a bounded context packet: Markdown for agents, `--json` for the full packet with scores, reasons, provenance and exclusions |
+| `barnhouse context explain <PACKET>` | Score breakdown, reasons, exclusions and feedback of a stored packet |
+| `barnhouse context expand <PACKET> [--tokens N]` | Recompile with more budget (default: double), linked to the original; lists added items |
+| `barnhouse context feedback <PACKET> <ITEM_KEY> useful\|irrelevant\|missing [--note]` | Record retrieval feedback (`missing` accepts keys not in the packet) |
+| `barnhouse eval <DATASET.json> [--budget N]` | P@5, R@10, MRR, duplicate rate, tokens and latency for packets versus a grep-style baseline |
 | `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records). |
 | `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |
 | `barnhouse db restore <SRC> --yes` | Replace the workspace database with a validated backup of the same workspace. Writes a pre-restore copy to `.barnhouse/state/backups/`, then applies pending migrations. Refused while an index run holds a lock (exit 11). |
@@ -48,6 +53,18 @@ either (shown as the short id). Sources: `repo:path`, `repo:path:12`,
 `architecture_decision`, `technical_constraint`, `repository_convention`,
 `package_convention`, `api_contract`, `implementation_learning`, `known_bug`,
 `task_outcome`, `operational_knowledge`.
+
+### Context packets
+
+Item keys: `symbol:repo:path#Qualified.Name`, `file:repo:path`, `memory:<lineage id>`.
+Packets are stored without source snippets. Evaluation datasets:
+
+```json
+{"version": 1, "cases": [
+  {"id": "paginate-users", "task": "Add pagination to listUsers",
+   "repositories": [], "relevant": ["backend:src/users/service.ts"]}
+]}
+```
 
 ### Targets
 
