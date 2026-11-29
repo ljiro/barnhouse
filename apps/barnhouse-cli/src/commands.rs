@@ -608,6 +608,11 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
 
+        Command::Memory(cmd) => {
+            let layout = locate(cli)?;
+            crate::memory_commands::run(cmd, &layout, out)
+        }
+
         Command::Config(ConfigCommand::Show) => {
             let layout = locate(cli)?;
             let cfg = service().config(&layout)?;

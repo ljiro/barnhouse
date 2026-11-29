@@ -4,6 +4,7 @@
 mod cli;
 mod commands;
 mod exit;
+mod memory_commands;
 mod output;
 
 use std::process::ExitCode;

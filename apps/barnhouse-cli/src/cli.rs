@@ -63,6 +63,9 @@ pub enum Command {
     Trace(TraceArgs),
     /// Find what depends on files or symbols (reverse dependencies).
     Impact(ImpactArgs),
+    /// Engineering memory: decisions, constraints, conventions, learnings.
+    #[command(subcommand)]
+    Memory(MemoryCommand),
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -122,6 +125,130 @@ pub struct RepoAddArgs {
     /// Expected language (repeatable), e.g. --language typescript.
     #[arg(long = "language", value_name = "LANGUAGE")]
     pub languages: Vec<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MemoryCommand {
+    /// Propose a new memory (as the local user). Use --approve to approve it immediately.
+    Propose(Box<MemoryProposeArgs>),
+    /// Propose a new version of a memory. The approved version stays until the new one is approved.
+    Update(Box<MemoryUpdateArgs>),
+    /// Approve a proposed version (supersedes the previously approved one).
+    Approve {
+        /// Memory id, short id (last 6+ characters) or lineage id.
+        id: String,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// Reject a proposed version.
+    Reject {
+        id: String,
+        #[arg(long, required = true)]
+        reason: String,
+    },
+    /// Show a memory with its sources and version history.
+    Show { id: String },
+    /// Search memories (approved only unless --status or --all is given).
+    Search(MemorySearchArgs),
+    /// Re-check cited files and symbols against the current index.
+    Verify,
+}
+
+#[derive(Debug, Args)]
+pub struct MemoryContentArgs {
+    /// Memory text.
+    #[arg(long, conflicts_with = "content_file")]
+    pub content: Option<String>,
+    /// Read the memory text from a file.
+    #[arg(long, value_name = "PATH")]
+    pub content_file: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct MemoryProposeArgs {
+    /// architecture_decision, technical_constraint, repository_convention, package_convention,
+    /// api_contract, implementation_learning, known_bug, task_outcome, operational_knowledge.
+    #[arg(long = "type", value_name = "TYPE")]
+    pub memory_type: String,
+    #[arg(long)]
+    pub title: String,
+    #[command(flatten)]
+    pub content: MemoryContentArgs,
+    /// observed (must cite indexed sources), derived, or learned.
+    #[arg(long, default_value = "learned")]
+    pub category: String,
+    /// workspace, repository, package, task or session (inferred from the other flags).
+    #[arg(long)]
+    pub scope: Option<String>,
+    #[arg(long)]
+    pub repo: Option<String>,
+    #[arg(long, value_name = "PATH")]
+    pub package_path: Option<String>,
+    #[arg(long)]
+    pub task: Option<String>,
+    #[arg(long)]
+    pub session: Option<String>,
+    /// Evidence (repeatable): repo:path[:start[-end]], repo:path#Symbol, repo@commit, https://…, memory:<id>.
+    #[arg(long = "source", value_name = "SOURCE")]
+    pub sources: Vec<String>,
+    /// Free-text note added as a source.
+    #[arg(long)]
+    pub note: Option<String>,
+    #[arg(long)]
+    pub confidence: Option<f64>,
+    /// Memory (id or lineage) this one replaces once approved.
+    #[arg(long, value_name = "ID")]
+    pub supersedes: Option<String>,
+    /// Name recorded as the author (default: local-user).
+    #[arg(long, default_value = "local-user")]
+    pub author: String,
+    /// Approve immediately (you are the deciding human).
+    #[arg(long)]
+    pub approve: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MemoryUpdateArgs {
+    pub id: String,
+    #[arg(long)]
+    pub title: Option<String>,
+    #[command(flatten)]
+    pub content: MemoryContentArgs,
+    #[arg(long)]
+    pub category: Option<String>,
+    #[arg(long, conflicts_with = "clear_confidence")]
+    pub confidence: Option<f64>,
+    #[arg(long)]
+    pub clear_confidence: bool,
+    /// Replace all sources (repeatable).
+    #[arg(long = "source", value_name = "SOURCE")]
+    pub sources: Vec<String>,
+    #[arg(long, default_value = "local-user")]
+    pub author: String,
+}
+
+#[derive(Debug, Args)]
+pub struct MemorySearchArgs {
+    /// Words to match in title and content (stemmed); empty lists everything.
+    pub query: Vec<String>,
+    #[arg(long = "type", value_name = "TYPE")]
+    pub types: Vec<String>,
+    /// proposed, approved, rejected, superseded (repeatable).
+    #[arg(long = "status", value_name = "STATUS")]
+    pub statuses: Vec<String>,
+    /// All statuses.
+    #[arg(long, conflicts_with = "statuses")]
+    pub all: bool,
+    #[arg(long = "category", value_name = "CATEGORY")]
+    pub categories: Vec<String>,
+    #[arg(long = "scope", value_name = "SCOPE")]
+    pub scopes: Vec<String>,
+    #[arg(long = "repo", value_name = "REPO")]
+    pub repos: Vec<String>,
+    #[arg(long, default_value_t = 20)]
+    pub limit: u32,
+    #[arg(long)]
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Args)]
