@@ -16,10 +16,12 @@ pub struct Config {
     pub storage: StorageConfig,
     #[serde(default)]
     pub indexing: IndexingConfig,
-    /// Context compilation settings. **Not used yet**: accepted for forward
-    /// compatibility and reported as a warning. Omitted from new configs.
+    /// Context compilation settings. Omitted from new configs (defaults apply).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<ContextConfig>,
+    /// Knowledge backend selection. Omitted from new configs (native only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge: Option<KnowledgeConfig>,
     /// **Deprecated**: Barnhouse no longer orchestrates agents or merges.
     /// Parsed and ignored with a warning; removed in configuration version 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -158,6 +160,65 @@ impl Default for RankingWeights {
     }
 }
 
+/// Backend identifiers accepted in `knowledge.backends`.
+pub const KNOWN_BACKENDS: [&str; 2] = ["native", "codebase-memory"];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct KnowledgeConfig {
+    /// Backends in priority order: `native`, `codebase-memory`. Each request
+    /// goes to the first usable backend that supports the capability and has
+    /// the repository indexed. `native` is always the last-resort fallback,
+    /// even when omitted.
+    pub backends: Vec<String>,
+    /// Optional codebase-memory-mcp adapter (read-only). Used only when
+    /// `codebase-memory` is listed in `backends`.
+    pub codebase_memory: CodebaseMemoryConfig,
+}
+
+impl Default for KnowledgeConfig {
+    fn default() -> Self {
+        Self {
+            backends: vec!["native".to_owned()],
+            codebase_memory: CodebaseMemoryConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct CodebaseMemoryConfig {
+    /// The user's installed executable: an absolute path, or a bare name
+    /// looked up on `PATH`. Barnhouse never bundles or installs it.
+    pub command: String,
+    /// Per-call timeout in seconds (1–600).
+    pub timeout_seconds: u32,
+}
+
+impl Default for CodebaseMemoryConfig {
+    fn default() -> Self {
+        Self {
+            command: "codebase-memory-mcp".to_owned(),
+            timeout_seconds: 30,
+        }
+    }
+}
+
+impl Config {
+    /// Backend ids in priority order, with `native` appended when absent.
+    pub fn backend_order(&self) -> Vec<String> {
+        let mut order = self
+            .knowledge
+            .as_ref()
+            .map(|k| k.backends.clone())
+            .unwrap_or_default();
+        if !order.iter().any(|b| b == "native") {
+            order.push("native".to_owned());
+        }
+        order
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, default)]
 pub struct OrchestrationConfig {
@@ -205,6 +266,7 @@ impl Config {
             storage: StorageConfig::default(),
             indexing: IndexingConfig::default(),
             context: None,
+            knowledge: None,
             orchestration: None,
             repositories: Vec::new(),
         }

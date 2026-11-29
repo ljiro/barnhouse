@@ -1,5 +1,23 @@
 {
   "$defs": {
+    "CodebaseMemoryConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "default": "codebase-memory-mcp",
+          "description": "The user's installed executable: an absolute path, or a bare name\nlooked up on `PATH`. Barnhouse never bundles or installs it.",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 30,
+          "description": "Per-call timeout in seconds (1–600).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "ContextConfig": {
       "additionalProperties": false,
       "properties": {
@@ -79,6 +97,30 @@
           "default": false,
           "description": "File watching (daemon). **Not implemented yet**; `true` produces a warning.",
           "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "KnowledgeConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "backends": {
+          "default": [
+            "native"
+          ],
+          "description": "Backends in priority order: `native`, `codebase-memory`. Each request\ngoes to the first usable backend that supports the capability and has\nthe repository indexed. `native` is always the last-resort fallback,\neven when omitted.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "codebase_memory": {
+          "$ref": "#/$defs/CodebaseMemoryConfig",
+          "default": {
+            "command": "codebase-memory-mcp",
+            "timeout_seconds": 30
+          },
+          "description": "Optional codebase-memory-mcp adapter (read-only). Used only when\n`codebase-memory` is listed in `backends`."
         }
       },
       "type": "object"
@@ -234,7 +276,7 @@
           "type": "null"
         }
       ],
-      "description": "Context compilation settings. **Not used yet**: accepted for forward\ncompatibility and reported as a warning. Omitted from new configs."
+      "description": "Context compilation settings. Omitted from new configs (defaults apply)."
     },
     "indexing": {
       "$ref": "#/$defs/IndexingConfig",
@@ -254,6 +296,17 @@
         "max_parallel_parsers": 4,
         "watch_files": false
       }
+    },
+    "knowledge": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KnowledgeConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Knowledge backend selection. Omitted from new configs (native only)."
     },
     "orchestration": {
       "anyOf": [

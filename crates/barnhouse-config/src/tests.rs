@@ -253,3 +253,45 @@ fn ranking_weights_are_validated() {
     );
     assert_eq!(cfg.warnings()[0].key, "context.include_provenance");
 }
+
+#[test]
+fn knowledge_backends_are_validated() {
+    let head = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
+    let ok = format!(
+        "{head}[knowledge]\nbackends = [\"codebase-memory\", \"native\"]\n[knowledge.codebase_memory]\ncommand = \"/opt/cbm/bin/codebase-memory-mcp\"\ntimeout_seconds = 10\n"
+    );
+    let cfg = parse(&ok, origin()).unwrap();
+    assert_eq!(cfg.backend_order(), vec!["codebase-memory", "native"]);
+    assert!(cfg.warnings().is_empty());
+
+    let only_cbm = format!("{head}[knowledge]\nbackends = [\"codebase-memory\"]\n");
+    let cfg = parse(&only_cbm, origin()).unwrap();
+    assert_eq!(
+        cfg.backend_order(),
+        vec!["codebase-memory", "native"],
+        "native is always the fallback"
+    );
+    let default = parse(head, origin()).unwrap();
+    assert_eq!(default.backend_order(), vec!["native"]);
+
+    let bad = format!(
+        "{head}[knowledge]\nbackends = [\"graphdb\", \"native\", \"native\"]\n[knowledge.codebase_memory]\ncommand = \"bin/cbm\"\ntimeout_seconds = 0\n"
+    );
+    let err = parse(&bad, origin()).unwrap_err();
+    let keys: Vec<&str> = err.diagnostics().iter().map(|d| d.key.as_str()).collect();
+    for k in [
+        "knowledge.backends[0]",
+        "knowledge.backends[2]",
+        "knowledge.codebase_memory.command",
+        "knowledge.codebase_memory.timeout_seconds",
+    ] {
+        assert!(keys.contains(&k), "{k} missing from {keys:?}");
+    }
+}
+
+#[test]
+fn codebase_memory_settings_without_enabling_warn() {
+    let text = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n[knowledge.codebase_memory]\ntimeout_seconds = 5\n";
+    let cfg = parse(text, origin()).unwrap();
+    assert_eq!(cfg.warnings()[0].key, "knowledge.codebase_memory");
+}

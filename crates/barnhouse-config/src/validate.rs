@@ -32,6 +32,7 @@ impl fmt::Display for Diagnostic {
 
 const MAX_PARSERS: u32 = 64;
 const MAX_AGENTS: u32 = 8;
+const MAX_BACKEND_TIMEOUT: u32 = 600;
 const MAX_FILE_SIZE: u64 = 512 * 1024 * 1024;
 
 impl Config {
@@ -148,6 +149,51 @@ impl Config {
             }
         }
 
+        if let Some(k) = &self.knowledge {
+            let mut seen = HashSet::new();
+            for (i, b) in k.backends.iter().enumerate() {
+                let key = format!("knowledge.backends[{i}]");
+                if !crate::model::KNOWN_BACKENDS.contains(&b.as_str()) {
+                    push(
+                        &key,
+                        format!(
+                            "unknown backend `{b}` (expected one of: {})",
+                            crate::model::KNOWN_BACKENDS.join(", ")
+                        ),
+                    );
+                } else if !seen.insert(b.as_str()) {
+                    push(&key, format!("duplicate backend `{b}`"));
+                }
+            }
+            let cm = &k.codebase_memory;
+            let cmd = cm.command.trim();
+            if cmd.is_empty() {
+                push(
+                    "knowledge.codebase_memory.command",
+                    "must not be empty".into(),
+                );
+            } else if cmd.contains('\0') || cmd.chars().any(char::is_control) {
+                push(
+                    "knowledge.codebase_memory.command",
+                    "must not contain control characters".into(),
+                );
+            } else if cmd.contains('/') && !std::path::Path::new(cmd).is_absolute() {
+                push(
+                    "knowledge.codebase_memory.command",
+                    "must be an absolute path or a bare executable name found on PATH".into(),
+                );
+            }
+            if cm.timeout_seconds == 0 || cm.timeout_seconds > MAX_BACKEND_TIMEOUT {
+                push(
+                    "knowledge.codebase_memory.timeout_seconds",
+                    format!(
+                        "must be between 1 and {MAX_BACKEND_TIMEOUT} (got {})",
+                        cm.timeout_seconds
+                    ),
+                );
+            }
+        }
+
         if let Some(or) = &self.orchestration
             && (or.max_parallel_agents == 0 || or.max_parallel_agents > MAX_AGENTS)
         {
@@ -225,6 +271,15 @@ impl Config {
             out.push(Diagnostic::new(
                 "context.include_provenance",
                 "`false` is not supported: context packets always carry provenance",
+            ));
+        }
+        if let Some(k) = &self.knowledge
+            && k.codebase_memory != crate::model::CodebaseMemoryConfig::default()
+            && !k.backends.iter().any(|b| b == "codebase-memory")
+        {
+            out.push(Diagnostic::new(
+                "knowledge.codebase_memory",
+                "configured but not enabled: add \"codebase-memory\" to knowledge.backends to use it",
             ));
         }
         if self.indexing.watch_files {
