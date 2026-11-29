@@ -17,7 +17,7 @@ use barnhouse_domain::context::{
 };
 use barnhouse_domain::knowledge::{
     BackendHealth, Capability, Direction, EvidenceFreshness, EvidenceItem, FileQuery,
-    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TraceRequest,
+    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TraceRequest, parse_symbol_ref,
 };
 use barnhouse_domain::memory::{
     Actor, MemoryQuery, MemoryRecord, MemoryScope, MemoryStatus, MemoryType, MemoryVerification,
@@ -150,8 +150,7 @@ fn store_error(context: &str, e: StoreError) -> AppError {
 
 /// `repo:path#qualified` from a native ref, split into parts.
 fn symbol_parts(native_ref: &str) -> Option<(&str, &str)> {
-    let (_, rest) = native_ref.split_once(':')?;
-    rest.split_once('#')
+    parse_symbol_ref(native_ref).map(|(_, path, name)| (path, name))
 }
 
 fn code_location(e: &EvidenceItem) -> Option<Location> {

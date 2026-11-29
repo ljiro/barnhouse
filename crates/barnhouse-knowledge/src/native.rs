@@ -15,7 +15,7 @@ use barnhouse_domain::knowledge::{
     EvidenceClass, EvidenceFreshness, EvidenceItem, FileQuery, FileSearch, ImpactAnalysis,
     ImpactRequest, IndexCoverage, KnowledgeBackend, Limits, MAX_PAGE_SIZE, MAX_SUMMARY_CHARS,
     MAX_TRACE_DEPTH, NodeRef, Page, QueryScope, RepositoryRef, SnippetSource, SourceState,
-    SymbolLookup, SymbolQuery, SymbolSearch, TraceRequest, TraceStep,
+    SymbolLookup, SymbolQuery, SymbolSearch, TraceRequest, TraceStep, file_ref, symbol_ref,
 };
 use barnhouse_domain::ports::{GitInspector, IndexStore, SearchStore, StoreError};
 use barnhouse_domain::search::{FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit};
@@ -241,9 +241,10 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             summary.push_str(sig);
         }
         EvidenceItem {
-            native_ref: Some(format!(
-                "{}:{}#{}",
-                hit.snapshot.repository_id, hit.path, hit.qualified_name
+            native_ref: Some(symbol_ref(
+                &hit.snapshot.repository_id,
+                &hit.path,
+                &hit.qualified_name,
             )),
             path: Some(hit.path.clone()),
             lines: Some((hit.start_line, hit.end_line.max(hit.start_line))),
@@ -260,7 +261,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
 
     fn file_evidence(&self, hit: &FileHit) -> EvidenceItem {
         EvidenceItem {
-            native_ref: Some(format!("{}:{}", hit.snapshot.repository_id, hit.path)),
+            native_ref: Some(file_ref(&hit.snapshot.repository_id, &hit.path)),
             path: Some(hit.path.clone()),
             method: "discovery".to_owned(),
             summary: truncate(format!("{} file ({})", hit.language, hit.status)),

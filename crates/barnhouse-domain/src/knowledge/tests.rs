@@ -340,3 +340,16 @@ fn wire_format_is_stable() {
     };
     assert_eq!(serde_json::to_value(&r).unwrap()["id"], "backend");
 }
+
+#[test]
+fn symbol_refs_round_trip() {
+    let r = symbol_ref(&repo(), "src/users/service.ts", "UserService.list");
+    assert_eq!(r, "backend:src/users/service.ts#UserService.list");
+    assert_eq!(
+        parse_symbol_ref(&r),
+        Some(("backend", "src/users/service.ts", "UserService.list"))
+    );
+    assert_eq!(file_ref(&repo(), "a.ts"), "backend:a.ts");
+    assert_eq!(parse_symbol_ref("backend:a.ts"), None);
+    assert_eq!(parse_symbol_ref("backend:#X"), None);
+}

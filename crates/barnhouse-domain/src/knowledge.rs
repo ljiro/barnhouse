@@ -270,7 +270,10 @@ pub enum NodeRef {
 pub struct EvidenceItem {
     pub backend: BackendId,
     pub backend_version: String,
-    /// Backend-native identifier (opaque), for follow-up requests.
+    /// Stable reference for follow-up requests. Symbols and files use the
+    /// backend-neutral forms from [`symbol_ref`] and [`file_ref`], so the same
+    /// code element has the same reference whichever backend found it; other
+    /// nodes may use backend-defined strings.
     pub native_ref: Option<String>,
     pub repository_id: RepositoryId,
     pub path: Option<String>,
@@ -312,6 +315,24 @@ impl EvidenceItem {
         }
         out
     }
+}
+
+/// Backend-neutral symbol reference: `repo:path#Qualified.Name`, where the
+/// qualified name is relative to the file (e.g. `UserService.list`).
+pub fn symbol_ref(repository: &RepositoryId, path: &str, qualified_name: &str) -> String {
+    format!("{repository}:{path}#{qualified_name}")
+}
+
+/// Backend-neutral file reference: `repo:path`.
+pub fn file_ref(repository: &RepositoryId, path: &str) -> String {
+    format!("{repository}:{path}")
+}
+
+/// Split a [`symbol_ref`] into `(repository, path, qualified_name)`.
+pub fn parse_symbol_ref(reference: &str) -> Option<(&str, &str, &str)> {
+    let (repo, rest) = reference.split_once(':')?;
+    let (path, name) = rest.split_once('#')?;
+    (!repo.is_empty() && !path.is_empty() && !name.is_empty()).then_some((repo, path, name))
 }
 
 /// A bounded page of results.
