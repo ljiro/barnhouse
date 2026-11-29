@@ -524,3 +524,140 @@ fn invalid_requests() {
     let p = compile(&f, ContextRequest::new("the and of")).unwrap();
     assert!(p.warnings.iter().any(|w| w.contains("no searchable terms")));
 }
+
+#[test]
+fn evaluation_compares_against_the_grep_baseline() {
+    use crate::eval::{EvalCase, EvalDataset, run_eval};
+    let f = fixture();
+    let ds = EvalDataset {
+        version: 1,
+        cases: vec![
+            EvalCase {
+                id: "paginate-users".into(),
+                task: TASK.into(),
+                repositories: vec![],
+                relevant: vec![
+                    "backend:src/users/service.ts".into(),
+                    "backend:src/users/repository.ts".into(),
+                ],
+            },
+            EvalCase {
+                id: "tokens".into(),
+                task: "Where are tokens issued?".into(),
+                repositories: vec!["auth-service".into()],
+                relevant: vec!["auth-service:src/tokens.ts".into()],
+            },
+        ],
+    };
+    let events = || {
+        LocalWorkspaceService::new(SqliteStoreProvider)
+            .overview(&f.layout)
+            .unwrap()
+            .event_count
+    };
+    let before = events();
+    let report = run_eval(
+        &SqliteStoreProvider,
+        &GitCli::new(),
+        &f.layout,
+        &ds,
+        None,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        events(),
+        before,
+        "evaluation compiles packets without storing them"
+    );
+    assert_eq!(report.cases.len(), 2);
+    for c in &report.cases {
+        for r in [&c.barnhouse, &c.baseline] {
+            for m in [
+                r.precision_at_5,
+                r.recall_at_10,
+                r.reciprocal_rank,
+                r.duplicate_rate,
+            ] {
+                assert!((0.0..=1.0).contains(&m), "{m}");
+            }
+            assert!(r.ranked.len() <= 10);
+        }
+    }
+    let users = &report.cases[0].barnhouse;
+    assert!(
+        users
+            .ranked
+            .iter()
+            .any(|r| r == "backend:src/users/service.ts"),
+        "{:?}",
+        users.ranked
+    );
+    assert_eq!(
+        report.cases[1].barnhouse.reciprocal_rank, 1.0,
+        "{:?}",
+        report.cases[1].barnhouse.ranked
+    );
+    assert!(report.method.contains("grep-style"));
+
+    let bad = EvalDataset {
+        version: 1,
+        cases: vec![EvalCase {
+            id: "x".into(),
+            task: "y".into(),
+            repositories: vec![],
+            relevant: vec!["ghost:a.ts".into()],
+        }],
+    };
+    let err = run_eval(
+        &SqliteStoreProvider,
+        &GitCli::new(),
+        &f.layout,
+        &bad,
+        None,
+        &CancelToken::new(),
+    )
+    .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+}
+
+#[test]
+fn dataset_validation() {
+    use crate::eval::load_dataset;
+    let tmp = tempfile::tempdir().unwrap();
+    let write = |name: &str, body: &str| {
+        let p = tmp.path().join(name);
+        fs::write(&p, body).unwrap();
+        p
+    };
+    let ok = write(
+        "ok.json",
+        r#"{"version":1,"cases":[{"id":"a","task":"t","relevant":["r:a.ts"]}]}"#,
+    );
+    assert_eq!(load_dataset(&ok).unwrap().cases.len(), 1);
+    for (name, body) in [
+        (
+            "v2.json",
+            r#"{"version":2,"cases":[{"id":"a","task":"t","relevant":["r:a"]}]}"#,
+        ),
+        (
+            "dup.json",
+            r#"{"version":1,"cases":[{"id":"a","task":"t","relevant":["r:a"]},{"id":"a","task":"t","relevant":["r:a"]}]}"#,
+        ),
+        ("empty.json", r#"{"version":1,"cases":[]}"#),
+        (
+            "norel.json",
+            r#"{"version":1,"cases":[{"id":"a","task":"t","relevant":[]}]}"#,
+        ),
+        (
+            "unknown.json",
+            r#"{"version":1,"cases":[{"id":"a","task":"t","relevant":["r:a"],"extra":1}]}"#,
+        ),
+    ] {
+        assert_eq!(
+            load_dataset(&write(name, body)).unwrap_err().kind(),
+            ErrorKind::InvalidInput,
+            "{name}"
+        );
+    }
+}

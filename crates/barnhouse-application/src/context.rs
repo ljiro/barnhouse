@@ -247,6 +247,7 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
         layout: &WorkspaceLayout,
         request: ContextRequest,
         parent: Option<Uid>,
+        persist: bool,
         cancel: &CancelToken,
     ) -> AppResult<ContextPacket> {
         let problems = request.problems();
@@ -853,10 +854,24 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                 "session_ref": packet.request.session_ref,
             }),
         );
-        store
-            .insert_packet(&packet.without_snippets(), &event)
-            .map_err(|e| store_error("cannot store context packet", e))?;
+        if persist {
+            store
+                .insert_packet(&packet.without_snippets(), &event)
+                .map_err(|e| store_error("cannot store context packet", e))?;
+        }
         Ok(packet)
+    }
+}
+
+impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
+    /// Compile without persisting (used by evaluation).
+    pub(crate) fn compile_transient(
+        &self,
+        layout: &WorkspaceLayout,
+        request: ContextRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<ContextPacket> {
+        self.compile_with(layout, request, None, false, cancel)
     }
 }
 
@@ -867,7 +882,7 @@ impl<P: StoreProvider, G: GitInspector> ContextService for LocalContextService<P
         request: ContextRequest,
         cancel: &CancelToken,
     ) -> AppResult<ContextPacket> {
-        self.compile_with(layout, request, None, cancel)
+        self.compile_with(layout, request, None, true, cancel)
     }
 
     fn explain(&self, layout: &WorkspaceLayout, reference: &str) -> AppResult<PacketExplanation> {
@@ -907,7 +922,7 @@ impl<P: StoreProvider, G: GitInspector> ContextService for LocalContextService<P
         let extra = extra_tokens.unwrap_or(parent.token_budget);
         let mut request = parent.request.clone();
         request.token_budget = Some(parent.token_budget.saturating_add(extra).min(max));
-        let packet = self.compile_with(layout, request, Some(parent.id), cancel)?;
+        let packet = self.compile_with(layout, request, Some(parent.id), true, cancel)?;
         let before: BTreeSet<&str> = parent.items.iter().map(|i| i.key.as_str()).collect();
         let added = packet
             .items

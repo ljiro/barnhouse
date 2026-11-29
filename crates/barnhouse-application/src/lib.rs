@@ -5,6 +5,7 @@ pub mod context;
 pub mod database;
 pub mod doctor;
 pub mod error;
+pub mod eval;
 pub mod index;
 pub mod knowledge;
 pub mod memory;
@@ -15,6 +16,9 @@ pub use context::{ContextService, ExpandedPacket, LocalContextService, PacketExp
 pub use database::{BackupReport, DatabaseService, LocalDatabaseService, RestoreReport};
 pub use doctor::doctor;
 pub use error::{AppError, AppResult, ErrorKind};
+pub use eval::{
+    CaseResult, EvalCase, EvalDataset, EvalReport, Summary, SystemResult, load_dataset, run_eval,
+};
 pub use index::{
     Freshness, FreshnessState, IndexOutcome, IndexReport, IndexRequest, IndexService,
     LocalIndexService, RepositoryIndexResult, RepositoryIndexStatus,
