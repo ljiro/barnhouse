@@ -104,7 +104,8 @@ fn symbol_hit(row: &Row<'_>) -> Result<SymbolHit, StoreError> {
     })
 }
 
-const FILE_COLUMNS: &str = "r.id, s.id, s.commit_sha, f.path, f.language, f.status, f.error";
+const FILE_COLUMNS: &str =
+    "r.id, s.id, s.commit_sha, f.path, f.language, f.status, f.error, f.content_hash";
 
 fn file_hit(row: &Row<'_>) -> Result<FileHit, StoreError> {
     let language: String = row.get(4).map_err(backend)?;
@@ -115,6 +116,7 @@ fn file_hit(row: &Row<'_>) -> Result<FileHit, StoreError> {
         language: parse(&language, Language::parse, "language")?,
         status: parse(&status, FileStatus::parse, "file status")?,
         error: row.get(6).map_err(backend)?,
+        content_hash: row.get(7).map_err(backend)?,
     })
 }
 

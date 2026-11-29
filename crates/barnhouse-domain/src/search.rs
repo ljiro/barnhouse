@@ -55,6 +55,8 @@ pub struct FileHit {
     pub language: Language,
     pub status: FileStatus,
     pub error: Option<String>,
+    /// BLAKE3 of the indexed file version (empty if unreadable when indexed).
+    pub content_hash: String,
 }
 
 /// One import statement of a file in a current snapshot.

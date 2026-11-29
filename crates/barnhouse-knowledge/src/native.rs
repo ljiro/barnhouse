@@ -14,8 +14,8 @@ use barnhouse_domain::knowledge::{
     BackendResult, Capability, CapabilityInfo, CoverageGap, DependencyTrace, Direction,
     EvidenceClass, EvidenceFreshness, EvidenceItem, FileQuery, FileSearch, ImpactAnalysis,
     ImpactRequest, IndexCoverage, KnowledgeBackend, Limits, MAX_PAGE_SIZE, MAX_SUMMARY_CHARS,
-    MAX_TRACE_DEPTH, NodeRef, Page, QueryScope, RepositoryRef, SourceState, SymbolLookup,
-    SymbolQuery, SymbolSearch, TraceRequest, TraceStep,
+    MAX_TRACE_DEPTH, NodeRef, Page, QueryScope, RepositoryRef, SnippetSource, SourceState,
+    SymbolLookup, SymbolQuery, SymbolSearch, TraceRequest, TraceStep,
 };
 use barnhouse_domain::ports::{GitInspector, IndexStore, SearchStore, StoreError};
 use barnhouse_domain::search::{FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit};
@@ -30,6 +30,11 @@ use crate::resolve::{SpecifierKind, classify, resolve_relative};
 pub const NATIVE_BACKEND_ID: &str = "native";
 /// Relationship name produced by import tracing.
 pub const IMPORTS: &str = "IMPORTS";
+
+/// Largest file the backend will read for a snippet.
+pub const MAX_SNIPPET_FILE_BYTES: u64 = 2_000_000;
+/// Upper bound on lines in one snippet.
+pub const MAX_SNIPPET_LINES: u32 = 200;
 
 const TRACE_NOTE: &str = "file-level relative imports within one repository; package imports \
      appear as external nodes and are not followed; path aliases are not resolved";
@@ -119,6 +124,19 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         capabilities.insert(Capability::SymbolLookup, ecma());
         capabilities.insert(Capability::FileSearch, CapabilityInfo::all_languages());
         capabilities.insert(Capability::IndexCoverage, CapabilityInfo::all_languages());
+        capabilities.insert(
+            Capability::Snippet,
+            CapabilityInfo {
+                limits: Limits {
+                    max_page_size: Some(MAX_SNIPPET_LINES),
+                    max_depth: None,
+                },
+                notes: vec![
+                    "read live from the working tree inside the repository root; marked dirty when the file differs from the index".to_owned(),
+                ],
+                ..CapabilityInfo::all_languages()
+            },
+        );
         let trace = CapabilityInfo {
             limits: Limits {
                 max_page_size: Some(MAX_PAGE_SIZE),
@@ -562,6 +580,105 @@ impl<S: IndexStore + SearchStore, G: GitInspector> KnowledgeBackend for NativeBa
     }
     fn index_coverage(&self) -> Option<&dyn IndexCoverage> {
         Some(self)
+    }
+    fn snippets(&self) -> Option<&dyn SnippetSource> {
+        Some(self)
+    }
+}
+
+impl<S: IndexStore + SearchStore, G: GitInspector> SnippetSource for NativeBackend<'_, S, G> {
+    fn snippet(
+        &self,
+        node: &NodeRef,
+        max_lines: u32,
+        cancel: &CancelToken,
+    ) -> BackendResult<Option<(EvidenceItem, String)>> {
+        check(cancel)?;
+        if max_lines == 0 || max_lines > MAX_SNIPPET_LINES {
+            return Err(BackendError::InvalidRequest(format!(
+                "max_lines must be between 1 and {MAX_SNIPPET_LINES}"
+            )));
+        }
+        // Locate the file and line range.
+        let (evidence, path, range) = match node {
+            NodeRef::Symbol {
+                repository_id,
+                qualified_name,
+                path,
+            } => {
+                self.repository(repository_id)?;
+                let hits = self
+                    .store
+                    .lookup_symbol(qualified_name, Some(repository_id))
+                    .map_err(store_err)?;
+                let hit = hits
+                    .iter()
+                    .find(|h| path.as_ref().is_none_or(|p| &h.path == p));
+                let Some(hit) = hit else { return Ok(None) };
+                (
+                    self.symbol_evidence(hit),
+                    hit.path.clone(),
+                    Some((hit.start_line, hit.end_line)),
+                )
+            }
+            NodeRef::File {
+                repository_id,
+                path,
+            } => {
+                self.repository(repository_id)?;
+                let files = self.store.current_files(repository_id).map_err(store_err)?;
+                let Some(hit) = files.iter().find(|f| &f.path == path) else {
+                    return Ok(None);
+                };
+                (self.file_evidence(hit), hit.path.clone(), None)
+            }
+            NodeRef::External { .. } => return Ok(None),
+        };
+        let repo = self.repository(&evidence.repository_id)?;
+        let scope = barnhouse_workspace::PathScope::new(&repo.root)
+            .map_err(|e| BackendError::Backend(e.to_string()))?;
+        let abs = scope
+            .resolve(&path)
+            .map_err(|e| BackendError::InvalidRequest(e.to_string()))?;
+        let meta = match std::fs::metadata(&abs) {
+            Ok(m) if m.is_file() => m,
+            _ => return Ok(None),
+        };
+        if meta.len() > MAX_SNIPPET_FILE_BYTES {
+            return Err(BackendError::InvalidRequest(format!(
+                "{path} is larger than {MAX_SNIPPET_FILE_BYTES} bytes"
+            )));
+        }
+        let bytes =
+            std::fs::read(&abs).map_err(|e| BackendError::Backend(format!("{path}: {e}")))?;
+        check(cancel)?;
+        let indexed_hash = self
+            .store
+            .current_files(&evidence.repository_id)
+            .map_err(store_err)?
+            .into_iter()
+            .find(|f| f.path == path)
+            .map(|f| f.content_hash);
+        let matches_index = indexed_hash.as_deref() == Some(blake3::hash(&bytes).to_hex().as_str());
+
+        let text = String::from_utf8_lossy(&bytes);
+        let lines: Vec<&str> = text.lines().collect();
+        let (start, end) =
+            range.unwrap_or((1, u32::try_from(lines.len()).unwrap_or(u32::MAX).max(1)));
+        let end = end.max(start).min(start.saturating_add(max_lines - 1));
+        let from = (start.max(1) - 1) as usize;
+        let to = (end as usize).min(lines.len());
+        let excerpt = lines.get(from..to).unwrap_or_default().join("\n");
+        let mut evidence = evidence;
+        evidence.lines = Some((start.max(1), (to as u32).max(start.max(1))));
+        if !matches_index {
+            evidence.freshness = EvidenceFreshness::Dirty;
+            evidence.summary = truncate(format!(
+                "{} (working tree differs from the index)",
+                evidence.summary
+            ));
+        }
+        Ok(Some((evidence, excerpt)))
     }
 }
 

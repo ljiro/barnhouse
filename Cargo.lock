@@ -192,6 +192,8 @@ dependencies = [
  "barnhouse-domain",
  "barnhouse-indexer",
  "barnhouse-shared",
+ "barnhouse-workspace",
+ "blake3",
  "serde_json",
  "tempfile",
 ]

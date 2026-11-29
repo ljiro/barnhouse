@@ -220,6 +220,7 @@ fn descriptor_matches_implementation() {
             "symbol_search",
             "file_search",
             "symbol_lookup",
+            "snippet",
             "dependency_trace",
             "impact_analysis",
             "index_coverage"
@@ -562,4 +563,81 @@ fn coverage_reports_gaps_and_rejects_traversal() {
         cov.coverage_gaps(&r, &["../etc/passwd".into()], &CancelToken::new()),
         Err(BackendError::InvalidRequest(_))
     ));
+}
+
+#[test]
+fn snippets_are_bounded_scoped_and_freshness_checked() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let snip = b.snippets().unwrap();
+    let node = NodeRef::Symbol {
+        repository_id: repo_id(),
+        qualified_name: "UserService".into(),
+        path: None,
+    };
+    let (ev, text) = snip
+        .snippet(&node, 50, &CancelToken::new())
+        .unwrap()
+        .unwrap();
+    assert!(text.starts_with("export class UserService"), "{text}");
+    assert_eq!(ev.lines, Some((3, 5)));
+    assert_eq!(ev.freshness, EvidenceFreshness::Fresh);
+    assert!(ev.problems().is_empty());
+
+    let (_, one) = snip
+        .snippet(&node, 1, &CancelToken::new())
+        .unwrap()
+        .unwrap();
+    assert_eq!(one.lines().count(), 1, "bounded by max_lines");
+    let (ev, whole) = snip
+        .snippet(&file("src/users/model.ts"), 10, &CancelToken::new())
+        .unwrap()
+        .unwrap();
+    assert_eq!(whole, "export interface User { id: string }");
+    assert_eq!(ev.lines, Some((1, 1)));
+
+    // Edited after indexing: still returned, but marked dirty.
+    fs::write(
+        f.root.join("src/users/model.ts"),
+        "export interface User { id: number }\n",
+    )
+    .unwrap();
+    let (ev, _) = snip
+        .snippet(&file("src/users/model.ts"), 10, &CancelToken::new())
+        .unwrap()
+        .unwrap();
+    assert_eq!(ev.freshness, EvidenceFreshness::Dirty);
+
+    assert!(
+        snip.snippet(&file("src/nope.ts"), 10, &CancelToken::new())
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        snip.snippet(&file(".env"), 10, &CancelToken::new())
+            .unwrap()
+            .is_none(),
+        "secret files are never indexed"
+    );
+    assert!(matches!(
+        snip.snippet(&node, 0, &CancelToken::new()),
+        Err(BackendError::InvalidRequest(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn snippets_never_follow_symlinks_out_of_the_repository() {
+    let f = fixture(true);
+    let outside = f.root.parent().unwrap().join("outside.ts");
+    fs::write(&outside, "export const secret = 1;\n").unwrap();
+    // Replace an indexed file with a symlink pointing outside the repository.
+    fs::remove_file(f.root.join("src/index.ts")).unwrap();
+    std::os::unix::fs::symlink(&outside, f.root.join("src/index.ts")).unwrap();
+    let b = backend(&f, &CLEAN);
+    let r = b
+        .snippets()
+        .unwrap()
+        .snippet(&file("src/index.ts"), 10, &CancelToken::new());
+    assert!(matches!(r, Err(BackendError::InvalidRequest(_))), "{r:?}");
 }

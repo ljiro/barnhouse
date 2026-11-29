@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 barnhouse-domain.workspace = true
 barnhouse-shared.workspace = true
+barnhouse-workspace.workspace = true
+blake3.workspace = true
 
 [dev-dependencies]
 barnhouse-database.workspace = true
