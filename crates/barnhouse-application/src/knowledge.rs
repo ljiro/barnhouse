@@ -115,9 +115,33 @@ impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
     }
 }
 
-fn repo_id(raw: &str) -> AppResult<RepositoryId> {
+pub(crate) fn repo_id(raw: &str) -> AppResult<RepositoryId> {
     RepositoryId::new(raw)
         .map_err(|e| AppError::InvalidInput(format!("invalid repository id `{raw}`: {e}")))
+}
+
+/// The native backend over an open store, for the configured repositories.
+pub(crate) fn native_backend<'a, S, G>(
+    store: &'a S,
+    git: &'a G,
+    cfg: &barnhouse_config::Config,
+    layout: &WorkspaceLayout,
+) -> AppResult<NativeBackend<'a, S, G>>
+where
+    S: barnhouse_domain::ports::IndexStore + barnhouse_domain::ports::SearchStore,
+    G: GitInspector,
+{
+    let repositories = cfg
+        .repositories
+        .iter()
+        .map(|e| {
+            Ok(RepositoryRef {
+                id: repo_id(&e.id)?,
+                root: resolve_entry_path(layout, e),
+            })
+        })
+        .collect::<AppResult<Vec<_>>>()?;
+    Ok(NativeBackend::new(store, git, repositories, PARSER_VERSION))
 }
 
 /// Parse a node target:
@@ -167,7 +191,7 @@ pub enum NodeTarget {
     Symbol(String),
 }
 
-fn backend_error(e: BackendError) -> AppError {
+pub(crate) fn backend_error(e: BackendError) -> AppError {
     match e {
         BackendError::InvalidRequest(m) => AppError::InvalidInput(m),
         BackendError::Unsupported(c) => {
@@ -200,22 +224,12 @@ impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        let repositories = cfg
-            .repositories
-            .iter()
-            .map(|e| {
-                Ok(RepositoryRef {
-                    id: repo_id(&e.id)?,
-                    root: resolve_entry_path(layout, e),
-                })
-            })
-            .collect::<AppResult<Vec<_>>>()?;
-        let native = NativeBackend::new(&store, &self.git, repositories, PARSER_VERSION);
+        let native = native_backend(&store, &self.git, &cfg, layout)?;
         f(&[&native])
     }
 
     /// Choose the backend for a capability (first usable in priority order).
-    fn route<'b>(
+    pub(crate) fn route<'b>(
         backends: &[&'b dyn KnowledgeBackend],
         capability: Capability,
         language: Option<Language>,
@@ -242,7 +256,7 @@ impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
     }
 
     /// Warnings for repositories whose evidence is not fresh.
-    fn freshness_warnings<'i>(
+    pub(crate) fn freshness_warnings<'i>(
         backend: &dyn KnowledgeBackend,
         items: impl Iterator<Item = &'i EvidenceItem>,
     ) -> Vec<String> {
@@ -263,7 +277,7 @@ impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
         out
     }
 
-    fn resolve_node(
+    pub(crate) fn resolve_node(
         backend: &dyn KnowledgeBackend,
         raw: &str,
         cancel: &CancelToken,
