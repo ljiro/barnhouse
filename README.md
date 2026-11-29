@@ -12,9 +12,10 @@ It runs entirely on your machine, needs no hosted model API, and never modifies
 your source code.
 
 > **Status: early development.** Workspace and repository management, native
-> incremental indexing of TypeScript/JavaScript (symbols, imports, exports),
-> diagnostics, and database backup/restore work today. Search, the knowledge
-> graph, memory, context compilation, MCP and agent integrations are planned.
+> incremental indexing of TypeScript/JavaScript, cross-repository symbol and
+> file search, import tracing and impact, diagnostics, and database
+> backup/restore work today. Engineering memory, context compilation, MCP and
+> agent integrations are planned.
 > See [implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) and the
 > [target architecture](docs/architecture/TARGET_ARCHITECTURE.md).
 
@@ -41,6 +42,9 @@ barnhouse repo list
 barnhouse repo status frontend
 barnhouse index
 barnhouse index status
+barnhouse search user service
+barnhouse trace frontend:src/api/users.ts --depth 2
+barnhouse impact backend#UserRecord
 barnhouse workspace status
 barnhouse doctor
 barnhouse db backup ../workspace-backup.db
