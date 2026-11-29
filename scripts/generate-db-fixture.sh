@@ -29,6 +29,14 @@ export class UserService { find(id: string): User | undefined { return undefined
 app.get('/api/users/:id', (req, res) => res.json({}));"
 mkrepo shared "export interface User { id: string; name: string }"
 (cd "$work/ws" && "$bin" repo add backend -q && "$bin" repo add shared -q && "$bin" index -q)
+# Engineering memory (schema v5+): an approved observed memory and a proposal.
+if "$bin" memory --help >/dev/null 2>&1; then
+  (cd "$work/ws" && "$bin" memory propose -q --type architecture_decision \
+      --title "User type lives in shared" --content "Repositories import User from @fixture/shared." \
+      --category observed --source "shared:src/index.ts#User" --repo shared --approve &&
+    "$bin" memory propose -q --type known_bug --title "find returns undefined" \
+      --content "UserService.find always returns undefined." --repo backend)
+fi
 
 db="$work/ws/.barnhouse/state/barnhouse.db"
 root="$(cd "$work/ws" && pwd -P)"

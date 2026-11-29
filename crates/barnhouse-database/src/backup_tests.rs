@@ -340,6 +340,26 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
             "{}: symbols lost",
             fixture.display()
         );
+        // Memories (schema v5+) survive with their sources.
+        if from >= 5 {
+            use barnhouse_domain::ports::MemoryStore;
+            let all = store
+                .search_memories(
+                    &ws[0].id,
+                    &barnhouse_domain::memory::MemoryQuery {
+                        statuses: barnhouse_domain::memory::MemoryStatus::ALL.to_vec(),
+                        limit: 10,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(all.len(), 2, "{}", fixture.display());
+            assert!(all.iter().any(|m| {
+                m.sources
+                    .iter()
+                    .any(|s| s.symbol.as_deref() == Some("User"))
+            }));
+        }
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,
