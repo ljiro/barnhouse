@@ -176,8 +176,10 @@ fn covering_symbol<'a, T>(included: &'a [Candidate<T>], c: &Candidate<T>) -> Opt
                 && i.location.as_ref().is_some_and(|l| {
                     l.repository == loc.repository
                         && l.path == loc.path
-                        && l.lines
-                            .is_some_and(|outer| contains(outer, lines) || outer == lines)
+                        // Either range containing the other is duplicated text.
+                        && l.lines.is_some_and(|other| {
+                            contains(other, lines) || contains(lines, other) || other == lines
+                        })
                 })
         })
         .map(|i| i.key.as_str())
@@ -314,6 +316,32 @@ mod tests {
                 .iter()
                 .all(|r| r.starts_with("duplicate: covered by symbol:Class")),
             "{reasons:?}"
+        );
+    }
+
+    #[test]
+    fn enclosing_symbols_of_included_ones_are_duplicates() {
+        let cs = vec![
+            cand(
+                "symbol:Class.method",
+                ItemKind::Symbol,
+                0.9,
+                20,
+                Some(("a.ts", Some((5, 10)))),
+            ),
+            cand(
+                "symbol:Class",
+                ItemKind::Symbol,
+                0.5,
+                50,
+                Some(("a.ts", Some((1, 30)))),
+            ),
+        ];
+        let s = select(cs, &W, 1000);
+        assert_eq!(keys(&s), vec!["symbol:Class.method"]);
+        assert_eq!(
+            s.excluded[0].reason,
+            "duplicate: covered by symbol:Class.method"
         );
     }
 
