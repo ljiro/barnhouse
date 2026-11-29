@@ -14,8 +14,9 @@ your source code.
 > **Status: early development.** Workspace and repository management, native
 > incremental indexing of TypeScript/JavaScript, cross-repository symbol and
 > file search, import tracing and impact, versioned engineering memory with
-> provenance and approval, diagnostics, and database backup/restore work today.
-> Context compilation, MCP and agent integrations are planned.
+> provenance and approval, bounded task-context compilation with a retrieval
+> evaluation harness, diagnostics, and database backup/restore work today.
+> MCP and agent integrations are planned.
 > See [implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) and the
 > [target architecture](docs/architecture/TARGET_ARCHITECTURE.md).
 
@@ -48,6 +49,7 @@ barnhouse impact backend#UserRecord
 barnhouse memory propose --type architecture_decision --title "Auth owns tokens" \
   --content "Only auth-service issues tokens." --source auth-service:src/tokens.ts --approve
 barnhouse memory search tokens
+barnhouse context compile "Add pagination to the users API" --budget 4000
 barnhouse workspace status
 barnhouse doctor
 barnhouse db backup ../workspace-backup.db
