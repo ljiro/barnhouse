@@ -25,9 +25,29 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse index status [REPO...]` | Read-only: current snapshot (commit, branch, files, symbols), per-language coverage, parse errors, last run if not current, and freshness: `fresh`, `stale` (HEAD or parser changed), `dirty` (uncommitted changes), `never_indexed`, `unavailable`. |
 | `barnhouse config show` | Effective configuration (defaults applied), TOML or `--json`. |
 | `barnhouse config schema` | JSON Schema for `config.toml`. |
+| `barnhouse search <QUERY>... [--files] [--kind K] [--repo R] [--language L] [--path P] [--limit N] [--cursor C]` | Search symbols (default) or file paths across all indexed repositories. All words must match as case-insensitive substrings; exact names rank first. Each result shows location, evidence class and freshness |
+| `barnhouse symbol <QUALIFIED_NAME> [--repo R]` | Exact, case-sensitive lookup, e.g. `UserService.find` |
+| `barnhouse trace <TARGET> [--direction outgoing\|incoming\|both] [--depth N] [--limit N]` | Import relationships from a file or symbol (native backend: file-level, relative imports within one repository; packages shown as external nodes) |
+| `barnhouse impact <TARGET>... [--depth N] [--limit N]` | Reverse dependencies: what imports the given files or symbols, transitively |
 | `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records). |
 | `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |
 | `barnhouse db restore <SRC> --yes` | Replace the workspace database with a validated backup of the same workspace. Writes a pre-restore copy to `.barnhouse/state/backups/`, then applies pending migrations. Refused while an index run holds a lock (exit 11). |
+
+### Targets
+
+`trace` and `impact` accept `repo:path/to/file.ts`, `repo:path/to/file.ts#Qualified.Name`,
+`repo#Qualified.Name`, or a bare `Qualified.Name` (rejected with candidates if
+it exists in several places).
+
+### Knowledge responses (`--json`)
+
+`search`/`symbol`: `data.backend`, `data.items[]` (evidence with `backend`,
+`backend_version`, `repository_id`, `path`, `lines`, `source_state`,
+`evidence` = `observed`/`derived`/`inferred`/`contract`, `method`,
+`confidence` (only when the backend supplies one), `freshness`, `summary`),
+`data.next_cursor`, `data.warnings`. `trace`/`impact`: `data.steps[]` (`from`,
+`to`, `relationship`, `depth`, `evidence`), `data.total` (absent when truncated
+at `--limit`), `data.notes` (backend caveats), `data.warnings`.
 
 ## Configuration warnings
 
@@ -45,7 +65,7 @@ never rewritten automatically.
 ```
 
 Error `kind` values: `invalid_input`, `invalid_config`, `not_a_workspace`,
-`not_found`, `already_exists`, `git`, `busy`, `storage`, `io`, `internal`.
+`not_found`, `already_exists`, `git`, `busy`, `backend`, `storage`, `io`, `internal`.
 
 ## Index report (`barnhouse index --json`)
 
@@ -77,4 +97,5 @@ after Ctrl-C. A skipped repository (missing, not Git) does not fail the run.
 | 10 | Git unavailable or a Git command failed |
 | 11 | Busy: another Barnhouse process holds a required lock |
 | 12 | Indexing finished but at least one repository failed |
+| 13 | A knowledge backend failed or is unavailable |
 | 130 | Cancelled with Ctrl-C |
