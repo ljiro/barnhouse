@@ -5,6 +5,7 @@ pub mod database;
 pub mod doctor;
 pub mod error;
 pub mod index;
+pub mod knowledge;
 pub mod repository;
 pub mod workspace;
 
@@ -14,6 +15,10 @@ pub use error::{AppError, AppResult, ErrorKind};
 pub use index::{
     Freshness, FreshnessState, IndexOutcome, IndexReport, IndexRequest, IndexService,
     LocalIndexService, RepositoryIndexResult, RepositoryIndexStatus,
+};
+pub use knowledge::{
+    BackendStatus, EvidencePage, KnowledgeService, LocalKnowledgeService, NodeTarget,
+    SearchRequest, SearchTarget, TraceReport, parse_target,
 };
 pub use repository::{
     LocalRepositoryService, RegisterRepository, RegisteredRepository, RepositoryService,

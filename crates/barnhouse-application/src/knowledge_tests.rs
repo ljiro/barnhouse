@@ -1,0 +1,371 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use barnhouse_database::SqliteStoreProvider;
+use barnhouse_domain::knowledge::{BackendHealth, Direction, EvidenceFreshness, NodeRef};
+use barnhouse_repositories::GitCli;
+use barnhouse_shared::CancelToken;
+use barnhouse_workspace::WorkspaceLayout;
+
+use super::*;
+use crate::ErrorKind;
+use crate::index::{IndexRequest, IndexService, LocalIndexService};
+use crate::repository::{LocalRepositoryService, RegisterRepository, RepositoryService};
+use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+struct Fx {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    layout: WorkspaceLayout,
+}
+
+fn fixture(index: bool) -> Fx {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir_all(&root).unwrap();
+    LocalWorkspaceService::new(SqliteStoreProvider)
+        .initialize(InitializeWorkspace {
+            root: root.clone(),
+            id: Some("ws".into()),
+            name: None,
+        })
+        .unwrap();
+    let layout = WorkspaceLayout::open_existing(&root).unwrap();
+    let repos: &[(&str, &[(&str, &str)])] = &[
+        (
+            "backend",
+            &[
+                (
+                    "src/users/model.ts",
+                    "export interface User { id: string }\n",
+                ),
+                (
+                    "src/users/service.ts",
+                    "import { User } from './model';\nexport class UserService { find(id: string): User { return { id }; } }\n",
+                ),
+                (
+                    "src/server.ts",
+                    "import { UserService } from './users/service';\napp.get('/api/users/:id', (req, res) => res.json({}));\n",
+                ),
+            ],
+        ),
+        (
+            "frontend",
+            &[
+                (
+                    "src/api.ts",
+                    "export async function fetchUser(id: string) { return fetch(`/api/users/${id}`); }\n",
+                ),
+                ("src/model.ts", "export interface User { name: string }\n"),
+            ],
+        ),
+    ];
+    for (name, files) in repos {
+        let dir = root.join(name);
+        for (path, content) in *files {
+            let p = dir.join(path);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, content).unwrap();
+        }
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "init"]);
+        LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
+            .register(
+                &layout,
+                RegisterRepository {
+                    path: dir,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+    }
+    if index {
+        LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+            .index(
+                &layout,
+                &IndexRequest::default(),
+                &CancelToken::new(),
+                &|_, _| {},
+            )
+            .unwrap();
+    }
+    Fx {
+        _tmp: tmp,
+        root,
+        layout,
+    }
+}
+
+fn svc() -> LocalKnowledgeService<SqliteStoreProvider, GitCli> {
+    LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new())
+}
+
+fn search(f: &Fx, text: &str) -> EvidencePage {
+    svc()
+        .search(
+            &f.layout,
+            &SearchRequest {
+                text: text.into(),
+                limit: 20,
+                ..SearchRequest::default()
+            },
+            &CancelToken::new(),
+        )
+        .unwrap()
+}
+
+#[test]
+fn parses_targets() {
+    let (r, t) = parse_target("backend:src/a.ts").unwrap();
+    assert_eq!(r.unwrap().as_str(), "backend");
+    assert_eq!(
+        t,
+        NodeTarget::InFile {
+            path: "src/a.ts".into(),
+            symbol: None
+        }
+    );
+    let (_, t) = parse_target("backend:src/a.ts#A.b").unwrap();
+    assert_eq!(
+        t,
+        NodeTarget::InFile {
+            path: "src/a.ts".into(),
+            symbol: Some("A.b".into())
+        }
+    );
+    let (r, t) = parse_target("backend#User").unwrap();
+    assert_eq!(
+        (r.unwrap().as_str(), t),
+        ("backend", NodeTarget::Symbol("User".into()))
+    );
+    let (r, t) = parse_target("UserService.find").unwrap();
+    assert_eq!(
+        (r, t),
+        (None, NodeTarget::Symbol("UserService.find".into()))
+    );
+    for bad in ["", "backend:", "backend#", "Bad Repo:x.ts"] {
+        assert_eq!(
+            parse_target(bad).unwrap_err().kind(),
+            ErrorKind::InvalidInput,
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn search_spans_repositories_with_provenance() {
+    let f = fixture(true);
+    let page = search(&f, "user");
+    assert_eq!(page.backend, "native");
+    let repos: std::collections::BTreeSet<&str> = page
+        .items
+        .iter()
+        .map(|i| i.repository_id.as_str())
+        .collect();
+    assert_eq!(
+        repos.into_iter().collect::<Vec<_>>(),
+        vec!["backend", "frontend"]
+    );
+    assert!(
+        page.items
+            .iter()
+            .all(|i| i.freshness == EvidenceFreshness::Fresh)
+    );
+    assert!(page.warnings.is_empty(), "{:?}", page.warnings);
+
+    let files = svc()
+        .search(
+            &f.layout,
+            &SearchRequest {
+                text: "model".into(),
+                target: SearchTarget::Files,
+                repositories: vec!["frontend".into()],
+                limit: 10,
+                ..SearchRequest::default()
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(files.items.len(), 1);
+    assert_eq!(files.items[0].path.as_deref(), Some("src/model.ts"));
+}
+
+#[test]
+fn stale_evidence_is_flagged() {
+    let f = fixture(true);
+    let backend = f.root.join("backend");
+    fs::write(backend.join("src/new.ts"), "export const x = 1;\n").unwrap();
+    git(&backend, &["add", "-A"]);
+    git(&backend, &["commit", "-q", "-m", "new"]);
+    let page = search(&f, "UserService");
+    assert_eq!(page.items[0].freshness, EvidenceFreshness::Stale);
+    assert!(
+        page.warnings
+            .iter()
+            .any(|w| w.contains("`backend`") && w.contains("stale")),
+        "{:?}",
+        page.warnings
+    );
+}
+
+#[test]
+fn unindexed_workspace_reports_degraded_backend() {
+    let f = fixture(false);
+    let page = search(&f, "user");
+    assert!(page.items.is_empty());
+    assert!(
+        page.warnings.iter().any(|w| w.contains("barnhouse index")),
+        "{:?}",
+        page.warnings
+    );
+    let backends = svc().backends(&f.layout).unwrap();
+    assert_eq!(backends.len(), 1);
+    assert!(matches!(backends[0].health, BackendHealth::Degraded(_)));
+}
+
+#[test]
+fn lookup_trace_and_impact() {
+    let f = fixture(true);
+    let found = svc().lookup(&f.layout, "UserService.find", None).unwrap();
+    assert_eq!(found.items.len(), 1);
+
+    // `User` exists in both repositories: a bare target is ambiguous.
+    let err = svc()
+        .trace(
+            &f.layout,
+            "User",
+            Direction::Incoming,
+            2,
+            20,
+            &CancelToken::new(),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    assert!(
+        err.to_string().contains("backend:src/users/model.ts#User"),
+        "{err}"
+    );
+
+    let report = svc()
+        .trace(
+            &f.layout,
+            "backend#User",
+            Direction::Incoming,
+            3,
+            20,
+            &CancelToken::new(),
+        )
+        .unwrap();
+    let importers: Vec<String> = report
+        .steps
+        .iter()
+        .filter_map(|s| match &s.from {
+            NodeRef::File { path, .. } => Some(path.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(importers, vec!["src/users/service.ts", "src/server.ts"]);
+    assert!(!report.notes.is_empty(), "backend caveats are surfaced");
+
+    let impact = svc()
+        .impact(
+            &f.layout,
+            &["backend:src/users/model.ts".into()],
+            3,
+            20,
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(impact.steps.len(), report.steps.len());
+
+    assert_eq!(
+        svc()
+            .trace(
+                &f.layout,
+                "Nope",
+                Direction::Outgoing,
+                1,
+                5,
+                &CancelToken::new()
+            )
+            .unwrap_err()
+            .kind(),
+        ErrorKind::NotFound
+    );
+    assert_eq!(
+        svc()
+            .trace(
+                &f.layout,
+                "backend:src/server.ts",
+                Direction::Outgoing,
+                99,
+                5,
+                &CancelToken::new()
+            )
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidInput
+    );
+}
+
+#[test]
+fn invalid_filters_are_rejected() {
+    let f = fixture(true);
+    for req in [
+        SearchRequest {
+            text: "user".into(),
+            kinds: vec!["widget".into()],
+            limit: 5,
+            ..SearchRequest::default()
+        },
+        SearchRequest {
+            text: "user".into(),
+            languages: vec!["klingon".into()],
+            limit: 5,
+            ..SearchRequest::default()
+        },
+        SearchRequest {
+            text: "user".into(),
+            repositories: vec!["ghost".into()],
+            limit: 5,
+            ..SearchRequest::default()
+        },
+        SearchRequest {
+            text: "user".into(),
+            limit: 0,
+            ..SearchRequest::default()
+        },
+        SearchRequest {
+            text: " ".into(),
+            limit: 5,
+            ..SearchRequest::default()
+        },
+    ] {
+        let err = svc()
+            .search(&f.layout, &req, &CancelToken::new())
+            .unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::InvalidInput, "{req:?}: {err}");
+    }
+}

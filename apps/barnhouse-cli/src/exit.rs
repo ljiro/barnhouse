@@ -25,6 +25,8 @@ pub enum Exit {
     Busy = 11,
     /// At least one repository failed to index.
     IndexIncomplete = 12,
+    /// A knowledge backend failed or is unavailable.
+    Backend = 13,
     /// Interrupted by the user (Ctrl-C).
     Cancelled = 130,
 }
@@ -43,6 +45,7 @@ pub fn for_error(err: &AppError) -> Exit {
         ErrorKind::NotFound => Exit::NotFound,
         ErrorKind::Git => Exit::Git,
         ErrorKind::Busy => Exit::Busy,
+        ErrorKind::Backend => Exit::Backend,
         ErrorKind::AlreadyExists => Exit::AlreadyExists,
         ErrorKind::Storage => Exit::Storage,
         ErrorKind::Io => Exit::Io,

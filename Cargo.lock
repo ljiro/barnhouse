@@ -96,6 +96,7 @@ dependencies = [
  "barnhouse-database",
  "barnhouse-domain",
  "barnhouse-indexer",
+ "barnhouse-knowledge",
  "barnhouse-repositories",
  "barnhouse-shared",
  "barnhouse-workspace",

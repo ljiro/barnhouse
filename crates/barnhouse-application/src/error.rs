@@ -19,6 +19,8 @@ pub enum ErrorKind {
     Git,
     /// Another process holds a required lock.
     Busy,
+    /// A knowledge backend failed or is unavailable.
+    Backend,
     Storage,
     Io,
     Internal,
@@ -34,6 +36,7 @@ impl ErrorKind {
             ErrorKind::AlreadyExists => "already_exists",
             ErrorKind::Git => "git",
             ErrorKind::Busy => "busy",
+            ErrorKind::Backend => "backend",
             ErrorKind::Storage => "storage",
             ErrorKind::Io => "io",
             ErrorKind::Internal => "internal",
@@ -51,6 +54,8 @@ pub enum AppError {
     AlreadyExists(String),
     #[error(transparent)]
     Git(#[from] GitError),
+    #[error("{0}")]
+    Backend(String),
     #[error(transparent)]
     Config(#[from] ConfigError),
     #[error(transparent)]
@@ -91,6 +96,7 @@ impl AppError {
                 ErrorKind::InvalidInput
             }
             AppError::Git(_) => ErrorKind::Git,
+            AppError::Backend(_) => ErrorKind::Backend,
             AppError::Config(ConfigError::Io { .. }) => ErrorKind::Io,
             AppError::Config(_) => ErrorKind::InvalidConfig,
             AppError::Workspace(e) => match e {

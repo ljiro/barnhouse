@@ -11,6 +11,7 @@ publish.workspace = true
 barnhouse-config.workspace = true
 barnhouse-domain.workspace = true
 barnhouse-indexer.workspace = true
+barnhouse-knowledge.workspace = true
 barnhouse-shared.workspace = true
 barnhouse-workspace.workspace = true
 serde.workspace = true
