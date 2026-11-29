@@ -298,7 +298,7 @@ pub trait MemoryStore {
 
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
-    type Store: WorkspaceStore + RepositoryStore + IndexStore + SearchStore;
+    type Store: WorkspaceStore + RepositoryStore + IndexStore + SearchStore + MemoryStore;
 
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
 }

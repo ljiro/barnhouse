@@ -12,6 +12,7 @@
 
 mod backup;
 mod index_store;
+mod memory_store;
 mod migrations;
 mod search_store;
 mod store;
