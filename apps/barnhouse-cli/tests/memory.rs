@@ -1,0 +1,352 @@
+//! Contract tests for `barnhouse memory ...`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command as StdCommand;
+
+use assert_cmd::Command;
+use predicates::prelude::*;
+use serde_json::Value;
+
+fn barnhouse(cwd: &Path) -> Command {
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
+    cmd.current_dir(cwd)
+        .env_remove("BARNHOUSE_WORKSPACE")
+        .env_remove("BARNHOUSE_LOG");
+    cmd
+}
+
+fn json(cmd: &mut Command, code: i32) -> Value {
+    let out = cmd
+        .arg("--json")
+        .assert()
+        .code(code)
+        .get_output()
+        .stdout
+        .clone();
+    serde_json::from_slice(&out)
+        .unwrap_or_else(|e| panic!("not JSON ({e}): {}", String::from_utf8_lossy(&out)))
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = StdCommand::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+fn workspace() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir(&root).unwrap();
+    barnhouse(&root)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    let dir = root.join("auth-service");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(
+        dir.join("src/tokens.ts"),
+        "export function issueToken(user: string) { return user; }\n",
+    )
+    .unwrap();
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "init"]);
+    barnhouse(&root)
+        .args(["repo", "add", "auth-service", "-q"])
+        .assert()
+        .success();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    (tmp, root)
+}
+
+fn short(v: &Value) -> String {
+    let id = v["id"].as_str().unwrap();
+    id[id.len() - 8..].to_owned()
+}
+
+#[test]
+fn propose_approve_search_and_persist_across_processes() {
+    let (_tmp, root) = workspace();
+    let v = json(
+        barnhouse(&root).args([
+            "memory",
+            "propose",
+            "--type",
+            "technical_constraint",
+            "--title",
+            "Tokens are issued only by auth-service",
+            "--content",
+            "No other repository may mint tokens; call issueToken via the auth API.",
+            "--category",
+            "observed",
+            "--source",
+            "auth-service:src/tokens.ts#issueToken",
+            "--note",
+            "agreed in the security review",
+            "--repo",
+            "auth-service",
+        ]),
+        0,
+    );
+    let m = &v["data"]["memory"];
+    assert_eq!(m["status"], "proposed");
+    assert_eq!(m["verification"], "verified");
+    assert_eq!(m["scope"]["kind"], "repository");
+    assert_eq!(m["author"]["kind"], "human");
+    assert_eq!(m["sources"].as_array().unwrap().len(), 2);
+    let id = short(m);
+
+    // Not visible to default searches until approved.
+    let v = json(barnhouse(&root).args(["memory", "search", "tokens"]), 0);
+    assert!(v["data"]["items"].as_array().unwrap().is_empty());
+    json(
+        barnhouse(&root).args(["memory", "approve", &id, "--reason", "matches policy"]),
+        0,
+    );
+
+    // A later, independent process (e.g. a new agent session) retrieves it.
+    let v = json(
+        barnhouse(&root).args(["memory", "search", "token", "--repo", "auth-service"]),
+        0,
+    );
+    let items = v["data"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["decision"]["reason"], "matches policy");
+
+    barnhouse(&root)
+        .args(["memory", "show", &id])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "Tokens are issued only by auth-service",
+        ))
+        .stdout(predicate::str::contains(
+            "symbol  auth-service:src/tokens.ts#issueToken",
+        ));
+}
+
+#[test]
+fn updates_are_proposals_until_approved() {
+    let (_tmp, root) = workspace();
+    let v = json(
+        barnhouse(&root).args([
+            "memory",
+            "propose",
+            "--type",
+            "repository_convention",
+            "--title",
+            "Commit style",
+            "--content",
+            "Use imperative commit subjects.",
+            "--approve",
+        ]),
+        0,
+    );
+    assert_eq!(v["data"]["memory"]["status"], "approved");
+    let lineage = v["data"]["memory"]["lineage_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let v = json(
+        barnhouse(&root).args([
+            "memory",
+            "update",
+            &lineage,
+            "--content",
+            "Use imperative subjects under 72 characters.",
+        ]),
+        0,
+    );
+    assert_eq!(v["data"]["memory"]["version"], 2);
+    let v2 = short(&v["data"]["memory"]);
+    let v = json(barnhouse(&root).args(["memory", "search", "commit"]), 0);
+    assert_eq!(
+        v["data"]["items"][0]["version"], 1,
+        "approved version unchanged"
+    );
+
+    json(barnhouse(&root).args(["memory", "approve", &v2]), 0);
+    let v = json(
+        barnhouse(&root).args(["memory", "search", "commit", "--all"]),
+        0,
+    );
+    let statuses: Vec<&str> = v["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(statuses.len(), 2);
+    assert!(
+        statuses.contains(&"approved") && statuses.contains(&"superseded"),
+        "{statuses:?}"
+    );
+
+    // Deciding an already-decided version is a conflict.
+    let v = json(barnhouse(&root).args(["memory", "approve", &v2]), 5);
+    assert_eq!(v["error"]["kind"], "already_exists");
+}
+
+#[test]
+fn reject_and_content_file() {
+    let (tmp, root) = workspace();
+    let file = tmp.path().join("note.md");
+    fs::write(&file, "Retries above 3 overload billing.\n").unwrap();
+    let v = json(
+        barnhouse(&root)
+            .args([
+                "memory",
+                "propose",
+                "--type",
+                "known_bug",
+                "--title",
+                "Retry storm",
+            ])
+            .arg("--content-file")
+            .arg(&file),
+        0,
+    );
+    assert_eq!(
+        v["data"]["memory"]["content"],
+        "Retries above 3 overload billing."
+    );
+    let id = short(&v["data"]["memory"]);
+    json(
+        barnhouse(&root).args(["memory", "reject", &id, "--reason", "duplicate"]),
+        0,
+    );
+    let v = json(
+        barnhouse(&root).args(["memory", "search", "--status", "rejected"]),
+        0,
+    );
+    assert_eq!(v["data"]["items"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn verify_marks_changed_sources_stale() {
+    let (_tmp, root) = workspace();
+    json(
+        barnhouse(&root).args([
+            "memory",
+            "propose",
+            "--type",
+            "implementation_learning",
+            "--title",
+            "issueToken echoes the user",
+            "--content",
+            "issueToken currently returns its input unchanged.",
+            "--category",
+            "observed",
+            "--source",
+            "auth-service:src/tokens.ts:1",
+            "--approve",
+        ]),
+        0,
+    );
+    let v = json(barnhouse(&root).args(["memory", "verify"]), 0);
+    assert_eq!(v["data"]["verified"], 1);
+    fs::write(
+        root.join("auth-service/src/tokens.ts"),
+        "export function issueToken(user: string) { return sign(user); }\n",
+    )
+    .unwrap();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    barnhouse(&root)
+        .args(["memory", "verify"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 stale"))
+        .stdout(predicate::str::contains(
+            "auth-service:src/tokens.ts changed since it was cited",
+        ));
+    let v = json(barnhouse(&root).args(["memory", "search", "issueToken"]), 0);
+    assert_eq!(v["data"]["items"][0]["verification"], "stale");
+}
+
+#[test]
+fn error_codes() {
+    let (tmp, root) = workspace();
+    let base = ["memory", "propose", "--type", "known_bug", "--title", "T"];
+    json(
+        barnhouse(&root)
+            .args(base)
+            .args(["--content", "c", "--category", "guess"]),
+        2,
+    );
+    json(
+        barnhouse(&root).args([
+            "memory",
+            "propose",
+            "--type",
+            "rumour",
+            "--title",
+            "T",
+            "--content",
+            "c",
+        ]),
+        2,
+    );
+    json(barnhouse(&root).args(base), 2); // no content
+    let v = json(
+        barnhouse(&root).args(base).args([
+            "--content",
+            &["token=gh", "p_", "abcdefghijklmnopqrstuvwxyz0123456789"].concat(),
+        ]),
+        2,
+    );
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("credentials")
+    );
+    json(
+        barnhouse(&root)
+            .args(base)
+            .args(["--content", "c", "--category", "observed"]),
+        2,
+    );
+    json(
+        barnhouse(&root)
+            .args(base)
+            .args(["--content", "c", "--repo", "ghost"]),
+        2,
+    );
+    json(
+        barnhouse(&root).args(base).args([
+            "--content",
+            "c",
+            "--source",
+            "auth-service:../../etc/passwd",
+        ]),
+        2,
+    );
+    let v = json(barnhouse(&root).args(["memory", "show", "abcdef12"]), 9);
+    assert_eq!(v["error"]["kind"], "not_found");
+    barnhouse(&root)
+        .args(["memory", "reject", "abcdef12"])
+        .assert()
+        .code(2); // --reason required
+    barnhouse(tmp.path())
+        .args(["memory", "search"])
+        .assert()
+        .code(4);
+}
