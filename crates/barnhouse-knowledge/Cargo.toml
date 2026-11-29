@@ -11,5 +11,11 @@ publish.workspace = true
 barnhouse-domain.workspace = true
 barnhouse-shared.workspace = true
 
+[dev-dependencies]
+barnhouse-database.workspace = true
+barnhouse-indexer.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
 [lints]
 workspace = true

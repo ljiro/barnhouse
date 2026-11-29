@@ -1,0 +1,565 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use barnhouse_database::SqliteStore;
+use barnhouse_domain::knowledge::*;
+use barnhouse_domain::ports::{GitError, GitInspector, OpenMode, RepositoryStore, WorkspaceStore};
+use barnhouse_domain::{
+    Event, EventType, GitSnapshot, NewSnapshot, Repository, RepositoryId, RepositoryStatus,
+    SymbolKind, WorkingTreeChanges, Workspace, WorkspaceId, WorkspaceName,
+};
+use barnhouse_indexer::{IndexOptions, PARSER_VERSION, index_repository};
+use barnhouse_shared::{CancelToken, Timestamp, Uid};
+
+use super::*;
+
+struct FakeGit {
+    head: &'static str,
+    dirty: bool,
+}
+
+impl GitInspector for FakeGit {
+    fn version(&self) -> Result<String, GitError> {
+        Ok("fake".into())
+    }
+    fn discover_root(&self, path: &Path) -> Result<PathBuf, GitError> {
+        Ok(path.to_owned())
+    }
+    fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
+        Ok(GitSnapshot {
+            root: root.to_owned(),
+            head_commit: Some(self.head.into()),
+            branch: Some("main".into()),
+            detached: false,
+            upstream: None,
+            ahead: None,
+            behind: None,
+            default_branch: None,
+            remotes: vec![],
+            changes: WorkingTreeChanges {
+                unstaged: u32::from(self.dirty),
+                ..WorkingTreeChanges::default()
+            },
+        })
+    }
+}
+
+const FILES: &[(&str, &str)] = &[
+    (
+        "src/users/service.ts",
+        "import { User } from './model';\nimport express from 'express';\nexport class UserService {\n  find(id: string): User { return { id }; }\n}\n",
+    ),
+    (
+        "src/users/model.ts",
+        "export interface User { id: string }\n",
+    ),
+    (
+        "src/api/routes.ts",
+        "import { UserService } from '../users/service';\nimport type { User } from '../users/model.js';\nimport { thing } from '@/aliased';\napp.get('/api/users/:id', (req, res) => res.json({}));\n",
+    ),
+    ("src/index.ts", "export * from './api/routes';\n"),
+    ("src/broken.ts", "export function ok() {}\nclass {{{\n"),
+    ("README.md", "# backend\n"),
+    (".env", "TOKEN=secret\n"),
+];
+
+struct Fx {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    store: SqliteStore,
+}
+
+fn repo_id() -> RepositoryId {
+    RepositoryId::new("backend").unwrap()
+}
+
+fn fixture(index: bool) -> Fx {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("backend");
+    for (path, content) in FILES {
+        let p = root.join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, content).unwrap();
+    }
+    let store = SqliteStore::open(&tmp.path().join("b.db"), OpenMode::CreateIfMissing).unwrap();
+    let now = Timestamp::now();
+    let ws = Workspace {
+        id: WorkspaceId::new("w").unwrap(),
+        name: WorkspaceName::new("W").unwrap(),
+        root_path: tmp.path().to_owned(),
+        created_at: now,
+        updated_at: now,
+    };
+    store
+        .create_workspace(
+            &ws,
+            "{}",
+            &Event::new(
+                ws.id.clone(),
+                EventType::WorkspaceInitialized,
+                serde_json::json!({}),
+            ),
+        )
+        .unwrap();
+    store
+        .upsert_repository(
+            &Repository {
+                id: repo_id(),
+                workspace_id: ws.id,
+                name: "backend".into(),
+                path: root.clone(),
+                remote_url: None,
+                default_branch: None,
+                current_branch: None,
+                head_commit: None,
+                indexed_commit: None,
+                status: RepositoryStatus::Active,
+                created_at: now,
+                updated_at: now,
+                last_inspected_at: None,
+            },
+            None,
+        )
+        .unwrap();
+    if index {
+        let snap = NewSnapshot {
+            id: Uid::new(),
+            job_id: Uid::new(),
+            repository_id: repo_id(),
+            commit_sha: Some("c1".into()),
+            branch: Some("main".into()),
+            dirty: false,
+            parser_version: PARSER_VERSION.into(),
+            full_rebuild: false,
+            started_at: Timestamp::now(),
+        };
+        index_repository(
+            &store,
+            &root,
+            &snap,
+            &IndexOptions::default(),
+            &CancelToken::new(),
+            &|_| {},
+        )
+        .unwrap();
+    }
+    Fx {
+        _tmp: tmp,
+        root,
+        store,
+    }
+}
+
+fn backend<'a>(f: &'a Fx, git: &'a FakeGit) -> NativeBackend<'a, SqliteStore, FakeGit> {
+    NativeBackend::new(
+        &f.store,
+        git,
+        vec![RepositoryRef {
+            id: repo_id(),
+            root: f.root.clone(),
+        }],
+        PARSER_VERSION,
+    )
+}
+
+const CLEAN: FakeGit = FakeGit {
+    head: "c1",
+    dirty: false,
+};
+
+fn scope(limit: u32) -> QueryScope {
+    QueryScope {
+        limit,
+        ..QueryScope::default()
+    }
+}
+
+fn file(path: &str) -> NodeRef {
+    NodeRef::File {
+        repository_id: repo_id(),
+        path: path.into(),
+    }
+}
+
+fn targets(page: &Page<TraceStep>) -> Vec<String> {
+    let mut out: Vec<String> = page
+        .items
+        .iter()
+        .map(|s| match (&s.from, &s.to) {
+            (NodeRef::File { path: from, .. }, NodeRef::File { path: to, .. }) => {
+                format!("{from}->{to}")
+            }
+            (NodeRef::File { path: from, .. }, NodeRef::External { native_ref, .. }) => {
+                format!("{from}->{native_ref}")
+            }
+            other => format!("{other:?}"),
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn descriptor_matches_implementation() {
+    let f = fixture(false);
+    let b = backend(&f, &CLEAN);
+    assert!(
+        descriptor_problems(&b).is_empty(),
+        "{:?}",
+        descriptor_problems(&b)
+    );
+    let caps: Vec<&str> = b
+        .descriptor()
+        .capabilities
+        .keys()
+        .map(|c| c.as_str())
+        .collect();
+    assert_eq!(
+        caps,
+        vec![
+            "symbol_search",
+            "file_search",
+            "symbol_lookup",
+            "dependency_trace",
+            "impact_analysis",
+            "index_coverage"
+        ]
+    );
+    assert!(b.descriptor().supports(
+        Capability::SymbolSearch,
+        Some(barnhouse_domain::Language::TypeScript)
+    ));
+    assert!(!b.descriptor().supports(
+        Capability::SymbolSearch,
+        Some(barnhouse_domain::Language::Python)
+    ));
+    assert!(b.descriptor().version.contains(PARSER_VERSION));
+}
+
+#[test]
+fn health_binding_and_freshness_follow_the_index() {
+    let f = fixture(false);
+    let b = backend(&f, &CLEAN);
+    let r = RepositoryRef {
+        id: repo_id(),
+        root: f.root.clone(),
+    };
+    assert!(matches!(b.health(), BackendHealth::Degraded(_)));
+    assert!(b.binding(&r).unwrap().is_none());
+    assert_eq!(
+        b.freshness(&r).unwrap().freshness,
+        EvidenceFreshness::Unknown
+    );
+
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let r = RepositoryRef {
+        id: repo_id(),
+        root: f.root.clone(),
+    };
+    assert_eq!(b.health(), BackendHealth::Available);
+    assert_eq!(b.binding(&r).unwrap().unwrap().external_ref, "backend");
+    let fresh = b.freshness(&r).unwrap();
+    assert_eq!(
+        fresh.freshness,
+        EvidenceFreshness::Fresh,
+        "{}",
+        fresh.detail
+    );
+    assert!(matches!(fresh.source_state, SourceState::Snapshot { .. }));
+
+    let moved = FakeGit {
+        head: "c2",
+        dirty: false,
+    };
+    assert_eq!(
+        backend(&f, &moved).freshness(&r).unwrap().freshness,
+        EvidenceFreshness::Stale
+    );
+    let dirty = FakeGit {
+        head: "c1",
+        dirty: true,
+    };
+    assert_eq!(
+        backend(&f, &dirty).freshness(&r).unwrap().freshness,
+        EvidenceFreshness::Dirty
+    );
+}
+
+#[test]
+fn symbol_search_returns_valid_provenance_and_pages() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let search = b.symbol_search().unwrap();
+    let q = SymbolQuery {
+        text: "user".into(),
+        kinds: vec![],
+        scope: scope(2),
+    };
+    let first = search.search_symbols(&q, &CancelToken::new()).unwrap();
+    assert_eq!(first.items.len(), 2);
+    assert_eq!(
+        first.items[0].summary.split_whitespace().nth(1),
+        Some("User"),
+        "exact name ranks first"
+    );
+    for item in &first.items {
+        assert!(item.problems().is_empty(), "{:?}", item.problems());
+        assert_eq!(item.freshness, EvidenceFreshness::Fresh);
+        assert_eq!(item.backend.as_str(), NATIVE_BACKEND_ID);
+        assert!(
+            matches!(item.source_state, SourceState::Snapshot { ref commit_sha, .. } if commit_sha.as_deref() == Some("c1"))
+        );
+    }
+    let cursor = first.next_cursor.clone().expect("more results");
+    let mut q2 = q.clone();
+    q2.scope.cursor = Some(cursor);
+    let second = search.search_symbols(&q2, &CancelToken::new()).unwrap();
+    assert!(!second.items.is_empty());
+    assert!(second.items.iter().all(|i| !first.items.contains(i)));
+
+    let mut bad = q.clone();
+    bad.scope.cursor = Some("nope".into());
+    assert!(matches!(
+        search.search_symbols(&bad, &CancelToken::new()),
+        Err(BackendError::InvalidRequest(_))
+    ));
+    let mut unknown = q.clone();
+    unknown.scope.repositories = vec![RepositoryId::new("ghost").unwrap()];
+    assert!(matches!(
+        search.search_symbols(&unknown, &CancelToken::new()),
+        Err(BackendError::InvalidRequest(_))
+    ));
+    let empty = SymbolQuery {
+        text: "  ".into(),
+        ..q.clone()
+    };
+    assert!(matches!(
+        search.search_symbols(&empty, &CancelToken::new()),
+        Err(BackendError::InvalidRequest(_))
+    ));
+    let cancelled = CancelToken::new();
+    cancelled.cancel();
+    assert!(matches!(
+        search.search_symbols(&q, &cancelled),
+        Err(BackendError::Cancelled)
+    ));
+}
+
+#[test]
+fn heuristic_endpoints_are_marked_inferred() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let q = SymbolQuery {
+        text: "/api/users".into(),
+        kinds: vec![SymbolKind::ApiEndpoint],
+        scope: scope(10),
+    };
+    let page = b
+        .symbol_search()
+        .unwrap()
+        .search_symbols(&q, &CancelToken::new())
+        .unwrap();
+    assert_eq!(page.items.len(), 1);
+    let e = &page.items[0];
+    assert_eq!(e.evidence, EvidenceClass::Inferred);
+    assert_eq!(e.method, "heuristic");
+    assert!(e.confidence.unwrap() < 1.0);
+}
+
+#[test]
+fn file_search_and_exact_lookup() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let page = b
+        .file_search()
+        .unwrap()
+        .search_files(
+            &FileQuery {
+                text: "users".into(),
+                scope: scope(10),
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    let paths: Vec<_> = page.items.iter().filter_map(|i| i.path.clone()).collect();
+    assert_eq!(paths.len(), 2, "{paths:?}");
+    assert!(
+        page.items
+            .iter()
+            .all(|i| i.lines.is_none() && i.confidence.is_none())
+    );
+
+    let hits = b
+        .symbol_lookup()
+        .unwrap()
+        .lookup_symbol("UserService.find", None, &CancelToken::new())
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].path.as_deref(), Some("src/users/service.ts"));
+    assert_eq!(hits[0].lines, Some((4, 4)));
+    assert!(
+        b.symbol_lookup()
+            .unwrap()
+            .lookup_symbol("userservice.find", None, &CancelToken::new())
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn outgoing_trace_resolves_relative_imports_and_reports_packages() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let trace = b.dependency_trace().unwrap();
+    let req = |depth| TraceRequest {
+        start: file("src/api/routes.ts"),
+        direction: Direction::Outgoing,
+        depth,
+        relationships: vec![],
+        limit: 50,
+    };
+    let one = trace.trace(&req(1), &CancelToken::new()).unwrap();
+    assert_eq!(
+        targets(&one),
+        vec![
+            "src/api/routes.ts->src/users/model.ts",
+            "src/api/routes.ts->src/users/service.ts"
+        ],
+        "`.js` specifier maps to model.ts; the `@/` alias is not resolved"
+    );
+    let two = trace.trace(&req(2), &CancelToken::new()).unwrap();
+    let t = targets(&two);
+    assert!(
+        t.contains(&"src/users/service.ts->package:express".to_owned()),
+        "{t:?}"
+    );
+    assert!(
+        t.contains(&"src/users/service.ts->src/users/model.ts".to_owned()),
+        "{t:?}"
+    );
+    assert_eq!(two.total, Some(two.items.len() as u64));
+    for step in &two.items {
+        assert!(step.evidence.problems().is_empty());
+        assert_eq!(step.relationship, IMPORTS);
+        match step.to {
+            NodeRef::File { .. } => assert_eq!(step.evidence.evidence, EvidenceClass::Derived),
+            NodeRef::External { .. } => assert_eq!(step.evidence.evidence, EvidenceClass::Observed),
+            _ => unreachable!(),
+        }
+    }
+    let type_only = one
+        .items
+        .iter()
+        .find(|s| s.evidence.summary.contains("model.js"))
+        .unwrap();
+    assert!(type_only.evidence.summary.contains("type-only"));
+}
+
+#[test]
+fn incoming_trace_and_impact_find_transitive_importers() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let req = TraceRequest {
+        start: file("src/users/model.ts"),
+        direction: Direction::Incoming,
+        depth: 3,
+        relationships: vec![],
+        limit: 50,
+    };
+    let page = b
+        .dependency_trace()
+        .unwrap()
+        .trace(&req, &CancelToken::new())
+        .unwrap();
+    assert_eq!(
+        targets(&page),
+        vec![
+            "src/api/routes.ts->src/users/model.ts",
+            "src/api/routes.ts->src/users/service.ts",
+            "src/index.ts->src/api/routes.ts",
+            "src/users/service.ts->src/users/model.ts",
+        ]
+    );
+
+    let impact = b
+        .impact_analysis()
+        .unwrap()
+        .impact(
+            &ImpactRequest {
+                targets: vec![NodeRef::Symbol {
+                    repository_id: repo_id(),
+                    qualified_name: "User".into(),
+                    path: None,
+                }],
+                depth: 3,
+                limit: 50,
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(targets(&impact), targets(&page));
+
+    // Bounded: a small limit truncates and reports no total.
+    let small = TraceRequest {
+        limit: 1,
+        ..req.clone()
+    };
+    let p = b
+        .dependency_trace()
+        .unwrap()
+        .trace(&small, &CancelToken::new())
+        .unwrap();
+    assert_eq!(p.items.len(), 1);
+    assert_eq!(p.total, None);
+    // Other relationship types are not produced by the native backend.
+    let calls = TraceRequest {
+        relationships: vec!["CALLS".into()],
+        ..req
+    };
+    assert!(
+        b.dependency_trace()
+            .unwrap()
+            .trace(&calls, &CancelToken::new())
+            .unwrap()
+            .items
+            .is_empty()
+    );
+}
+
+#[test]
+fn coverage_reports_gaps_and_rejects_traversal() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let r = RepositoryRef {
+        id: repo_id(),
+        root: f.root.clone(),
+    };
+    let cov = b.index_coverage().unwrap();
+    let all = cov.coverage_gaps(&r, &[], &CancelToken::new()).unwrap();
+    let mut gap_paths: Vec<&str> = all.iter().map(|g| g.path.as_str()).collect();
+    gap_paths.sort();
+    assert_eq!(gap_paths, vec!["README.md", "src/broken.ts"]);
+
+    let asked = cov
+        .coverage_gaps(
+            &r,
+            &[
+                "src/users/model.ts".into(),
+                ".env".into(),
+                "README.md".into(),
+            ],
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(
+        asked
+            .iter()
+            .any(|g| g.path == ".env" && g.reason.contains("not in the current snapshot"))
+    );
+    assert!(matches!(
+        cov.coverage_gaps(&r, &["../etc/passwd".into()], &CancelToken::new()),
+        Err(BackendError::InvalidRequest(_))
+    ));
+}

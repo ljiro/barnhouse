@@ -186,8 +186,12 @@ dependencies = [
 name = "barnhouse-knowledge"
 version = "0.1.0"
 dependencies = [
+ "barnhouse-database",
  "barnhouse-domain",
+ "barnhouse-indexer",
  "barnhouse-shared",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
