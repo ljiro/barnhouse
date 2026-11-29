@@ -29,9 +29,25 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse symbol <QUALIFIED_NAME> [--repo R]` | Exact, case-sensitive lookup, e.g. `UserService.find` |
 | `barnhouse trace <TARGET> [--direction outgoing\|incoming\|both] [--depth N] [--limit N]` | Import relationships from a file or symbol (native backend: file-level, relative imports within one repository; packages shown as external nodes) |
 | `barnhouse impact <TARGET>... [--depth N] [--limit N]` | Reverse dependencies: what imports the given files or symbols, transitively |
+| `barnhouse memory propose --type T --title X (--content C \| --content-file F) [--category observed\|derived\|learned] [--repo R] [--package-path P] [--task ID] [--session ID] [--source S]... [--note N] [--confidence 0-1] [--supersedes ID] [--author NAME] [--approve]` | Propose a memory as the local user (approved immediately with `--approve`) |
+| `barnhouse memory update <ID> [--title] [--content\|--content-file] [--category] [--confidence\|--clear-confidence] [--source S]...` | Propose a new version; the approved version is unchanged until the new one is approved |
+| `barnhouse memory approve <ID> [--reason]` / `reject <ID> --reason` | Decide a proposal. A lineage id decides its single open proposal |
+| `barnhouse memory show <ID>` | Content, sources, decision and version history |
+| `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search; approved memories by default |
+| `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
 | `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records). |
 | `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |
 | `barnhouse db restore <SRC> --yes` | Replace the workspace database with a validated backup of the same workspace. Writes a pre-restore copy to `.barnhouse/state/backups/`, then applies pending migrations. Refused while an index run holds a lock (exit 11). |
+
+### Memory references and sources
+
+`<ID>` is a full version id, a lineage id, or the **last** 6+ characters of
+either (shown as the short id). Sources: `repo:path`, `repo:path:12`,
+`repo:path:12-30`, `repo:path#Qualified.Name`, `repo@<commit>`,
+`https://…`, `memory:<id>`; `--note` adds a free-text source. Types:
+`architecture_decision`, `technical_constraint`, `repository_convention`,
+`package_convention`, `api_contract`, `implementation_learning`, `known_bug`,
+`task_outcome`, `operational_knowledge`.
 
 ### Targets
 
