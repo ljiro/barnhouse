@@ -15,6 +15,7 @@ path = "src/main.rs"
 barnhouse-application.workspace = true
 barnhouse-config.workspace = true
 barnhouse-database.workspace = true
+barnhouse-domain.workspace = true
 barnhouse-indexer.workspace = true
 barnhouse-observability.workspace = true
 barnhouse-repositories.workspace = true

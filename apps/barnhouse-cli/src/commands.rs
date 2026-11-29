@@ -8,13 +8,15 @@ use barnhouse_application::{
     LocalWorkspaceService, RegisterRepository, RepositoryService, RepositoryView, WorkspaceService,
     doctor,
 };
+use barnhouse_application::{KnowledgeService, LocalKnowledgeService, SearchRequest, SearchTarget};
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
 use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
 
 use crate::cli::{
-    Cli, Command, ConfigCommand, DbCommand, IndexCommand, RepoCommand, WorkspaceCommand,
+    Cli, Command, ConfigCommand, DbCommand, DirectionArg, IndexCommand, RepoCommand,
+    WorkspaceCommand,
 };
 use crate::exit::Exit;
 use crate::output::Output;
@@ -148,6 +150,89 @@ fn index_report_text(report: &barnhouse_application::IndexReport) -> String {
     }
     if report.results.is_empty() {
         s.push_str("No repositories registered. Add one with `barnhouse repo add <path>`.\n");
+    }
+    s
+}
+
+fn knowledge() -> LocalKnowledgeService<SqliteStoreProvider, GitCli> {
+    LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new())
+}
+
+fn evidence_line(e: &barnhouse_domain::knowledge::EvidenceItem) -> String {
+    let location = match (&e.path, e.lines) {
+        (Some(p), Some((a, b))) if a == b => format!("{}:{p}:{a}", e.repository_id),
+        (Some(p), Some((a, b))) => format!("{}:{p}:{a}-{b}", e.repository_id),
+        (Some(p), None) => format!("{}:{p}", e.repository_id),
+        (None, _) => e.repository_id.to_string(),
+    };
+    let mut tags = vec![e.evidence.as_str().to_owned()];
+    if e.freshness != barnhouse_domain::knowledge::EvidenceFreshness::Fresh {
+        tags.push(e.freshness.as_str().to_owned());
+    }
+    format!("{location}  {}  [{}]", e.summary, tags.join(", "))
+}
+
+fn node_label(n: &barnhouse_domain::knowledge::NodeRef) -> String {
+    use barnhouse_domain::knowledge::NodeRef;
+    match n {
+        NodeRef::File {
+            repository_id,
+            path,
+        } => format!("{repository_id}:{path}"),
+        NodeRef::Symbol {
+            repository_id,
+            qualified_name,
+            path,
+        } => match path {
+            Some(p) => format!("{repository_id}:{p}#{qualified_name}"),
+            None => format!("{repository_id}#{qualified_name}"),
+        },
+        NodeRef::External { native_ref, .. } => native_ref.clone(),
+    }
+}
+
+fn page_text(page: &barnhouse_application::EvidencePage) -> String {
+    let mut s = String::new();
+    if page.items.is_empty() {
+        s.push_str("No results.\n");
+    }
+    for item in &page.items {
+        let _ = writeln!(s, "{}", evidence_line(item));
+    }
+    if let Some(c) = &page.next_cursor {
+        let _ = writeln!(s, "… more results: --cursor {c}");
+    }
+    for w in &page.warnings {
+        let _ = writeln!(s, "warning: {w}");
+    }
+    s
+}
+
+fn trace_text(report: &barnhouse_application::TraceReport) -> String {
+    let mut s = String::new();
+    if report.steps.is_empty() {
+        s.push_str("No relationships found.\n");
+    }
+    for step in &report.steps {
+        let _ = writeln!(
+            s,
+            "{:>2}  {} -> {}  {} (line {})  [{}]",
+            step.depth,
+            node_label(&step.from),
+            node_label(&step.to),
+            step.relationship,
+            step.evidence.lines.map_or(0, |l| l.0),
+            step.evidence.evidence
+        );
+    }
+    if report.total.is_none() && !report.steps.is_empty() {
+        s.push_str("… truncated at --limit\n");
+    }
+    for n in &report.notes {
+        let _ = writeln!(s, "note: {n}");
+    }
+    for w in &report.warnings {
+        let _ = writeln!(s, "warning: {w}");
     }
     s
 }
@@ -454,6 +539,72 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 }
                 s
             });
+            Ok(Exit::Success)
+        }
+
+        Command::Search(args) => {
+            let layout = locate(cli)?;
+            let page = knowledge().search(
+                &layout,
+                &SearchRequest {
+                    text: args.query.join(" "),
+                    target: if args.files {
+                        SearchTarget::Files
+                    } else {
+                        SearchTarget::Symbols
+                    },
+                    repositories: args.repos.clone(),
+                    kinds: args.kinds.clone(),
+                    languages: args.languages.clone(),
+                    path_prefix: args.path.clone(),
+                    limit: args.limit,
+                    cursor: args.cursor.clone(),
+                },
+                &CancelToken::new(),
+            )?;
+            out.success(&page, || page_text(&page));
+            Ok(Exit::Success)
+        }
+
+        Command::Symbol {
+            qualified_name,
+            repo,
+        } => {
+            let layout = locate(cli)?;
+            let page = knowledge().lookup(&layout, qualified_name, repo.as_deref())?;
+            out.success(&page, || page_text(&page));
+            Ok(Exit::Success)
+        }
+
+        Command::Trace(args) => {
+            let layout = locate(cli)?;
+            let direction = match args.direction {
+                DirectionArg::Outgoing => barnhouse_domain::knowledge::Direction::Outgoing,
+                DirectionArg::Incoming => barnhouse_domain::knowledge::Direction::Incoming,
+                DirectionArg::Both => barnhouse_domain::knowledge::Direction::Both,
+            };
+            let report = knowledge().trace(
+                &layout,
+                &args.target,
+                direction,
+                args.depth,
+                args.limit,
+                &CancelToken::new(),
+            )?;
+            out.success(&report, || trace_text(&report));
+            Ok(Exit::Success)
+        }
+
+        Command::Impact(args) => {
+            let layout = locate(cli)?;
+            let report = knowledge().impact(
+                &layout,
+                &args.targets,
+                args.depth,
+                args.limit,
+                &CancelToken::new(),
+            )?;
+            out.success(&report, || trace_text(&report));
             Ok(Exit::Success)
         }
 

@@ -115,6 +115,7 @@ dependencies = [
  "barnhouse-application",
  "barnhouse-config",
  "barnhouse-database",
+ "barnhouse-domain",
  "barnhouse-indexer",
  "barnhouse-observability",
  "barnhouse-repositories",

@@ -49,6 +49,20 @@ pub enum Command {
     Repo(RepoCommand),
     /// Index repositories (incremental). `barnhouse index status` shows index state.
     Index(IndexArgs),
+    /// Search symbols (default) or file paths across repositories.
+    Search(SearchArgs),
+    /// Look up a symbol by exact qualified name.
+    Symbol {
+        /// Qualified name, e.g. `UserService.find`.
+        qualified_name: String,
+        /// Restrict to one repository.
+        #[arg(long)]
+        repo: Option<String>,
+    },
+    /// Trace dependencies of a file or symbol.
+    Trace(TraceArgs),
+    /// Find what depends on files or symbols (reverse dependencies).
+    Impact(ImpactArgs),
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -108,6 +122,64 @@ pub struct RepoAddArgs {
     /// Expected language (repeatable), e.g. --language typescript.
     #[arg(long = "language", value_name = "LANGUAGE")]
     pub languages: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct SearchArgs {
+    /// Search text (all words must match).
+    #[arg(required = true, num_args = 1..)]
+    pub query: Vec<String>,
+    /// Search file paths instead of symbols.
+    #[arg(long)]
+    pub files: bool,
+    /// Symbol kind filter (repeatable), e.g. --kind class.
+    #[arg(long = "kind", value_name = "KIND")]
+    pub kinds: Vec<String>,
+    /// Repository filter (repeatable).
+    #[arg(long = "repo", value_name = "REPO")]
+    pub repos: Vec<String>,
+    /// Language filter (repeatable), e.g. --language typescript.
+    #[arg(long = "language", value_name = "LANGUAGE")]
+    pub languages: Vec<String>,
+    /// Repository-relative path prefix.
+    #[arg(long, value_name = "PREFIX")]
+    pub path: Option<String>,
+    #[arg(long, default_value_t = 20)]
+    pub limit: u32,
+    /// Continuation cursor from a previous page.
+    #[arg(long)]
+    pub cursor: Option<String>,
+}
+
+/// Target syntax: `repo:path`, `repo:path#Symbol`, `repo#Symbol` or `Symbol`.
+#[derive(Debug, Args)]
+pub struct TraceArgs {
+    /// File or symbol to start from.
+    pub target: String,
+    #[arg(long, value_enum, default_value_t = DirectionArg::Outgoing)]
+    pub direction: DirectionArg,
+    #[arg(long, default_value_t = 3)]
+    pub depth: u8,
+    #[arg(long, default_value_t = 50)]
+    pub limit: u32,
+}
+
+#[derive(Debug, Args)]
+pub struct ImpactArgs {
+    /// Files or symbols that change (`repo:path`, `repo:path#Symbol`, `repo#Symbol`, `Symbol`).
+    #[arg(required = true, num_args = 1..)]
+    pub targets: Vec<String>,
+    #[arg(long, default_value_t = 3)]
+    pub depth: u8,
+    #[arg(long, default_value_t = 50)]
+    pub limit: u32,
+}
+
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum DirectionArg {
+    Outgoing,
+    Incoming,
+    Both,
 }
 
 #[derive(Debug, Args)]
