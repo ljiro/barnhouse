@@ -84,7 +84,7 @@ at `--limit`), `data.notes` (backend caveats), `data.warnings`.
 
 ## Configuration warnings
 
-Deprecated or not-yet-implemented settings (`[orchestration]`, `[context]`,
+Deprecated or not-yet-implemented settings (`[orchestration]`, `context.include_provenance = false`,
 `indexing.watch_files = true`, `indexing.incremental = false`) never fail a
 command. They appear in `workspace status` (`warnings`), as the
 `config.deprecations` doctor check, and on stderr for `config show`. Files are

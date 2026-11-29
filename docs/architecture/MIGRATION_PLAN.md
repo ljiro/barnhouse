@@ -75,7 +75,7 @@ Configuration is never rewritten automatically.
 | Key | Status | Handling |
 |---|---|---|
 | `[orchestration]` (`max_parallel_agents`, `require_plan_approval`, `require_merge_approval`) | **Deprecated** — Barnhouse no longer orchestrates agents or merges | Parsed and ignored with a warning; omitted from new configs; removed in config version 2 |
-| `[context]` | Not implemented yet | Parsed with a warning ("not used yet"); omitted from new configs until the context engine ships |
+| `[context]` | **Used** since the context engine (Phase 4) | `default_token_budget`, `max_token_budget`, `[context.ranking]` weights. `include_provenance = false` warns (provenance is always included). Omitted from new configs; defaults apply |
 | `indexing.watch_files = true` | Not implemented yet | Warning; default changed to `false` |
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 
