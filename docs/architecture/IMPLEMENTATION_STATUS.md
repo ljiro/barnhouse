@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-11-29 · 266 tests passing.
+Last updated: 2026-11-29 · 296 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -44,9 +44,16 @@ Last updated: 2026-11-29 · 266 tests passing.
 | Agent identity for proposals (MCP) | Planned (Phase 6); the CLI acts as the local human |
 | Export to `.barnhouse-context/` Markdown; contracts as records | Not started |
 
-## D. Context Intelligence — not started
+## D. Context Intelligence — implemented
 
-`[context]` settings are accepted and reported as unused.
+| Capability | Status |
+|---|---|
+| Deterministic, offline packet compilation (terms, backend search, seeds, import expansion, memories) | Implemented (`context compile`) |
+| Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented |
+| Live, scoped, freshness-checked snippets | Implemented (native `snippet` capability) |
+| Explain, expand, feedback; packets stored without source text | Implemented |
+| Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); no published results |
+| Contracts as first-class records; agent-specific tokenizers | Not started |
 
 ## E. Change Intelligence — partial
 
@@ -66,7 +73,7 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
-| Migrations tested against committed real databases (schemas v3, v4, v5 with memories) | Implemented | `fixtures/databases/` |
+| Migrations tested against committed real databases (schemas v3–v6, with memories and packets) | Implemented | `fixtures/databases/` |
 | Benchmarks | Not started | — |
 
 ## Roadmap (approved phases)
@@ -76,8 +83,8 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 | 1 | `KnowledgeBackend` interface, documentation | **Done** |
 | 2 | Native backend + minimal search | **Done** |
 | 3 | Engineering memory engine | **Done** |
-| 4 | Context compiler, budgets, evaluation harness | Next |
-| 5 | codebase-memory-mcp adapter (optional) | Planned |
+| 4 | Context compiler, budgets, evaluation harness | **Done** |
+| 5 | codebase-memory-mcp adapter (optional) | Next |
 | 6 | Barnhouse MCP server | Planned |
 | 7 | Sessions, tasks, checkpoints, Claude Code hooks | Planned |
 

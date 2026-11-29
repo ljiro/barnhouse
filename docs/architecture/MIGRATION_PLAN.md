@@ -48,7 +48,7 @@ migration lands):
 |---|---|
 | **Landed as 0004:** `file_api_calls`, `symbols_fts`, `files_path_fts` (trigram, external content, triggers, rebuilt from existing rows). Heritage was already stored in `symbols.metadata_json` | 2 (native backend) |
 | **Landed as 0005:** `memories` (immutable versions by lineage), `memory_sources`, `memories_fts`. `contracts` deferred to the context phase | 3 (memory) |
-| `context_packets`, `retrieval_events`, `context_feedback` | 4 (context) |
+| **Landed as 0006:** `context_packets` (no snippets), `context_feedback`. Separate `retrieval_events` were not needed: compile events carry identifiers and counts | 4 (context) |
 | `backend_bindings` (repository ↔ external backend ref) | 5 (adapter) |
 | `agent_clients`, `agent_sessions`, `tasks`, `task_repositories`, `task_dependencies`, `checkpoints`, `file_changes`; FK for `events.task_id` via new column | 7 (sessions) |
 

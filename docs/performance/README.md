@@ -16,6 +16,12 @@ No benchmarks have been run yet, and no performance claims are made.
 The change-detection baseline holds one small record per file of the
 repository being indexed.
 
+## Retrieval evaluation
+
+`barnhouse eval <dataset.json>` measures packet quality against a grep-style
+baseline on your own labeled tasks (see docs/api/cli.md). No dataset results
+are published yet; results describe the dataset and machine they were run on.
+
 ## To do
 
 Reproducible small/medium/large fixtures and measurements of peak RSS,

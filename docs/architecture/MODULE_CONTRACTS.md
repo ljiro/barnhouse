@@ -24,6 +24,7 @@ Rules for every contract:
 | `StoreProvider` | Stable (to be split) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
 | `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files and imports — always restricted to current snapshots |
 | `MemoryStore` | Stable | `SqliteStore` | Immutable versions; atomic approve/reject with base-version conflict detection and supersession; filtered FTS search; short-id (suffix) resolution; verification updates |
+| `ContextStore` | Stable | `SqliteStore` | Packets without snippets (refused otherwise), parent links, suffix short ids, feedback with events |
 | `SessionStore` | Planned | `SqliteStore` | Agent clients, sessions, tasks, checkpoints, events |
 
 Before more than two planned stores are added, `StoreProvider` will be split
@@ -70,7 +71,7 @@ freshness (`classify_index_freshness`). Planned: codebase-memory-mcp adapter
 | `DatabaseService` | Stage 1 | `backup(destination)`, `restore(source)` |
 | `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`; routes per capability via `select_backend`, names the answering backend, surfaces caveats and freshness warnings |
 | `MemoryService` | Stable | `propose`, `update` (new version), `decide` (humans only), `get` (with history), `search` (approved by default), `verify` |
-| `ContextService` | Planned | `compile(request) → ContextPacket`, `expand`, `explain`, `feedback` |
+| `ContextService` | Stable | `compile`, `explain`, `expand`, `feedback` (see ADR 0007); `run_eval` for retrieval evaluation |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
 | `AgentService` | Planned | `register_client`, `session_start/update/end`, `ingest(event)`, `checkpoint` |
 
@@ -87,7 +88,7 @@ Every item returned to an adapter carries:
 | `confidence` | 0–1, method-specific, not a probability claim |
 | `freshness` | `fresh` \| `stale` \| `dirty` \| `unknown` |
 
-## Context packet (Planned, flagship)
+## Context packet (Stable, flagship)
 
 Request: task text, optional task/session IDs, repository scope, token budget,
 include/exclude flags, known paths/symbols. Response: packet ID, workspace ID,
