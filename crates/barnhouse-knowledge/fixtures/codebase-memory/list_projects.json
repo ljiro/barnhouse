@@ -1,0 +1,1 @@
+{"content":[{"type":"text","text":"{\"projects\":[...]}"}],"structuredContent":{"projects":[{"name":"ws-backend","root_path":"{{ROOT}}/backend","branch":"main"},{"name":"elsewhere","root_path":"/nonexistent/elsewhere"}],"total":2,"offset":0,"limit":500,"returned":2,"has_more":false},"isError":false}

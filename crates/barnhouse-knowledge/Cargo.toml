@@ -1,6 +1,6 @@
 [package]
 name = "barnhouse-knowledge"
-description = "Knowledge backends: the native Barnhouse index behind the KnowledgeBackend interface"
+description = "Knowledge backends: the native Barnhouse index and an optional codebase-memory-mcp adapter"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,12 +12,12 @@ barnhouse-domain.workspace = true
 barnhouse-shared.workspace = true
 barnhouse-workspace.workspace = true
 blake3.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 barnhouse-database.workspace = true
 barnhouse-indexer.workspace = true
-serde_json.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true
