@@ -102,6 +102,33 @@ impl Config {
         }
 
         if let Some(cx) = &self.context {
+            let w = cx.ranking;
+            for (key, v) in [
+                ("relevance", w.relevance),
+                ("dependency_proximity", w.dependency_proximity),
+                ("freshness", w.freshness),
+                ("memory_relevance", w.memory_relevance),
+                ("source_confidence", w.source_confidence),
+            ] {
+                if !(0.0..=1.0).contains(&v) {
+                    push(
+                        &format!("context.ranking.{key}"),
+                        format!("must be between 0 and 1 (got {v})"),
+                    );
+                }
+            }
+            if w.relevance
+                + w.dependency_proximity
+                + w.freshness
+                + w.memory_relevance
+                + w.source_confidence
+                <= 0.0
+            {
+                push(
+                    "context.ranking",
+                    "at least one weight must be positive".into(),
+                );
+            }
             if cx.max_token_budget == 0 {
                 push("context.max_token_budget", "must be greater than 0".into());
             }
@@ -194,10 +221,10 @@ impl Config {
                  remove this section (it will be rejected in configuration version 2)",
             ));
         }
-        if self.context.is_some() {
+        if self.context.as_ref().is_some_and(|c| !c.include_provenance) {
             out.push(Diagnostic::new(
-                "context",
-                "not used yet: context compilation is not implemented; settings are ignored",
+                "context.include_provenance",
+                "`false` is not supported: context packets always carry provenance",
             ));
         }
         if self.indexing.watch_files {

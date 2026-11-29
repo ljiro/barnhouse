@@ -16,8 +16,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub use model::{
-    Config, ContextConfig, IndexingConfig, OrchestrationConfig, RepositoryEntry, StorageConfig,
-    StorageMode, WorkspaceSection,
+    Config, ContextConfig, IndexingConfig, OrchestrationConfig, RankingWeights, RepositoryEntry,
+    StorageConfig, StorageMode, WorkspaceSection,
 };
 pub use validate::Diagnostic;
 

@@ -12,6 +12,7 @@
         },
         "include_provenance": {
           "default": true,
+          "description": "Provenance is always included; `false` is not supported (warning).",
           "type": "boolean"
         },
         "max_token_budget": {
@@ -20,6 +21,17 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "ranking": {
+          "$ref": "#/$defs/RankingWeights",
+          "default": {
+            "dependency_proximity": 0.25,
+            "freshness": 0.2,
+            "memory_relevance": 0.15,
+            "relevance": 0.3,
+            "source_confidence": 0.1
+          },
+          "description": "Ranking weights. These are tunable hypotheses, not established values;\nevaluate changes with `barnhouse eval`."
         }
       },
       "type": "object"
@@ -88,6 +100,43 @@
         "require_plan_approval": {
           "default": true,
           "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "RankingWeights": {
+      "additionalProperties": false,
+      "description": "Weights of the context ranking score (each 0–1; they need not sum to 1).",
+      "properties": {
+        "dependency_proximity": {
+          "default": 0.25,
+          "description": "Direct hit (1.0) versus reached through a dependency (0.5).",
+          "format": "double",
+          "type": "number"
+        },
+        "freshness": {
+          "default": 0.2,
+          "description": "Fresh evidence scores higher than stale or dirty evidence.",
+          "format": "double",
+          "type": "number"
+        },
+        "memory_relevance": {
+          "default": 0.15,
+          "description": "Match between the task and engineering memory.",
+          "format": "double",
+          "type": "number"
+        },
+        "relevance": {
+          "default": 0.3,
+          "description": "Match between the task text and the item.",
+          "format": "double",
+          "type": "number"
+        },
+        "source_confidence": {
+          "default": 0.1,
+          "description": "Confidence reported for the evidence.",
+          "format": "double",
+          "type": "number"
         }
       },
       "type": "object"

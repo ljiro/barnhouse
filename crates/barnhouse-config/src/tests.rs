@@ -208,10 +208,7 @@ fn legacy_sections_parse_with_warnings() {
     let cfg = parse(SPEC_EXAMPLE, origin()).unwrap();
     let warnings = cfg.warnings();
     let keys: Vec<&str> = warnings.iter().map(|d| d.key.as_str()).collect();
-    assert_eq!(
-        keys,
-        vec!["orchestration", "context", "indexing.watch_files"]
-    );
+    assert_eq!(keys, vec!["orchestration", "indexing.watch_files"]);
     // Re-serialization keeps the user's sections (configs are never pruned silently).
     let back = parse(&to_toml_string(&cfg).unwrap(), origin()).unwrap();
     assert!(back.orchestration.is_some() && back.context.is_some());
@@ -235,4 +232,24 @@ fn incremental_false_warns() {
     )
     .unwrap();
     assert_eq!(cfg.warnings()[0].key, "indexing.incremental");
+}
+
+#[test]
+fn ranking_weights_are_validated() {
+    let text = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n[context.ranking]\nrelevance = 1.5\nfreshness = -0.1\n";
+    let err = parse(text, origin()).unwrap_err();
+    let keys: Vec<&str> = err.diagnostics().iter().map(|d| d.key.as_str()).collect();
+    assert!(
+        keys.contains(&"context.ranking.relevance") && keys.contains(&"context.ranking.freshness"),
+        "{keys:?}"
+    );
+    let ok = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n[context]\ninclude_provenance = false\n[context.ranking]\nrelevance = 0.5\n";
+    let cfg = parse(ok, origin()).unwrap();
+    assert_eq!(cfg.context.as_ref().unwrap().ranking.relevance, 0.5);
+    assert_eq!(
+        cfg.context.as_ref().unwrap().ranking.freshness,
+        0.20,
+        "unset weights keep defaults"
+    );
+    assert_eq!(cfg.warnings()[0].key, "context.include_provenance");
 }

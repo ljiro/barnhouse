@@ -112,7 +112,11 @@ pub struct ContextConfig {
     pub default_token_budget: u32,
     /// Hard ceiling for any requested budget.
     pub max_token_budget: u32,
+    /// Provenance is always included; `false` is not supported (warning).
     pub include_provenance: bool,
+    /// Ranking weights. These are tunable hypotheses, not established values;
+    /// evaluate changes with `barnhouse eval`.
+    pub ranking: RankingWeights,
 }
 
 impl Default for ContextConfig {
@@ -121,6 +125,35 @@ impl Default for ContextConfig {
             default_token_budget: 8_000,
             max_token_budget: 20_000,
             include_provenance: true,
+            ranking: RankingWeights::default(),
+        }
+    }
+}
+
+/// Weights of the context ranking score (each 0–1; they need not sum to 1).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct RankingWeights {
+    /// Match between the task text and the item.
+    pub relevance: f64,
+    /// Direct hit (1.0) versus reached through a dependency (0.5).
+    pub dependency_proximity: f64,
+    /// Fresh evidence scores higher than stale or dirty evidence.
+    pub freshness: f64,
+    /// Match between the task and engineering memory.
+    pub memory_relevance: f64,
+    /// Confidence reported for the evidence.
+    pub source_confidence: f64,
+}
+
+impl Default for RankingWeights {
+    fn default() -> Self {
+        Self {
+            relevance: 0.30,
+            dependency_proximity: 0.25,
+            freshness: 0.20,
+            memory_relevance: 0.15,
+            source_confidence: 0.10,
         }
     }
 }

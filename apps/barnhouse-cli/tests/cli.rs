@@ -363,9 +363,10 @@ fn legacy_config_sections_warn_but_keep_working() {
         .stdout
         .clone();
     let warnings = json_of(&out)["data"]["warnings"].to_string();
+    assert!(warnings.contains("orchestration"), "{warnings}");
     assert!(
-        warnings.contains("orchestration") && warnings.contains("context"),
-        "{warnings}"
+        !warnings.contains("context"),
+        "[context] is used now: {warnings}"
     );
 
     let out = barnhouse(root)
