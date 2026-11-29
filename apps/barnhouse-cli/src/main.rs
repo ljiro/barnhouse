@@ -3,6 +3,7 @@
 
 mod cli;
 mod commands;
+mod context_commands;
 mod exit;
 mod memory_commands;
 mod output;

@@ -608,6 +608,16 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
 
+        Command::Context(cmd) => {
+            let layout = locate(cli)?;
+            crate::context_commands::run(cmd, &layout, out, &cancel_on_ctrl_c())
+        }
+
+        Command::Eval { dataset, budget } => {
+            let layout = locate(cli)?;
+            crate::context_commands::eval(dataset, *budget, &layout, out, &cancel_on_ctrl_c())
+        }
+
         Command::Memory(cmd) => {
             let layout = locate(cli)?;
             crate::memory_commands::run(cmd, &layout, out)

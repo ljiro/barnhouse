@@ -115,6 +115,7 @@ dependencies = [
  "assert_cmd",
  "barnhouse-application",
  "barnhouse-config",
+ "barnhouse-context",
  "barnhouse-database",
  "barnhouse-domain",
  "barnhouse-indexer",

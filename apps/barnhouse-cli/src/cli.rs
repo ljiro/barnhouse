@@ -66,6 +66,16 @@ pub enum Command {
     /// Engineering memory: decisions, constraints, conventions, learnings.
     #[command(subcommand)]
     Memory(MemoryCommand),
+    /// Compile, explain and expand task-specific context packets.
+    #[command(subcommand)]
+    Context(ContextCommand),
+    /// Evaluate retrieval quality on a labeled dataset (versus a grep-style baseline).
+    Eval {
+        /// Dataset JSON: {"version":1,"cases":[{"id","task","relevant":["repo:path"],"repositories":[]}]}
+        dataset: PathBuf,
+        #[arg(long)]
+        budget: Option<u32>,
+    },
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -125,6 +135,63 @@ pub struct RepoAddArgs {
     /// Expected language (repeatable), e.g. --language typescript.
     #[arg(long = "language", value_name = "LANGUAGE")]
     pub languages: Vec<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ContextCommand {
+    /// Compile a context packet for a task (Markdown; --json for the full packet).
+    Compile(Box<ContextCompileArgs>),
+    /// Show scores, reasons, exclusions and feedback of a packet.
+    Explain { id: String },
+    /// Recompile a packet with more budget and show what was added.
+    Expand {
+        id: String,
+        /// Extra tokens (default: the packet's budget again).
+        #[arg(long)]
+        tokens: Option<u32>,
+    },
+    /// Record whether an item helped (useful, irrelevant) or what was missing (missing).
+    Feedback {
+        id: String,
+        /// Item key from the packet (e.g. `symbol:repo:path#Name`), or what was missing.
+        item: String,
+        /// useful, irrelevant or missing.
+        rating: String,
+        #[arg(long)]
+        note: Option<String>,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct ContextCompileArgs {
+    /// Task description.
+    #[arg(required = true, num_args = 1..)]
+    pub task: Vec<String>,
+    /// Restrict to repositories (repeatable).
+    #[arg(long = "repo", value_name = "REPO")]
+    pub repos: Vec<String>,
+    /// Estimated-token budget (default: context.default_token_budget).
+    #[arg(long)]
+    pub budget: Option<u32>,
+    /// Known starting point (repeatable): repo:path, repo:path#Symbol, repo#Symbol.
+    #[arg(long = "seed", value_name = "TARGET")]
+    pub seeds: Vec<String>,
+    #[arg(long)]
+    pub no_memories: bool,
+    #[arg(long)]
+    pub no_code: bool,
+    /// Do not follow imports from the strongest code hits.
+    #[arg(long)]
+    pub no_dependencies: bool,
+    /// External task identifier (task-scoped memories are included).
+    #[arg(long = "task-ref", value_name = "ID")]
+    pub task_ref: Option<String>,
+    /// Agent session identifier (session-scoped memories are included).
+    #[arg(long, value_name = "ID")]
+    pub session: Option<String>,
+    /// Recorded with the packet.
+    #[arg(long)]
+    pub role: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
