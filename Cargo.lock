@@ -152,6 +152,7 @@ dependencies = [
  "barnhouse-shared",
  "blake3",
  "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

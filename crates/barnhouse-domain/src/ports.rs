@@ -327,7 +327,12 @@ pub trait ContextStore {
 
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
-    type Store: WorkspaceStore + RepositoryStore + IndexStore + SearchStore + MemoryStore;
+    type Store: WorkspaceStore
+        + RepositoryStore
+        + IndexStore
+        + SearchStore
+        + MemoryStore
+        + ContextStore;
 
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
 }

@@ -11,6 +11,7 @@
 //! - `trusted_schema = OFF`
 
 mod backup;
+mod context_store;
 mod index_store;
 mod memory_store;
 mod migrations;
