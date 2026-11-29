@@ -17,6 +17,16 @@ Spec §10 lists the security requirements. Status per requirement:
 | 11 | No shell string execution | **M2**: only `git` is executed, with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse) |
 | 12 | No source upload via sync | M11 |
 
+## Memory safety
+
+- Credential-like text (keys, tokens, JWTs, credential assignments, URLs with
+  credentials) is rejected in titles, content, notes and URLs.
+- Content is limited to 8,000 characters: memories hold distilled knowledge, never transcripts.
+- Versions cannot be edited or deleted (database triggers); approval is human-only
+  and conflicts are explicit. Audit events carry identifiers, not content.
+- Known limitation: the CLI acts as the local human user. Agents should use MCP
+  (Phase 6), where they are identified as agents and cannot approve.
+
 ## Indexing safety (M3)
 
 - Discovery never follows symlinks and never descends into nested Git repositories.

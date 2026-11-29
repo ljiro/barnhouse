@@ -23,7 +23,7 @@ Rules for every contract:
 | `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect. Never modifies repositories; credentials redacted |
 | `StoreProvider` | Stable (to be split) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
 | `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files and imports — always restricted to current snapshots |
-| `MemoryStore` | Planned | `SqliteStore` | Versioned records; supersession; approved records immutable except via explicit supersede |
+| `MemoryStore` | Stable | `SqliteStore` | Immutable versions; atomic approve/reject with base-version conflict detection and supersession; filtered FTS search; short-id (suffix) resolution; verification updates |
 | `SessionStore` | Planned | `SqliteStore` | Agent clients, sessions, tasks, checkpoints, events |
 
 Before more than two planned stores are added, `StoreProvider` will be split
@@ -69,7 +69,7 @@ freshness (`classify_index_freshness`). Planned: codebase-memory-mcp adapter
 | `doctor` | Stable | Composes read-only checks from all services |
 | `DatabaseService` | Stage 1 | `backup(destination)`, `restore(source)` |
 | `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`; routes per capability via `select_backend`, names the answering backend, surfaces caveats and freshness warnings |
-| `MemoryService` | Planned | `search`, `get`, `propose`, `approve`, `update`, `supersede` |
+| `MemoryService` | Stable | `propose`, `update` (new version), `decide` (humans only), `get` (with history), `search` (approved by default), `verify` |
 | `ContextService` | Planned | `compile(request) → ContextPacket`, `expand`, `explain`, `feedback` |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
 | `AgentService` | Planned | `register_client`, `session_start/update/end`, `ingest(event)`, `checkpoint` |

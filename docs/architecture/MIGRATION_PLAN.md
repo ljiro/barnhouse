@@ -47,7 +47,7 @@ migration lands):
 | Adds | Phase |
 |---|---|
 | **Landed as 0004:** `file_api_calls`, `symbols_fts`, `files_path_fts` (trigram, external content, triggers, rebuilt from existing rows). Heritage was already stored in `symbols.metadata_json` | 2 (native backend) |
-| `memories`, `memory_sources`, `contracts` (+ FTS) | 3 (memory) |
+| **Landed as 0005:** `memories` (immutable versions by lineage), `memory_sources`, `memories_fts`. `contracts` deferred to the context phase | 3 (memory) |
 | `context_packets`, `retrieval_events`, `context_feedback` | 4 (context) |
 | `backend_bindings` (repository ↔ external backend ref) | 5 (adapter) |
 | `agent_clients`, `agent_sessions`, `tasks`, `task_repositories`, `task_dependencies`, `checkpoints`, `file_changes`; FK for `events.task_id` via new column | 7 (sessions) |
