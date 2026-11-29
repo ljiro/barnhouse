@@ -105,6 +105,54 @@ string_enum! {
     }
 }
 
+string_enum! {
+    /// Freshness of a repository's current snapshot against live Git state.
+    IndexFreshness {
+        /// Indexed at the current HEAD with a clean working tree.
+        Fresh => "fresh",
+        /// HEAD or the parser version changed since the snapshot.
+        Stale => "stale",
+        /// Uncommitted changes exist (now or when indexed); content may differ.
+        Dirty => "dirty",
+        NeverIndexed => "never_indexed",
+        /// The repository could not be inspected.
+        Unavailable => "unavailable",
+    }
+}
+
+/// Classify a snapshot's freshness. `live` is the current Git state (`None`
+/// if it could not be inspected); `parser_version` is the running parser's.
+pub fn classify_index_freshness(
+    current: Option<&SnapshotSummary>,
+    live: Option<&crate::git::GitSnapshot>,
+    parser_version: &str,
+) -> (IndexFreshness, &'static str) {
+    match (current, live) {
+        (None, _) => (IndexFreshness::NeverIndexed, "no complete snapshot"),
+        (Some(_), None) => (
+            IndexFreshness::Unavailable,
+            "repository could not be inspected",
+        ),
+        (Some(c), Some(g)) => {
+            if c.parser_version != parser_version {
+                (
+                    IndexFreshness::Stale,
+                    "indexed with an older parser version; re-index",
+                )
+            } else if c.commit_sha != g.head_commit {
+                (IndexFreshness::Stale, "HEAD changed since indexing")
+            } else if !g.changes.is_clean() || c.dirty {
+                (
+                    IndexFreshness::Dirty,
+                    "uncommitted changes; indexed content may differ from the working tree",
+                )
+            } else {
+                (IndexFreshness::Fresh, "indexed at HEAD")
+            }
+        }
+    }
+}
+
 impl FileStatus {
     pub fn is_parsed(&self) -> bool {
         matches!(self, FileStatus::Parsed | FileStatus::ParsedWithErrors)

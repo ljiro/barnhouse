@@ -61,19 +61,8 @@ impl IndexReport {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FreshnessState {
-    /// Indexed at the current HEAD with a clean working tree.
-    Fresh,
-    /// HEAD moved since the snapshot.
-    Stale,
-    /// Uncommitted changes exist (now or when indexed); content may differ.
-    Dirty,
-    NeverIndexed,
-    /// The repository could not be inspected.
-    Unavailable,
-}
+/// Freshness of a repository's index (shared with knowledge backends).
+pub use barnhouse_domain::IndexFreshness as FreshnessState;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Freshness {
@@ -311,37 +300,8 @@ fn freshness(
 ) -> Freshness {
     let indexed_commit = current.and_then(|c| c.commit_sha.clone());
     let head_commit = live.and_then(|g| g.head_commit.clone());
-    let (state, detail) = match (current, live) {
-        (None, _) => (
-            FreshnessState::NeverIndexed,
-            "no complete snapshot".to_owned(),
-        ),
-        (Some(_), None) => (
-            FreshnessState::Unavailable,
-            "repository could not be inspected".to_owned(),
-        ),
-        (Some(c), Some(g)) => {
-            if c.parser_version != PARSER_VERSION {
-                (
-                    FreshnessState::Stale,
-                    "indexed with an older parser version; re-index".to_owned(),
-                )
-            } else if c.commit_sha != g.head_commit {
-                (
-                    FreshnessState::Stale,
-                    "HEAD changed since indexing".to_owned(),
-                )
-            } else if !g.changes.is_clean() || c.dirty {
-                (
-                    FreshnessState::Dirty,
-                    "uncommitted changes; indexed content may differ from the working tree"
-                        .to_owned(),
-                )
-            } else {
-                (FreshnessState::Fresh, "indexed at HEAD".to_owned())
-            }
-        }
-    };
+    let (state, detail) = barnhouse_domain::classify_index_freshness(current, live, PARSER_VERSION);
+    let detail = detail.to_owned();
     Freshness {
         state,
         head_commit,
