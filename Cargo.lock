@@ -93,6 +93,7 @@ name = "barnhouse-application"
 version = "0.1.0"
 dependencies = [
  "barnhouse-config",
+ "barnhouse-context",
  "barnhouse-database",
  "barnhouse-domain",
  "barnhouse-indexer",

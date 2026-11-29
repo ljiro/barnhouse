@@ -1,6 +1,7 @@
 //! Application services. Every interface adapter (CLI, MCP, local HTTP API)
 //! calls these services; adapters must not re-implement business logic.
 
+pub mod context;
 pub mod database;
 pub mod doctor;
 pub mod error;
@@ -10,6 +11,7 @@ pub mod memory;
 pub mod repository;
 pub mod workspace;
 
+pub use context::{ContextService, ExpandedPacket, LocalContextService, PacketExplanation};
 pub use database::{BackupReport, DatabaseService, LocalDatabaseService, RestoreReport};
 pub use doctor::doctor;
 pub use error::{AppError, AppResult, ErrorKind};

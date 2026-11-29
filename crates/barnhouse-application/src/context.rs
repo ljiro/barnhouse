@@ -1,0 +1,979 @@
+//! Context Intelligence: compile bounded, explainable, source-backed
+//! context packets for a task. Deterministic for a given index state,
+//! memory state and request; offline; no model calls.
+//!
+//! Pipeline: terms → candidate repositories → symbol and file search per
+//! term (via knowledge backends) → seeds → one-hop import expansion →
+//! applicable approved memories → freshness → weighted ranking → de-dup →
+//! token estimation → budget (mandatory items kept) → provenance → persist.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use barnhouse_config::{self as config, Config};
+use barnhouse_context::{Candidate, Location, estimate_tokens, extract_terms, select};
+use barnhouse_domain::context::{
+    ContextFeedback, ContextItem, ContextPacket, ContextRequest, FeedbackRating, ItemKind,
+    MemoryEvidence, ScoreBreakdown, ScoreWeights, TOKEN_ESTIMATION_METHOD,
+};
+use barnhouse_domain::knowledge::{
+    BackendHealth, Capability, Direction, EvidenceFreshness, EvidenceItem, FileQuery,
+    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TraceRequest,
+};
+use barnhouse_domain::memory::{
+    Actor, MemoryQuery, MemoryRecord, MemoryScope, MemoryStatus, MemoryType, MemoryVerification,
+};
+use barnhouse_domain::ports::{
+    ContextStore, GitInspector, MemoryStore, OpenMode, StoreError, StoreProvider,
+};
+use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
+use barnhouse_shared::{CancelToken, Timestamp, Uid};
+use barnhouse_workspace::WorkspaceLayout;
+use serde::Serialize;
+
+use crate::error::{AppError, AppResult};
+use crate::knowledge::{LocalKnowledgeService, backend_error, native_backend, repo_id};
+
+/// Smallest budget that leaves room for a useful packet.
+pub const MIN_TOKEN_BUDGET: u32 = 200;
+const SYMBOLS_PER_TERM: u32 = 8;
+const FILES_PER_TERM: u32 = 5;
+const MEMORIES_PER_TERM: u32 = 10;
+/// Candidates whose snippets are read (by provisional score).
+const MAX_SYMBOL_CANDIDATES: usize = 40;
+const MAX_FILE_CANDIDATES: usize = 30;
+/// Code hits expanded through imports.
+const EXPANSION_SOURCES: usize = 5;
+const SNIPPET_LINES: u32 = 60;
+/// Exclusions listed in a packet (all are counted).
+const MAX_LISTED_EXCLUSIONS: usize = 50;
+
+#[derive(Debug, Clone)]
+enum Payload {
+    Code(Box<EvidenceItem>),
+    Memory(Box<MemoryEvidence>),
+}
+
+/// Explanation of a stored packet.
+#[derive(Debug, Clone, Serialize)]
+pub struct PacketExplanation {
+    pub packet: ContextPacket,
+    pub feedback: Vec<ContextFeedback>,
+}
+
+/// An expansion and what it added relative to its parent.
+#[derive(Debug, Clone, Serialize)]
+pub struct ExpandedPacket {
+    pub packet: ContextPacket,
+    pub added: Vec<String>,
+}
+
+pub trait ContextService {
+    /// Compile and persist a packet. The returned packet includes snippets.
+    fn compile(
+        &self,
+        layout: &WorkspaceLayout,
+        request: ContextRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<ContextPacket>;
+    /// Scores, reasons, exclusions and feedback of a stored packet.
+    fn explain(&self, layout: &WorkspaceLayout, reference: &str) -> AppResult<PacketExplanation>;
+    /// Recompile a stored packet's request with more budget (default: double).
+    fn expand(
+        &self,
+        layout: &WorkspaceLayout,
+        reference: &str,
+        extra_tokens: Option<u32>,
+        cancel: &CancelToken,
+    ) -> AppResult<ExpandedPacket>;
+    fn feedback(
+        &self,
+        layout: &WorkspaceLayout,
+        reference: &str,
+        item_key: &str,
+        rating: FeedbackRating,
+        note: Option<String>,
+        actor: &Actor,
+    ) -> AppResult<ContextFeedback>;
+}
+
+#[derive(Debug, Clone)]
+pub struct LocalContextService<P, G> {
+    stores: P,
+    git: G,
+}
+
+impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
+    pub fn new(stores: P, git: G) -> Self {
+        Self { stores, git }
+    }
+}
+
+fn weights(cfg: &Config) -> ScoreWeights {
+    let w = cfg.context.clone().unwrap_or_default().ranking;
+    ScoreWeights {
+        relevance: w.relevance,
+        dependency_proximity: w.dependency_proximity,
+        freshness: w.freshness,
+        memory_relevance: w.memory_relevance,
+        source_confidence: w.source_confidence,
+    }
+}
+
+fn freshness_value(f: EvidenceFreshness) -> f64 {
+    match f {
+        EvidenceFreshness::Fresh => 1.0,
+        EvidenceFreshness::Dirty => 0.6,
+        EvidenceFreshness::Unknown => 0.5,
+        EvidenceFreshness::Stale => 0.3,
+    }
+}
+
+fn verification_value(v: MemoryVerification) -> f64 {
+    match v {
+        MemoryVerification::Verified => 1.0,
+        MemoryVerification::Unverified => 0.6,
+        MemoryVerification::Stale => 0.2,
+    }
+}
+
+/// Rank-position score for the n-th result of a query (0-based).
+fn rank_score(rank: usize) -> f64 {
+    (1.0 - 0.08 * rank as f64).max(0.3)
+}
+
+fn store_error(context: &str, e: StoreError) -> AppError {
+    match e {
+        StoreError::NotFound { path } => AppError::NotFound(format!("{context}: {path} not found")),
+        other => AppError::store(context, other),
+    }
+}
+
+/// `repo:path#qualified` from a native ref, split into parts.
+fn symbol_parts(native_ref: &str) -> Option<(&str, &str)> {
+    let (_, rest) = native_ref.split_once(':')?;
+    rest.split_once('#')
+}
+
+fn code_location(e: &EvidenceItem) -> Option<Location> {
+    Some(Location {
+        repository: e.repository_id.to_string(),
+        path: e.path.clone()?,
+        lines: e.lines,
+    })
+}
+
+/// Collected code candidate before scoring.
+struct CodeHit {
+    evidence: EvidenceItem,
+    kind: ItemKind,
+    best_rank: f64,
+    proximity: f64,
+    terms: BTreeSet<String>,
+    reasons: Vec<String>,
+    mandatory: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_hit(
+    hits: &mut BTreeMap<String, CodeHit>,
+    key: String,
+    evidence: EvidenceItem,
+    kind: ItemKind,
+    rank: f64,
+    proximity: f64,
+    term: Option<&str>,
+    reason: String,
+    mandatory: bool,
+) {
+    let entry = hits.entry(key).or_insert_with(|| CodeHit {
+        evidence,
+        kind,
+        best_rank: 0.0,
+        proximity: 0.0,
+        terms: BTreeSet::new(),
+        reasons: Vec::new(),
+        mandatory: false,
+    });
+    entry.best_rank = entry.best_rank.max(rank);
+    entry.proximity = entry.proximity.max(proximity);
+    if let Some(t) = term {
+        entry.terms.insert(t.to_owned());
+    }
+    if !entry.reasons.contains(&reason) {
+        entry.reasons.push(reason);
+    }
+    entry.mandatory |= mandatory;
+}
+
+fn memory_applies(
+    m: &MemoryRecord,
+    repos: &BTreeSet<RepositoryId>,
+    request: &ContextRequest,
+) -> bool {
+    match &m.scope {
+        MemoryScope::Workspace => true,
+        MemoryScope::Repository { repository_id } | MemoryScope::Package { repository_id, .. } => {
+            repos.contains(repository_id)
+        }
+        MemoryScope::Task { task } => request.task_ref.as_deref() == Some(task.as_str()),
+        MemoryScope::Session { session } => {
+            request.session_ref.as_deref() == Some(session.as_str())
+        }
+    }
+}
+
+impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
+    fn resolve_packet(store: &P::Store, reference: &str) -> AppResult<ContextPacket> {
+        let ids = store
+            .find_packet_ids(reference)
+            .map_err(|e| store_error("packet lookup failed", e))?;
+        match ids.as_slice() {
+            [] => Err(AppError::NotFound(format!(
+                "no context packet matches `{reference}` (use a full id or its last 6+ characters)"
+            ))),
+            [id] => store
+                .get_packet(id)
+                .map_err(|e| store_error("packet lookup failed", e))?
+                .ok_or_else(|| AppError::NotFound(format!("context packet {id} not found"))),
+            _ => Err(AppError::InvalidInput(format!(
+                "`{reference}` matches several packets"
+            ))),
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn compile_with(
+        &self,
+        layout: &WorkspaceLayout,
+        request: ContextRequest,
+        parent: Option<Uid>,
+        cancel: &CancelToken,
+    ) -> AppResult<ContextPacket> {
+        let problems = request.problems();
+        if !problems.is_empty() {
+            return Err(AppError::InvalidInput(format!(
+                "invalid context request: {}",
+                problems.join("; ")
+            )));
+        }
+        let cfg = config::load(&layout.config_path())?;
+        let ws = WorkspaceId::new(cfg.workspace.id.clone())
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+        let cx = cfg.context.clone().unwrap_or_default();
+        let budget = request.token_budget.unwrap_or(cx.default_token_budget);
+        if budget < MIN_TOKEN_BUDGET || budget > cx.max_token_budget {
+            return Err(AppError::InvalidInput(format!(
+                "token budget must be between {MIN_TOKEN_BUDGET} and context.max_token_budget ({})",
+                cx.max_token_budget
+            )));
+        }
+        for r in &request.repositories {
+            if !cfg.repositories.iter().any(|e| e.id == r.as_str()) {
+                return Err(AppError::InvalidInput(format!(
+                    "repository `{r}` is not registered"
+                )));
+            }
+        }
+        let repos: BTreeSet<RepositoryId> = if request.repositories.is_empty() {
+            cfg.repositories
+                .iter()
+                .map(|e| repo_id(&e.id))
+                .collect::<AppResult<_>>()?
+        } else {
+            request.repositories.iter().cloned().collect()
+        };
+
+        let store = self
+            .stores
+            .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
+            .map_err(|e| {
+                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+            })?;
+        let native = native_backend(&store, &self.git, &cfg, layout)?;
+        let backends: [&dyn KnowledgeBackend; 1] = [&native];
+        let terms = extract_terms(&request.task);
+        let n_terms = terms.words.len().max(1) as f64;
+        let mut warnings = Vec::new();
+        let mut used_backends = BTreeSet::new();
+        if terms.words.is_empty() && request.seeds.is_empty() {
+            warnings.push(
+                "the task has no searchable terms; add identifiers, file names or seeds".to_owned(),
+            );
+        }
+        let scope = |limit: u32| QueryScope {
+            repositories: repos.iter().cloned().collect(),
+            limit,
+            ..QueryScope::default()
+        };
+
+        // ---- code candidates ----
+        let mut hits: BTreeMap<String, CodeHit> = BTreeMap::new();
+
+        if request.include_code {
+            let symbol_backend =
+                LocalKnowledgeService::<P, G>::route(&backends, Capability::SymbolSearch, None)?;
+            let file_backend =
+                LocalKnowledgeService::<P, G>::route(&backends, Capability::FileSearch, None)?;
+            used_backends.insert(symbol_backend.descriptor().id.to_string());
+            for term in &terms.words {
+                if cancel.is_cancelled() {
+                    return Err(AppError::Backend("cancelled".into()));
+                }
+                let q = SymbolQuery {
+                    text: term.clone(),
+                    kinds: Vec::new(),
+                    scope: scope(SYMBOLS_PER_TERM),
+                };
+                let page = symbol_backend
+                    .symbol_search()
+                    .ok_or_else(|| AppError::Backend("symbol search unavailable".into()))?
+                    .search_symbols(&q, cancel)
+                    .map_err(backend_error)?;
+                for (rank, ev) in page.items.into_iter().enumerate() {
+                    let Some(native_ref) = ev.native_ref.clone() else {
+                        continue;
+                    };
+                    let exact = symbol_parts(&native_ref).is_some_and(|(_, q)| {
+                        let last = q.rsplit('.').next().unwrap_or(q);
+                        terms.identifiers.iter().any(|i| i == q || i == last)
+                    });
+                    let score = if exact { 1.0 } else { rank_score(rank) };
+                    add_hit(
+                        &mut hits,
+                        format!("symbol:{native_ref}"),
+                        ev,
+                        ItemKind::Symbol,
+                        score,
+                        1.0,
+                        Some(term),
+                        format!("symbol search: {term}"),
+                        false,
+                    );
+                }
+                let fq = FileQuery {
+                    text: term.clone(),
+                    scope: scope(FILES_PER_TERM),
+                };
+                let page = file_backend
+                    .file_search()
+                    .ok_or_else(|| AppError::Backend("file search unavailable".into()))?
+                    .search_files(&fq, cancel)
+                    .map_err(backend_error)?;
+                for (rank, ev) in page.items.into_iter().enumerate() {
+                    let Some(path) = ev.path.clone() else {
+                        continue;
+                    };
+                    let key = format!("file:{}:{path}", ev.repository_id);
+                    add_hit(
+                        &mut hits,
+                        key,
+                        ev,
+                        ItemKind::File,
+                        0.8 * rank_score(rank),
+                        1.0,
+                        Some(term),
+                        format!("path matches: {term}"),
+                        false,
+                    );
+                }
+            }
+
+            // Seeds: explicit starting points, always included.
+            if !request.seeds.is_empty() {
+                let snip =
+                    LocalKnowledgeService::<P, G>::route(&backends, Capability::Snippet, None)?;
+                for seed in &request.seeds {
+                    let node = LocalKnowledgeService::<P, G>::resolve_node(snip, seed, cancel)?;
+                    let found = snip
+                        .snippets()
+                        .ok_or_else(|| AppError::Backend("snippets unavailable".into()))?
+                        .snippet(&node, SNIPPET_LINES, cancel)
+                        .map_err(backend_error)?;
+                    let Some((ev, _)) = found else {
+                        return Err(AppError::NotFound(format!(
+                            "seed `{seed}` is not in the current index"
+                        )));
+                    };
+                    let (key, kind) = match &node {
+                        NodeRef::Symbol { .. } => (
+                            format!("symbol:{}", ev.native_ref.clone().unwrap_or_default()),
+                            ItemKind::Symbol,
+                        ),
+                        _ => (
+                            format!(
+                                "file:{}:{}",
+                                ev.repository_id,
+                                ev.path.clone().unwrap_or_default()
+                            ),
+                            ItemKind::File,
+                        ),
+                    };
+                    add_hit(
+                        &mut hits,
+                        key,
+                        ev,
+                        kind,
+                        1.0,
+                        1.0,
+                        None,
+                        format!("seed: {seed}"),
+                        true,
+                    );
+                }
+            }
+
+            // One-hop import expansion from the strongest code hits.
+            if request.include_dependencies {
+                let trace = LocalKnowledgeService::<P, G>::route(
+                    &backends,
+                    Capability::DependencyTrace,
+                    None,
+                )?;
+                let mut sources: Vec<(String, f64, RepositoryId, String)> = hits
+                    .iter()
+                    .filter_map(|(k, h)| {
+                        let path = h.evidence.path.clone()?;
+                        let coverage = h.terms.len() as f64 / n_terms;
+                        Some((
+                            k.clone(),
+                            0.6 * h.best_rank
+                                + 0.4 * coverage
+                                + if h.mandatory { 1.0 } else { 0.0 },
+                            h.evidence.repository_id.clone(),
+                            path,
+                        ))
+                    })
+                    .collect();
+                sources.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+                let mut seen_files = BTreeSet::new();
+                for (_, score, repo, path) in sources {
+                    if seen_files.len() >= EXPANSION_SOURCES {
+                        break;
+                    }
+                    if !seen_files.insert((repo.clone(), path.clone())) {
+                        continue;
+                    }
+                    for direction in [Direction::Outgoing, Direction::Incoming] {
+                        let req = TraceRequest {
+                            start: NodeRef::File {
+                                repository_id: repo.clone(),
+                                path: path.clone(),
+                            },
+                            direction,
+                            depth: 1,
+                            relationships: Vec::new(),
+                            limit: 20,
+                        };
+                        let page = trace
+                            .dependency_trace()
+                            .ok_or_else(|| {
+                                AppError::Backend("dependency trace unavailable".into())
+                            })?
+                            .trace(&req, cancel)
+                            .map_err(backend_error)?;
+                        for step in page.items {
+                            let (neighbor, reason) = match (&step.from, &step.to, direction) {
+                                (_, NodeRef::File { path: to, .. }, Direction::Outgoing) => {
+                                    (to.clone(), format!("imported by {repo}:{path}"))
+                                }
+                                (NodeRef::File { path: from, .. }, _, Direction::Incoming) => {
+                                    (from.clone(), format!("imports {repo}:{path}"))
+                                }
+                                _ => continue,
+                            };
+                            let mut ev = step.evidence.clone();
+                            ev.path = Some(neighbor.clone());
+                            ev.lines = None;
+                            ev.native_ref = Some(format!("{repo}:{neighbor}"));
+                            ev.summary = format!("file related to {repo}:{path}");
+                            // Symbols already found in the neighbor file inherit the reason.
+                            for h in hits.values_mut() {
+                                if h.kind == ItemKind::Symbol
+                                    && h.evidence.repository_id == repo
+                                    && h.evidence.path.as_deref() == Some(neighbor.as_str())
+                                    && !h.reasons.contains(&reason)
+                                {
+                                    h.reasons.push(reason.clone());
+                                }
+                            }
+                            let key = format!("file:{repo}:{neighbor}");
+                            add_hit(
+                                &mut hits,
+                                key,
+                                ev,
+                                ItemKind::File,
+                                0.5 * score.min(1.0),
+                                0.5,
+                                None,
+                                reason,
+                                false,
+                            );
+                        }
+                    }
+                }
+                used_backends.insert(trace.descriptor().id.to_string());
+            }
+        }
+
+        // Score code hits; keep the strongest within candidate limits.
+        let mut code: Vec<(f64, String, CodeHit)> = hits
+            .into_iter()
+            .map(|(k, h)| {
+                let coverage = h.terms.len() as f64 / n_terms;
+                let relevance = if h.mandatory {
+                    1.0
+                } else {
+                    (0.6 * h.best_rank + 0.4 * coverage).min(1.0)
+                };
+                (relevance, k, h)
+            })
+            .collect();
+        code.sort_by(|a, b| {
+            b.2.mandatory
+                .cmp(&a.2.mandatory)
+                .then(b.0.total_cmp(&a.0))
+                .then(a.1.cmp(&b.1))
+        });
+        let mut candidates: Vec<Candidate<Payload>> = Vec::new();
+        let mut snippets: BTreeMap<String, String> = BTreeMap::new();
+        let mut excluded_early = Vec::new();
+        let (mut n_symbols, mut n_files) = (0usize, 0usize);
+        let snippet_backend = if request.include_code {
+            Some(LocalKnowledgeService::<P, G>::route(
+                &backends,
+                Capability::Snippet,
+                None,
+            )?)
+        } else {
+            None
+        };
+        for (relevance, key, h) in code {
+            let over = match h.kind {
+                ItemKind::Symbol => {
+                    n_symbols += 1;
+                    n_symbols > MAX_SYMBOL_CANDIDATES
+                }
+                _ => {
+                    n_files += 1;
+                    n_files > MAX_FILE_CANDIDATES
+                }
+            };
+            if over && !h.mandatory {
+                excluded_early.push(barnhouse_domain::context::Exclusion {
+                    key,
+                    kind: h.kind,
+                    reason: "below the candidate limit".into(),
+                    estimated_tokens: 0,
+                    score: relevance,
+                });
+                continue;
+            }
+            let mut evidence = h.evidence;
+            let mut snippet = None;
+            if h.kind == ItemKind::Symbol
+                && let (Some(backend), Some(native_ref)) =
+                    (snippet_backend, evidence.native_ref.clone())
+                && let Some((path, qualified)) = symbol_parts(&native_ref)
+            {
+                let node = NodeRef::Symbol {
+                    repository_id: evidence.repository_id.clone(),
+                    qualified_name: qualified.to_owned(),
+                    path: Some(path.to_owned()),
+                };
+                if let Some((ev, text)) = backend
+                    .snippets()
+                    .and_then(|s| s.snippet(&node, SNIPPET_LINES, cancel).ok().flatten())
+                {
+                    evidence.freshness = ev.freshness;
+                    evidence.summary = ev.summary;
+                    snippet = Some(text);
+                }
+            }
+            if let Some(text) = &snippet {
+                snippets.insert(key.clone(), text.clone());
+            }
+            let header = format!("{} {}", key, evidence.summary);
+            let cost = estimate_tokens(&format!(
+                "{header}\n{}\n{}",
+                h.reasons.join("; "),
+                snippet.as_deref().unwrap_or_default()
+            ));
+            let features = ScoreBreakdown {
+                relevance,
+                dependency_proximity: h.proximity,
+                freshness: freshness_value(evidence.freshness),
+                memory_relevance: 0.0,
+                source_confidence: evidence.confidence.unwrap_or(0.5),
+                total: 0.0,
+            };
+            candidates.push(Candidate {
+                key,
+                kind: h.kind,
+                features,
+                mandatory: h.mandatory,
+                reasons: h.reasons,
+                matched_terms: h.terms.into_iter().collect(),
+                location: code_location(&evidence),
+                estimated_tokens: cost,
+                payload: Payload::Code(Box::new(evidence)),
+            });
+        }
+
+        // ---- memory candidates ----
+        let candidate_files: BTreeSet<(String, String)> = candidates
+            .iter()
+            .filter_map(|c| {
+                c.location
+                    .as_ref()
+                    .map(|l| (l.repository.clone(), l.path.clone()))
+            })
+            .collect();
+        if request.include_memories {
+            let mut matched: BTreeMap<Uid, (MemoryRecord, BTreeSet<String>)> = BTreeMap::new();
+            let mut collect = |records: Vec<MemoryRecord>, term: Option<&str>| {
+                for m in records {
+                    if !memory_applies(&m, &repos, &request) {
+                        continue;
+                    }
+                    let entry = matched
+                        .entry(m.lineage_id)
+                        .or_insert_with(|| (m.clone(), BTreeSet::new()));
+                    if let Some(t) = term {
+                        entry.1.insert(t.to_owned());
+                    }
+                }
+            };
+            for term in &terms.words {
+                let records = store
+                    .search_memories(
+                        &ws,
+                        &MemoryQuery {
+                            text: Some(term.clone()),
+                            statuses: vec![MemoryStatus::Approved],
+                            limit: MEMORIES_PER_TERM,
+                            ..MemoryQuery::default()
+                        },
+                    )
+                    .map_err(|e| store_error("memory search failed", e))?;
+                collect(records, Some(term));
+            }
+            for (kind, wanted) in [
+                ("task", request.task_ref.is_some()),
+                ("session", request.session_ref.is_some()),
+            ] {
+                if wanted {
+                    let records = store
+                        .search_memories(
+                            &ws,
+                            &MemoryQuery {
+                                statuses: vec![MemoryStatus::Approved],
+                                scope_kinds: vec![kind.to_owned()],
+                                limit: 50,
+                                ..MemoryQuery::default()
+                            },
+                        )
+                        .map_err(|e| store_error("memory search failed", e))?;
+                    collect(records, None);
+                }
+            }
+            for (_, (m, matched_terms)) in matched {
+                let mut relevance = matched_terms.len() as f64 / n_terms;
+                let mut reasons: Vec<String> = matched_terms
+                    .iter()
+                    .map(|t| format!("memory matches: {t}"))
+                    .collect();
+                let cites = m.sources.iter().find(|s| {
+                    s.repository_id
+                        .as_ref()
+                        .zip(s.path.as_ref())
+                        .is_some_and(|(r, p)| candidate_files.contains(&(r.to_string(), p.clone())))
+                });
+                let mut proximity = 0.5;
+                if let Some(s) = cites {
+                    relevance = relevance.max(0.75);
+                    proximity = 1.0;
+                    reasons.push(format!(
+                        "cites {}:{}",
+                        s.repository_id
+                            .as_ref()
+                            .map(RepositoryId::as_str)
+                            .unwrap_or_default(),
+                        s.path.as_deref().unwrap_or_default()
+                    ));
+                }
+                let scoped = matches!(
+                    m.scope,
+                    MemoryScope::Task { .. } | MemoryScope::Session { .. }
+                );
+                if scoped {
+                    relevance = relevance.max(0.75);
+                    reasons.push(format!("scoped to this {}", m.scope.kind_str()));
+                }
+                let binding = matches!(
+                    m.memory_type,
+                    MemoryType::TechnicalConstraint
+                        | MemoryType::ArchitectureDecision
+                        | MemoryType::ApiContract
+                );
+                let mandatory =
+                    binding && relevance >= 0.25 && m.verification != MemoryVerification::Stale;
+                if m.verification == MemoryVerification::Stale {
+                    warnings.push(format!(
+                        "memory `{}` is stale: its cited sources changed (run `barnhouse memory verify`)",
+                        m.title
+                    ));
+                }
+                let evidence = MemoryEvidence {
+                    id: m.id,
+                    lineage_id: m.lineage_id,
+                    version: m.version,
+                    memory_type: m.memory_type,
+                    category: m.category,
+                    scope: m.scope.clone(),
+                    title: m.title.clone(),
+                    content: m.content.clone(),
+                    verification: m.verification,
+                    confidence: m.confidence,
+                    sources: m.sources.clone(),
+                };
+                candidates.push(Candidate {
+                    key: format!("memory:{}", m.lineage_id),
+                    kind: ItemKind::Memory,
+                    features: ScoreBreakdown {
+                        relevance: relevance.min(1.0),
+                        dependency_proximity: proximity,
+                        freshness: verification_value(m.verification),
+                        memory_relevance: relevance.min(1.0),
+                        source_confidence: m.confidence.unwrap_or(0.5),
+                        total: 0.0,
+                    },
+                    mandatory,
+                    reasons,
+                    matched_terms: matched_terms.into_iter().collect(),
+                    location: None,
+                    estimated_tokens: estimate_tokens(&format!("{}\n{}", m.title, m.content)),
+                    payload: Payload::Memory(Box::new(evidence)),
+                });
+            }
+        }
+
+        // ---- selection ----
+        let w = weights(&cfg);
+        let selection = select(candidates, &w, budget);
+        if selection.mandatory_over_budget {
+            warnings.push(format!(
+                "mandatory items (seeds, matching constraints and decisions) exceed the {budget}-token budget and were all included"
+            ));
+        }
+        for b in &backends {
+            if let BackendHealth::Degraded(reason) = b.health() {
+                warnings.push(reason);
+            }
+        }
+        let stale_repos: BTreeSet<String> = selection
+            .included
+            .iter()
+            .filter_map(|c| match &c.payload {
+                Payload::Code(e)
+                    if matches!(
+                        e.freshness,
+                        EvidenceFreshness::Stale | EvidenceFreshness::Dirty
+                    ) =>
+                {
+                    Some(format!("`{}` ({})", e.repository_id, e.freshness))
+                }
+                _ => None,
+            })
+            .collect();
+        if !stale_repos.is_empty() {
+            warnings.push(format!(
+                "evidence from {} may not match the working tree; re-run `barnhouse index`",
+                stale_repos.into_iter().collect::<Vec<_>>().join(", ")
+            ));
+        }
+
+        let items: Vec<ContextItem> = selection
+            .included
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let (evidence, memory) = match c.payload {
+                    Payload::Code(e) => (Some(*e), None),
+                    Payload::Memory(m) => (None, Some(*m)),
+                };
+                ContextItem {
+                    snippet: snippets.get(&c.key).cloned(),
+                    key: c.key,
+                    kind: c.kind,
+                    rank: u32::try_from(i + 1).unwrap_or(u32::MAX),
+                    score: c.features,
+                    mandatory: c.mandatory,
+                    reasons: c.reasons,
+                    matched_terms: c.matched_terms,
+                    estimated_tokens: c.estimated_tokens,
+                    evidence,
+                    memory,
+                }
+            })
+            .collect();
+        let mut excluded = selection.excluded;
+        excluded.extend(excluded_early);
+        excluded.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.key.cmp(&b.key)));
+        let excluded_total = u32::try_from(excluded.len()).unwrap_or(u32::MAX);
+        excluded.truncate(MAX_LISTED_EXCLUSIONS);
+
+        let packet = ContextPacket {
+            id: Uid::new(),
+            parent_id: parent,
+            workspace_id: ws.clone(),
+            created_at: Timestamp::now(),
+            terms: terms.words,
+            repositories: repos.into_iter().collect(),
+            backends: used_backends.into_iter().collect(),
+            weights: w,
+            items,
+            excluded,
+            excluded_total,
+            estimated_tokens: selection.estimated_tokens,
+            token_budget: budget,
+            token_estimation: TOKEN_ESTIMATION_METHOD.to_owned(),
+            warnings,
+            request,
+        };
+        let event = Event::new(
+            ws,
+            EventType::ContextCompiled,
+            serde_json::json!({
+                "packet_id": packet.id,
+                "parent_id": packet.parent_id,
+                "items": packet.items.len(),
+                "estimated_tokens": packet.estimated_tokens,
+                "token_budget": packet.token_budget,
+                "task_ref": packet.request.task_ref,
+                "session_ref": packet.request.session_ref,
+            }),
+        );
+        store
+            .insert_packet(&packet.without_snippets(), &event)
+            .map_err(|e| store_error("cannot store context packet", e))?;
+        Ok(packet)
+    }
+}
+
+impl<P: StoreProvider, G: GitInspector> ContextService for LocalContextService<P, G> {
+    fn compile(
+        &self,
+        layout: &WorkspaceLayout,
+        request: ContextRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<ContextPacket> {
+        self.compile_with(layout, request, None, cancel)
+    }
+
+    fn explain(&self, layout: &WorkspaceLayout, reference: &str) -> AppResult<PacketExplanation> {
+        let cfg = config::load(&layout.config_path())?;
+        let store = self
+            .stores
+            .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+            .map_err(|e| AppError::store("cannot open workspace database", e))?;
+        let packet = Self::resolve_packet(&store, reference)?;
+        let feedback = store
+            .list_feedback(&packet.id)
+            .map_err(|e| store_error("feedback lookup failed", e))?;
+        Ok(PacketExplanation { packet, feedback })
+    }
+
+    fn expand(
+        &self,
+        layout: &WorkspaceLayout,
+        reference: &str,
+        extra_tokens: Option<u32>,
+        cancel: &CancelToken,
+    ) -> AppResult<ExpandedPacket> {
+        let cfg = config::load(&layout.config_path())?;
+        let max = cfg.context.clone().unwrap_or_default().max_token_budget;
+        let parent = {
+            let store = self
+                .stores
+                .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+                .map_err(|e| AppError::store("cannot open workspace database", e))?;
+            Self::resolve_packet(&store, reference)?
+        };
+        if parent.token_budget >= max {
+            return Err(AppError::InvalidInput(format!(
+                "packet already uses the maximum budget ({max} tokens); raise context.max_token_budget to expand"
+            )));
+        }
+        let extra = extra_tokens.unwrap_or(parent.token_budget);
+        let mut request = parent.request.clone();
+        request.token_budget = Some(parent.token_budget.saturating_add(extra).min(max));
+        let packet = self.compile_with(layout, request, Some(parent.id), cancel)?;
+        let before: BTreeSet<&str> = parent.items.iter().map(|i| i.key.as_str()).collect();
+        let added = packet
+            .items
+            .iter()
+            .filter(|i| !before.contains(i.key.as_str()))
+            .map(|i| i.key.clone())
+            .collect();
+        Ok(ExpandedPacket { packet, added })
+    }
+
+    fn feedback(
+        &self,
+        layout: &WorkspaceLayout,
+        reference: &str,
+        item_key: &str,
+        rating: FeedbackRating,
+        note: Option<String>,
+        actor: &Actor,
+    ) -> AppResult<ContextFeedback> {
+        if let Some(n) = &note
+            && (n.chars().count() > 1_000 || !barnhouse_shared::secrets::find_secrets(n).is_empty())
+        {
+            return Err(AppError::InvalidInput(
+                "note must be at most 1000 characters and contain no credentials".into(),
+            ));
+        }
+        let key = item_key.trim();
+        if key.is_empty() || key.chars().count() > 500 {
+            return Err(AppError::InvalidInput(
+                "item key must be 1–500 characters".into(),
+            ));
+        }
+        let cfg = config::load(&layout.config_path())?;
+        let store = self
+            .stores
+            .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
+            .map_err(|e| AppError::store("cannot open workspace database", e))?;
+        let packet = Self::resolve_packet(&store, reference)?;
+        let known = packet.items.iter().any(|i| i.key == key)
+            || packet.excluded.iter().any(|e| e.key == key);
+        if rating != FeedbackRating::Missing && !known {
+            return Err(AppError::InvalidInput(format!(
+                "`{key}` is not an item of packet {}; use rating `missing` for things that should have been included",
+                packet.id
+            )));
+        }
+        let fb = ContextFeedback {
+            packet_id: packet.id,
+            item_key: key.to_owned(),
+            rating,
+            note,
+            actor: actor.clone(),
+            created_at: Timestamp::now(),
+        };
+        let event = Event::new(
+            packet.workspace_id.clone(),
+            EventType::ContextFeedbackRecorded,
+            serde_json::json!({ "packet_id": packet.id, "rating": rating, "actor": actor.to_string() }),
+        );
+        store
+            .add_feedback(&fb, &event)
+            .map_err(|e| store_error("cannot record feedback", e))?;
+        Ok(fb)
+    }
+}
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod tests;
