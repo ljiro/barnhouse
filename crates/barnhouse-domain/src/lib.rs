@@ -11,6 +11,7 @@ pub mod event;
 pub mod git;
 pub mod index;
 pub mod knowledge;
+pub mod memory;
 pub mod ports;
 pub mod repository;
 pub mod search;

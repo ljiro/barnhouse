@@ -15,6 +15,9 @@ pub enum EventType {
     WorkspaceInitialized,
     RepositoryRegistered,
     RepositoryUnregistered,
+    MemoryProposed,
+    MemoryApproved,
+    MemoryRejected,
 }
 
 impl EventType {
@@ -23,6 +26,9 @@ impl EventType {
             EventType::WorkspaceInitialized => "workspace_initialized",
             EventType::RepositoryRegistered => "repository_registered",
             EventType::RepositoryUnregistered => "repository_unregistered",
+            EventType::MemoryProposed => "memory_proposed",
+            EventType::MemoryApproved => "memory_approved",
+            EventType::MemoryRejected => "memory_rejected",
         }
     }
 
@@ -31,6 +37,9 @@ impl EventType {
             "workspace_initialized" => Some(EventType::WorkspaceInitialized),
             "repository_registered" => Some(EventType::RepositoryRegistered),
             "repository_unregistered" => Some(EventType::RepositoryUnregistered),
+            "memory_proposed" => Some(EventType::MemoryProposed),
+            "memory_approved" => Some(EventType::MemoryApproved),
+            "memory_rejected" => Some(EventType::MemoryRejected),
             _ => None,
         }
     }
@@ -81,6 +90,9 @@ mod tests {
             EventType::WorkspaceInitialized,
             EventType::RepositoryRegistered,
             EventType::RepositoryUnregistered,
+            EventType::MemoryProposed,
+            EventType::MemoryApproved,
+            EventType::MemoryRejected,
         ] {
             assert_eq!(EventType::parse(t.as_str()), Some(t));
         }
