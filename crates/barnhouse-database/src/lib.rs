@@ -13,6 +13,7 @@
 mod backup;
 mod index_store;
 mod migrations;
+mod search_store;
 mod store;
 
 pub use backup::{BACKUP_DIR, automatic_backup_path};

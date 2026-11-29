@@ -1,0 +1,274 @@
+//! SQLite implementation of [`SearchStore`]: FTS5 (trigram) symbol and path
+//! search restricted to current snapshots, plus current-snapshot listings.
+
+use barnhouse_domain::ports::{SearchStore, StoreError};
+use barnhouse_domain::search::{FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit};
+use barnhouse_domain::{
+    ExtractionMethod, FileStatus, ImportKind, Language, RepositoryId, SymbolKind,
+};
+use rusqlite::types::Value;
+use rusqlite::{Row, params_from_iter};
+
+use crate::store::{SqliteStore, backend};
+
+/// The trigram tokenizer needs at least this many characters per term.
+const MIN_FTS_TERM: usize = 3;
+
+/// Rows of every repository's current snapshot.
+const CURRENT: &str = "JOIN snapshot_files sf ON sf.file_id = f.id
+     JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id AND r.status <> 'unregistered'
+     JOIN index_snapshots s ON s.id = sf.snapshot_id";
+
+fn corrupt(what: String) -> StoreError {
+    StoreError::Corrupt(what)
+}
+
+fn parse<T>(value: &str, f: fn(&str) -> Option<T>, what: &str) -> Result<T, StoreError> {
+    f(value).ok_or_else(|| corrupt(format!("{what} `{value}`")))
+}
+
+/// Quote a term for an FTS5 MATCH expression (no operators leak through).
+fn fts_term(term: &str) -> String {
+    format!("\"{}\"", term.replace('"', "\"\""))
+}
+
+/// Shared WHERE fragments for scope filters. Appends parameters.
+fn scope_filters(q: &StoreSearch, params: &mut Vec<Value>) -> String {
+    let mut sql = String::new();
+    if !q.repositories.is_empty() {
+        sql.push_str(" AND r.id IN (");
+        sql.push_str(&vec!["?"; q.repositories.len()].join(", "));
+        sql.push(')');
+        params.extend(
+            q.repositories
+                .iter()
+                .map(|r| Value::Text(r.as_str().to_owned())),
+        );
+    }
+    if !q.languages.is_empty() {
+        sql.push_str(" AND f.language IN (");
+        sql.push_str(&vec!["?"; q.languages.len()].join(", "));
+        sql.push(')');
+        params.extend(
+            q.languages
+                .iter()
+                .map(|l| Value::Text(l.as_str().to_owned())),
+        );
+    }
+    if let Some(prefix) = &q.path_prefix {
+        sql.push_str(" AND substr(f.path, 1, length(?)) = ?");
+        params.push(Value::Text(prefix.clone()));
+        params.push(Value::Text(prefix.clone()));
+    }
+    sql
+}
+
+/// Split terms into FTS-capable ones and short ones (matched with `instr`).
+fn split_terms(terms: &[String]) -> (Vec<&str>, Vec<&str>) {
+    let terms = terms.iter().map(|t| t.trim()).filter(|t| !t.is_empty());
+    terms.partition(|t| t.chars().count() >= MIN_FTS_TERM)
+}
+
+fn snapshot_ref(row: &Row<'_>, base: usize) -> Result<SnapshotRef, StoreError> {
+    let repo: String = row.get(base).map_err(backend)?;
+    let snap: String = row.get(base + 1).map_err(backend)?;
+    Ok(SnapshotRef {
+        repository_id: RepositoryId::new(repo).map_err(|e| corrupt(e.to_string()))?,
+        snapshot_id: snap
+            .parse::<barnhouse_shared::Uid>()
+            .map_err(|e| corrupt(e.to_string()))?,
+        commit_sha: row.get(base + 2).map_err(backend)?,
+    })
+}
+
+const SYMBOL_COLUMNS: &str =
+    "r.id, s.id, s.commit_sha, f.path, f.language, y.name, y.qualified_name,
+     y.kind, y.start_line, y.end_line, y.signature, y.extraction_method, y.confidence";
+
+fn symbol_hit(row: &Row<'_>) -> Result<SymbolHit, StoreError> {
+    let language: String = row.get(4).map_err(backend)?;
+    let kind: String = row.get(7).map_err(backend)?;
+    let method: String = row.get(11).map_err(backend)?;
+    Ok(SymbolHit {
+        snapshot: snapshot_ref(row, 0)?,
+        path: row.get(3).map_err(backend)?,
+        language: parse(&language, Language::parse, "language")?,
+        name: row.get(5).map_err(backend)?,
+        qualified_name: row.get(6).map_err(backend)?,
+        kind: parse(&kind, SymbolKind::parse, "symbol kind")?,
+        start_line: row.get(8).map_err(backend)?,
+        end_line: row.get(9).map_err(backend)?,
+        signature: row.get(10).map_err(backend)?,
+        method: parse(&method, ExtractionMethod::parse, "extraction method")?,
+        confidence: row.get(12).map_err(backend)?,
+    })
+}
+
+const FILE_COLUMNS: &str = "r.id, s.id, s.commit_sha, f.path, f.language, f.status, f.error";
+
+fn file_hit(row: &Row<'_>) -> Result<FileHit, StoreError> {
+    let language: String = row.get(4).map_err(backend)?;
+    let status: String = row.get(5).map_err(backend)?;
+    Ok(FileHit {
+        snapshot: snapshot_ref(row, 0)?,
+        path: row.get(3).map_err(backend)?,
+        language: parse(&language, Language::parse, "language")?,
+        status: parse(&status, FileStatus::parse, "file status")?,
+        error: row.get(6).map_err(backend)?,
+    })
+}
+
+impl SqliteStore {
+    fn collect<T>(
+        &self,
+        sql: &str,
+        params: Vec<Value>,
+        map: fn(&Row<'_>) -> Result<T, StoreError>,
+    ) -> Result<Vec<T>, StoreError> {
+        let mut stmt = self.conn.prepare_cached(sql).map_err(backend)?;
+        let mut rows = stmt.query(params_from_iter(params)).map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next().map_err(backend)? {
+            out.push(map(row)?);
+        }
+        Ok(out)
+    }
+}
+
+impl SearchStore for SqliteStore {
+    fn search_symbols(&self, q: &StoreSearch) -> Result<Vec<SymbolHit>, StoreError> {
+        let (long, short) = split_terms(&q.terms);
+        let mut params = Vec::new();
+        let (from, rank) = if long.is_empty() {
+            (
+                "FROM symbols y JOIN files f ON f.id = y.file_id".to_owned(),
+                "",
+            )
+        } else {
+            params.push(Value::Text(
+                long.iter()
+                    .map(|t| fts_term(t))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ));
+            (
+                "FROM symbols_fts JOIN symbols y ON y.id = symbols_fts.rowid
+                 JOIN files f ON f.id = y.file_id"
+                    .to_owned(),
+                "bm25(symbols_fts), ",
+            )
+        };
+        let mut sql = format!("SELECT {SYMBOL_COLUMNS} {from} {CURRENT} WHERE 1 = 1");
+        if !long.is_empty() {
+            sql.push_str(" AND symbols_fts MATCH ?");
+        }
+        for t in short {
+            sql.push_str(" AND instr(lower(y.qualified_name), lower(?)) > 0");
+            params.push(Value::Text(t.to_owned()));
+        }
+        if !q.kinds.is_empty() {
+            sql.push_str(" AND y.kind IN (");
+            sql.push_str(&vec!["?"; q.kinds.len()].join(", "));
+            sql.push(')');
+            params.extend(q.kinds.iter().map(|k| Value::Text(k.as_str().to_owned())));
+        }
+        sql.push_str(&scope_filters(q, &mut params));
+        sql.push_str(&format!(
+            " ORDER BY lower(y.name) = lower(?) DESC, {rank}length(y.qualified_name), y.id
+              LIMIT ? OFFSET ?"
+        ));
+        params.push(Value::Text(q.exact.clone()));
+        params.push(Value::Integer(i64::from(q.limit)));
+        params.push(Value::Integer(i64::from(q.offset)));
+        self.collect(&sql, params, symbol_hit)
+    }
+
+    fn search_files(&self, q: &StoreSearch) -> Result<Vec<FileHit>, StoreError> {
+        let (long, short) = split_terms(&q.terms);
+        let mut params = Vec::new();
+        let (from, rank) = if long.is_empty() {
+            ("FROM files f".to_owned(), "")
+        } else {
+            params.push(Value::Text(
+                long.iter()
+                    .map(|t| fts_term(t))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ));
+            (
+                "FROM files_path_fts JOIN files f ON f.id = files_path_fts.rowid".to_owned(),
+                "bm25(files_path_fts), ",
+            )
+        };
+        let mut sql = format!("SELECT {FILE_COLUMNS} {from} {CURRENT} WHERE 1 = 1");
+        if !long.is_empty() {
+            sql.push_str(" AND files_path_fts MATCH ?");
+        }
+        for t in short {
+            sql.push_str(" AND instr(lower(f.path), lower(?)) > 0");
+            params.push(Value::Text(t.to_owned()));
+        }
+        sql.push_str(&scope_filters(q, &mut params));
+        sql.push_str(&format!(
+            " ORDER BY lower(f.path) = lower(?) DESC, {rank}length(f.path), f.path LIMIT ? OFFSET ?"
+        ));
+        params.push(Value::Text(q.exact.clone()));
+        params.push(Value::Integer(i64::from(q.limit)));
+        params.push(Value::Integer(i64::from(q.offset)));
+        self.collect(&sql, params, file_hit)
+    }
+
+    fn lookup_symbol(
+        &self,
+        qualified_name: &str,
+        repository: Option<&RepositoryId>,
+    ) -> Result<Vec<SymbolHit>, StoreError> {
+        let mut params = vec![Value::Text(qualified_name.to_owned())];
+        let mut sql = format!(
+            "SELECT {SYMBOL_COLUMNS} FROM symbols y JOIN files f ON f.id = y.file_id {CURRENT}
+             WHERE y.qualified_name = ?"
+        );
+        if let Some(repo) = repository {
+            sql.push_str(" AND r.id = ?");
+            params.push(Value::Text(repo.as_str().to_owned()));
+        }
+        sql.push_str(" ORDER BY r.id, f.path, y.start_line LIMIT 200");
+        self.collect(&sql, params, symbol_hit)
+    }
+
+    fn current_files(&self, repository: &RepositoryId) -> Result<Vec<FileHit>, StoreError> {
+        let sql =
+            format!("SELECT {FILE_COLUMNS} FROM files f {CURRENT} WHERE r.id = ? ORDER BY f.path");
+        self.collect(
+            &sql,
+            vec![Value::Text(repository.as_str().to_owned())],
+            file_hit,
+        )
+    }
+
+    fn current_imports(&self, repository: &RepositoryId) -> Result<Vec<ImportRow>, StoreError> {
+        let sql = format!(
+            "SELECT f.path, i.specifier, i.kind, i.type_only, i.line
+             FROM files f {CURRENT} JOIN file_imports i ON i.file_id = f.id
+             WHERE r.id = ? ORDER BY f.path, i.line"
+        );
+        self.collect(
+            &sql,
+            vec![Value::Text(repository.as_str().to_owned())],
+            |row| {
+                let kind: String = row.get(2).map_err(backend)?;
+                Ok(ImportRow {
+                    path: row.get(0).map_err(backend)?,
+                    specifier: row.get(1).map_err(backend)?,
+                    kind: parse(&kind, ImportKind::parse, "import kind")?,
+                    type_only: row.get(3).map_err(backend)?,
+                    line: row.get(4).map_err(backend)?,
+                })
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+#[path = "search_store_tests.rs"]
+mod tests;

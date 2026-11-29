@@ -1,0 +1,388 @@
+use std::path::PathBuf;
+
+use barnhouse_domain::ports::{IndexStore, OpenMode, RepositoryStore, SearchStore, WorkspaceStore};
+use barnhouse_domain::search::StoreSearch;
+use barnhouse_domain::{
+    Event, EventType, ExtractedApiCall, ExtractedImport, ExtractedSymbol, Extraction,
+    ExtractionMethod, FileStatus, ImportKind, IndexCounters, IndexedFile, Language, NewSnapshot,
+    Repository, RepositoryId, RepositoryStatus, SnapshotEntry, SymbolKind, Workspace, WorkspaceId,
+    WorkspaceName,
+};
+use barnhouse_shared::{Timestamp, Uid};
+
+use crate::SqliteStore;
+
+fn store() -> (tempfile::TempDir, SqliteStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteStore::open(&dir.path().join("b.db"), OpenMode::CreateIfMissing).unwrap();
+    let now = Timestamp::now();
+    let ws = Workspace {
+        id: WorkspaceId::new("w").unwrap(),
+        name: WorkspaceName::new("W").unwrap(),
+        root_path: PathBuf::from("/w"),
+        created_at: now,
+        updated_at: now,
+    };
+    store
+        .create_workspace(
+            &ws,
+            "{}",
+            &Event::new(
+                ws.id.clone(),
+                EventType::WorkspaceInitialized,
+                serde_json::json!({}),
+            ),
+        )
+        .unwrap();
+    for id in ["backend", "frontend"] {
+        store
+            .upsert_repository(
+                &Repository {
+                    id: RepositoryId::new(id).unwrap(),
+                    workspace_id: ws.id.clone(),
+                    name: id.into(),
+                    path: PathBuf::from(format!("/w/{id}")),
+                    remote_url: None,
+                    default_branch: None,
+                    current_branch: None,
+                    head_commit: None,
+                    indexed_commit: None,
+                    status: RepositoryStatus::Active,
+                    created_at: now,
+                    updated_at: now,
+                    last_inspected_at: None,
+                },
+                None,
+            )
+            .unwrap();
+    }
+    (dir, store)
+}
+
+fn sym(id: u32, parent: Option<u32>, name: &str, q: &str, kind: SymbolKind) -> ExtractedSymbol {
+    ExtractedSymbol {
+        local_id: id,
+        parent,
+        name: name.into(),
+        qualified_name: q.into(),
+        kind,
+        start_line: id + 1,
+        end_line: id + 3,
+        signature: Some(format!("{name}()")),
+        content_hash: format!("h{id}"),
+        method: ExtractionMethod::Syntactic,
+        confidence: 1.0,
+        metadata: serde_json::Value::Null,
+    }
+}
+
+fn file(path: &str, hash: &str, symbols: Vec<ExtractedSymbol>, imports: &[&str]) -> SnapshotEntry {
+    SnapshotEntry::New(IndexedFile {
+        path: path.into(),
+        language: Language::TypeScript,
+        content_hash: hash.into(),
+        size_bytes: 1,
+        mtime_ns: None,
+        status: FileStatus::Parsed,
+        parser_version: "pv".into(),
+        error: None,
+        extraction: Some(Extraction {
+            symbols,
+            imports: imports
+                .iter()
+                .map(|s| ExtractedImport {
+                    specifier: (*s).into(),
+                    kind: ImportKind::Static,
+                    type_only: false,
+                    bindings: vec![],
+                    line: 1,
+                    method: ExtractionMethod::Syntactic,
+                    confidence: 1.0,
+                })
+                .collect(),
+            exports: vec![],
+            api_calls: vec![ExtractedApiCall {
+                http_method: "GET".into(),
+                pattern: "/api/users/{}".into(),
+                client: "fetch".into(),
+                line: 2,
+                method: ExtractionMethod::Heuristic,
+                confidence: 0.5,
+            }],
+            error_count: 0,
+        }),
+    })
+}
+
+fn index(store: &SqliteStore, repo: &str, entries: Vec<SnapshotEntry>) -> Uid {
+    let s = NewSnapshot {
+        id: Uid::new(),
+        job_id: Uid::new(),
+        repository_id: RepositoryId::new(repo).unwrap(),
+        commit_sha: Some("c1".into()),
+        branch: Some("main".into()),
+        dirty: false,
+        parser_version: "pv".into(),
+        full_rebuild: false,
+        started_at: Timestamp::now(),
+    };
+    store.begin_snapshot(&s).unwrap();
+    let n = entries.len() as u64;
+    store.write_entries(&s, &entries).unwrap();
+    store
+        .complete_snapshot(
+            &s,
+            &IndexCounters {
+                seen: n,
+                ..IndexCounters::default()
+            },
+        )
+        .unwrap();
+    s.id
+}
+
+fn seed(store: &SqliteStore) {
+    index(
+        store,
+        "backend",
+        vec![
+            file(
+                "src/users/service.ts",
+                "a",
+                vec![
+                    sym(0, None, "UserService", "UserService", SymbolKind::Class),
+                    sym(
+                        1,
+                        Some(0),
+                        "findUser",
+                        "UserService.findUser",
+                        SymbolKind::Method,
+                    ),
+                ],
+                &["./repo"],
+            ),
+            file(
+                "src/users/repo.ts",
+                "b",
+                vec![sym(0, None, "User", "User", SymbolKind::Interface)],
+                &[],
+            ),
+        ],
+    );
+    index(
+        store,
+        "frontend",
+        vec![file(
+            "src/api/users.ts",
+            "c",
+            vec![sym(
+                0,
+                None,
+                "fetchUserById",
+                "fetchUserById",
+                SymbolKind::Function,
+            )],
+            &["../http"],
+        )],
+    );
+}
+
+fn q(text: &str) -> StoreSearch {
+    StoreSearch {
+        terms: text.split_whitespace().map(str::to_owned).collect(),
+        exact: text.into(),
+        limit: 50,
+        ..StoreSearch::default()
+    }
+}
+
+fn names(hits: &[barnhouse_domain::search::SymbolHit]) -> Vec<&str> {
+    hits.iter().map(|h| h.qualified_name.as_str()).collect()
+}
+
+#[test]
+fn substring_search_ranks_exact_names_first() {
+    let (_d, store) = store();
+    seed(&store);
+    let hits = store.search_symbols(&q("user")).unwrap();
+    let found = names(&hits);
+    assert_eq!(found[0], "User", "exact name match first: {found:?}");
+    for expected in ["UserService", "UserService.findUser", "fetchUserById"] {
+        assert!(
+            found.contains(&expected),
+            "{expected} missing from {found:?}"
+        );
+    }
+    let h = &hits[0];
+    assert_eq!(h.snapshot.repository_id.as_str(), "backend");
+    assert_eq!(h.path, "src/users/repo.ts");
+    assert_eq!(h.snapshot.commit_sha.as_deref(), Some("c1"));
+}
+
+#[test]
+fn filters_by_kind_repository_language_and_path() {
+    let (_d, store) = store();
+    seed(&store);
+    let mut query = q("user");
+    query.kinds = vec![SymbolKind::Function];
+    assert_eq!(
+        names(&store.search_symbols(&query).unwrap()),
+        vec!["fetchUserById"]
+    );
+
+    let mut query = q("user");
+    query.repositories = vec![RepositoryId::new("frontend").unwrap()];
+    assert_eq!(
+        names(&store.search_symbols(&query).unwrap()),
+        vec!["fetchUserById"]
+    );
+
+    let mut query = q("user");
+    query.path_prefix = Some("src/users/repo".into());
+    assert_eq!(names(&store.search_symbols(&query).unwrap()), vec!["User"]);
+
+    let mut query = q("user");
+    query.languages = vec![Language::Python];
+    assert!(store.search_symbols(&query).unwrap().is_empty());
+}
+
+#[test]
+fn multiple_terms_short_terms_and_paging() {
+    let (_d, store) = store();
+    seed(&store);
+    assert_eq!(
+        names(&store.search_symbols(&q("user find")).unwrap()),
+        vec!["UserService.findUser"]
+    );
+    // Terms shorter than three characters fall back to substring matching.
+    let hits = store.search_symbols(&q("By")).unwrap();
+    assert_eq!(names(&hits), vec!["fetchUserById"]);
+
+    let mut page = q("user");
+    page.limit = 2;
+    let first = store.search_symbols(&page).unwrap();
+    page.offset = 2;
+    let second = store.search_symbols(&page).unwrap();
+    assert_eq!(first.len(), 2);
+    assert!(second.iter().all(|h| !first.contains(h)));
+}
+
+#[test]
+fn fts_syntax_cannot_be_injected() {
+    let (_d, store) = store();
+    seed(&store);
+    for hostile in [
+        "\"",
+        "user\" OR \"",
+        "NEAR(user",
+        "*",
+        "user)",
+        "-user",
+        "^user",
+    ] {
+        let r = store.search_symbols(&q(hostile));
+        assert!(r.is_ok(), "{hostile}: {r:?}");
+    }
+    assert!(
+        store
+            .search_symbols(&q("user\" OR \"x"))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn only_current_snapshots_are_searched_and_fts_stays_consistent() {
+    let (_d, store) = store();
+    seed(&store);
+    // backend: remove repo.ts and rename the class.
+    index(
+        &store,
+        "backend",
+        vec![file(
+            "src/users/service.ts",
+            "a2",
+            vec![sym(
+                0,
+                None,
+                "AccountService",
+                "AccountService",
+                SymbolKind::Class,
+            )],
+            &[],
+        )],
+    );
+    let found = names(&store.search_symbols(&q("user")).unwrap()).join(",");
+    assert!(!found.contains("UserService"), "{found}");
+    assert!(!found.contains("User,") && found != "User", "{found}");
+    assert_eq!(
+        names(&store.search_symbols(&q("account")).unwrap()),
+        vec!["AccountService"]
+    );
+    // A third snapshot prunes the first; FTS must not hold dangling rows.
+    index(&store, "backend", vec![file("src/x.ts", "x", vec![], &[])]);
+    for table in ["symbols_fts", "files_path_fts"] {
+        store
+            .conn
+            .execute(
+                &format!("INSERT INTO {table} ({table}) VALUES ('integrity-check')"),
+                [],
+            )
+            .unwrap_or_else(|e| panic!("{table}: {e}"));
+    }
+}
+
+#[test]
+fn file_search_lookup_and_listings() {
+    let (_d, store) = store();
+    seed(&store);
+    let files: Vec<String> = store
+        .search_files(&q("users"))
+        .unwrap()
+        .into_iter()
+        .map(|f| f.path)
+        .collect();
+    assert_eq!(files.len(), 3);
+    assert!(files.contains(&"src/api/users.ts".to_owned()));
+    let files = store.search_files(&q("repo.ts")).unwrap();
+    assert_eq!(files[0].path, "src/users/repo.ts");
+
+    let hits = store.lookup_symbol("UserService.findUser", None).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].kind, SymbolKind::Method);
+    assert!(
+        store
+            .lookup_symbol("userservice.finduser", None)
+            .unwrap()
+            .is_empty()
+    );
+    let other = RepositoryId::new("frontend").unwrap();
+    assert!(
+        store
+            .lookup_symbol("UserService", Some(&other))
+            .unwrap()
+            .is_empty()
+    );
+
+    let backend = RepositoryId::new("backend").unwrap();
+    assert_eq!(store.current_files(&backend).unwrap().len(), 2);
+    let imports = store.current_imports(&backend).unwrap();
+    assert_eq!(imports.len(), 1);
+    assert_eq!(
+        (imports[0].path.as_str(), imports[0].specifier.as_str()),
+        ("src/users/service.ts", "./repo")
+    );
+}
+
+#[test]
+fn api_calls_round_trip() {
+    let (_d, store) = store();
+    let snap = index(&store, "frontend", vec![file("a.ts", "h", vec![], &[])]);
+    let f = store.snapshot_file(&snap, "a.ts").unwrap().unwrap();
+    assert_eq!(f.extraction.api_calls.len(), 1);
+    assert_eq!(f.extraction.api_calls[0].pattern, "/api/users/{}");
+    assert_eq!(
+        f.extraction.api_calls[0].method,
+        ExtractionMethod::Heuristic
+    );
+}

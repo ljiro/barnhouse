@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use barnhouse_domain::ports::{IndexStore, StoreError};
 use barnhouse_domain::{
-    BaselineFile, ExportKind, ExtractedExport, ExtractedImport, ExtractedSymbol, Extraction,
-    ExtractionMethod, FileStatus, ImportBinding, ImportKind, IndexCounters, IndexedFile, Language,
-    LanguageCoverage, NewSnapshot, RepositoryId, SnapshotEntry, SnapshotStatus, SnapshotSummary,
-    StoredFile, SymbolKind,
+    BaselineFile, ExportKind, ExtractedApiCall, ExtractedExport, ExtractedImport, ExtractedSymbol,
+    Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind, IndexCounters,
+    IndexedFile, Language, LanguageCoverage, NewSnapshot, RepositoryId, SnapshotEntry,
+    SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
 };
 use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -219,6 +219,27 @@ fn insert_extraction(
                 i.line,
                 i.method.as_str(),
                 i.confidence,
+            ])
+            .map_err(backend)?;
+        }
+    }
+    {
+        let mut stmt = tx
+            .prepare_cached(
+                "INSERT INTO file_api_calls (file_id, http_method, pattern, client, line,
+                     extraction_method, confidence)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            )
+            .map_err(backend)?;
+        for c in &x.api_calls {
+            stmt.execute(params![
+                file_id,
+                c.http_method,
+                c.pattern,
+                c.client,
+                c.line,
+                c.method.as_str(),
+                c.confidence,
             ])
             .map_err(backend)?;
         }
@@ -685,6 +706,27 @@ impl IndexStore for SqliteStore {
                 line: r.get(4).map_err(backend)?,
                 method: parse_enum(&method, ExtractionMethod::parse, "extraction method")?,
                 confidence: r.get(6).map_err(backend)?,
+            });
+        }
+
+        drop(rows);
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT http_method, pattern, client, line, extraction_method, confidence
+                 FROM file_api_calls WHERE file_id = ?1 ORDER BY id",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt.query([file_id]).map_err(backend)?;
+        while let Some(r) = rows.next().map_err(backend)? {
+            let method: String = r.get(4).map_err(backend)?;
+            extraction.api_calls.push(ExtractedApiCall {
+                http_method: r.get(0).map_err(backend)?,
+                pattern: r.get(1).map_err(backend)?,
+                client: r.get(2).map_err(backend)?,
+                line: r.get(3).map_err(backend)?,
+                method: parse_enum(&method, ExtractionMethod::parse, "extraction method")?,
+                confidence: r.get(5).map_err(backend)?,
             });
         }
 

@@ -212,9 +212,41 @@ pub trait DatabaseMaintenance {
     fn restore(&self, source: &Path, database: &Path) -> Result<RestoreOutcome, StoreError>;
 }
 
+/// Lexical search over current snapshots (backs the native knowledge backend).
+pub trait SearchStore {
+    fn search_symbols(
+        &self,
+        query: &crate::search::StoreSearch,
+    ) -> Result<Vec<crate::search::SymbolHit>, StoreError>;
+
+    fn search_files(
+        &self,
+        query: &crate::search::StoreSearch,
+    ) -> Result<Vec<crate::search::FileHit>, StoreError>;
+
+    /// Exact (case-sensitive) qualified-name lookup.
+    fn lookup_symbol(
+        &self,
+        qualified_name: &str,
+        repository: Option<&RepositoryId>,
+    ) -> Result<Vec<crate::search::SymbolHit>, StoreError>;
+
+    /// Files of a repository's current snapshot with their status.
+    fn current_files(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<crate::search::FileHit>, StoreError>;
+
+    /// Imports of every file in a repository's current snapshot.
+    fn current_imports(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<crate::search::ImportRow>, StoreError>;
+}
+
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
-    type Store: WorkspaceStore + RepositoryStore + IndexStore;
+    type Store: WorkspaceStore + RepositoryStore + IndexStore + SearchStore;
 
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
 }

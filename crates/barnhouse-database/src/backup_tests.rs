@@ -340,5 +340,22 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
             "{}: symbols lost",
             fixture.display()
         );
+        // Search indexes cover rows that existed before migration 0004.
+        let hits = barnhouse_domain::ports::SearchStore::search_symbols(
+            &store,
+            &barnhouse_domain::search::StoreSearch {
+                terms: vec!["UserServ".into()],
+                exact: "UserService".into(),
+                limit: 10,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            hits.first().map(|h| h.name.as_str()),
+            Some("UserService"),
+            "{}",
+            fixture.display()
+        );
     }
 }

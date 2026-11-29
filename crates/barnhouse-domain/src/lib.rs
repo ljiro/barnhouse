@@ -13,6 +13,7 @@ pub mod index;
 pub mod knowledge;
 pub mod ports;
 pub mod repository;
+pub mod search;
 pub mod workspace;
 
 pub use event::{Event, EventType};
