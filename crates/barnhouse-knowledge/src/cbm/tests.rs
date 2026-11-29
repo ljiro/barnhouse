@@ -607,5 +607,14 @@ cat "$d/response.json""#,
         std::fs::write(&not_exec, "x").unwrap();
         assert!(resolve_program(not_exec.to_str().unwrap(), None).is_err());
         assert!(resolve_program("", None).is_err());
+
+        let missing = CliTransport::new("/nonexistent/codebase-memory-mcp", Duration::from_secs(1));
+        assert!(missing.program().is_none());
+        assert!(matches!(
+            missing.version(&CancelToken::new()),
+            Err(BackendError::Unavailable(_))
+        ));
+        let b = CbmBackend::new(missing, Vec::new());
+        assert!(matches!(b.health(), BackendHealth::Unavailable(_)));
     }
 }

@@ -128,7 +128,8 @@ pub(crate) fn bounded_message(message: &str) -> String {
 /// The real transport: spawns the configured executable.
 #[derive(Debug, Clone)]
 pub struct CliTransport {
-    program: PathBuf,
+    /// The resolved program, or why it could not be resolved.
+    program: Result<PathBuf, String>,
     timeout: Duration,
 }
 
@@ -136,11 +137,23 @@ impl CliTransport {
     /// Resolve `command` (an absolute path, or a bare name on `PATH`).
     pub fn resolve(command: &str, timeout: Duration) -> Result<Self, String> {
         let program = resolve_program(command, std::env::var_os("PATH"))?;
-        Ok(Self { program, timeout })
+        Ok(Self {
+            program: Ok(program),
+            timeout,
+        })
     }
 
-    pub fn program(&self) -> &Path {
-        &self.program
+    /// Like [`CliTransport::resolve`], but a missing executable becomes an
+    /// `Unavailable` answer to every call instead of an error now.
+    pub fn new(command: &str, timeout: Duration) -> Self {
+        Self {
+            program: resolve_program(command, std::env::var_os("PATH")),
+            timeout,
+        }
+    }
+
+    pub fn program(&self) -> Option<&Path> {
+        self.program.as_deref().ok()
     }
 
     fn run(
@@ -148,14 +161,18 @@ impl CliTransport {
         args: &[OsString],
         cancel: &CancelToken,
     ) -> BackendResult<(bool, String, String)> {
-        let mut child = Command::new(&self.program)
+        let program = self
+            .program
+            .as_ref()
+            .map_err(|reason| BackendError::Unavailable(reason.clone()))?;
+        let mut child = Command::new(program)
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| {
-                BackendError::Unavailable(format!("cannot run {}: {e}", self.program.display()))
+                BackendError::Unavailable(format!("cannot run {}: {e}", program.display()))
             })?;
         let stdout = child.stdout.take().map(|s| reader(s, MAX_RESPONSE_BYTES));
         let stderr = child.stderr.take().map(|s| reader(s, MAX_STDERR_BYTES));
