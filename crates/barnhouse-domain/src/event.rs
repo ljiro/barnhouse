@@ -18,6 +18,8 @@ pub enum EventType {
     MemoryProposed,
     MemoryApproved,
     MemoryRejected,
+    ContextCompiled,
+    ContextFeedbackRecorded,
 }
 
 impl EventType {
@@ -29,6 +31,8 @@ impl EventType {
             EventType::MemoryProposed => "memory_proposed",
             EventType::MemoryApproved => "memory_approved",
             EventType::MemoryRejected => "memory_rejected",
+            EventType::ContextCompiled => "context_compiled",
+            EventType::ContextFeedbackRecorded => "context_feedback_recorded",
         }
     }
 
@@ -40,6 +44,8 @@ impl EventType {
             "memory_proposed" => Some(EventType::MemoryProposed),
             "memory_approved" => Some(EventType::MemoryApproved),
             "memory_rejected" => Some(EventType::MemoryRejected),
+            "context_compiled" => Some(EventType::ContextCompiled),
+            "context_feedback_recorded" => Some(EventType::ContextFeedbackRecorded),
             _ => None,
         }
     }
@@ -93,6 +99,8 @@ mod tests {
             EventType::MemoryProposed,
             EventType::MemoryApproved,
             EventType::MemoryRejected,
+            EventType::ContextCompiled,
+            EventType::ContextFeedbackRecorded,
         ] {
             assert_eq!(EventType::parse(t.as_str()), Some(t));
         }

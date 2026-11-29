@@ -296,6 +296,35 @@ pub trait MemoryStore {
     ) -> Result<(), StoreError>;
 }
 
+/// Persistence for compiled context packets (without snippets) and feedback.
+pub trait ContextStore {
+    /// Store a packet (snippets must already be stripped) and an event.
+    fn insert_packet(
+        &self,
+        packet: &crate::context::ContextPacket,
+        event: &Event,
+    ) -> Result<(), StoreError>;
+
+    fn get_packet(
+        &self,
+        id: &barnhouse_shared::Uid,
+    ) -> Result<Option<crate::context::ContextPacket>, StoreError>;
+
+    /// Packet ids equal to `fragment` or ending with it (at least 6 characters).
+    fn find_packet_ids(&self, fragment: &str) -> Result<Vec<barnhouse_shared::Uid>, StoreError>;
+
+    fn add_feedback(
+        &self,
+        feedback: &crate::context::ContextFeedback,
+        event: &Event,
+    ) -> Result<(), StoreError>;
+
+    fn list_feedback(
+        &self,
+        packet_id: &barnhouse_shared::Uid,
+    ) -> Result<Vec<crate::context::ContextFeedback>, StoreError>;
+}
+
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
     type Store: WorkspaceStore + RepositoryStore + IndexStore + SearchStore + MemoryStore;

@@ -7,6 +7,7 @@
 mod macros;
 
 pub mod api;
+pub mod context;
 pub mod event;
 pub mod git;
 pub mod index;
