@@ -1,0 +1,15 @@
+[package]
+name = "barnhouse-knowledge"
+description = "Knowledge backends: the native Barnhouse index behind the KnowledgeBackend interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+barnhouse-domain.workspace = true
+barnhouse-shared.workspace = true
+
+[lints]
+workspace = true

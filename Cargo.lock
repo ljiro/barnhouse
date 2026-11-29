@@ -183,6 +183,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "barnhouse-knowledge"
+version = "0.1.0"
+dependencies = [
+ "barnhouse-domain",
+ "barnhouse-shared",
+]
+
+[[package]]
 name = "barnhouse-observability"
 version = "0.1.0"
 dependencies = [
