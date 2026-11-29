@@ -145,6 +145,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "barnhouse-context"
+version = "0.1.0"
+dependencies = [
+ "barnhouse-domain",
+]
+
+[[package]]
 name = "barnhouse-database"
 version = "0.1.0"
 dependencies = [

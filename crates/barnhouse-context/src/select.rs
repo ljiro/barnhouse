@@ -1,0 +1,330 @@
+//! Candidate merging, de-duplication and budget-bounded selection.
+
+use std::collections::BTreeMap;
+
+use barnhouse_domain::context::{Exclusion, ItemKind, ScoreBreakdown, ScoreWeights};
+
+/// Where a code candidate points (for de-duplication).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Location {
+    pub repository: String,
+    pub path: String,
+    pub lines: Option<(u32, u32)>,
+}
+
+/// A scored candidate. `T` carries the payload (evidence, memory, ...).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate<T> {
+    pub key: String,
+    pub kind: ItemKind,
+    pub features: ScoreBreakdown,
+    pub mandatory: bool,
+    pub reasons: Vec<String>,
+    pub matched_terms: Vec<String>,
+    pub location: Option<Location>,
+    pub estimated_tokens: u32,
+    pub payload: T,
+}
+
+impl<T> Candidate<T> {
+    /// Merge another sighting of the same key: keep the strongest features,
+    /// union reasons and matched terms.
+    pub fn merge(&mut self, other: Candidate<T>) {
+        let f = &mut self.features;
+        let o = other.features;
+        f.relevance = f.relevance.max(o.relevance);
+        f.dependency_proximity = f.dependency_proximity.max(o.dependency_proximity);
+        f.freshness = f.freshness.max(o.freshness);
+        f.memory_relevance = f.memory_relevance.max(o.memory_relevance);
+        f.source_confidence = f.source_confidence.max(o.source_confidence);
+        self.mandatory |= other.mandatory;
+        for r in other.reasons {
+            if !self.reasons.contains(&r) {
+                self.reasons.push(r);
+            }
+        }
+        for t in other.matched_terms {
+            if !self.matched_terms.contains(&t) {
+                self.matched_terms.push(t);
+            }
+        }
+    }
+}
+
+/// Result of [`select`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Selection<T> {
+    /// Included, in rank order, with weighted scores.
+    pub included: Vec<Candidate<T>>,
+    /// All exclusions, highest score first.
+    pub excluded: Vec<Exclusion>,
+    pub estimated_tokens: u32,
+    /// Mandatory items alone exceeded the budget.
+    pub mandatory_over_budget: bool,
+}
+
+fn contains(outer: (u32, u32), inner: (u32, u32)) -> bool {
+    outer.0 <= inner.0 && inner.1 <= outer.1 && outer != inner
+}
+
+/// Merge candidates by key, rank by weighted score (mandatory first, ties by
+/// key for determinism), drop duplicates, and fill the budget.
+///
+/// De-duplication: a file candidate is covered when a symbol from the same
+/// file is included; a symbol nested inside an included symbol of the same
+/// file is covered by it. Mandatory candidates are always included, even
+/// over budget (reported via `mandatory_over_budget`).
+pub fn select<T>(
+    candidates: Vec<Candidate<T>>,
+    weights: &ScoreWeights,
+    budget: u32,
+) -> Selection<T> {
+    let mut merged: BTreeMap<String, Candidate<T>> = BTreeMap::new();
+    for c in candidates {
+        match merged.get_mut(&c.key) {
+            Some(existing) => existing.merge(c),
+            None => {
+                merged.insert(c.key.clone(), c);
+            }
+        }
+    }
+    let mut ranked: Vec<Candidate<T>> = merged
+        .into_values()
+        .map(|mut c| {
+            c.features = c.features.weighted(weights);
+            c
+        })
+        .collect();
+    ranked.sort_by(|a, b| {
+        b.mandatory
+            .cmp(&a.mandatory)
+            .then(b.features.total.total_cmp(&a.features.total))
+            // Symbols before files at equal score: they are more specific.
+            .then((a.kind == ItemKind::File).cmp(&(b.kind == ItemKind::File)))
+            .then(a.key.cmp(&b.key))
+    });
+
+    let mut included: Vec<Candidate<T>> = Vec::new();
+    let mut excluded = Vec::new();
+    let mut used = 0u32;
+    let mut mandatory_over_budget = false;
+    let mut deferred_files: Vec<Candidate<T>> = Vec::new();
+
+    for c in ranked {
+        // Files are decided after symbols so symbol coverage is known.
+        if c.kind == ItemKind::File && !c.mandatory {
+            deferred_files.push(c);
+            continue;
+        }
+        if let Some(cover) = covering_symbol(&included, &c) {
+            excluded.push(exclusion(&c, format!("duplicate: covered by {cover}")));
+            continue;
+        }
+        if c.mandatory || used.saturating_add(c.estimated_tokens) <= budget {
+            used = used.saturating_add(c.estimated_tokens);
+            if used > budget {
+                mandatory_over_budget = true;
+            }
+            included.push(c);
+        } else {
+            excluded.push(exclusion(&c, "budget".to_owned()));
+        }
+    }
+    for c in deferred_files {
+        let covered = c.location.as_ref().and_then(|loc| {
+            included.iter().find(|i| {
+                i.kind == ItemKind::Symbol
+                    && i.location
+                        .as_ref()
+                        .is_some_and(|l| l.repository == loc.repository && l.path == loc.path)
+            })
+        });
+        if let Some(cover) = covered {
+            excluded.push(exclusion(
+                &c,
+                format!("duplicate: covered by {}", cover.key),
+            ));
+        } else if used.saturating_add(c.estimated_tokens) <= budget {
+            used = used.saturating_add(c.estimated_tokens);
+            included.push(c);
+        } else {
+            excluded.push(exclusion(&c, "budget".to_owned()));
+        }
+    }
+    included.sort_by(|a, b| {
+        b.mandatory
+            .cmp(&a.mandatory)
+            .then(b.features.total.total_cmp(&a.features.total))
+            .then(a.key.cmp(&b.key))
+    });
+    excluded.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.key.cmp(&b.key)));
+    Selection {
+        included,
+        excluded,
+        estimated_tokens: used,
+        mandatory_over_budget,
+    }
+}
+
+fn covering_symbol<'a, T>(included: &'a [Candidate<T>], c: &Candidate<T>) -> Option<&'a str> {
+    let loc = c.location.as_ref()?;
+    let lines = loc.lines?;
+    included
+        .iter()
+        .find(|i| {
+            i.kind == ItemKind::Symbol
+                && i.location.as_ref().is_some_and(|l| {
+                    l.repository == loc.repository
+                        && l.path == loc.path
+                        && l.lines
+                            .is_some_and(|outer| contains(outer, lines) || outer == lines)
+                })
+        })
+        .map(|i| i.key.as_str())
+}
+
+fn exclusion<T>(c: &Candidate<T>, reason: String) -> Exclusion {
+    Exclusion {
+        key: c.key.clone(),
+        kind: c.kind,
+        reason,
+        estimated_tokens: c.estimated_tokens,
+        score: c.features.total,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const W: ScoreWeights = ScoreWeights {
+        relevance: 0.30,
+        dependency_proximity: 0.25,
+        freshness: 0.20,
+        memory_relevance: 0.15,
+        source_confidence: 0.10,
+    };
+
+    fn cand(
+        key: &str,
+        kind: ItemKind,
+        relevance: f64,
+        tokens: u32,
+        loc: Option<(&str, Option<(u32, u32)>)>,
+    ) -> Candidate<()> {
+        Candidate {
+            key: key.into(),
+            kind,
+            features: ScoreBreakdown {
+                relevance,
+                dependency_proximity: 1.0,
+                freshness: 1.0,
+                ..ScoreBreakdown::default()
+            },
+            mandatory: false,
+            reasons: vec![format!("hit {key}")],
+            matched_terms: vec![],
+            location: loc.map(|(path, lines)| Location {
+                repository: "r".into(),
+                path: path.into(),
+                lines,
+            }),
+            estimated_tokens: tokens,
+            payload: (),
+        }
+    }
+
+    fn keys(s: &Selection<()>) -> Vec<&str> {
+        s.included.iter().map(|c| c.key.as_str()).collect()
+    }
+
+    #[test]
+    fn ranks_and_fills_budget_deterministically() {
+        let cs = vec![
+            cand(
+                "symbol:b",
+                ItemKind::Symbol,
+                0.5,
+                40,
+                Some(("b.ts", Some((1, 5)))),
+            ),
+            cand(
+                "symbol:a",
+                ItemKind::Symbol,
+                0.9,
+                40,
+                Some(("a.ts", Some((1, 5)))),
+            ),
+            cand(
+                "symbol:c",
+                ItemKind::Symbol,
+                0.7,
+                40,
+                Some(("c.ts", Some((1, 5)))),
+            ),
+        ];
+        let s = select(cs.clone(), &W, 85);
+        assert_eq!(keys(&s), vec!["symbol:a", "symbol:c"]);
+        assert_eq!(s.estimated_tokens, 80);
+        assert_eq!(s.excluded.len(), 1);
+        assert_eq!(s.excluded[0].reason, "budget");
+        assert_eq!(select(cs, &W, 85), s, "deterministic");
+    }
+
+    #[test]
+    fn merges_repeated_candidates() {
+        let mut a1 = cand("symbol:a", ItemKind::Symbol, 0.4, 10, None);
+        a1.matched_terms = vec!["user".into()];
+        let mut a2 = cand("symbol:a", ItemKind::Symbol, 0.8, 10, None);
+        a2.matched_terms = vec!["service".into()];
+        a2.reasons = vec!["second".into()];
+        let s = select(vec![a1, a2], &W, 100);
+        assert_eq!(s.included.len(), 1);
+        let c = &s.included[0];
+        assert_eq!(c.features.relevance, 0.8);
+        assert_eq!(c.matched_terms, vec!["user", "service"]);
+        assert_eq!(c.reasons.len(), 2);
+    }
+
+    #[test]
+    fn deduplicates_files_and_nested_symbols() {
+        let cs = vec![
+            cand(
+                "symbol:Class",
+                ItemKind::Symbol,
+                0.9,
+                50,
+                Some(("a.ts", Some((1, 30)))),
+            ),
+            cand(
+                "symbol:Class.method",
+                ItemKind::Symbol,
+                0.8,
+                20,
+                Some(("a.ts", Some((5, 10)))),
+            ),
+            cand("file:a.ts", ItemKind::File, 0.95, 10, Some(("a.ts", None))),
+            cand("file:b.ts", ItemKind::File, 0.6, 10, Some(("b.ts", None))),
+        ];
+        let s = select(cs, &W, 1000);
+        assert_eq!(keys(&s), vec!["symbol:Class", "file:b.ts"]);
+        let reasons: Vec<&str> = s.excluded.iter().map(|e| e.reason.as_str()).collect();
+        assert!(
+            reasons
+                .iter()
+                .all(|r| r.starts_with("duplicate: covered by symbol:Class")),
+            "{reasons:?}"
+        );
+    }
+
+    #[test]
+    fn mandatory_items_survive_the_budget() {
+        let mut must = cand("memory:constraint", ItemKind::Memory, 0.1, 80, None);
+        must.mandatory = true;
+        let cs = vec![must, cand("symbol:x", ItemKind::Symbol, 1.0, 30, None)];
+        let s = select(cs, &W, 50);
+        assert_eq!(keys(&s), vec!["memory:constraint"]);
+        assert!(s.mandatory_over_budget);
+        assert_eq!(s.excluded[0].key, "symbol:x");
+    }
+}
