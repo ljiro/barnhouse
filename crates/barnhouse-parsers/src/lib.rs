@@ -16,8 +16,9 @@ pub use detect::detect_language;
 
 /// Identifies the extractor and grammar versions. Stored with every parsed
 /// file; when it changes, previously parsed files are re-parsed.
-/// Update when bumping a grammar crate or changing extraction output.
-pub const PARSER_VERSION: &str = "ecma-3+ts-0.23.2+js-0.25.0";
+/// Update when bumping a grammar crate or changing extraction output or what
+/// is persisted from it (ecma-4: HTTP client calls are now stored).
+pub const PARSER_VERSION: &str = "ecma-4+ts-0.23.2+js-0.25.0";
 
 /// Maximum characters kept for a symbol signature.
 pub const MAX_SIGNATURE_CHARS: usize = 200;
