@@ -4,6 +4,7 @@
 //!   relative-import resolution (pure functions).
 //! - [`native`]: the native Barnhouse index as a `KnowledgeBackend`.
 
+mod excerpt;
 pub mod native;
 pub mod resolve;
 

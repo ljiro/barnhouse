@@ -43,7 +43,7 @@ fn store_err(e: StoreError) -> BackendError {
     BackendError::Backend(e.to_string())
 }
 
-fn truncate(text: String) -> String {
+pub(crate) fn truncate(text: String) -> String {
     if text.chars().count() <= MAX_SUMMARY_CHARS {
         text
     } else {
@@ -62,7 +62,7 @@ fn parse_cursor(cursor: Option<&str>) -> BackendResult<u32> {
     }
 }
 
-fn check(cancel: &CancelToken) -> BackendResult<()> {
+pub(crate) fn check(cancel: &CancelToken) -> BackendResult<()> {
     if cancel.is_cancelled() {
         Err(BackendError::Cancelled)
     } else {
@@ -636,22 +636,9 @@ impl<S: IndexStore + SearchStore, G: GitInspector> SnippetSource for NativeBacke
             NodeRef::External { .. } => return Ok(None),
         };
         let repo = self.repository(&evidence.repository_id)?;
-        let scope = barnhouse_workspace::PathScope::new(&repo.root)
-            .map_err(|e| BackendError::Backend(e.to_string()))?;
-        let abs = scope
-            .resolve(&path)
-            .map_err(|e| BackendError::InvalidRequest(e.to_string()))?;
-        let meta = match std::fs::metadata(&abs) {
-            Ok(m) if m.is_file() => m,
-            _ => return Ok(None),
+        let Some(excerpt) = crate::excerpt::read(&repo.root, &path, range, max_lines)? else {
+            return Ok(None);
         };
-        if meta.len() > MAX_SNIPPET_FILE_BYTES {
-            return Err(BackendError::InvalidRequest(format!(
-                "{path} is larger than {MAX_SNIPPET_FILE_BYTES} bytes"
-            )));
-        }
-        let bytes =
-            std::fs::read(&abs).map_err(|e| BackendError::Backend(format!("{path}: {e}")))?;
         check(cancel)?;
         let indexed_hash = self
             .store
@@ -660,18 +647,10 @@ impl<S: IndexStore + SearchStore, G: GitInspector> SnippetSource for NativeBacke
             .into_iter()
             .find(|f| f.path == path)
             .map(|f| f.content_hash);
-        let matches_index = indexed_hash.as_deref() == Some(blake3::hash(&bytes).to_hex().as_str());
-
-        let text = String::from_utf8_lossy(&bytes);
-        let lines: Vec<&str> = text.lines().collect();
-        let (start, end) =
-            range.unwrap_or((1, u32::try_from(lines.len()).unwrap_or(u32::MAX).max(1)));
-        let end = end.max(start).min(start.saturating_add(max_lines - 1));
-        let from = (start.max(1) - 1) as usize;
-        let to = (end as usize).min(lines.len());
-        let excerpt = lines.get(from..to).unwrap_or_default().join("\n");
+        let matches_index =
+            indexed_hash.as_deref() == Some(blake3::hash(&excerpt.bytes).to_hex().as_str());
         let mut evidence = evidence;
-        evidence.lines = Some((start.max(1), (to as u32).max(start.max(1))));
+        evidence.lines = Some(excerpt.lines);
         if !matches_index {
             evidence.freshness = EvidenceFreshness::Dirty;
             evidence.summary = truncate(format!(
@@ -679,7 +658,7 @@ impl<S: IndexStore + SearchStore, G: GitInspector> SnippetSource for NativeBacke
                 evidence.summary
             ));
         }
-        Ok(Some((evidence, excerpt)))
+        Ok(Some((evidence, excerpt.text)))
     }
 }
 
