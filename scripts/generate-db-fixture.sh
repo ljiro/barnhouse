@@ -37,6 +37,10 @@ if "$bin" memory --help >/dev/null 2>&1; then
     "$bin" memory propose -q --type known_bug --title "find returns undefined" \
       --content "UserService.find always returns undefined." --repo backend)
 fi
+# A stored context packet (schema v6+).
+if "$bin" context --help >/dev/null 2>&1; then
+  (cd "$work/ws" && "$bin" context compile -q "Fix UserService.find for missing users" --budget 1500)
+fi
 
 db="$work/ws/.barnhouse/state/barnhouse.db"
 root="$(cd "$work/ws" && pwd -P)"

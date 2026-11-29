@@ -360,6 +360,18 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                     .any(|s| s.symbol.as_deref() == Some("User"))
             }));
         }
+        // Context packets (schema v6+) are stored without source snippets.
+        if from >= 6 {
+            let (n, with_text): (i64, i64) = store
+                .conn
+                .query_row(
+                    "SELECT COUNT(*), SUM(instr(packet_json, 'return undefined') > 0) FROM context_packets",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!((n, with_text), (1, 0), "{}", fixture.display());
+        }
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,
