@@ -6,6 +6,7 @@ pub mod doctor;
 pub mod error;
 pub mod index;
 pub mod knowledge;
+pub mod memory;
 pub mod repository;
 pub mod workspace;
 
@@ -19,6 +20,10 @@ pub use index::{
 pub use knowledge::{
     BackendStatus, EvidencePage, KnowledgeService, LocalKnowledgeService, NodeTarget,
     SearchRequest, SearchTarget, TraceReport, parse_target,
+};
+pub use memory::{
+    LocalMemoryService, MemoryChanges, MemoryDetail, MemoryList, MemoryOutcome, MemoryService,
+    StaleMemory, VerificationReport, build_scope, parse_source,
 };
 pub use repository::{
     LocalRepositoryService, RegisterRepository, RegisteredRepository, RepositoryService,
