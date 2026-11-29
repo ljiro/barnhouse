@@ -22,7 +22,7 @@ Rules for every contract:
 | `IndexStore` | Stable | `SqliteStore` | begin → write_entries* → complete \| abandon. Current snapshot switches atomically only after consistency checks; baseline includes interrupted work |
 | `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect. Never modifies repositories; credentials redacted |
 | `StoreProvider` | Stable (to be split) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
-| `SearchStore` | Planned | `SqliteStore` | Minimal FTS5 symbol/path queries restricted to current snapshots (backs `NativeBackend`) |
+| `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files and imports — always restricted to current snapshots |
 | `MemoryStore` | Planned | `SqliteStore` | Versioned records; supersession; approved records immutable except via explicit supersede |
 | `SessionStore` | Planned | `SqliteStore` | Agent clients, sessions, tasks, checkpoints, events |
 
@@ -31,7 +31,8 @@ into per-subsystem providers so services depend only on what they use.
 
 ## Knowledge backends
 
-`barnhouse-domain::knowledge` — **Stable (interface)**; no implementations yet.
+`barnhouse-domain::knowledge` — **Stable**. Implementations: `NativeBackend`
+(`barnhouse-knowledge`, tested against the contract check).
 
 | Element | Contract |
 |---|---|
@@ -45,7 +46,17 @@ into per-subsystem providers so services depend only on what they use.
 | Bounds | Page size ≤ 200, trace depth ≤ 15, summary ≤ 500 chars, repository-relative path prefixes only |
 | Errors | `unavailable`, `unsupported`, `not_indexed`, `invalid_request`, `timeout`, `cancelled`, `contract` (external API drift), `backend` |
 
-Planned implementations: `NativeBackend` (Phase 2), codebase-memory-mcp adapter
+### NativeBackend capabilities
+
+| Capability | Languages | Notes |
+|---|---|---|
+| `symbol_search`, `symbol_lookup` | TypeScript, JavaScript | Trigram FTS5 over name, qualified name, signature; exact names first |
+| `file_search` | all | Trigram FTS5 over paths |
+| `dependency_trace`, `impact_analysis` | TypeScript, JavaScript | File-level `IMPORTS`; relative imports resolved within one repository (derived); package imports as external nodes (observed); path aliases not resolved |
+| `index_coverage` | all | Gaps from file status (unsupported, large, binary, parse errors, not in snapshot) |
+
+Evidence from the native backend carries `SourceState::Snapshot` and live
+freshness (`classify_index_freshness`). Planned: codebase-memory-mcp adapter
 (Phase 5, optional, read-only allowlist, user-installed binary).
 
 ## Application services (`barnhouse-application`)
@@ -57,7 +68,7 @@ Planned implementations: `NativeBackend` (Phase 2), codebase-memory-mcp adapter
 | `IndexService` | Stable | `index(request, cancel, progress)`, `status(repos)` |
 | `doctor` | Stable | Composes read-only checks from all services |
 | `DatabaseService` | Stage 1 | `backup(destination)`, `restore(source)` |
-| `KnowledgeRouter` | Planned | Routes search/lookup/trace/impact/changes to backends via `select_backend`; records which backend produced each item |
+| `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`; routes per capability via `select_backend`, names the answering backend, surfaces caveats and freshness warnings |
 | `MemoryService` | Planned | `search`, `get`, `propose`, `approve`, `update`, `supersede` |
 | `ContextService` | Planned | `compile(request) → ContextPacket`, `expand`, `explain`, `feedback` |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |

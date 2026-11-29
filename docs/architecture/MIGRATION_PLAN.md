@@ -46,7 +46,7 @@ migration lands):
 
 | Adds | Phase |
 |---|---|
-| `file_api_calls`, symbol heritage persistence, `symbols_fts`, `files_path_fts` | 2 (native backend) |
+| **Landed as 0004:** `file_api_calls`, `symbols_fts`, `files_path_fts` (trigram, external content, triggers, rebuilt from existing rows). Heritage was already stored in `symbols.metadata_json` | 2 (native backend) |
 | `memories`, `memory_sources`, `contracts` (+ FTS) | 3 (memory) |
 | `context_packets`, `retrieval_events`, `context_feedback` | 4 (context) |
 | `backend_bindings` (repository ↔ external backend ref) | 5 (adapter) |

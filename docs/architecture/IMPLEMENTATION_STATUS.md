@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-11-28 · 205 tests passing.
+Last updated: 2026-11-29 · 235 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -15,7 +15,7 @@ Last updated: 2026-11-28 · 205 tests passing.
 | File discovery: gitignore, configured ignores, no symlinks, no nested repos, secret exclusion | Implemented | `index` |
 | BLAKE3 hashing; incremental, cancellable, resumable snapshots; atomic switch | Implemented | `index [--full]`, Ctrl-C |
 | TS/TSX/JS/JSX symbols, imports, exports; heuristic endpoints | Implemented | `index` |
-| Class/interface heritage, HTTP client calls | Extracted; **not yet persisted** (graph/search stage) | — |
+| Class/interface heritage, HTTP client calls | Extracted and stored (heritage in symbol metadata; calls in `file_api_calls`) | `index` |
 | Coverage, parse errors, freshness (fresh/stale/dirty/never) | Implemented | `index status` |
 | Python, Go, Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
 | File watching | Not started (`watch_files` warns) | — |
@@ -24,8 +24,10 @@ Last updated: 2026-11-28 · 205 tests passing.
 
 | Capability | Status |
 |---|---|
-| `KnowledgeBackend` interface, capabilities as data, normalized evidence, contract check, backend selection | Implemented (types and pure functions; tested with fake backends) |
-| Native backend (minimal FTS5 symbol/path search, persisted heritage and HTTP calls) | Planned (Phase 2) |
+| `KnowledgeBackend` interface, capabilities as data, normalized evidence, contract check, backend selection | Implemented |
+| Native backend: TS/JS symbol search and lookup, file search, file-level relative-import trace and impact, coverage gaps | Implemented (`search`, `symbol`, `trace`, `impact`) |
+| Persisted HTTP client calls; trigram FTS5 for symbols and paths | Implemented (migration 0004) |
+| Endpoint ↔ client-call matching | Not started |
 | codebase-memory-mcp adapter (optional, read-only) | Planned (Phase 5) |
 | Native call graphs, extra languages, type resolution, semantic search | **Not planned** — obtained from external backends |
 
@@ -53,7 +55,7 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
-| Migration tested against a committed real database (schema v3) | Implemented | `fixtures/databases/` |
+| Migrations tested against committed real databases (schemas v3, v4) | Implemented | `fixtures/databases/` |
 | Benchmarks | Not started | — |
 
 ## Roadmap (approved phases)
@@ -61,8 +63,8 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | `KnowledgeBackend` interface, documentation | **Done** |
-| 2 | Native backend + minimal search | Next |
-| 3 | Engineering memory engine | Planned |
+| 2 | Native backend + minimal search | **Done** |
+| 3 | Engineering memory engine | Next |
 | 4 | Context compiler, budgets, evaluation harness | Planned |
 | 5 | codebase-memory-mcp adapter (optional) | Planned |
 | 6 | Barnhouse MCP server | Planned |
