@@ -6,6 +6,7 @@
 pub mod cancel;
 pub mod id;
 pub mod redact;
+pub mod secrets;
 pub mod slug;
 pub mod timestamp;
 

@@ -39,6 +39,7 @@ barnhouse-knowledge = { path = "crates/barnhouse-knowledge" }
 # External crates (pinned to compatible minor versions; Cargo.lock pins exact)
 blake3 = "1.8.8"
 ignore = "0.4.35"
+regex = "1.13.2"
 ctrlc = "3.5.3"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
