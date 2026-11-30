@@ -68,7 +68,7 @@ safety) remains in force. The current state is tracked in
 | **C. Engineering Memory** | Decisions, constraints, conventions, contracts, learnings, known bugs, task outcomes; scopes workspace/repository/package/task/session; categories OBSERVED/DERIVED/LEARNED; provenance, versioning, supersession, approval | `memory` (planned) |
 | **D. Context Intelligence** (flagship) | Deterministic task-context packets: candidates, expansion, memory/contract retrieval, freshness, ranking (configurable weights), dedupe, token estimate, budget, explain/expand, feedback, evaluation | `context` (planned) |
 | **E. Change Intelligence** | File/symbol change detection between snapshots and from reported events, signature changes, downstream consumers (marked inferred), stale marking, reindex scheduling, change summaries | `changes` (planned) |
-| **F. Agent Integration** | Agent clients, sessions, versioned lifecycle events, task association, checkpoints, memory proposals, integration health. Only place that knows Claude Code / OpenBot formats (under `integrations/`) | `agent-integration` (planned), `integrations/claude-code` |
+| **F. Agent Integration** | Agent clients, sessions, versioned lifecycle events, task association, checkpoints, memory proposals, integration health. Only place that knows Claude Code / OpenBot formats (under `integrations/`) | `barnhouse-application::agent` and the `barnhouse-claude-code` adapter (implemented, ADR 0010); other agents' adapters planned |
 
 Supporting: `config`, `database`, `observability`, `shared`, `domain`,
 `application`, `mcp` (stdio adapter, implemented), `apps/barnhouse-cli`, later `api`.
@@ -108,7 +108,8 @@ these events; the core never sees agent-specific formats. Events are stored in
   writes are limited to proposals, packets and feedback in the Barnhouse
   database; no shell execution, no filesystem writes. Catalogue in
   `docs/api/MCP_TOOLS.md`.
-- **Hooks**: optional. MCP works without them.
+- **Hooks**: optional and independent of MCP. Claude Code adapter implemented
+  (ADR 0010); other agents can send generic events with `events ingest`.
 - **CLI**: command mode (existing) plus interactive mode (`barnhouse` with no
   arguments) for deterministic exploration — not a coding agent.
 

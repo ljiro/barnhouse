@@ -50,7 +50,7 @@ migration lands):
 | **Landed as 0005:** `memories` (immutable versions by lineage), `memory_sources`, `memories_fts`. `contracts` deferred to the context phase | 3 (memory) |
 | **Landed as 0006:** `context_packets` (no snippets), `context_feedback`. Separate `retrieval_events` were not needed: compile events carry identifiers and counts | 4 (context) |
 | ~~`backend_bindings`~~ — **not needed**: the adapter discovers bindings live by root directory (ADR 0008), so no migration landed in Phase 5 | 5 (adapter) |
-| `agent_clients`, `agent_sessions`, `tasks`, `task_repositories`, `task_dependencies`, `checkpoints`, `file_changes`; FK for `events.task_id` via new column | 7 (sessions) |
+| **Landed as 0007:** `tasks`, `task_repositories`, `task_focus`, `agent_sessions` (client kind/version as columns instead of `agent_clients`), `checkpoints`, `file_changes`. `task_dependencies` and the `events.task_id` FK column were not needed yet | 7 (sessions) |
 
 New FTS tables are populated by the next index run (a parser-version bump
 triggers re-extraction). Until then search reports "not indexed".

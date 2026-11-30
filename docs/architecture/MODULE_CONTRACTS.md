@@ -87,7 +87,7 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `MemoryService` | Stable | `propose`, `update` (new version), `decide` (humans only), `get` (with history), `search` (approved by default), `verify` |
 | `ContextService` | Stable | `compile`, `explain`, `expand`, `feedback` (see ADR 0007); `run_eval` for retrieval evaluation |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
-| `AgentService` | Planned | `register_client`, `session_start/update/end`, `ingest(event)`, `checkpoint` |
+| `AgentService` | Stable | `create_task`, `update_task`, `start_task` (focus), `get_task`, `list_tasks`, `checkpoint`, `recover`, `ingest(AgentEvent)`, `sessions` (ADR 0010) |
 
 The MCP adapter (`barnhouse-mcp`, ADR 0009) calls these services with an
 `ActorKind::Agent` actor and exposes only the operations listed in
@@ -115,7 +115,7 @@ memories, contracts, estimated tokens + estimation method, budget, excluded
 items with reasons, warnings. Deterministic for identical index state and
 request. Ranking weights come from configuration.
 
-## Agent events (Planned)
+## Agent events (Stable; `docs/api/agent-events.md`)
 
 ```json
 { "schema_version": 1, "event_type": "FILES_MODIFIED", "session_id": "…",
@@ -123,5 +123,8 @@ request. Ranking weights come from configuration.
   "payload": { "paths": ["…"] } }
 ```
 
-Unknown `schema_version` or `event_type` is rejected with `invalid_input`.
-Payloads never contain secrets or full transcripts.
+Ingested types: `SESSION_STARTED`, `FILES_MODIFIED`, `SESSION_ENDED`. Task
+changes and checkpoints are made through the services and recorded as audit
+events (`task_created`, `task_updated`, `task_checkpointed`). Unknown
+`schema_version`, `event_type` or fields are rejected with `invalid_input`.
+Payloads carry labels and paths only.

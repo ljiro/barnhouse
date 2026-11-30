@@ -20,7 +20,9 @@ your source code.
 > [codebase-memory-mcp](docs/integrations/codebase-memory.md) installation for
 > other languages and call graphs. Coding agents connect through the
 > [MCP server](docs/api/MCP_TOOLS.md) (`barnhouse mcp serve`, stdio), where they
-> can propose memories but never approve them. Sessions and hooks are planned.
+> can propose memories but never approve them. Tasks, checkpoints and optional
+> [Claude Code hooks](docs/integrations/claude-code.md) carry work across
+> compaction and new sessions.
 > See [implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) and the
 > [target architecture](docs/architecture/TARGET_ARCHITECTURE.md).
 
@@ -56,6 +58,9 @@ barnhouse memory search tokens
 barnhouse context compile "Add pagination to the users API" --budget 4000
 barnhouse backends
 barnhouse mcp serve            # for agents: MCP over stdio
+barnhouse task create "Add pagination" --repo backend --start
+barnhouse task checkpoint --summary "Route accepts ?page" --next "Add tests"
+barnhouse task recover
 barnhouse workspace status
 barnhouse doctor
 barnhouse db backup ../workspace-backup.db
@@ -74,6 +79,7 @@ Every command supports `--json` (machine-readable output on stdout),
 - [Original specification](docs/BARNHOUSE-SPECIFICATION.md) — partly superseded (see target architecture)
 - [CLI reference](docs/api/cli.md) — commands, JSON envelope, exit codes
 - [MCP server](docs/api/MCP_TOOLS.md) — protocol versions, tools, client setup
+- [Claude Code hooks](docs/integrations/claude-code.md) · [Agent events](docs/api/agent-events.md)
 - [codebase-memory-mcp integration](docs/integrations/codebase-memory.md) — optional external backend
 - [Operations](docs/operations/database.md) — database, migrations, backup
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

@@ -41,6 +41,16 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse context feedback <PACKET> <ITEM_KEY> useful\|irrelevant\|missing [--note]` | Record retrieval feedback (`missing` accepts keys not in the packet) |
 | `barnhouse eval <DATASET.json> [--budget N] [--backends B,...]` | P@5, R@10, MRR, duplicate rate, tokens and latency for packets versus a grep-style baseline. `--backends` overrides `knowledge.backends` for the run (native is appended); the report lists the order and the backends used |
 | `barnhouse backends` | Knowledge backends in priority order: health, version, capabilities and the repositories each has indexed |
+| `barnhouse task create <TITLE>... [--description D] [--repo R]... [--start]` | Record a task; `--start` marks it in progress and focuses it |
+| `barnhouse task list [--status S]... [--all] [--limit N]` | Open, in-progress and blocked tasks by default; `*` marks the focused one |
+| `barnhouse task show [ID]` / `start <ID>` | Details (checkpoints, sessions, changed files; default: focused) / mark in progress and focus |
+| `barnhouse task update <ID> [--title] [--description] [--status S] [--outcome O]` | Closing (`done`, `cancelled`) the focused task clears the focus |
+| `barnhouse task checkpoint [ID] --summary S [--next STEP]...` | Record progress and next steps with the current Git state of the task's repositories |
+| `barnhouse task recover [ID]` | Recovery brief: latest checkpoint, files changed since, Git drift, task memories |
+| `barnhouse session list [--active] [--limit N]` | Agent sessions reported by hooks or `events ingest` |
+| `barnhouse events ingest` | Record one agent event from stdin ([agent-events.md](agent-events.md)) |
+| `barnhouse hooks claude-code run` | Claude Code hook entry point (stdin); always exits 0 ([guide](../integrations/claude-code.md)) |
+| `barnhouse hooks claude-code settings [--program PATH]` | Print hook settings to merge into Claude Code settings; writes nothing |
 | `barnhouse mcp serve [--agent NAME]` | MCP server over stdio for coding agents (no network listener). Callers are recorded as agents: they can propose memories and record packets and feedback, never approve. See [MCP_TOOLS.md](MCP_TOOLS.md) |
 | `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records; `backend.codebase_memory` when enabled, warning only). |
 | `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |

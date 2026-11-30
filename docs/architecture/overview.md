@@ -19,6 +19,7 @@ organization boundaries, not processes. See the
 | `barnhouse-knowledge` | infrastructure | Knowledge backends: TS/JS import resolution, `NativeBackend` (the native index behind `KnowledgeBackend`) and the optional read-only `CbmBackend` (the user's codebase-memory-mcp, run as a subprocess) |
 | `barnhouse-observability` | infrastructure | `tracing` subscriber setup (stderr only) |
 | `barnhouse-application` | application | `WorkspaceService`, `RepositoryService`, `IndexService`, `KnowledgeService`, `DatabaseService`, `doctor` composition |
+| `barnhouse-claude-code` | adapter | Claude Code hooks: hook input → `AgentEvent`, SessionStart output, printed settings (ADR 0010) |
 | `barnhouse-mcp` | adapter | MCP server over stdio: JSON-RPC framing, tool catalogue, dispatch to application services (ADR 0009) |
 | `apps/barnhouse-cli` | adapter | `barnhouse` binary: argument parsing and rendering only; `mcp serve` runs `barnhouse-mcp` |
 

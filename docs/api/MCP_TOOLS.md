@@ -77,6 +77,13 @@ changes repositories, configuration or approved memories.
 | `barnhouse_context_compile` | record | **task**, repositories, token_budget, seeds, include_code / include_memories / include_dependencies (true), task_ref, session_ref, agent_role | Markdown packet; `structuredContent`: packet id, tokens, item keys, warnings |
 | `barnhouse_context_expand` | record | **packet_id**, extra_tokens | expanded packet (as compile) plus `added` keys |
 | `barnhouse_context_explain` | read | **packet_id** | scores, reasons, exclusions, feedback |
+| `barnhouse_task_list` | read | statuses (open, in_progress, blocked), limit (50) | `{items, focused_task_id}` |
+| `barnhouse_task_get` | read | task_id (focused) | task with checkpoints, sessions, changed files |
+| `barnhouse_task_create` | record | **title**, description, repositories, start | the task, authored by the agent |
+| `barnhouse_task_start` | record | **task_id** | the task, now in progress and focused |
+| `barnhouse_task_update` | record | **task_id**, title, description, status, outcome | the task |
+| `barnhouse_task_checkpoint` | record | task_id (focused), **summary**, next_steps | the checkpoint with current Git state |
+| `barnhouse_task_recover` | read | task_id (focused) | Markdown recovery brief; `structuredContent`: the full brief |
 | `barnhouse_context_feedback` | record | **packet_id**, **item_key**, **rating** (`useful`, `irrelevant`, `missing`), note | the feedback record, attributed to the agent |
 
 Targets and seeds use the CLI syntax (`repo:path`, `repo:path#Symbol`,
@@ -85,7 +92,8 @@ Memory sources use the `memory propose --source` syntax.
 
 ## Deliberately not exposed
 
-Repository registration and removal, indexing, memory approval and
+Agent sessions (reported by hooks or `barnhouse events ingest`; MCP has
+no access to the client's session id). Repository registration and removal, indexing, memory approval and
 rejection, memory verification, database backup and restore, and
 configuration. They change what Barnhouse trusts or stores wholesale and
 stay with the local human through the CLI. An agent cannot approve its own

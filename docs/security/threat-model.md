@@ -41,6 +41,17 @@ Spec §10 lists the security requirements. Status per requirement:
 | Corrupting the protocol stream | stdout carries only protocol messages (also with `--json`); logs on stderr record tool names and timings, never arguments or results | `refuses_to_start_outside_a_workspace` |
 | Spoofed agent names | Names are labels for attribution, sanitized to `[a-z0-9._-]{1,64}`; they grant nothing | `agent_identity` |
 
+## Sessions, tasks and hooks (Phase 7)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Storing prompts, transcripts or file contents | The hook adapter deserializes only ids, event name, cwd, source/reason, tool name and file path; events have no field for content; unknown event fields are rejected | `file_tools_report_paths_only`, `claude_code_hooks_carry_work_across_compaction` (database scanned for prompt text and transcript path) |
+| Recording paths outside repositories | Paths are canonicalized and mapped to registered repositories; `.git`, `..` and outside paths are ignored | `sessions_attribute_file_changes_to_the_focused_task` |
+| Disrupting the agent | `hooks claude-code run` always exits 0, never blocks, writes only the SessionStart context to stdout; hook context bounded below Claude Code's 10,000-character cap | `hooks_fail_open`, `stays_within_the_limit` |
+| Modifying agent configuration | Settings are printed, never written | `generic_events_and_settings` |
+| Credentials in checkpoints or tasks | Titles, descriptions, outcomes, summaries and next steps are length-bounded and rejected when credential-shaped | `task_input_is_validated`, `text_checks` |
+| Hook commands run with the user's permissions | Exec-form settings (no shell); Barnhouse runs no commands from hook input | `outputs` |
+
 ## Memory safety
 
 - Credential-like text (keys, tokens, JWTs, credential assignments, URLs with
