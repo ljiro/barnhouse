@@ -13,8 +13,8 @@ use std::time::Duration;
 use barnhouse_config::{Config, KNOWN_BACKENDS};
 use barnhouse_domain::Language;
 use barnhouse_domain::knowledge::{
-    BackendError, BackendResult, Capability, EvidenceItem, KnowledgeBackend, Page, RepositoryRef,
-    SymbolQuery,
+    BackendError, BackendHealth, BackendResult, Capability, EvidenceItem, KnowledgeBackend, Page,
+    RepositoryRef, SymbolQuery,
 };
 use barnhouse_domain::ports::{GitInspector, IndexStore, SearchStore};
 use barnhouse_domain::repository::RepositoryId;
@@ -27,6 +27,7 @@ use barnhouse_workspace::WorkspaceLayout;
 use crate::error::{AppError, AppResult};
 use crate::knowledge::{backend_error, repo_id};
 use crate::repository::resolve_entry_path;
+use crate::workspace::{Check, CheckStatus};
 
 /// Every configured backend, in priority order.
 pub(crate) struct Backends<'a, S, G> {
@@ -34,6 +35,60 @@ pub(crate) struct Backends<'a, S, G> {
     cbm: Option<CbmBackend<CliTransport>>,
     order: Vec<String>,
     repositories: Vec<RepositoryRef>,
+}
+
+/// Doctor check for the optional codebase-memory-mcp backend; `None` when
+/// it is not enabled. An unusable backend is a warning: native still works.
+pub(crate) fn codebase_memory_check(cfg: &Config, layout: &WorkspaceLayout) -> Option<Check> {
+    if !cfg.backend_order().iter().any(|b| b == CBM_BACKEND_ID) {
+        return None;
+    }
+    let settings = cfg
+        .knowledge
+        .as_ref()
+        .map(|k| k.codebase_memory.clone())
+        .unwrap_or_default();
+    let repositories: Vec<RepositoryRef> = cfg
+        .repositories
+        .iter()
+        .filter_map(|e| {
+            Some(RepositoryRef {
+                id: repo_id(&e.id).ok()?,
+                root: resolve_entry_path(layout, e),
+            })
+        })
+        .collect();
+    let backend = CbmBackend::new(
+        CliTransport::new(
+            &settings.command,
+            Duration::from_secs(u64::from(settings.timeout_seconds)),
+        ),
+        repositories.clone(),
+    );
+    let (status, detail) = match backend.health() {
+        BackendHealth::Unavailable(reason) => (CheckStatus::Warn, reason),
+        BackendHealth::Degraded(reason) => (CheckStatus::Warn, reason),
+        BackendHealth::Available => {
+            let bound: Vec<String> = repositories
+                .iter()
+                .filter(|r| backend.binding(r).ok().flatten().is_some())
+                .map(|r| r.id.to_string())
+                .collect();
+            (
+                CheckStatus::Pass,
+                format!(
+                    "codebase-memory-mcp {} indexes {}",
+                    backend.descriptor().version,
+                    bound.join(", ")
+                ),
+            )
+        }
+    };
+    Some(Check {
+        id: "backend.codebase_memory".into(),
+        status,
+        detail,
+    })
 }
 
 /// Parse a `--backends a,b` override.

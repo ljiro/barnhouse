@@ -259,6 +259,17 @@ fn codebase_memory_serves_its_repositories_and_native_the_rest() {
         .assert()
         .code(2);
 
+    let doctor = json(barnhouse(&root).arg("doctor"), 0);
+    let check = doctor["data"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "backend.codebase_memory")
+        .unwrap()
+        .clone();
+    assert_eq!(check["status"], "pass", "{check}");
+    assert!(check["detail"].as_str().unwrap().contains("pysvc"));
+
     // Only read-only tools were ever run.
     let log = fs::read_to_string(exe.parent().unwrap().join("tools.log")).unwrap();
     for tool in log.lines() {
@@ -275,4 +286,13 @@ fn a_missing_executable_leaves_native_working() {
     let v = json(barnhouse(&root).args(["search", "chargeInvoice"]), 0);
     assert_eq!(v["data"]["backend"], "native");
     assert_eq!(v["data"]["items"][0]["repository_id"], "backend");
+    // Optional backend: a warning, not an unhealthy workspace.
+    let doctor = json(barnhouse(&root).arg("doctor"), 0);
+    assert!(
+        doctor["data"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == "backend.codebase_memory" && c["status"] == "warn")
+    );
 }

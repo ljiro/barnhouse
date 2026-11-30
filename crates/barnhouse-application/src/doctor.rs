@@ -16,6 +16,11 @@ pub fn doctor(
         for check in repositories.checks(layout) {
             report.add(check);
         }
+        if let Ok(cfg) = workspace.config(layout)
+            && let Some(check) = crate::backends::codebase_memory_check(&cfg, layout)
+        {
+            report.add(check);
+        }
     }
     report
 }
