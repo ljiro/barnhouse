@@ -165,7 +165,16 @@ fn parses_targets() {
         (r, t),
         (None, NodeTarget::Symbol("UserService.find".into()))
     );
-    for bad in ["", "backend:", "backend#", "Bad Repo:x.ts"] {
+    for bad in [
+        "",
+        "backend:",
+        "backend#",
+        "Bad Repo:x.ts",
+        "backend:../x.ts",
+        "backend:src/../../x.ts#A",
+        "backend:/etc/passwd",
+        "backend:src\\..\\x.ts",
+    ] {
         assert_eq!(
             parse_target(bad).unwrap_err().kind(),
             ErrorKind::InvalidInput,

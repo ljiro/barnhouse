@@ -146,6 +146,15 @@ pub fn parse_target(raw: &str) -> AppResult<(Option<RepositoryId>, NodeTarget)> 
         None => (raw, None),
     };
     match head.split_once(':') {
+        Some((_, path))
+            if path.starts_with('/')
+                || path.contains(['\\', '\0'])
+                || path.split('/').any(|s| s == "..") =>
+        {
+            Err(AppError::InvalidInput(format!(
+                "`{raw}`: the path must be repository-relative, without `..`"
+            )))
+        }
         Some((repo, path)) if !path.is_empty() => Ok((
             Some(repo_id(repo)?),
             NodeTarget::InFile {
