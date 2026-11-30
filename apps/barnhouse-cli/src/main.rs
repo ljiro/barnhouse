@@ -1,6 +1,7 @@
 //! `barnhouse` CLI entry point. This adapter parses arguments, calls
 //! application services and renders results; it contains no business logic.
 
+mod agent_commands;
 mod cli;
 mod commands;
 mod context_commands;
@@ -26,8 +27,12 @@ fn main() -> ExitCode {
     };
     barnhouse_observability::init(verbosity, log_format);
 
-    // stdout carries only protocol messages while serving MCP.
-    let mcp = matches!(cli.command, cli::Command::Mcp(_));
+    // stdout carries only protocol messages while serving MCP or a hook.
+    let mcp = matches!(
+        cli.command,
+        cli::Command::Mcp(_)
+            | cli::Command::Hooks(cli::HooksCommand::ClaudeCode(cli::ClaudeCodeCommand::Run))
+    );
     let out = Output::new(cli.global.json && !mcp, cli.global.quiet);
     match commands::run(&cli, &out) {
         Ok(code) => code.into(),

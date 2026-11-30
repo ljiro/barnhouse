@@ -345,7 +345,7 @@ fn current_dir() -> AppResult<PathBuf> {
 
 /// Locate the workspace: explicit `--workspace` (must be initialized), or
 /// discovery upward from the current directory.
-fn locate(cli: &Cli) -> AppResult<WorkspaceLayout> {
+pub(crate) fn locate(cli: &Cli) -> AppResult<WorkspaceLayout> {
     match &cli.global.workspace {
         Some(path) => Ok(WorkspaceLayout::open_existing(path)?),
         None => Ok(WorkspaceLayout::discover(&current_dir()?)?),
@@ -694,6 +694,25 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             barnhouse_mcp::serve(&mut server, stdin, std::io::stdout().lock())
                 .map_err(|e| AppError::Internal(format!("MCP transport: {e}")))?;
             Ok(Exit::Success)
+        }
+
+        Command::Task(cmd) => {
+            let layout = locate(cli)?;
+            crate::agent_commands::task(cmd, &layout, out)
+        }
+
+        Command::Session(cmd) => {
+            let layout = locate(cli)?;
+            crate::agent_commands::session(cmd, &layout, out)
+        }
+
+        Command::Events(crate::cli::EventsCommand::Ingest) => {
+            let layout = locate(cli)?;
+            crate::agent_commands::ingest(&layout, out)
+        }
+
+        Command::Hooks(crate::cli::HooksCommand::ClaudeCode(cmd)) => {
+            crate::agent_commands::claude_code(cmd, cli.global.workspace.as_deref(), out)
         }
 
         Command::Memory(cmd) => {

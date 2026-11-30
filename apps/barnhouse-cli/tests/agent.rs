@@ -1,0 +1,238 @@
+//! Tasks, checkpoints and the Claude Code hooks adapter, end to end through
+//! the real binary.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command as StdCommand;
+
+use assert_cmd::Command;
+use serde_json::{Value, json};
+
+fn barnhouse(cwd: &Path) -> Command {
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
+    cmd.current_dir(cwd)
+        .env_remove("BARNHOUSE_WORKSPACE")
+        .env_remove("BARNHOUSE_LOG");
+    cmd
+}
+
+fn json_out(cmd: &mut Command) -> Value {
+    let out = cmd
+        .arg("--json")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    serde_json::from_slice::<Value>(&out).unwrap()["data"].clone()
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = StdCommand::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+fn workspace() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir(&root).unwrap();
+    barnhouse(&root)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    let repo = root.join("api");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(repo.join("src/users.ts"), "export const users = 1;\n").unwrap();
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "init"]);
+    barnhouse(&root)
+        .args(["repo", "add", "api", "-q"])
+        .assert()
+        .success();
+    (tmp, root)
+}
+
+/// Run the hook as Claude Code would: input on stdin, from the project dir.
+fn hook(root: &Path, input: &str) -> (String, String, i32) {
+    let out = barnhouse(&root.join("api"))
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(input)
+        .output()
+        .unwrap();
+    (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+        out.status.code().unwrap(),
+    )
+}
+
+#[test]
+fn claude_code_hooks_carry_work_across_compaction() {
+    let (_tmp, root) = workspace();
+    let task = json_out(barnhouse(&root).args([
+        "task",
+        "create",
+        "Add",
+        "pagination",
+        "--repo",
+        "api",
+        "--start",
+    ]));
+    assert_eq!(task["status"], "in_progress");
+
+    let secret_prompt = "my password is hunter2";
+    let file = root.join("api/src/users.ts");
+    let start = json!({
+        "session_id": "sess-1", "transcript_path": "/home/u/.claude/projects/x.jsonl",
+        "cwd": root.join("api"), "permission_mode": "default",
+        "hook_event_name": "SessionStart", "source": "startup",
+    });
+    let (stdout, _, code) = hook(&root, &start.to_string());
+    assert_eq!(code, 0);
+    let ctx: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(ctx["hookSpecificOutput"]["hookEventName"], "SessionStart");
+    assert!(
+        ctx["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .contains("# Barnhouse task: Add pagination")
+    );
+
+    for input in [
+        json!({ "session_id": "sess-1", "cwd": root.join("api"), "hook_event_name": "UserPromptSubmit", "prompt": secret_prompt }),
+        json!({ "session_id": "sess-1", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+                "tool_name": "Edit", "tool_input": { "file_path": file, "old_string": "1", "new_string": secret_prompt },
+                "tool_response": { "filePath": file } }),
+        json!({ "session_id": "sess-1", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+                "tool_name": "Bash", "tool_input": { "command": "touch pwned" } }),
+    ] {
+        let (stdout, stderr, code) = hook(&root, &input.to_string());
+        assert_eq!((stdout.as_str(), stderr.as_str(), code), ("", "", 0));
+    }
+
+    let cp = json_out(barnhouse(&root).args([
+        "task",
+        "checkpoint",
+        "--summary",
+        "Route accepts page",
+        "--next",
+        "Add tests",
+    ]));
+    assert_eq!(cp["repositories"][0]["branch"], "main");
+    let after = json!({ "session_id": "sess-1", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+        "tool_name": "Write", "tool_input": { "file_path": root.join("api/src/page.ts"), "content": "x" } });
+    hook(&root, &after.to_string());
+
+    // After compaction, the agent gets the checkpoint and what changed since.
+    let compact = json!({ "session_id": "sess-1", "cwd": root.join("api"),
+        "hook_event_name": "SessionStart", "source": "compact" });
+    let (stdout, _, _) = hook(&root, &compact.to_string());
+    let ctx: Value = serde_json::from_str(&stdout).unwrap();
+    let text = ctx["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    assert!(
+        text.contains("Route accepts page") && text.contains("- Add tests"),
+        "{text}"
+    );
+    assert!(
+        text.contains("api:src/page.ts") && !text.contains("api:src/users.ts"),
+        "{text}"
+    );
+    assert!(text.chars().count() < 10_000);
+
+    let end =
+        json!({ "session_id": "sess-1", "hook_event_name": "SessionEnd", "reason": "logout" });
+    assert_eq!(hook(&root, &end.to_string()).2, 0);
+    let sessions = json_out(barnhouse(&root).args(["session", "list"]));
+    assert_eq!(sessions[0]["status"], "ended");
+    assert_eq!(sessions[0]["end_reason"], "logout");
+    let detail = json_out(barnhouse(&root).args(["task", "show"]));
+    assert_eq!(detail["file_changes"].as_array().unwrap().len(), 2);
+
+    // Prompts, tool contents and transcript paths never reach the database.
+    let db = fs::read(root.join(".barnhouse/state/barnhouse.db")).unwrap();
+    assert!(!db.is_empty());
+    let wal = fs::read(root.join(".barnhouse/state/barnhouse.db-wal")).unwrap_or_default();
+    for bytes in [db, wal] {
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains("hunter2") && !text.contains("x.jsonl"));
+    }
+    assert!(!root.join("api/pwned").exists());
+}
+
+#[test]
+fn hooks_fail_open() {
+    let (_tmp, root) = workspace();
+    for input in ["not json", "{}", &"x".repeat(1024)] {
+        let (stdout, stderr, code) = hook(&root, input);
+        assert_eq!(code, 0);
+        assert!(stdout.is_empty());
+        assert!(stderr.starts_with("barnhouse hook:"), "{stderr}");
+    }
+    // Outside any workspace: still exit 0, nothing on stdout.
+    let tmp = tempfile::tempdir().unwrap();
+    let out = barnhouse(tmp.path())
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(
+            json!({ "session_id": "s", "cwd": tmp.path(), "hook_event_name": "SessionStart" })
+                .to_string(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn generic_events_and_settings() {
+    let (_tmp, root) = workspace();
+    let event = json!({
+        "schema_version": 1, "event_type": "FILES_MODIFIED", "session_id": "run-7",
+        "client": { "kind": "openbot", "version": "0.3" },
+        "payload": { "paths": ["api:src/users.ts", "/etc/passwd"] }
+    });
+    let out = json_out(
+        barnhouse(&root)
+            .args(["events", "ingest"])
+            .write_stdin(event.to_string()),
+    );
+    assert_eq!(out["recorded"], json!(["api:src/users.ts"]));
+    assert_eq!(out["ignored"], 1);
+    barnhouse(&root)
+        .args(["events", "ingest"])
+        .write_stdin(r#"{"schema_version":1,"event_type":"TRANSCRIPT","session_id":"a","client":{"kind":"x"},"payload":{}}"#)
+        .assert()
+        .code(2);
+
+    let s = json_out(barnhouse(&root).args([
+        "hooks",
+        "claude-code",
+        "settings",
+        "--program",
+        "/opt/bin/barnhouse",
+    ]));
+    let h = &s["hooks"]["PostToolUse"][0]["hooks"][0];
+    assert_eq!(h["command"], "/opt/bin/barnhouse");
+    assert_eq!(h["args"][4], root.display().to_string());
+    // Printing settings writes nothing.
+    assert!(!root.join(".claude").exists());
+}

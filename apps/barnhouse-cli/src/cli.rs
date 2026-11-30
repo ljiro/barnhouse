@@ -86,6 +86,18 @@ pub enum Command {
     /// Model Context Protocol server for coding agents.
     #[command(subcommand)]
     Mcp(McpCommand),
+    /// Tasks, checkpoints and recovery briefs for resuming agent work.
+    #[command(subcommand)]
+    Task(TaskCommand),
+    /// Agent sessions reported by hooks or `events ingest`.
+    #[command(subcommand)]
+    Session(SessionCommand),
+    /// Agent-agnostic event intake.
+    #[command(subcommand)]
+    Events(EventsCommand),
+    /// Agent hook adapters (optional; independent of MCP).
+    #[command(subcommand)]
+    Hooks(HooksCommand),
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -424,6 +436,98 @@ pub enum DbCommand {
         /// Confirm replacing the current database.
         #[arg(long)]
         yes: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TaskCommand {
+    /// Create a task. --start also marks it in progress and focuses it.
+    Create {
+        /// Title.
+        #[arg(required = true, num_args = 1..)]
+        title: Vec<String>,
+        #[arg(long)]
+        description: Option<String>,
+        /// Repositories the task concerns (repeatable; default: all).
+        #[arg(long = "repo", value_name = "REPO")]
+        repos: Vec<String>,
+        #[arg(long)]
+        start: bool,
+    },
+    /// Open, in-progress and blocked tasks (or --status / --all).
+    List {
+        /// open, in_progress, blocked, done, cancelled (repeatable).
+        #[arg(long = "status", value_name = "STATUS")]
+        statuses: Vec<String>,
+        #[arg(long, conflicts_with = "statuses")]
+        all: bool,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
+    /// A task with its checkpoints, sessions and changed files (default: the focused task).
+    Show { id: Option<String> },
+    /// Mark a task in progress and focus it: agent work reported by hooks is attributed to it.
+    Start { id: String },
+    /// Change title, description, status or outcome. Closing the focused task clears the focus.
+    Update {
+        id: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
+        /// open, in_progress, blocked, done, cancelled.
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long)]
+        outcome: Option<String>,
+    },
+    /// Record progress and next steps with the current Git state (default: the focused task).
+    Checkpoint {
+        id: Option<String>,
+        #[arg(long)]
+        summary: String,
+        /// Next step (repeatable).
+        #[arg(long = "next", value_name = "STEP")]
+        next: Vec<String>,
+    },
+    /// What to resume: latest checkpoint, files changed since, Git drift, task memories.
+    Recover { id: Option<String> },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SessionCommand {
+    /// Recently seen agent sessions.
+    List {
+        #[arg(long)]
+        active: bool,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum EventsCommand {
+    /// Read one agent event (JSON, schema_version 1) from stdin and record it.
+    Ingest,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum HooksCommand {
+    /// Claude Code hooks.
+    #[command(subcommand)]
+    ClaudeCode(ClaudeCodeCommand),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ClaudeCodeCommand {
+    /// Hook entry point: reads hook input on stdin. Never blocks Claude Code:
+    /// problems are reported on stderr and the exit code is always 0.
+    Run,
+    /// Print hook settings to merge into a Claude Code settings file (nothing is written).
+    Settings {
+        /// Barnhouse executable to call (default: this one).
+        #[arg(long, value_name = "PATH")]
+        program: Option<PathBuf>,
     },
 }
 

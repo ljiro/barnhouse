@@ -1,0 +1,338 @@
+//! `barnhouse task|session|events|hooks ...` — translation and rendering only.
+
+use std::fmt::Write as _;
+use std::io::Read;
+use std::path::Path;
+
+use barnhouse_application::{
+    AgentService, AppError, AppResult, LocalAgentService, NewTask, TaskChanges,
+};
+use barnhouse_claude_code::{self as claude_code, Translation};
+use barnhouse_context::render_recovery;
+use barnhouse_database::SqliteStoreProvider;
+use barnhouse_domain::agent::{AgentEvent, AgentSession, Task, TaskStatus};
+use barnhouse_domain::memory::Actor;
+use barnhouse_repositories::GitCli;
+use barnhouse_workspace::WorkspaceLayout;
+
+use crate::cli::{ClaudeCodeCommand, SessionCommand, TaskCommand};
+use crate::exit::Exit;
+use crate::output::Output;
+
+/// Largest generic event accepted on stdin.
+const MAX_EVENT_BYTES: usize = 1024 * 1024;
+/// Recovery briefs printed by the CLI.
+const CLI_BRIEF_CHARS: usize = 20_000;
+
+fn service() -> LocalAgentService<SqliteStoreProvider, GitCli> {
+    LocalAgentService::new(SqliteStoreProvider, GitCli::new())
+}
+
+fn local_user() -> Actor {
+    Actor::human("local-user")
+}
+
+fn short(id: &barnhouse_shared::Uid) -> String {
+    let s = id.to_string();
+    s[s.len() - 8..].to_owned()
+}
+
+fn status(raw: &str) -> AppResult<TaskStatus> {
+    TaskStatus::parse(raw).ok_or_else(|| {
+        AppError::InvalidInput(format!(
+            "unknown status `{raw}` (open, in_progress, blocked, done, cancelled)"
+        ))
+    })
+}
+
+fn task_line(t: &Task, focused: bool) -> String {
+    format!(
+        "{}{} {:<12} {}{}",
+        if focused { "*" } else { " " },
+        short(&t.id),
+        t.status.as_str(),
+        t.title,
+        if t.repositories.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "  [{}]",
+                t.repositories
+                    .iter()
+                    .map(|r| r.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        }
+    )
+}
+
+fn session_line(s: &AgentSession) -> String {
+    format!(
+        "{}  {:<12} {:<6} {}  last seen {}{}",
+        short(&s.id),
+        s.client.kind,
+        s.status.as_str(),
+        s.external_id,
+        s.last_seen_at,
+        s.task_id
+            .map(|t| format!("  task {}", short(&t)))
+            .unwrap_or_default()
+    )
+}
+
+/// Read stdin up to `max` bytes; `None` when it is longer.
+fn read_stdin(max: usize) -> std::io::Result<Option<Vec<u8>>> {
+    let mut buf = Vec::new();
+    std::io::stdin()
+        .lock()
+        .take(max as u64 + 1)
+        .read_to_end(&mut buf)?;
+    Ok((buf.len() <= max).then_some(buf))
+}
+
+pub fn task(cmd: &TaskCommand, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+    let svc = service();
+    match cmd {
+        TaskCommand::Create {
+            title,
+            description,
+            repos,
+            start,
+        } => {
+            let t = svc.create_task(
+                layout,
+                &local_user(),
+                NewTask {
+                    title: title.join(" "),
+                    description: description.clone(),
+                    repositories: repos.clone(),
+                    start: *start,
+                },
+            )?;
+            out.success(&t, || {
+                format!(
+                    "Created task {} ({}){}",
+                    short(&t.id),
+                    t.status,
+                    if *start { ", focused" } else { "" }
+                )
+            });
+        }
+        TaskCommand::List {
+            statuses,
+            all,
+            limit,
+        } => {
+            let statuses = if *all {
+                TaskStatus::ALL.to_vec()
+            } else {
+                statuses
+                    .iter()
+                    .map(|s| status(s))
+                    .collect::<AppResult<Vec<_>>>()?
+            };
+            let list = svc.list_tasks(layout, &statuses, *limit)?;
+            out.success(&list, || {
+                let mut s = String::new();
+                if list.items.is_empty() {
+                    s.push_str("No tasks. Create one with `barnhouse task create <title>`.\n");
+                }
+                for t in &list.items {
+                    let _ = writeln!(s, "{}", task_line(t, list.focused_task_id == Some(t.id)));
+                }
+                s
+            });
+        }
+        TaskCommand::Show { id } => {
+            let d = svc.get_task(layout, id.as_deref())?;
+            out.success(&d, || {
+                let t = &d.task;
+                let mut s = format!("{}\n", task_line(t, d.focused));
+                let _ = writeln!(s, "  id       {}", t.id);
+                let _ = writeln!(s, "  created  {} by {}", t.created_at, t.created_by);
+                if let Some(desc) = &t.description {
+                    let _ = writeln!(s, "\n  {}", desc.replace('\n', "\n  "));
+                }
+                if let Some(o) = &t.outcome {
+                    let _ = writeln!(s, "\n  outcome: {o}");
+                }
+                let _ = writeln!(s, "\n  checkpoints ({})", d.checkpoint_count);
+                for c in &d.checkpoints {
+                    let _ = writeln!(
+                        s,
+                        "    {}  {}  {}",
+                        c.created_at,
+                        c.created_by,
+                        c.summary.lines().next().unwrap_or_default()
+                    );
+                }
+                let _ = writeln!(s, "\n  sessions ({})", d.sessions.len());
+                for x in &d.sessions {
+                    let _ = writeln!(s, "    {}", session_line(x));
+                }
+                let _ = writeln!(s, "\n  changed files ({})", d.file_changes.len());
+                for c in &d.file_changes {
+                    let _ = writeln!(s, "    {}:{} ({}×)", c.repository_id, c.path, c.count);
+                }
+                s
+            });
+        }
+        TaskCommand::Start { id } => {
+            let t = svc.start_task(layout, &local_user(), id)?;
+            out.success(&t, || {
+                format!(
+                    "Task {} is in progress and focused: {}",
+                    short(&t.id),
+                    t.title
+                )
+            });
+        }
+        TaskCommand::Update {
+            id,
+            title,
+            description,
+            status: new_status,
+            outcome,
+        } => {
+            let t = svc.update_task(
+                layout,
+                &local_user(),
+                id,
+                TaskChanges {
+                    title: title.clone(),
+                    description: description.clone(),
+                    status: new_status.as_deref().map(status).transpose()?,
+                    outcome: outcome.clone(),
+                },
+            )?;
+            out.success(&t, || task_line(&t, false));
+        }
+        TaskCommand::Checkpoint { id, summary, next } => {
+            let c = svc.checkpoint(layout, &local_user(), id.as_deref(), summary, next)?;
+            out.success(&c, || {
+                format!(
+                    "Checkpoint {} recorded for task {} ({} repositories)",
+                    short(&c.id),
+                    short(&c.task_id),
+                    c.repositories.len()
+                )
+            });
+        }
+        TaskCommand::Recover { id } => {
+            let b = svc.recover(layout, id.as_deref())?;
+            out.success(&b, || render_recovery(&b, CLI_BRIEF_CHARS));
+        }
+    }
+    Ok(Exit::Success)
+}
+
+pub fn session(cmd: &SessionCommand, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+    let SessionCommand::List { active, limit } = cmd;
+    let list = service().sessions(layout, *active, *limit)?;
+    out.success(&list, || {
+        let mut s = String::new();
+        if list.is_empty() {
+            s.push_str("No agent sessions recorded.\n");
+        }
+        for x in &list {
+            let _ = writeln!(s, "{}", session_line(x));
+        }
+        s
+    });
+    Ok(Exit::Success)
+}
+
+pub fn ingest(layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+    let bytes = read_stdin(MAX_EVENT_BYTES)
+        .map_err(|e| AppError::InvalidInput(format!("cannot read stdin: {e}")))?
+        .ok_or_else(|| AppError::InvalidInput(format!("event exceeds {MAX_EVENT_BYTES} bytes")))?;
+    let event: AgentEvent = serde_json::from_slice(&bytes)
+        .map_err(|e| AppError::InvalidInput(format!("invalid agent event: {e}")))?;
+    let outcome = service().ingest(layout, event)?;
+    out.success(&outcome, || {
+        format!(
+            "{} recorded for session {} ({} files, {} ignored)",
+            outcome.event_type,
+            short(&outcome.session.id),
+            outcome.recorded.len(),
+            outcome.ignored
+        )
+    });
+    Ok(Exit::Success)
+}
+
+pub fn claude_code(
+    cmd: &ClaudeCodeCommand,
+    workspace: Option<&Path>,
+    out: &Output,
+) -> AppResult<Exit> {
+    match cmd {
+        ClaudeCodeCommand::Run => {
+            // Fail open: a hook problem must never disturb the agent session.
+            if let Err(e) = run_hook(workspace) {
+                eprintln!("barnhouse hook: {e}");
+            }
+            Ok(Exit::Success)
+        }
+        ClaudeCodeCommand::Settings { program } => {
+            let program = match program {
+                Some(p) => p.clone(),
+                None => std::env::current_exe()
+                    .and_then(std::fs::canonicalize)
+                    .map_err(|e| {
+                        AppError::Internal(format!("cannot locate this executable: {e}"))
+                    })?,
+            };
+            let ws = match workspace {
+                Some(p) => WorkspaceLayout::open_existing(p).ok(),
+                None => std::env::current_dir()
+                    .ok()
+                    .and_then(|d| WorkspaceLayout::discover(&d).ok()),
+            };
+            let settings = claude_code::settings(
+                &program.display().to_string(),
+                ws.as_ref().map(|l| l.root_str()),
+            );
+            if out.is_json() {
+                out.success(&settings, String::new);
+            } else {
+                out.raw(&format!(
+                    "{}\n",
+                    serde_json::to_string_pretty(&settings)
+                        .map_err(|e| AppError::Internal(e.to_string()))?
+                ));
+            }
+            Ok(Exit::Success)
+        }
+    }
+}
+
+fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
+    let Some(bytes) = read_stdin(claude_code::MAX_HOOK_INPUT_BYTES).map_err(|e| e.to_string())?
+    else {
+        return Ok(()); // Oversized input (e.g. a huge Write): nothing to record.
+    };
+    let (event, cwd) = match claude_code::translate(&bytes)? {
+        Translation::Event { event, cwd } => (event, cwd),
+        Translation::Ignore(_) => return Ok(()),
+    };
+    // The configured workspace, else the one containing the session directory.
+    let start = match cwd {
+        Some(c) => Path::new(&c).to_path_buf(),
+        None => std::env::current_dir().map_err(|e| e.to_string())?,
+    };
+    let layout = match workspace {
+        Some(w) => WorkspaceLayout::open_existing(w),
+        None => WorkspaceLayout::discover(&start),
+    }
+    .map_err(|e| e.to_string())?;
+    let outcome = service()
+        .ingest(&layout, event)
+        .map_err(|e| e.to_string())?;
+    if let Some(brief) = outcome.brief {
+        let context = render_recovery(&brief, claude_code::MAX_CONTEXT_CHARS);
+        println!("{}", claude_code::session_start_output(&context));
+    }
+    Ok(())
+}
