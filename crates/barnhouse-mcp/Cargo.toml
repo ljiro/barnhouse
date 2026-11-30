@@ -1,0 +1,27 @@
+[package]
+name = "barnhouse-mcp"
+description = "Barnhouse MCP server (stdio): a thin adapter over the application services"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+barnhouse-application.workspace = true
+barnhouse-context.workspace = true
+barnhouse-domain.workspace = true
+barnhouse-shared.workspace = true
+barnhouse-workspace.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+barnhouse-database.workspace = true
+barnhouse-repositories.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

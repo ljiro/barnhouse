@@ -1,0 +1,492 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
+
+use std::collections::HashSet;
+use std::io::Cursor;
+
+use barnhouse_application::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
+use barnhouse_database::SqliteStoreProvider;
+use barnhouse_repositories::GitCli;
+use barnhouse_shared::CancelToken;
+use barnhouse_workspace::WorkspaceLayout;
+use serde_json::{Value, json};
+
+use crate::jsonrpc::{self, Incoming, Line, read_line};
+use crate::tools::{MAX_RESULT_BYTES, Output, TOOLS};
+use crate::{Server, ServerOptions, agent_id, serve};
+
+type TestServer = Server<SqliteStoreProvider, GitCli>;
+
+fn workspace() -> (tempfile::TempDir, WorkspaceLayout) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(tmp.path()).unwrap().join("ws");
+    std::fs::create_dir(&root).unwrap();
+    LocalWorkspaceService::new(SqliteStoreProvider)
+        .initialize(InitializeWorkspace {
+            root: root.clone(),
+            id: Some("ws".into()),
+            name: None,
+        })
+        .unwrap();
+    (tmp, WorkspaceLayout::open_existing(&root).unwrap())
+}
+
+fn server(layout: WorkspaceLayout, agent: Option<&str>) -> TestServer {
+    Server::new(
+        crate::Tools::new(layout, SqliteStoreProvider, GitCli::new()),
+        ServerOptions {
+            agent: agent.map(str::to_owned),
+        },
+    )
+}
+
+fn request(s: &mut TestServer, method: &str, params: Value) -> Value {
+    s.handle(&json!(1), method, &params, &CancelToken::new())
+}
+
+fn initialize(s: &mut TestServer, version: &str) -> Value {
+    request(
+        s,
+        "initialize",
+        json!({ "protocolVersion": version, "capabilities": {}, "clientInfo": { "name": "Test Client", "version": "1" } }),
+    )
+}
+
+fn call(s: &mut TestServer, name: &str, arguments: Value) -> Value {
+    request(
+        s,
+        "tools/call",
+        json!({ "name": name, "arguments": arguments }),
+    )
+}
+
+fn modern(extra: Value) -> Value {
+    let mut p = json!({ "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": { "name": "Modern", "version": "2" },
+    }});
+    if let (Some(p), Value::Object(e)) = (p.as_object_mut(), extra) {
+        p.extend(e);
+    }
+    p
+}
+
+#[test]
+fn bounded_line_reads() {
+    let mut r = Cursor::new(b"{\"a\":1}\r\n0123456789abc\nlast".to_vec());
+    assert_eq!(
+        read_line(&mut r, 10).unwrap(),
+        Line::Message(b"{\"a\":1}".to_vec())
+    );
+    // Over the limit: consumed to its newline, then reading continues.
+    assert_eq!(read_line(&mut r, 10).unwrap(), Line::TooLong);
+    assert_eq!(
+        read_line(&mut r, 10).unwrap(),
+        Line::Message(b"last".to_vec())
+    );
+    assert_eq!(read_line(&mut r, 10).unwrap(), Line::Eof);
+}
+
+#[test]
+fn classifies_messages() {
+    let c = |s: &str| jsonrpc::classify(s.as_bytes());
+    assert!(matches!(
+        c("not json"),
+        Incoming::Invalid {
+            code: jsonrpc::PARSE_ERROR,
+            ..
+        }
+    ));
+    assert!(matches!(
+        c(r#"[{"jsonrpc":"2.0","id":1,"method":"ping"}]"#),
+        Incoming::Invalid {
+            code: jsonrpc::INVALID_REQUEST,
+            ..
+        }
+    ));
+    assert!(matches!(
+        c(r#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#),
+        Incoming::Invalid { code: jsonrpc::INVALID_REQUEST, ref id, .. } if *id == json!(1)
+    ));
+    assert!(matches!(
+        c(r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#),
+        Incoming::Invalid { .. }
+    ));
+    assert!(matches!(
+        c(r#"{"jsonrpc":"2.0","id":1,"method":"ping","params":[1]}"#),
+        Incoming::Invalid { .. }
+    ));
+    assert!(matches!(
+        c(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#),
+        Incoming::Notification { .. }
+    ));
+    assert!(matches!(
+        c(r#"{"jsonrpc":"2.0","id":"a","result":{}}"#),
+        Incoming::Response
+    ));
+    assert!(matches!(
+        c(r#"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#),
+        Incoming::Request { .. }
+    ));
+}
+
+#[test]
+fn negotiates_handshake_versions() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    for v in crate::LEGACY_VERSIONS {
+        let r = initialize(&mut s, v);
+        assert_eq!(r["result"]["protocolVersion"], *v);
+    }
+    // Unknown or per-request-only versions get the newest handshake version.
+    for v in ["2099-01-01", "2026-07-28"] {
+        let r = initialize(&mut s, v);
+        assert_eq!(r["result"]["protocolVersion"], "2025-11-25");
+    }
+    let r = initialize(&mut s, "2025-11-25");
+    assert_eq!(r["result"]["serverInfo"]["name"], "barnhouse");
+    assert_eq!(r["result"]["capabilities"]["tools"]["listChanged"], false);
+    assert!(
+        r["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("only a human")
+    );
+    let r = request(&mut s, "initialize", json!({}));
+    assert_eq!(r["error"]["code"], jsonrpc::INVALID_PARAMS);
+}
+
+#[test]
+fn requires_initialization_or_per_request_meta() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    assert_eq!(request(&mut s, "ping", json!({}))["result"], json!({}));
+    let r = request(&mut s, "tools/list", json!({}));
+    assert_eq!(r["error"]["code"], jsonrpc::INVALID_REQUEST);
+    assert_eq!(
+        request(&mut s, "resources/list", json!({}))["error"]["code"],
+        jsonrpc::METHOD_NOT_FOUND
+    );
+    initialize(&mut s, "2025-06-18");
+    assert!(request(&mut s, "tools/list", json!({}))["result"]["tools"].is_array());
+    assert_eq!(
+        request(&mut s, "prompts/list", json!({}))["error"]["code"],
+        jsonrpc::METHOD_NOT_FOUND
+    );
+}
+
+#[test]
+fn serves_per_request_versioning() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    let d = request(&mut s, "server/discover", modern(json!({})));
+    assert_eq!(d["result"]["resultType"], "complete");
+    assert!(
+        d["result"]["supportedVersions"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("2026-07-28"))
+    );
+    assert_eq!(
+        d["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+        "barnhouse"
+    );
+    assert!(d["result"]["ttlMs"].is_u64());
+
+    let l = request(&mut s, "tools/list", modern(json!({})));
+    assert_eq!(l["result"]["resultType"], "complete");
+    assert_eq!(l["result"]["cacheScope"], "private");
+    assert_eq!(l["result"]["tools"].as_array().unwrap().len(), TOOLS.len());
+
+    let c = request(
+        &mut s,
+        "tools/call",
+        modern(json!({ "name": "barnhouse_workspace_overview", "arguments": {} })),
+    );
+    assert_eq!(c["result"]["resultType"], "complete");
+    assert_eq!(c["result"]["isError"], false);
+    assert_eq!(c["result"]["structuredContent"]["workspace"]["id"], "ws");
+
+    let mut bad = modern(json!({}));
+    bad["_meta"]["io.modelcontextprotocol/protocolVersion"] = json!("1900-01-01");
+    let e = request(&mut s, "tools/list", bad);
+    assert_eq!(e["error"]["code"], jsonrpc::UNSUPPORTED_PROTOCOL_VERSION);
+    assert_eq!(e["error"]["data"]["requested"], "1900-01-01");
+    assert!(
+        e["error"]["data"]["supported"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("2025-11-25"))
+    );
+
+    let mut no_caps = modern(json!({}));
+    no_caps["_meta"]
+        .as_object_mut()
+        .unwrap()
+        .remove("io.modelcontextprotocol/clientCapabilities");
+    assert_eq!(
+        request(&mut s, "tools/list", no_caps)["error"]["code"],
+        jsonrpc::INVALID_PARAMS
+    );
+    assert_eq!(
+        request(&mut s, "server/discover", json!({}))["error"]["code"],
+        jsonrpc::INVALID_PARAMS
+    );
+}
+
+#[test]
+fn tool_catalogue_is_well_formed_and_excludes_human_operations() {
+    let mut seen = HashSet::new();
+    for t in TOOLS {
+        assert!(seen.insert(t.name), "duplicate {}", t.name);
+        assert!(t.name.len() <= 128);
+        assert!(
+            t.name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        );
+        let j = t.to_json();
+        let schema = &j["inputSchema"];
+        assert_eq!(schema["type"], "object", "{}", t.name);
+        assert_eq!(schema["additionalProperties"], false, "{}", t.name);
+        assert!(schema.get("$schema").is_none());
+        assert_eq!(
+            j["annotations"]["readOnlyHint"],
+            t.access == crate::Access::Read
+        );
+        assert_eq!(j["annotations"]["openWorldHint"], false);
+        if t.access != crate::Access::Read {
+            assert_eq!(j["annotations"]["destructiveHint"], false);
+        }
+        let props = schema["properties"].as_object();
+        for p in props.into_iter().flat_map(|p| p.values()) {
+            assert_ne!(p.get("default"), Some(&Value::Null), "{}", t.name);
+        }
+    }
+    for forbidden in [
+        "approve",
+        "reject",
+        "register",
+        "remove",
+        "index_repository",
+        "restore",
+        "config",
+        "exec",
+        "shell",
+    ] {
+        assert!(
+            TOOLS.iter().all(|t| !t.name.contains(forbidden)),
+            "`{forbidden}` must not be an MCP tool"
+        );
+    }
+}
+
+#[test]
+fn tool_call_errors() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-06-18");
+    // Malformed calls are protocol errors.
+    let r = request(&mut s, "tools/call", json!({ "name": "barnhouse_nope" }));
+    assert_eq!(r["error"]["code"], jsonrpc::INVALID_PARAMS);
+    let r = request(&mut s, "tools/call", json!({}));
+    assert_eq!(r["error"]["code"], jsonrpc::INVALID_PARAMS);
+    let r = request(
+        &mut s,
+        "tools/call",
+        json!({ "name": "barnhouse_memory_get", "arguments": [1] }),
+    );
+    assert_eq!(r["error"]["code"], jsonrpc::INVALID_PARAMS);
+    // Bad arguments are tool errors the model can correct.
+    let r = call(&mut s, "barnhouse_memory_get", json!({}));
+    assert_eq!(r["result"]["isError"], true);
+    assert_eq!(
+        r["result"]["structuredContent"]["error"]["kind"],
+        "invalid_arguments"
+    );
+    let r = call(
+        &mut s,
+        "barnhouse_workspace_overview",
+        json!({ "path": "/etc" }),
+    );
+    assert_eq!(r["result"]["isError"], true);
+    // Service errors keep their stable kind.
+    let r = call(&mut s, "barnhouse_memory_get", json!({ "id": "zzzzzz" }));
+    assert_eq!(r["result"]["isError"], true);
+    assert_eq!(
+        r["result"]["structuredContent"]["error"]["kind"],
+        "not_found"
+    );
+    let r = call(
+        &mut s,
+        "barnhouse_repository_status",
+        json!({ "repository": "../etc" }),
+    );
+    assert_eq!(r["result"]["isError"], true);
+}
+
+#[test]
+fn structured_content_only_from_2025_06_18() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-03-26");
+    let r = call(&mut s, "barnhouse_workspace_overview", json!({}));
+    assert!(r["result"].get("structuredContent").is_none());
+    assert!(r["result"].get("resultType").is_none());
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap()["workspace"]["id"],
+        "ws"
+    );
+    initialize(&mut s, "2025-06-18");
+    let r = call(&mut s, "barnhouse_workspace_overview", json!({}));
+    assert_eq!(r["result"]["structuredContent"]["workspace"]["id"], "ws");
+}
+
+#[test]
+fn agents_propose_and_cannot_self_approve() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-11-25");
+    let r = call(
+        &mut s,
+        "barnhouse_memory_propose",
+        json!({
+            "memory_type": "repository_convention",
+            "title": "Use the shared HTTP client",
+            "content": "All services call other services through the shared client.",
+        }),
+    );
+    let m = &r["result"]["structuredContent"]["memory"];
+    assert_eq!(m["status"], "proposed", "{r}");
+    assert_eq!(m["author"]["kind"], "agent");
+    assert_eq!(m["author"]["id"], "test-client");
+    // There is no approval field or tool.
+    let r = call(
+        &mut s,
+        "barnhouse_memory_propose",
+        json!({ "memory_type": "known_bug", "title": "t", "content": "c", "approve": true }),
+    );
+    assert_eq!(r["result"]["isError"], true);
+    // Default search returns approved knowledge only.
+    let r = call(&mut s, "barnhouse_memory_search", json!({}));
+    assert_eq!(r["result"]["structuredContent"]["items"], json!([]));
+    let r = call(
+        &mut s,
+        "barnhouse_memory_search",
+        json!({ "statuses": ["proposed"] }),
+    );
+    assert_eq!(
+        r["result"]["structuredContent"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // Credentials are refused by the service.
+    let key = format!("AKIA{}", "Q".repeat(16));
+    let r = call(
+        &mut s,
+        "barnhouse_memory_propose",
+        json!({ "memory_type": "known_bug", "title": "keys", "content": format!("use {key}") }),
+    );
+    assert_eq!(r["result"]["isError"], true);
+}
+
+#[test]
+fn agent_identity() {
+    assert_eq!(agent_id("Claude Code"), "claude-code");
+    assert_eq!(agent_id("  "), "mcp-client");
+    assert_eq!(agent_id("a\nb;rm -rf /"), "a-b-rm--rf");
+    assert_eq!(agent_id(&"x".repeat(200)).len(), 64);
+    let (_t, layout) = workspace();
+    let mut s = server(layout, Some("ci-bot"));
+    initialize(&mut s, "2025-11-25");
+    let r = call(
+        &mut s,
+        "barnhouse_memory_propose",
+        json!({ "memory_type": "known_bug", "title": "t", "content": "c" }),
+    );
+    assert_eq!(
+        r["result"]["structuredContent"]["memory"]["author"]["id"],
+        "ci-bot"
+    );
+}
+
+#[test]
+fn oversized_results_are_refused_not_cut() {
+    let big = Output {
+        text: "x".repeat(MAX_RESULT_BYTES + 1),
+        structured: json!({}),
+        is_error: false,
+    }
+    .bounded();
+    assert!(big.is_error);
+    assert!(big.text.contains("narrow the request"));
+}
+
+fn run(layout: WorkspaceLayout, lines: &[String]) -> Vec<Value> {
+    let mut s = server(layout, None);
+    let mut out = Vec::new();
+    let input = Cursor::new(format!("{}\n", lines.join("\n")).into_bytes());
+    serve(&mut s, input, &mut out).unwrap();
+    String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn stdio_loop_answers_in_order_and_honours_cancellation() {
+    let (_t, layout) = workspace();
+    let init = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-11-25", "capabilities": {} } });
+    let lines = vec![
+        init.to_string(),
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.to_owned(),
+        // Cancelled before it is handled: no response.
+        r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"slow","reason":"test"}}"#.to_owned(),
+        r#"{"jsonrpc":"2.0","id":"slow","method":"tools/list"}"#.to_owned(),
+        String::new(),
+        "{oops".to_owned(),
+        format!(r#"{{"jsonrpc":"2.0","id":3,"method":"ping","params":{{"pad":"{}"}}}}"#, "x".repeat(jsonrpc::MAX_MESSAGE_BYTES)),
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/list"}"#.to_owned(),
+        // Cancelling something unknown or finished is ignored.
+        r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":99}}"#.to_owned(),
+        r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#.to_owned(),
+    ];
+    let out = run(layout, &lines);
+    let ids: Vec<Value> = out.iter().map(|m| m["id"].clone()).collect();
+    assert_eq!(
+        ids,
+        vec![json!(1), Value::Null, Value::Null, json!(4), json!(5)]
+    );
+    assert_eq!(out[1]["error"]["code"], jsonrpc::PARSE_ERROR);
+    assert!(
+        out[2]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("exceeds")
+    );
+    assert!(out[3]["result"]["tools"].is_array());
+}
+
+#[test]
+fn cancels_the_request_in_flight() {
+    use std::sync::Mutex;
+
+    use crate::server::{Cancellations, cancel};
+    let token = CancelToken::new();
+    let state = Mutex::new(Cancellations {
+        current: Some((jsonrpc::id_key(&json!(7)), token.clone())),
+        ..Cancellations::default()
+    });
+    // A string "7" is a different id.
+    cancel(&state, &json!({ "requestId": "7" }));
+    assert!(!token.is_cancelled());
+    cancel(&state, &json!({ "requestId": 7, "reason": "user" }));
+    assert!(token.is_cancelled());
+    // Malformed cancellations are ignored.
+    cancel(&state, &json!({ "requestId": null }));
+    assert_eq!(state.lock().unwrap().pending.len(), 1);
+}

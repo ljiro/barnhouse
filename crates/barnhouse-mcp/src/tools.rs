@@ -1,0 +1,586 @@
+//! The tool catalogue and its dispatch to application services. Tools only
+//! translate arguments and shape results; all rules live in the services.
+
+use barnhouse_application::{
+    AppError, AppResult, ContextService, IndexService, KnowledgeService, LocalContextService,
+    LocalIndexService, LocalKnowledgeService, LocalMemoryService, LocalRepositoryService,
+    LocalWorkspaceService, MemoryChanges, MemoryService, RepositoryService, SearchRequest,
+    SearchTarget, WorkspaceService, build_scope, parse_source,
+};
+use barnhouse_domain::RepositoryId;
+use barnhouse_domain::context::{ContextPacket, ContextRequest};
+use barnhouse_domain::memory::{
+    Actor, MemoryDraft, MemoryQuery, MemorySource, MemoryStatus, SourceKind,
+};
+use barnhouse_domain::ports::{GitInspector, StoreProvider};
+use barnhouse_shared::CancelToken;
+use barnhouse_workspace::WorkspaceLayout;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::args::{self, *};
+
+/// Largest tool result (text form). Larger results are refused with advice
+/// to narrow the request instead of being cut mid-document.
+pub const MAX_RESULT_BYTES: usize = 512 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// Reads workspace state only.
+    Read,
+    /// Records proposals, packets or feedback in the Barnhouse database.
+    /// Never touches repositories, configuration or approved memories.
+    Record,
+}
+
+#[derive(Debug)]
+pub struct ToolDef {
+    pub name: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub access: Access,
+    schema: fn() -> Value,
+}
+
+impl ToolDef {
+    pub fn to_json(&self) -> Value {
+        let read = self.access == Access::Read;
+        let mut annotations = json!({
+            "title": self.title,
+            "readOnlyHint": read,
+            "openWorldHint": false,
+        });
+        if !read {
+            annotations["destructiveHint"] = false.into();
+            annotations["idempotentHint"] = false.into();
+        }
+        json!({
+            "name": self.name,
+            "title": self.title,
+            "description": self.description,
+            "inputSchema": (self.schema)(),
+            "annotations": annotations,
+        })
+    }
+}
+
+macro_rules! tool {
+    ($name:literal, $title:literal, $access:ident, $args:ty, $description:literal) => {
+        ToolDef {
+            name: $name,
+            title: $title,
+            description: $description,
+            access: Access::$access,
+            schema: args::schema::<$args>,
+        }
+    };
+}
+
+/// Every tool, in a stable order. Repository registration, indexing,
+/// memory approval/rejection, database and configuration operations are
+/// deliberately not exposed: they are for the local human via the CLI.
+pub static TOOLS: &[ToolDef] = &[
+    tool!(
+        "barnhouse_workspace_overview",
+        "Workspace overview",
+        Read,
+        NoArgs,
+        "The Barnhouse workspace this server serves: id, schema version, number of registered repositories and warnings."
+    ),
+    tool!(
+        "barnhouse_repository_list",
+        "List repositories",
+        Read,
+        NoArgs,
+        "Registered repositories with branch, head commit, working-tree changes and the commit last indexed."
+    ),
+    tool!(
+        "barnhouse_repository_status",
+        "Repository status",
+        Read,
+        RepositoryArgs,
+        "Git state of one registered repository: branch, upstream, remotes (credentials redacted), changes and the commit last indexed."
+    ),
+    tool!(
+        "barnhouse_index_status",
+        "Index status",
+        Read,
+        IndexStatusArgs,
+        "Native index snapshot, language coverage and freshness (fresh, dirty, stale, not indexed) per repository. Re-indexing is done by the user with `barnhouse index`."
+    ),
+    tool!(
+        "barnhouse_backend_status",
+        "Knowledge backends",
+        Read,
+        NoArgs,
+        "Code-intelligence backends in priority order (native, and codebase-memory-mcp when configured) with health, capabilities and the repositories each has indexed."
+    ),
+    tool!(
+        "barnhouse_search_symbols",
+        "Search symbols",
+        Read,
+        SearchSymbolsArgs,
+        "Search symbol definitions across all registered repositories. Each repository is served by the best backend that has it indexed. Results carry evidence class and freshness."
+    ),
+    tool!(
+        "barnhouse_search_files",
+        "Search files",
+        Read,
+        SearchFilesArgs,
+        "Search file paths across all registered repositories."
+    ),
+    tool!(
+        "barnhouse_lookup_symbol",
+        "Look up a symbol",
+        Read,
+        LookupSymbolArgs,
+        "Definitions of a symbol by exact qualified name, across repositories unless one is given."
+    ),
+    tool!(
+        "barnhouse_dependency_trace",
+        "Dependency trace",
+        Read,
+        TraceArgs,
+        "Follow import or call relationships from a file or symbol. Each step states how it is known (observed, derived, inferred) and with what confidence."
+    ),
+    tool!(
+        "barnhouse_impact_analysis",
+        "Impact analysis",
+        Read,
+        ImpactArgs,
+        "What depends on the given files or symbols, transitively, up to a depth."
+    ),
+    tool!(
+        "barnhouse_memory_search",
+        "Search engineering memory",
+        Read,
+        MemorySearchArgs,
+        "Search decisions, constraints, conventions, contracts, learnings, known bugs and task outcomes. Returns approved memories unless statuses are given."
+    ),
+    tool!(
+        "barnhouse_memory_get",
+        "Get a memory",
+        Read,
+        MemoryGetArgs,
+        "One memory with its sources and full version history."
+    ),
+    tool!(
+        "barnhouse_memory_propose",
+        "Propose a memory",
+        Record,
+        MemoryProposeArgs,
+        "Propose a new memory. It is recorded as a proposal authored by this agent and only becomes approved knowledge when a human approves it. Cite sources; never include credentials or transcripts."
+    ),
+    tool!(
+        "barnhouse_memory_update",
+        "Propose a memory revision",
+        Record,
+        MemoryUpdateArgs,
+        "Propose a new version of an existing memory. The approved version stays in force until a human approves the revision."
+    ),
+    tool!(
+        "barnhouse_context_compile",
+        "Compile task context",
+        Record,
+        ContextCompileArgs,
+        "Build a bounded, ranked context packet for a task: relevant code with snippets, related files and approved engineering memory, within a token budget. The packet is stored so it can be explained, expanded and rated."
+    ),
+    tool!(
+        "barnhouse_context_expand",
+        "Expand a context packet",
+        Record,
+        ContextExpandArgs,
+        "Recompile a stored packet's request with a larger budget and list what was added."
+    ),
+    tool!(
+        "barnhouse_context_explain",
+        "Explain a context packet",
+        Read,
+        PacketArgs,
+        "Why each item of a stored packet was included (score breakdown and reasons), the strongest exclusions and recorded feedback."
+    ),
+    tool!(
+        "barnhouse_context_feedback",
+        "Rate a context item",
+        Record,
+        ContextFeedbackArgs,
+        "Record whether a packet item was useful or irrelevant, or what was missing. Feedback is used by retrieval evaluation."
+    ),
+];
+
+pub fn find(name: &str) -> Option<&'static ToolDef> {
+    TOOLS.iter().find(|t| t.name == name)
+}
+
+/// A tool's result before protocol encoding.
+#[derive(Debug)]
+pub struct Output {
+    pub text: String,
+    pub structured: Value,
+    pub is_error: bool,
+}
+
+impl Output {
+    fn data<T: Serialize>(data: &T) -> Output {
+        match serde_json::to_value(data) {
+            Ok(v) => Output {
+                text: serde_json::to_string(&v).unwrap_or_default(),
+                structured: v,
+                is_error: false,
+            },
+            Err(e) => Output::failure("internal", &format!("cannot encode result: {e}")),
+        }
+    }
+
+    pub(crate) fn failure(kind: &str, message: &str) -> Output {
+        Output {
+            text: format!("{kind}: {message}"),
+            structured: json!({ "error": { "kind": kind, "message": message } }),
+            is_error: true,
+        }
+    }
+
+    fn app_error(e: &AppError) -> Output {
+        let mut out = Output::failure(e.kind().as_str(), &e.to_string());
+        if !e.diagnostics().is_empty() {
+            out.structured["error"]["diagnostics"] =
+                serde_json::to_value(e.diagnostics()).unwrap_or_default();
+        }
+        out
+    }
+
+    /// Refuse results over [`MAX_RESULT_BYTES`].
+    pub(crate) fn bounded(self) -> Output {
+        if self.is_error || self.text.len() <= MAX_RESULT_BYTES {
+            return self;
+        }
+        Output::failure(
+            "result_too_large",
+            &format!(
+                "the result is {} bytes, over the {MAX_RESULT_BYTES}-byte limit; narrow the request (lower limit, depth or token budget, or filter by repository)",
+                self.text.len()
+            ),
+        )
+    }
+}
+
+/// The services behind the tools, bound to one workspace.
+#[derive(Debug)]
+pub struct Tools<P, G> {
+    pub layout: WorkspaceLayout,
+    workspace: LocalWorkspaceService<P>,
+    repositories: LocalRepositoryService<P, G>,
+    index: LocalIndexService<P, G>,
+    knowledge: LocalKnowledgeService<P, G>,
+    memory: LocalMemoryService<P>,
+    context: LocalContextService<P, G>,
+}
+
+fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, Output> {
+    serde_json::from_value(arguments)
+        .map_err(|e| Output::failure("invalid_arguments", &e.to_string()))
+}
+
+fn repository_ids(raw: &[String]) -> AppResult<Vec<RepositoryId>> {
+    raw.iter()
+        .map(|r| {
+            RepositoryId::new(r)
+                .map_err(|e| AppError::InvalidInput(format!("invalid repository `{r}`: {e}")))
+        })
+        .collect()
+}
+
+fn sources(raw: &[String], note: Option<&String>) -> AppResult<Vec<MemorySource>> {
+    let mut out = raw
+        .iter()
+        .map(|s| parse_source(s))
+        .collect::<AppResult<Vec<_>>>()?;
+    if let Some(n) = note {
+        out.push(MemorySource {
+            kind: Some(SourceKind::Note),
+            note: Some(n.clone()),
+            ..MemorySource::default()
+        });
+    }
+    Ok(out)
+}
+
+/// What a client needs to act on a packet without parsing Markdown.
+fn packet_summary(p: &ContextPacket, added: Option<&[String]>) -> Value {
+    let items: Vec<Value> = p
+        .items
+        .iter()
+        .map(|i| json!({ "rank": i.rank, "key": i.key, "kind": i.kind, "estimated_tokens": i.estimated_tokens }))
+        .collect();
+    let mut v = json!({
+        "packet_id": p.id,
+        "parent_id": p.parent_id,
+        "estimated_tokens": p.estimated_tokens,
+        "token_budget": p.token_budget,
+        "backends": p.backends,
+        "items": items,
+        "excluded_total": p.excluded_total,
+        "warnings": p.warnings,
+    });
+    if let Some(a) = added {
+        v["added"] = json!(a);
+    }
+    v
+}
+
+impl<P, G> Tools<P, G>
+where
+    P: StoreProvider + Clone,
+    G: GitInspector + Clone,
+{
+    pub fn new(layout: WorkspaceLayout, stores: P, git: G) -> Self {
+        Self {
+            layout,
+            workspace: LocalWorkspaceService::new(stores.clone()),
+            repositories: LocalRepositoryService::new(stores.clone(), git.clone()),
+            index: LocalIndexService::new(stores.clone(), git.clone()),
+            knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
+            memory: LocalMemoryService::new(stores.clone()),
+            context: LocalContextService::new(stores, git),
+        }
+    }
+
+    /// Run a known tool. Argument and service errors become error results
+    /// (`isError`), so the calling model can correct itself.
+    /// Proposals, packets and feedback are attributed to `agent`.
+    pub fn call(
+        &self,
+        tool: &ToolDef,
+        arguments: Value,
+        agent: &Actor,
+        cancel: &CancelToken,
+    ) -> Output {
+        let out = match self.dispatch(tool.name, arguments, agent, cancel) {
+            Ok(Ok(out)) => out,
+            Ok(Err(e)) => Output::app_error(&e),
+            Err(out) => out,
+        };
+        out.bounded()
+    }
+
+    fn dispatch(
+        &self,
+        name: &str,
+        a: Value,
+        agent: &Actor,
+        cancel: &CancelToken,
+    ) -> Result<AppResult<Output>, Output> {
+        let l = &self.layout;
+        Ok(match name {
+            "barnhouse_workspace_overview" => {
+                parse::<NoArgs>(a)?;
+                self.workspace.overview(l).map(|v| Output::data(&v))
+            }
+            "barnhouse_repository_list" => {
+                parse::<NoArgs>(a)?;
+                self.repositories
+                    .list(l)
+                    .map(|v| Output::data(&json!({ "repositories": v })))
+            }
+            "barnhouse_repository_status" => {
+                let a: RepositoryArgs = parse(a)?;
+                self.repositories
+                    .status(l, &a.repository)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_index_status" => {
+                let a: IndexStatusArgs = parse(a)?;
+                self.index
+                    .status(l, &a.repositories)
+                    .map(|v| Output::data(&json!({ "repositories": v })))
+            }
+            "barnhouse_backend_status" => {
+                parse::<NoArgs>(a)?;
+                self.knowledge
+                    .backends(l)
+                    .map(|v| Output::data(&json!({ "backends": v })))
+            }
+            "barnhouse_search_symbols" => {
+                let a: SearchSymbolsArgs = parse(a)?;
+                let req = SearchRequest {
+                    text: a.query,
+                    target: SearchTarget::Symbols,
+                    repositories: a.repositories,
+                    kinds: a.kinds,
+                    languages: a.languages,
+                    path_prefix: a.path_prefix,
+                    limit: a.limit,
+                    cursor: a.cursor,
+                };
+                self.knowledge
+                    .search(l, &req, cancel)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_search_files" => {
+                let a: SearchFilesArgs = parse(a)?;
+                let req = SearchRequest {
+                    text: a.query,
+                    target: SearchTarget::Files,
+                    repositories: a.repositories,
+                    kinds: Vec::new(),
+                    languages: Vec::new(),
+                    path_prefix: a.path_prefix,
+                    limit: a.limit,
+                    cursor: a.cursor,
+                };
+                self.knowledge
+                    .search(l, &req, cancel)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_lookup_symbol" => {
+                let a: LookupSymbolArgs = parse(a)?;
+                self.knowledge
+                    .lookup(l, &a.qualified_name, a.repository.as_deref())
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_dependency_trace" => {
+                let a: TraceArgs = parse(a)?;
+                self.knowledge
+                    .trace(l, &a.target, a.direction, a.depth, a.limit, cancel)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_impact_analysis" => {
+                let a: ImpactArgs = parse(a)?;
+                self.knowledge
+                    .impact(l, &a.targets, a.depth, a.limit, cancel)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_memory_search" => {
+                let a: MemorySearchArgs = parse(a)?;
+                self.memory_search(a)
+            }
+            "barnhouse_memory_get" => {
+                let a: MemoryGetArgs = parse(a)?;
+                self.memory.get(l, &a.id).map(|v| Output::data(&v))
+            }
+            "barnhouse_memory_propose" => {
+                let a: MemoryProposeArgs = parse(a)?;
+                self.memory_propose(a, agent)
+            }
+            "barnhouse_memory_update" => {
+                let a: MemoryUpdateArgs = parse(a)?;
+                self.memory_update(a, agent)
+            }
+            "barnhouse_context_compile" => {
+                let a: ContextCompileArgs = parse(a)?;
+                self.context_compile(a, cancel)
+            }
+            "barnhouse_context_expand" => {
+                let a: ContextExpandArgs = parse(a)?;
+                self.context
+                    .expand(l, &a.packet_id, a.extra_tokens, cancel)
+                    .map(|ex| Output {
+                        text: barnhouse_context::render_markdown(&ex.packet),
+                        structured: packet_summary(&ex.packet, Some(&ex.added)),
+                        is_error: false,
+                    })
+            }
+            "barnhouse_context_explain" => {
+                let a: PacketArgs = parse(a)?;
+                self.context
+                    .explain(l, &a.packet_id)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_context_feedback" => {
+                let a: ContextFeedbackArgs = parse(a)?;
+                self.context
+                    .feedback(l, &a.packet_id, &a.item_key, a.rating, a.note, agent)
+                    .map(|v| Output::data(&v))
+            }
+            other => Err(AppError::Internal(format!("tool `{other}` has no handler"))),
+        })
+    }
+
+    fn memory_search(&self, a: MemorySearchArgs) -> AppResult<Output> {
+        let query = MemoryQuery {
+            text: a.query.filter(|q| !q.trim().is_empty()),
+            statuses: if a.statuses.is_empty() {
+                vec![MemoryStatus::Approved]
+            } else {
+                a.statuses
+            },
+            types: a.types,
+            categories: a.categories,
+            scope_kinds: a.scopes,
+            repositories: repository_ids(&a.repositories)?,
+            limit: a.limit,
+            offset: 0,
+        };
+        self.memory
+            .search(&self.layout, query, a.cursor.as_deref())
+            .map(|v| Output::data(&v))
+    }
+
+    fn memory_propose(&self, a: MemoryProposeArgs, agent: &Actor) -> AppResult<Output> {
+        let supersedes = match &a.supersedes {
+            Some(r) => Some(self.memory.get(&self.layout, r)?.memory.lineage_id),
+            None => None,
+        };
+        let draft = MemoryDraft {
+            scope: build_scope(
+                a.scope.as_deref(),
+                a.repository.as_deref(),
+                a.package_path.as_deref(),
+                a.task.as_deref(),
+                a.session.as_deref(),
+            )?,
+            memory_type: a.memory_type,
+            category: a.category,
+            title: a.title,
+            content: a.content,
+            confidence: a.confidence,
+            sources: sources(&a.sources, a.note.as_ref())?,
+            supersedes,
+        };
+        self.memory
+            .propose(&self.layout, agent, draft)
+            .map(|v| Output::data(&v))
+    }
+
+    fn memory_update(&self, a: MemoryUpdateArgs, agent: &Actor) -> AppResult<Output> {
+        if a.clear_confidence && a.confidence.is_some() {
+            return Err(AppError::InvalidInput(
+                "give either confidence or clear_confidence, not both".into(),
+            ));
+        }
+        let changes = MemoryChanges {
+            title: a.title,
+            content: a.content,
+            category: a.category,
+            confidence: if a.clear_confidence {
+                Some(None)
+            } else {
+                a.confidence.map(Some)
+            },
+            sources: a.sources.map(|s| sources(&s, None)).transpose()?,
+        };
+        self.memory
+            .update(&self.layout, agent, &a.id, changes)
+            .map(|v| Output::data(&v))
+    }
+
+    fn context_compile(&self, a: ContextCompileArgs, cancel: &CancelToken) -> AppResult<Output> {
+        let mut req = ContextRequest::new(a.task);
+        req.repositories = repository_ids(&a.repositories)?;
+        req.token_budget = a.token_budget;
+        req.seeds = a.seeds;
+        req.include_code = a.include_code;
+        req.include_memories = a.include_memories;
+        req.include_dependencies = a.include_dependencies;
+        req.task_ref = a.task_ref;
+        req.session_ref = a.session_ref;
+        req.agent_role = a.agent_role;
+        let packet = self.context.compile(&self.layout, req, cancel)?;
+        Ok(Output {
+            text: barnhouse_context::render_markdown(&packet),
+            structured: packet_summary(&packet, None),
+            is_error: false,
+        })
+    }
+}
