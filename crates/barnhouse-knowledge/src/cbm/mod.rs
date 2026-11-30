@@ -106,6 +106,7 @@ impl<T: CbmTransport> CbmBackend<T> {
             };
             let output = match self.transport.version(&CancelToken::new()) {
                 Ok(o) => o,
+                Err(BackendError::Unavailable(reason)) => return unusable(reason),
                 Err(e) => return unusable(format!("codebase-memory-mcp is not usable: {e}")),
             };
             let Some(v) = model::parse_version(&output) else {
