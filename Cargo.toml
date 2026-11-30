@@ -16,6 +16,7 @@ members = [
     "crates/barnhouse-context",
     "crates/barnhouse-mcp",
     "crates/barnhouse-claude-code",
+    "crates/barnhouse-tui",
 ]
 
 [workspace.package]
@@ -41,12 +42,15 @@ barnhouse-knowledge = { path = "crates/barnhouse-knowledge" }
 barnhouse-context = { path = "crates/barnhouse-context" }
 barnhouse-mcp = { path = "crates/barnhouse-mcp" }
 barnhouse-claude-code = { path = "crates/barnhouse-claude-code" }
+barnhouse-tui = { path = "crates/barnhouse-tui" }
 
 # External crates (pinned to compatible minor versions; Cargo.lock pins exact)
 blake3 = "1.8.8"
 ignore = "0.4.35"
 regex = "1.13.2"
 ctrlc = "3.5.3"
+ratatui = "0.30.2"
+rustyline = { version = "19.0.0", default-features = false }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 schemars = "1.2.3"
