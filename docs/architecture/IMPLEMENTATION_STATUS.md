@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-11-29 · 296 tests passing.
+Last updated: 2026-11-30 · 318 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -28,7 +28,8 @@ Last updated: 2026-11-29 · 296 tests passing.
 | Native backend: TS/JS symbol search and lookup, file search, file-level relative-import trace and impact, coverage gaps | Implemented (`search`, `symbol`, `trace`, `impact`) |
 | Persisted HTTP client calls; trigram FTS5 for symbols and paths | Implemented (migration 0004) |
 | Endpoint ↔ client-call matching | Not started |
-| codebase-memory-mcp adapter (optional, read-only) | Planned (Phase 5) |
+| codebase-memory-mcp adapter (optional, read-only): symbol search and lookup, working-tree snippets, call-graph trace and impact, freshness; root-directory bindings; version gate | Implemented against fixtures constructed from CBM 0.12.1 source and fake executables; **not yet run against a real installation** (`docs/integrations/codebase-memory.md`) |
+| Per-repository routing across backends with fall-through to native; `backends` command; `eval --backends` | Implemented |
 | Native call graphs, extra languages, type resolution, semantic search | **Not planned** — obtained from external backends |
 
 ## C. Engineering Memory — implemented
@@ -50,7 +51,7 @@ Last updated: 2026-11-29 · 296 tests passing.
 |---|---|
 | Deterministic, offline packet compilation (terms, backend search, seeds, import expansion, memories) | Implemented (`context compile`) |
 | Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented |
-| Live, scoped, freshness-checked snippets | Implemented (native `snippet` capability) |
+| Live, scoped, freshness-checked snippets | Implemented (native and codebase-memory `snippet` capability) |
 | Explain, expand, feedback; packets stored without source text | Implemented |
 | Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); no published results |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
@@ -69,7 +70,7 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 
 | Capability | Status | Commands |
 |---|---|---|
-| Health checks (config, deprecations, layout, schema, integrity, FKs, FTS5, Git, repositories) | Implemented | `doctor` |
+| Health checks (config, deprecations, layout, schema, integrity, FKs, FTS5, Git, repositories, optional codebase-memory backend) | Implemented | `doctor` |
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
@@ -84,8 +85,8 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 | 2 | Native backend + minimal search | **Done** |
 | 3 | Engineering memory engine | **Done** |
 | 4 | Context compiler, budgets, evaluation harness | **Done** |
-| 5 | codebase-memory-mcp adapter (optional) | Next |
-| 6 | Barnhouse MCP server | Planned |
+| 5 | codebase-memory-mcp adapter (optional) | **Done** |
+| 6 | Barnhouse MCP server | Next |
 | 7 | Sessions, tasks, checkpoints, Claude Code hooks | Planned |
 
 ## Interfaces

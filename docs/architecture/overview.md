@@ -16,7 +16,7 @@ organization boundaries, not processes. See the
 | `barnhouse-repositories` | infrastructure | Read-only Git CLI adapter implementing `GitInspector` |
 | `barnhouse-parsers` | infrastructure | Language detection; `LanguageAdapter` interface; Tree-sitter TS/TSX/JS/JSX extractor |
 | `barnhouse-indexer` | infrastructure | File discovery and the incremental, cancellable indexing pipeline |
-| `barnhouse-knowledge` | infrastructure | Knowledge backends: TS/JS import resolution and `NativeBackend` (the native index behind `KnowledgeBackend`) |
+| `barnhouse-knowledge` | infrastructure | Knowledge backends: TS/JS import resolution, `NativeBackend` (the native index behind `KnowledgeBackend`) and the optional read-only `CbmBackend` (the user's codebase-memory-mcp, run as a subprocess) |
 | `barnhouse-observability` | infrastructure | `tracing` subscriber setup (stderr only) |
 | `barnhouse-application` | application | `WorkspaceService`, `RepositoryService`, `IndexService`, `KnowledgeService`, `DatabaseService`, `doctor` composition |
 | `apps/barnhouse-cli` | adapter | `barnhouse` binary: argument parsing and rendering only |

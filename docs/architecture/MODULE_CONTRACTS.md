@@ -41,9 +41,10 @@ into per-subsystem providers so services depend only on what they use.
 | `Capability` | `symbol_search`, `text_search`, `file_search`, `symbol_lookup`, `snippet`, `dependency_trace`, `impact_analysis`, `change_detection`, `index_coverage`, `indexing`. A variant is added only together with its trait and accessor |
 | `KnowledgeBackend` | Core: `descriptor`, `health` (available / degraded / unavailable), `binding` (repository → opaque external ref), `freshness`. Capability accessors default to `None`; a backend implements only what it supports |
 | Capability traits | `SymbolSearch`, `TextSearch`, `FileSearch`, `SymbolLookup`, `SnippetSource`, `DependencyTrace`, `ImpactAnalysis`, `ChangeDetection`, `IndexCoverage`, `BackendIndexing`. All take a `CancelToken`; searches return bounded `Page`s |
-| `EvidenceItem` | Backend id + version, opaque native ref, repository, path, line range, `SourceState` (snapshot / commit / generation / unknown), evidence class, method, confidence (**only if supplied**), freshness, bounded summary. `problems()` enforces the contract |
+| `EvidenceItem` | Backend id + version, native ref (symbols `repo:path#Qualified.Name` via `symbol_ref`, files `repo:path` via `file_ref`, identical across backends; other nodes backend-defined), repository, path, line range, `SourceState` (snapshot / commit / generation / unknown), evidence class, method, confidence (**only if supplied**), freshness, bounded summary. `problems()` enforces the contract |
 | `descriptor_problems` | Every implementation's tests must assert it returns no problems (advertised ⇔ implemented) |
 | `select_backend` | First usable backend, in configured priority order, that supports the capability for the language |
+| Routing (`barnhouse-application::backends`) | Order from `knowledge.backends` (native last). Symbol search: per repository, the first usable backend whose `binding` is set. Other capabilities: first supporting backend; `unsupported` / `not_indexed` answers pass to the next |
 | Bounds | Page size ≤ 200, trace depth ≤ 15, summary ≤ 500 chars, repository-relative path prefixes only |
 | Errors | `unavailable`, `unsupported`, `not_indexed`, `invalid_request`, `timeout`, `cancelled`, `contract` (external API drift), `backend` |
 
@@ -57,8 +58,21 @@ into per-subsystem providers so services depend only on what they use.
 | `index_coverage` | all | Gaps from file status (unsupported, large, binary, parse errors, not in snapshot) |
 
 Evidence from the native backend carries `SourceState::Snapshot` and live
-freshness (`classify_index_freshness`). Planned: codebase-memory-mcp adapter
-(Phase 5, optional, read-only allowlist, user-installed binary).
+freshness (`classify_index_freshness`).
+
+### CbmBackend capabilities (optional; ADR 0008)
+
+| Capability | Languages | Notes |
+|---|---|---|
+| `symbol_search` | as indexed by codebase-memory-mcp | `search_graph` BM25; kind/language filters → `unsupported` (served by native) |
+| `symbol_lookup` | same | Exact file-relative names via `name_pattern` |
+| `snippet` | same | Location from codebase-memory-mcp; text read through `PathScope` from the working tree |
+| `dependency_trace`, `impact_analysis` | same | `trace_path` call graph; symbol targets only (file targets → `unsupported`); `CALLS` / `CALLS*n`; class and confidence from CBM resolution |
+
+Transport: one-shot `cli --quiet --json <tool> --args-file` processes of the
+configured executable; allowlist `list_projects`, `index_status`,
+`search_graph`, `trace_path`; timeout, cancellation, 8 MiB output cap.
+Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 
 ## Application services (`barnhouse-application`)
 

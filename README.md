@@ -16,7 +16,9 @@ your source code.
 > file search, import tracing and impact, versioned engineering memory with
 > provenance and approval, bounded task-context compilation with a retrieval
 > evaluation harness, diagnostics, and database backup/restore work today.
-> MCP and agent integrations are planned.
+> An optional, read-only adapter can use your own
+> [codebase-memory-mcp](docs/integrations/codebase-memory.md) installation for
+> other languages and call graphs. MCP and agent integrations are planned.
 > See [implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) and the
 > [target architecture](docs/architecture/TARGET_ARCHITECTURE.md).
 
@@ -50,6 +52,7 @@ barnhouse memory propose --type architecture_decision --title "Auth owns tokens"
   --content "Only auth-service issues tokens." --source auth-service:src/tokens.ts --approve
 barnhouse memory search tokens
 barnhouse context compile "Add pagination to the users API" --budget 4000
+barnhouse backends
 barnhouse workspace status
 barnhouse doctor
 barnhouse db backup ../workspace-backup.db
@@ -67,6 +70,7 @@ Every command supports `--json` (machine-readable output on stdout),
 - [Module contracts](docs/architecture/MODULE_CONTRACTS.md) · [Migration plan](docs/architecture/MIGRATION_PLAN.md)
 - [Original specification](docs/BARNHOUSE-SPECIFICATION.md) — partly superseded (see target architecture)
 - [CLI reference](docs/api/cli.md) — commands, JSON envelope, exit codes
+- [codebase-memory-mcp integration](docs/integrations/codebase-memory.md) — optional external backend
 - [Operations](docs/operations/database.md) — database, migrations, backup
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 

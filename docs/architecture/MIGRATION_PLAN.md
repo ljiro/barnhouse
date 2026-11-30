@@ -49,7 +49,7 @@ migration lands):
 | **Landed as 0004:** `file_api_calls`, `symbols_fts`, `files_path_fts` (trigram, external content, triggers, rebuilt from existing rows). Heritage was already stored in `symbols.metadata_json` | 2 (native backend) |
 | **Landed as 0005:** `memories` (immutable versions by lineage), `memory_sources`, `memories_fts`. `contracts` deferred to the context phase | 3 (memory) |
 | **Landed as 0006:** `context_packets` (no snippets), `context_feedback`. Separate `retrieval_events` were not needed: compile events carry identifiers and counts | 4 (context) |
-| `backend_bindings` (repository ↔ external backend ref) | 5 (adapter) |
+| ~~`backend_bindings`~~ — **not needed**: the adapter discovers bindings live by root directory (ADR 0008), so no migration landed in Phase 5 | 5 (adapter) |
 | `agent_clients`, `agent_sessions`, `tasks`, `task_repositories`, `task_dependencies`, `checkpoints`, `file_changes`; FK for `events.task_id` via new column | 7 (sessions) |
 
 New FTS tables are populated by the next index run (a parser-version bump
@@ -76,6 +76,7 @@ Configuration is never rewritten automatically.
 |---|---|---|
 | `[orchestration]` (`max_parallel_agents`, `require_plan_approval`, `require_merge_approval`) | **Deprecated** — Barnhouse no longer orchestrates agents or merges | Parsed and ignored with a warning; omitted from new configs; removed in config version 2 |
 | `[context]` | **Used** since the context engine (Phase 4) | `default_token_budget`, `max_token_budget`, `[context.ranking]` weights. `include_provenance = false` warns (provenance is always included). Omitted from new configs; defaults apply |
+| `[knowledge]` (`backends`, `[knowledge.codebase_memory]` `command`, `timeout_seconds`) | **New** in Phase 5, additive to version 1 | Backend priority order (native always appended) and the user's codebase-memory-mcp executable. Settings without `codebase-memory` in `backends` warn. Omitted from new configs |
 | `indexing.watch_files = true` | Not implemented yet | Warning; default changed to `false` |
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 
