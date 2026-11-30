@@ -1,0 +1,527 @@
+//! SQLite implementation of [`AgentStore`].
+
+use barnhouse_domain::agent::{
+    AgentSession, Checkpoint, ClientInfo, FileChange, SessionStatus, Task, TaskStatus,
+};
+use barnhouse_domain::memory::{Actor, ActorKind};
+use barnhouse_domain::ports::{AgentStore, FileChangeFilter, StoreError};
+use barnhouse_domain::{Event, RepositoryId, WorkspaceId};
+use barnhouse_shared::{Timestamp, Uid};
+use rusqlite::{OptionalExtension, Row, params};
+
+use crate::store::{SqliteStore, backend, insert_event};
+
+fn corrupt(what: impl std::fmt::Display) -> StoreError {
+    StoreError::Corrupt(format!("agent: {what}"))
+}
+
+fn json<T: serde::Serialize>(v: &T) -> Result<String, StoreError> {
+    serde_json::to_string(v).map_err(|e| StoreError::Backend(e.to_string()))
+}
+
+fn uid(s: &str) -> Result<Uid, StoreError> {
+    s.parse().map_err(|e| corrupt(format!("{s}: {e}")))
+}
+
+fn ts(s: &str) -> Result<Timestamp, StoreError> {
+    Timestamp::parse(s).map_err(corrupt)
+}
+
+fn opt_ts(s: Option<String>) -> Result<Option<Timestamp>, StoreError> {
+    s.as_deref().map(ts).transpose()
+}
+
+fn actor(kind: &str, id: String) -> Result<Actor, StoreError> {
+    Ok(Actor {
+        kind: ActorKind::parse(kind).ok_or_else(|| corrupt(kind))?,
+        id,
+        session: None,
+    })
+}
+
+fn repo(s: &str) -> Result<RepositoryId, StoreError> {
+    RepositoryId::new(s).map_err(|e| corrupt(format!("{s}: {e}")))
+}
+
+const TASK_COLUMNS: &str = "id, workspace_id, title, description, status, outcome, \
+     created_by_kind, created_by_id, created_at, updated_at, completed_at";
+
+const SESSION_COLUMNS: &str = "id, workspace_id, client_kind, client_version, external_id, \
+     task_id, status, start_source, end_reason, started_at, last_seen_at, ended_at";
+
+impl SqliteStore {
+    fn task_row(&self, r: &Row<'_>) -> Result<Task, StoreError> {
+        let id: String = r.get(0).map_err(backend)?;
+        let ws: String = r.get(1).map_err(backend)?;
+        let status: String = r.get(4).map_err(backend)?;
+        let kind: String = r.get(6).map_err(backend)?;
+        let created: String = r.get(8).map_err(backend)?;
+        let updated: String = r.get(9).map_err(backend)?;
+        let id = uid(&id)?;
+        Ok(Task {
+            id,
+            workspace_id: WorkspaceId::new(ws).map_err(corrupt)?,
+            title: r.get(2).map_err(backend)?,
+            description: r.get(3).map_err(backend)?,
+            status: TaskStatus::parse(&status).ok_or_else(|| corrupt(&status))?,
+            outcome: r.get(5).map_err(backend)?,
+            repositories: self.task_repositories(&id)?,
+            created_by: actor(&kind, r.get(7).map_err(backend)?)?,
+            created_at: ts(&created)?,
+            updated_at: ts(&updated)?,
+            completed_at: opt_ts(r.get(10).map_err(backend)?)?,
+        })
+    }
+
+    fn task_repositories(&self, id: &Uid) -> Result<Vec<RepositoryId>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT repository_id FROM task_repositories WHERE task_id = ?1 ORDER BY repository_id",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([id.to_string()], |r| r.get::<_, String>(0))
+            .map_err(backend)?;
+        rows.map(|r| r.map_err(backend).and_then(|s| repo(&s)))
+            .collect()
+    }
+
+    fn write_repositories(conn: &rusqlite::Connection, task: &Task) -> Result<(), StoreError> {
+        conn.execute(
+            "DELETE FROM task_repositories WHERE task_id = ?1",
+            [task.id.to_string()],
+        )
+        .map_err(backend)?;
+        for r in &task.repositories {
+            conn.execute(
+                "INSERT INTO task_repositories (task_id, repository_id) VALUES (?1, ?2)",
+                params![task.id.to_string(), r.as_str()],
+            )
+            .map_err(backend)?;
+        }
+        Ok(())
+    }
+
+    fn session_row(r: &Row<'_>) -> Result<AgentSession, StoreError> {
+        let get = |i: usize| -> Result<String, StoreError> { r.get(i).map_err(backend) };
+        let opt = |i: usize| -> Result<Option<String>, StoreError> { r.get(i).map_err(backend) };
+        let status = get(6)?;
+        Ok(AgentSession {
+            id: uid(&get(0)?)?,
+            workspace_id: WorkspaceId::new(get(1)?).map_err(corrupt)?,
+            client: ClientInfo {
+                kind: get(2)?,
+                version: opt(3)?,
+            },
+            external_id: get(4)?,
+            task_id: opt(5)?.as_deref().map(uid).transpose()?,
+            status: SessionStatus::parse(&status).ok_or_else(|| corrupt(&status))?,
+            start_source: opt(7)?,
+            end_reason: opt(8)?,
+            started_at: ts(&get(9)?)?,
+            last_seen_at: ts(&get(10)?)?,
+            ended_at: opt_ts(opt(11)?)?,
+        })
+    }
+}
+
+fn fk_not_found(what: String) -> impl Fn(rusqlite::Error) -> StoreError {
+    move |e| match e {
+        rusqlite::Error::SqliteFailure(c, _)
+            if c.code == rusqlite::ErrorCode::ConstraintViolation =>
+        {
+            StoreError::NotFound { path: what.clone() }
+        }
+        other => backend(other),
+    }
+}
+
+impl AgentStore for SqliteStore {
+    fn insert_task(&self, t: &Task, event: &Event) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        tx.execute(
+            &format!("INSERT INTO tasks ({TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"),
+            params![
+                t.id.to_string(),
+                t.workspace_id.as_str(),
+                t.title,
+                t.description,
+                t.status.as_str(),
+                t.outcome,
+                t.created_by.kind.as_str(),
+                t.created_by.id,
+                t.created_at.to_rfc3339(),
+                t.updated_at.to_rfc3339(),
+                t.completed_at.map(|c| c.to_rfc3339()),
+            ],
+        )
+        .map_err(backend)?;
+        Self::write_repositories(&tx, t)?;
+        insert_event(&tx, event, &json(&event.payload)?)?;
+        tx.commit().map_err(backend)
+    }
+
+    fn update_task(&self, t: &Task, event: &Event) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let n = tx
+            .execute(
+                "UPDATE tasks SET title = ?2, description = ?3, status = ?4, outcome = ?5,
+                     updated_at = ?6, completed_at = ?7
+                 WHERE id = ?1",
+                params![
+                    t.id.to_string(),
+                    t.title,
+                    t.description,
+                    t.status.as_str(),
+                    t.outcome,
+                    t.updated_at.to_rfc3339(),
+                    t.completed_at.map(|c| c.to_rfc3339()),
+                ],
+            )
+            .map_err(backend)?;
+        if n == 0 {
+            return Err(StoreError::NotFound {
+                path: format!("task {}", t.id),
+            });
+        }
+        Self::write_repositories(&tx, t)?;
+        insert_event(&tx, event, &json(&event.payload)?)?;
+        tx.commit().map_err(backend)
+    }
+
+    fn get_task(&self, id: &Uid) -> Result<Option<Task>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(&format!("SELECT {TASK_COLUMNS} FROM tasks WHERE id = ?1"))
+            .map_err(backend)?;
+        let mut rows = stmt.query([id.to_string()]).map_err(backend)?;
+        match rows.next().map_err(backend)? {
+            Some(r) => self.task_row(r).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    fn find_task_ids(&self, fragment: &str) -> Result<Vec<Uid>, StoreError> {
+        let fragment = fragment.trim().to_ascii_lowercase();
+        if fragment.len() < 6 || !fragment.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT id FROM tasks WHERE id = ?1 OR id LIKE '%' || ?1 LIMIT 20")
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([fragment], |r| r.get::<_, String>(0))
+            .map_err(backend)?;
+        rows.map(|r| r.map_err(backend).and_then(|s| uid(&s)))
+            .collect()
+    }
+
+    fn list_tasks(
+        &self,
+        workspace: &WorkspaceId,
+        statuses: &[TaskStatus],
+        limit: u32,
+    ) -> Result<Vec<Task>, StoreError> {
+        let wanted: Vec<&str> = statuses.iter().map(TaskStatus::as_str).collect();
+        let mut stmt = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {TASK_COLUMNS} FROM tasks WHERE workspace_id = ?1
+                 ORDER BY updated_at DESC, id DESC"
+            ))
+            .map_err(backend)?;
+        let mut rows = stmt.query([workspace.as_str()]).map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(backend)? {
+            let status: String = r.get(4).map_err(backend)?;
+            if wanted.is_empty() || wanted.contains(&status.as_str()) {
+                out.push(self.task_row(r)?);
+                if out.len() >= limit as usize {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn set_focus(
+        &self,
+        workspace: &WorkspaceId,
+        task: Option<&Uid>,
+        at: Timestamp,
+    ) -> Result<(), StoreError> {
+        match task {
+            Some(t) => self
+                .conn
+                .execute(
+                    "INSERT INTO task_focus (workspace_id, task_id, focused_at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (workspace_id) DO UPDATE SET task_id = ?2, focused_at = ?3",
+                    params![workspace.as_str(), t.to_string(), at.to_rfc3339()],
+                )
+                .map_err(fk_not_found(format!("task {t}")))?,
+            None => self
+                .conn
+                .execute(
+                    "DELETE FROM task_focus WHERE workspace_id = ?1",
+                    [workspace.as_str()],
+                )
+                .map_err(backend)?,
+        };
+        Ok(())
+    }
+
+    fn focus(&self, workspace: &WorkspaceId) -> Result<Option<Uid>, StoreError> {
+        let raw: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT task_id FROM task_focus WHERE workspace_id = ?1",
+                [workspace.as_str()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(backend)?;
+        raw.as_deref().map(uid).transpose()
+    }
+
+    fn insert_checkpoint(&self, c: &Checkpoint, event: &Event) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        tx.execute(
+            "INSERT INTO checkpoints (id, task_id, session_id, summary, next_steps_json,
+                 repositories_json, created_by_kind, created_by_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                c.id.to_string(),
+                c.task_id.to_string(),
+                c.session_id.map(|s| s.to_string()),
+                c.summary,
+                json(&c.next_steps)?,
+                json(&c.repositories)?,
+                c.created_by.kind.as_str(),
+                c.created_by.id,
+                c.created_at.to_rfc3339(),
+            ],
+        )
+        .map_err(fk_not_found(format!("task {}", c.task_id)))?;
+        insert_event(&tx, event, &json(&event.payload)?)?;
+        tx.commit().map_err(backend)
+    }
+
+    fn list_checkpoints(&self, task: &Uid, limit: u32) -> Result<Vec<Checkpoint>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, session_id, summary, next_steps_json, repositories_json,
+                     created_by_kind, created_by_id, created_at
+                 FROM checkpoints WHERE task_id = ?1
+                 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt
+            .query(params![task.to_string(), limit])
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(backend)? {
+            let get = |i: usize| -> Result<String, StoreError> { r.get(i).map_err(backend) };
+            let session: Option<String> = r.get(1).map_err(backend)?;
+            out.push(Checkpoint {
+                id: uid(&get(0)?)?,
+                task_id: *task,
+                session_id: session.as_deref().map(uid).transpose()?,
+                summary: get(2)?,
+                next_steps: serde_json::from_str(&get(3)?).map_err(corrupt)?,
+                repositories: serde_json::from_str(&get(4)?).map_err(corrupt)?,
+                created_by: actor(&get(5)?, get(6)?)?,
+                created_at: ts(&get(7)?)?,
+            });
+        }
+        Ok(out)
+    }
+
+    fn count_checkpoints(&self, task: &Uid) -> Result<u32, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM checkpoints WHERE task_id = ?1",
+                [task.to_string()],
+                |r| r.get(0),
+            )
+            .map_err(backend)
+    }
+
+    fn find_session(
+        &self,
+        workspace: &WorkspaceId,
+        client_kind: &str,
+        external_id: &str,
+    ) -> Result<Option<AgentSession>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {SESSION_COLUMNS} FROM agent_sessions
+                 WHERE workspace_id = ?1 AND client_kind = ?2 AND external_id = ?3"
+            ))
+            .map_err(backend)?;
+        let mut rows = stmt
+            .query(params![workspace.as_str(), client_kind, external_id])
+            .map_err(backend)?;
+        match rows.next().map_err(backend)? {
+            Some(r) => Self::session_row(r).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    fn save_session(&self, s: &AgentSession, event: Option<&Event>) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        tx.execute(
+            &format!(
+                "INSERT INTO agent_sessions ({SESSION_COLUMNS})
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                 ON CONFLICT (id) DO UPDATE SET client_version = ?4, task_id = ?6, status = ?7,
+                     start_source = ?8, end_reason = ?9, last_seen_at = ?11, ended_at = ?12"
+            ),
+            params![
+                s.id.to_string(),
+                s.workspace_id.as_str(),
+                s.client.kind,
+                s.client.version,
+                s.external_id,
+                s.task_id.map(|t| t.to_string()),
+                s.status.as_str(),
+                s.start_source,
+                s.end_reason,
+                s.started_at.to_rfc3339(),
+                s.last_seen_at.to_rfc3339(),
+                s.ended_at.map(|t| t.to_rfc3339()),
+            ],
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::SqliteFailure(c, _)
+                if c.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                StoreError::Conflict(format!("session {} ({})", s.external_id, s.client.kind))
+            }
+            other => backend(other),
+        })?;
+        if let Some(e) = event {
+            insert_event(&tx, e, &json(&e.payload)?)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn list_sessions(
+        &self,
+        workspace: &WorkspaceId,
+        active_only: bool,
+        task: Option<&Uid>,
+        limit: u32,
+    ) -> Result<Vec<AgentSession>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {SESSION_COLUMNS} FROM agent_sessions
+                 WHERE workspace_id = ?1 AND (?2 = 0 OR status = 'active')
+                     AND (?3 IS NULL OR task_id = ?3)
+                 ORDER BY last_seen_at DESC, id DESC LIMIT ?4"
+            ))
+            .map_err(backend)?;
+        let mut rows = stmt
+            .query(params![
+                workspace.as_str(),
+                i64::from(active_only),
+                task.map(|t| t.to_string()),
+                limit
+            ])
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(backend)? {
+            out.push(Self::session_row(r)?);
+        }
+        Ok(out)
+    }
+
+    fn record_file_changes(&self, changes: &[FileChange]) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        for c in changes {
+            // `task_id` may be NULL, which UNIQUE treats as distinct: match
+            // existing rows explicitly.
+            let updated = tx
+                .execute(
+                    "UPDATE file_changes SET change_count = change_count + ?5, last_at = ?6,
+                         tool = COALESCE(?7, tool)
+                     WHERE session_id = ?1 AND task_id IS ?2 AND repository_id = ?3 AND path = ?4",
+                    params![
+                        c.session_id.to_string(),
+                        c.task_id.map(|t| t.to_string()),
+                        c.repository_id.as_str(),
+                        c.path,
+                        c.count,
+                        c.last_at.to_rfc3339(),
+                        c.tool,
+                    ],
+                )
+                .map_err(backend)?;
+            if updated == 0 {
+                tx.execute(
+                    "INSERT INTO file_changes (session_id, task_id, repository_id, path, tool,
+                         change_count, first_at, last_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        c.session_id.to_string(),
+                        c.task_id.map(|t| t.to_string()),
+                        c.repository_id.as_str(),
+                        c.path,
+                        c.tool,
+                        c.count,
+                        c.first_at.to_rfc3339(),
+                        c.last_at.to_rfc3339(),
+                    ],
+                )
+                .map_err(fk_not_found(format!("session {}", c.session_id)))?;
+            }
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn list_file_changes(&self, f: &FileChangeFilter) -> Result<Vec<FileChange>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT session_id, task_id, repository_id, path, tool, change_count, first_at,
+                     last_at
+                 FROM file_changes
+                 WHERE (?1 IS NULL OR task_id = ?1) AND (?2 IS NULL OR session_id = ?2)
+                     AND (?3 IS NULL OR last_at > ?3)
+                 ORDER BY last_at DESC, id DESC LIMIT ?4",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt
+            .query(params![
+                f.task_id.map(|t| t.to_string()),
+                f.session_id.map(|s| s.to_string()),
+                f.since.map(|s| s.to_rfc3339()),
+                f.limit,
+            ])
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(backend)? {
+            let get = |i: usize| -> Result<String, StoreError> { r.get(i).map_err(backend) };
+            let task: Option<String> = r.get(1).map_err(backend)?;
+            out.push(FileChange {
+                session_id: uid(&get(0)?)?,
+                task_id: task.as_deref().map(uid).transpose()?,
+                repository_id: repo(&get(2)?)?,
+                path: get(3)?,
+                tool: r.get(4).map_err(backend)?,
+                count: r.get(5).map_err(backend)?,
+                first_at: ts(&get(6)?)?,
+                last_at: ts(&get(7)?)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+#[path = "agent_store_tests.rs"]
+mod tests;

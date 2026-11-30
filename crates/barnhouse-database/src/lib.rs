@@ -10,6 +10,7 @@
 //! - `busy_timeout = 5000 ms`
 //! - `trusted_schema = OFF`
 
+mod agent_store;
 mod backup;
 mod context_store;
 mod index_store;

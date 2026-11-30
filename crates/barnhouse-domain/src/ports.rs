@@ -325,6 +325,87 @@ pub trait ContextStore {
     ) -> Result<Vec<crate::context::ContextFeedback>, StoreError>;
 }
 
+/// Filter for listing file changes.
+#[derive(Debug, Clone, Default)]
+pub struct FileChangeFilter {
+    pub task_id: Option<barnhouse_shared::Uid>,
+    pub session_id: Option<barnhouse_shared::Uid>,
+    /// Only changes last reported after this instant.
+    pub since: Option<barnhouse_shared::Timestamp>,
+    pub limit: u32,
+}
+
+/// Persistence for tasks, checkpoints, agent sessions and file changes.
+pub trait AgentStore {
+    fn insert_task(&self, task: &crate::agent::Task, event: &Event) -> Result<(), StoreError>;
+    /// Replace a task's mutable fields and repositories.
+    fn update_task(&self, task: &crate::agent::Task, event: &Event) -> Result<(), StoreError>;
+    fn get_task(
+        &self,
+        id: &barnhouse_shared::Uid,
+    ) -> Result<Option<crate::agent::Task>, StoreError>;
+    /// Task ids equal to `fragment` or ending with it (at least 6 characters).
+    fn find_task_ids(&self, fragment: &str) -> Result<Vec<barnhouse_shared::Uid>, StoreError>;
+    /// Most recently updated first; empty `statuses` means all.
+    fn list_tasks(
+        &self,
+        workspace: &WorkspaceId,
+        statuses: &[crate::agent::TaskStatus],
+        limit: u32,
+    ) -> Result<Vec<crate::agent::Task>, StoreError>;
+
+    fn set_focus(
+        &self,
+        workspace: &WorkspaceId,
+        task: Option<&barnhouse_shared::Uid>,
+        at: barnhouse_shared::Timestamp,
+    ) -> Result<(), StoreError>;
+    fn focus(&self, workspace: &WorkspaceId) -> Result<Option<barnhouse_shared::Uid>, StoreError>;
+
+    fn insert_checkpoint(
+        &self,
+        checkpoint: &crate::agent::Checkpoint,
+        event: &Event,
+    ) -> Result<(), StoreError>;
+    /// Newest first.
+    fn list_checkpoints(
+        &self,
+        task: &barnhouse_shared::Uid,
+        limit: u32,
+    ) -> Result<Vec<crate::agent::Checkpoint>, StoreError>;
+    fn count_checkpoints(&self, task: &barnhouse_shared::Uid) -> Result<u32, StoreError>;
+
+    fn find_session(
+        &self,
+        workspace: &WorkspaceId,
+        client_kind: &str,
+        external_id: &str,
+    ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
+    /// Insert or replace a session row; `event` (if any) is recorded with it.
+    fn save_session(
+        &self,
+        session: &crate::agent::AgentSession,
+        event: Option<&Event>,
+    ) -> Result<(), StoreError>;
+    /// Most recently seen first.
+    fn list_sessions(
+        &self,
+        workspace: &WorkspaceId,
+        active_only: bool,
+        task: Option<&barnhouse_shared::Uid>,
+        limit: u32,
+    ) -> Result<Vec<crate::agent::AgentSession>, StoreError>;
+
+    /// Add one report per (session, task, repository, path), incrementing
+    /// counts of existing ones.
+    fn record_file_changes(&self, changes: &[crate::agent::FileChange]) -> Result<(), StoreError>;
+    /// Most recent first.
+    fn list_file_changes(
+        &self,
+        filter: &FileChangeFilter,
+    ) -> Result<Vec<crate::agent::FileChange>, StoreError>;
+}
+
 /// Opens stores. Implemented by infrastructure; injected into services.
 pub trait StoreProvider {
     type Store: WorkspaceStore
@@ -332,7 +413,8 @@ pub trait StoreProvider {
         + IndexStore
         + SearchStore
         + MemoryStore
-        + ContextStore;
+        + ContextStore
+        + AgentStore;
 
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
 }

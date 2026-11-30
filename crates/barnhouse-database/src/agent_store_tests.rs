@@ -1,0 +1,245 @@
+use std::path::PathBuf;
+
+use barnhouse_domain::agent::*;
+use barnhouse_domain::memory::Actor;
+use barnhouse_domain::ports::{AgentStore, FileChangeFilter, OpenMode, StoreError, WorkspaceStore};
+use barnhouse_domain::{
+    Event, EventType, RepositoryId, WorkingTreeChanges, Workspace, WorkspaceId, WorkspaceName,
+};
+use barnhouse_shared::{Timestamp, Uid};
+
+use crate::SqliteStore;
+
+fn ws() -> WorkspaceId {
+    WorkspaceId::new("w").unwrap()
+}
+
+fn store() -> (tempfile::TempDir, SqliteStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteStore::open(&dir.path().join("b.db"), OpenMode::CreateIfMissing).unwrap();
+    let now = Timestamp::now();
+    let w = Workspace {
+        id: ws(),
+        name: WorkspaceName::new("W").unwrap(),
+        root_path: PathBuf::from("/w"),
+        created_at: now,
+        updated_at: now,
+    };
+    store
+        .create_workspace(
+            &w,
+            "{}",
+            &Event::new(ws(), EventType::WorkspaceInitialized, serde_json::json!({})),
+        )
+        .unwrap();
+    (dir, store)
+}
+
+fn event(t: EventType) -> Event {
+    Event::new(ws(), t, serde_json::json!({}))
+}
+
+fn task(title: &str) -> Task {
+    let now = Timestamp::now();
+    Task {
+        id: Uid::new(),
+        workspace_id: ws(),
+        title: title.into(),
+        description: Some("why".into()),
+        status: TaskStatus::Open,
+        outcome: None,
+        repositories: vec![RepositoryId::new("api").unwrap()],
+        created_by: Actor::human("lead"),
+        created_at: now,
+        updated_at: now,
+        completed_at: None,
+    }
+}
+
+fn session(external: &str) -> AgentSession {
+    let now = Timestamp::now();
+    AgentSession {
+        id: Uid::new(),
+        workspace_id: ws(),
+        client: ClientInfo {
+            kind: "claude-code".into(),
+            version: None,
+        },
+        external_id: external.into(),
+        task_id: None,
+        status: SessionStatus::Active,
+        start_source: Some("startup".into()),
+        end_reason: None,
+        started_at: now,
+        last_seen_at: now,
+        ended_at: None,
+    }
+}
+
+#[test]
+fn tasks_round_trip_and_update() {
+    let (_d, s) = store();
+    let mut t = task("Add pagination");
+    s.insert_task(&t, &event(EventType::TaskCreated)).unwrap();
+    assert_eq!(s.get_task(&t.id).unwrap(), Some(t.clone()));
+    t.status = TaskStatus::Done;
+    t.outcome = Some("shipped".into());
+    t.repositories = vec![];
+    t.completed_at = Some(Timestamp::now());
+    s.update_task(&t, &event(EventType::TaskUpdated)).unwrap();
+    assert_eq!(s.get_task(&t.id).unwrap(), Some(t.clone()));
+    let other = task("Fix login");
+    s.insert_task(&other, &event(EventType::TaskCreated))
+        .unwrap();
+    assert_eq!(
+        s.list_tasks(&ws(), &[TaskStatus::Open], 10).unwrap(),
+        vec![other.clone()]
+    );
+    assert_eq!(s.list_tasks(&ws(), &[], 10).unwrap().len(), 2);
+    assert_eq!(s.list_tasks(&ws(), &[], 1).unwrap().len(), 1);
+    let full = t.id.to_string();
+    assert_eq!(
+        s.find_task_ids(&full[full.len() - 8..]).unwrap(),
+        vec![t.id]
+    );
+    let missing = task("never stored");
+    assert!(matches!(
+        s.update_task(&missing, &event(EventType::TaskUpdated)),
+        Err(StoreError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn focus_is_one_task_per_workspace() {
+    let (_d, s) = store();
+    let a = task("a");
+    let b = task("b");
+    s.insert_task(&a, &event(EventType::TaskCreated)).unwrap();
+    s.insert_task(&b, &event(EventType::TaskCreated)).unwrap();
+    assert_eq!(s.focus(&ws()).unwrap(), None);
+    s.set_focus(&ws(), Some(&a.id), Timestamp::now()).unwrap();
+    s.set_focus(&ws(), Some(&b.id), Timestamp::now()).unwrap();
+    assert_eq!(s.focus(&ws()).unwrap(), Some(b.id));
+    assert!(matches!(
+        s.set_focus(&ws(), Some(&Uid::new()), Timestamp::now()),
+        Err(StoreError::NotFound { .. })
+    ));
+    s.set_focus(&ws(), None, Timestamp::now()).unwrap();
+    assert_eq!(s.focus(&ws()).unwrap(), None);
+}
+
+#[test]
+fn checkpoints_newest_first() {
+    let (_d, s) = store();
+    let t = task("a");
+    s.insert_task(&t, &event(EventType::TaskCreated)).unwrap();
+    let mut cps = Vec::new();
+    for i in 0..3 {
+        let c = Checkpoint {
+            id: Uid::new(),
+            task_id: t.id,
+            session_id: None,
+            summary: format!("step {i}"),
+            next_steps: vec!["write tests".into()],
+            repositories: vec![RepositoryState {
+                repository_id: RepositoryId::new("api").unwrap(),
+                branch: Some("main".into()),
+                head_commit: Some("abc".into()),
+                changes: WorkingTreeChanges::default(),
+                error: None,
+            }],
+            created_by: Actor::human("lead"),
+            created_at: Timestamp::now(),
+        };
+        s.insert_checkpoint(&c, &event(EventType::TaskCheckpointed))
+            .unwrap();
+        cps.push(c);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let listed = s.list_checkpoints(&t.id, 2).unwrap();
+    assert_eq!(listed, vec![cps[2].clone(), cps[1].clone()]);
+    assert_eq!(s.count_checkpoints(&t.id).unwrap(), 3);
+    let orphan = Checkpoint {
+        task_id: Uid::new(),
+        id: Uid::new(),
+        ..cps[0].clone()
+    };
+    assert!(matches!(
+        s.insert_checkpoint(&orphan, &event(EventType::TaskCheckpointed)),
+        Err(StoreError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn sessions_and_file_changes() {
+    let (_d, s) = store();
+    let t = task("a");
+    s.insert_task(&t, &event(EventType::TaskCreated)).unwrap();
+    let mut sess = session("ext-1");
+    s.save_session(&sess, Some(&event(EventType::AgentSessionStarted)))
+        .unwrap();
+    assert_eq!(
+        s.find_session(&ws(), "claude-code", "ext-1").unwrap(),
+        Some(sess.clone())
+    );
+    assert_eq!(s.find_session(&ws(), "other", "ext-1").unwrap(), None);
+    // The same client session cannot be recorded twice under different ids.
+    assert!(matches!(
+        s.save_session(&session("ext-1"), None),
+        Err(StoreError::Conflict(_))
+    ));
+    sess.task_id = Some(t.id);
+    sess.last_seen_at = Timestamp::now();
+    s.save_session(&sess, None).unwrap();
+    assert_eq!(
+        s.list_sessions(&ws(), true, Some(&t.id), 10).unwrap(),
+        vec![sess.clone()]
+    );
+
+    let change = |path: &str, task_id: Option<Uid>| FileChange {
+        session_id: sess.id,
+        task_id,
+        repository_id: RepositoryId::new("api").unwrap(),
+        path: path.into(),
+        tool: Some("Edit".into()),
+        count: 1,
+        first_at: Timestamp::now(),
+        last_at: Timestamp::now(),
+    };
+    s.record_file_changes(&[change("src/a.ts", Some(t.id)), change("src/b.ts", None)])
+        .unwrap();
+    s.record_file_changes(&[change("src/a.ts", Some(t.id)), change("src/b.ts", None)])
+        .unwrap();
+    let all = s
+        .list_file_changes(&FileChangeFilter {
+            session_id: Some(sess.id),
+            limit: 10,
+            ..FileChangeFilter::default()
+        })
+        .unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|c| c.count == 2), "{all:?}");
+    let for_task = s
+        .list_file_changes(&FileChangeFilter {
+            task_id: Some(t.id),
+            limit: 10,
+            ..FileChangeFilter::default()
+        })
+        .unwrap();
+    assert_eq!(for_task.len(), 1);
+    let later = s
+        .list_file_changes(&FileChangeFilter {
+            task_id: Some(t.id),
+            since: Some(Timestamp::parse("2999-01-01T00:00:00Z").unwrap()),
+            limit: 10,
+            ..FileChangeFilter::default()
+        })
+        .unwrap();
+    assert!(later.is_empty());
+    let mut stray = change("x", None);
+    stray.session_id = Uid::new();
+    assert!(matches!(
+        s.record_file_changes(&[stray]),
+        Err(StoreError::NotFound { .. })
+    ));
+}
