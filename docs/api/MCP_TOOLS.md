@@ -1,0 +1,93 @@
+# MCP server and tool catalogue
+
+`barnhouse mcp serve` serves one workspace over stdio (newline-delimited
+JSON-RPC 2.0). It opens no network listener. The workspace is `--workspace`,
+`BARNHOUSE_WORKSPACE`, or the nearest workspace above the current directory,
+fixed for the life of the process. Logs go to stderr; stdout carries only
+protocol messages.
+
+```json
+{
+  "mcpServers": {
+    "barnhouse": {
+      "command": "barnhouse",
+      "args": ["mcp", "serve", "--workspace", "/path/to/workspace"]
+    }
+  }
+}
+```
+
+`--agent NAME` sets the agent name recorded on proposals and feedback;
+otherwise the client's reported `clientInfo.name` is used (lowercased,
+limited to `[a-z0-9._-]`, 64 characters; default `mcp-client`). Names are
+labels for attribution, not authentication.
+
+## Protocol
+
+| Mode | Versions | Notes |
+|---|---|---|
+| `initialize` handshake | `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` | The requested version is echoed if supported, else `2025-11-25`. `ping` is answered. `structuredContent` is included from `2025-06-18` |
+| Per-request `_meta` | `2026-07-28` | `server/discover`; `io.modelcontextprotocol/protocolVersion` and `…/clientCapabilities` required; results carry `resultType: "complete"`; `tools/list` and `server/discover` carry `ttlMs` and `cacheScope: "private"`; unknown versions → `-32022` with `data.supported` |
+
+- Capabilities: `tools` only (`listChanged: false`). No resources, prompts,
+  sampling, logging or tasks.
+- `notifications/cancelled` stops the running request at its next
+  cancellation point and suppresses its response; cancelling a queued
+  request drops it.
+- Messages over 1 MiB, batches, and non-object messages are refused.
+- Errors: unknown method `-32601`; malformed `tools/call` (missing `name`,
+  unknown tool, non-object `arguments`) `-32602`; tool argument and service
+  errors are results with `isError: true`, text `"<kind>: <message>"` and
+  `structuredContent.error.kind` — the stable kinds of the CLI
+  (`invalid_input`, `not_found`, `already_exists`, `backend`, …) plus
+  `invalid_arguments` and `result_too_large`.
+- Results: text content is the JSON result (compact), except for context
+  packets, whose text is the Markdown packet. Results over 512 KiB are
+  refused with advice to narrow the request rather than cut.
+
+Interoperability: checked by hand on 2026-11-30 with the official
+TypeScript SDK client (1.32.2, handshake) and Python SDK client (2.3.0,
+negotiated `2025-11-25`). Per-request `2026-07-28` mode is covered by
+Barnhouse's own tests only.
+
+## Tools
+
+Arguments are JSON objects; unknown fields are rejected. The input schemas
+returned by `tools/list` are generated from the same types that parse the
+arguments. *Access*: **read** reads workspace state; **record** adds
+records to the Barnhouse database (proposals, packets, feedback) and never
+changes repositories, configuration or approved memories.
+
+| Tool | Access | Arguments (required in bold) | Result |
+|---|---|---|---|
+| `barnhouse_workspace_overview` | read | — | workspace, schema, repository count, warnings |
+| `barnhouse_repository_list` | read | — | `{repositories: [...]}` as `repo list --json` |
+| `barnhouse_repository_status` | read | **repository** | as `repo status --json` (remote credentials redacted) |
+| `barnhouse_index_status` | read | repositories | `{repositories: [...]}` as `index status --json` |
+| `barnhouse_backend_status` | read | — | `{backends: [...]}` as `backends --json` |
+| `barnhouse_search_symbols` | read | **query**, repositories, kinds, languages, path_prefix, limit (20), cursor | evidence page, routed per repository (ADR 0008) |
+| `barnhouse_search_files` | read | **query**, repositories, path_prefix, limit (20), cursor | evidence page |
+| `barnhouse_lookup_symbol` | read | **qualified_name**, repository | evidence page |
+| `barnhouse_dependency_trace` | read | **target**, direction (`outgoing`), depth (3), limit (50) | trace report |
+| `barnhouse_impact_analysis` | read | **targets**, depth (3), limit (50) | trace report |
+| `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (20), cursor | memory page |
+| `barnhouse_memory_get` | read | **id** | memory with sources and history |
+| `barnhouse_memory_propose` | record | **memory_type**, **title**, **content**, category (`learned`), scope, repository, package_path, task, session, sources, note, confidence, supersedes | the new **proposed** memory, authored by the agent |
+| `barnhouse_memory_update` | record | **id**, title, content, category, confidence, clear_confidence, sources | a new **proposed** version; the approved version stays in force |
+| `barnhouse_context_compile` | record | **task**, repositories, token_budget, seeds, include_code / include_memories / include_dependencies (true), task_ref, session_ref, agent_role | Markdown packet; `structuredContent`: packet id, tokens, item keys, warnings |
+| `barnhouse_context_expand` | record | **packet_id**, extra_tokens | expanded packet (as compile) plus `added` keys |
+| `barnhouse_context_explain` | read | **packet_id** | scores, reasons, exclusions, feedback |
+| `barnhouse_context_feedback` | record | **packet_id**, **item_key**, **rating** (`useful`, `irrelevant`, `missing`), note | the feedback record, attributed to the agent |
+
+Targets and seeds use the CLI syntax (`repo:path`, `repo:path#Symbol`,
+`repo#Symbol`, `Symbol`); paths must be repository-relative without `..`.
+Memory sources use the `memory propose --source` syntax.
+
+## Deliberately not exposed
+
+Repository registration and removal, indexing, memory approval and
+rejection, memory verification, database backup and restore, and
+configuration. They change what Barnhouse trusts or stores wholesale and
+stay with the local human through the CLI. An agent cannot approve its own
+proposals: approval checks the actor kind in the memory service, and MCP
+callers are always agents.
