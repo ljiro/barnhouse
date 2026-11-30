@@ -41,6 +41,7 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse context feedback <PACKET> <ITEM_KEY> useful\|irrelevant\|missing [--note]` | Record retrieval feedback (`missing` accepts keys not in the packet) |
 | `barnhouse eval <DATASET.json> [--budget N] [--backends B,...]` | P@5, R@10, MRR, duplicate rate, tokens and latency for packets versus a grep-style baseline. `--backends` overrides `knowledge.backends` for the run (native is appended); the report lists the order and the backends used |
 | `barnhouse backends` | Knowledge backends in priority order: health, version, capabilities and the repositories each has indexed |
+| `barnhouse mcp serve [--agent NAME]` | MCP server over stdio for coding agents (no network listener). Callers are recorded as agents: they can propose memories and record packets and feedback, never approve. See [MCP_TOOLS.md](MCP_TOOLS.md) |
 | `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records; `backend.codebase_memory` when enabled, warning only). |
 | `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |
 | `barnhouse db restore <SRC> --yes` | Replace the workspace database with a validated backup of the same workspace. Writes a pre-restore copy to `.barnhouse/state/backups/`, then applies pending migrations. Refused while an index run holds a lock (exit 11). |

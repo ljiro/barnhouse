@@ -5,15 +5,15 @@ Spec §10 lists the security requirements. Status per requirement:
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Canonicalize paths; defend against traversal and symlink escapes | **M1–M2**: workspace and repository roots canonicalized; state dirs must resolve inside root; storage paths relative without `..`; `PathScope` rejects traversal, absolute, NUL and symlink escapes (used by indexing from M3). |
-| 2 | Scope operations to registered repositories | **Implemented**: registrations are explicit, canonical and non-overlapping; backups are refused inside repositories; MCP scoping arrives with the MCP server |
+| 2 | Scope operations to registered repositories | **Implemented**: registrations are explicit, canonical and non-overlapping; backups are refused inside repositories; the MCP server serves one workspace fixed at start and cannot register repositories |
 | 3 | Read-only mode | **Partial (M1)**: read-only store mode used by `doctor` |
 | 4 | Command allowlists | **Out of scope**: Barnhouse never executes commands for agents (see TARGET_ARCHITECTURE.md) |
 | 5 | Approval for destructive ops | **Implemented for Barnhouse-owned data**: `db restore` requires `--yes` and keeps a pre-restore copy; memory approvals arrive with the memory engine. Merges are out of scope |
 | 6 | Isolated worktrees | **Out of scope**: owned by external agents |
 | 7 | Preserve user modifications | **M1**: `init` never overwrites config; existing dirs untouched |
 | 8 | Exclude secrets; redact logs | **M3**: no source content logged; remote URL credentials redacted; secret-like files (`.env*` except templates, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfvars`, `id_rsa`-style keys, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `credentials(.json)`, `secrets.*`) are never read, hashed or stored |
-| 9 | Validate every MCP request | M7 |
-| 10 | No network listeners by default | **M1**: none exist |
+| 9 | Validate every MCP request | **Phase 6**: see below |
+| 10 | No network listeners by default | **M1**: none exist; the MCP server (Phase 6) is stdio only |
 | 11 | No shell string execution | **M2**: `git` is executed with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse). **Phase 5**: the only other program is the user-configured codebase-memory-mcp executable (see below) |
 | 12 | No source upload via sync | M11 |
 
@@ -29,6 +29,18 @@ Spec §10 lists the security requirements. Status per requirement:
 | Reading outside a repository | Snippet text read through `PathScope` (traversal and symlink escapes refused) | `snippets_are_read_from_the_working_tree` |
 | Malformed or drifted output | Payloads validated by column name; mismatches are `contract` errors; versions < 0.12.1 refused | envelope and version tests |
 
+## MCP server (Phase 6)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Agents approving their own memories | No approval tool; callers are always `ActorKind::Agent`; the memory service refuses non-human decisions; arguments such as `approve` are rejected as unknown fields | `agents_propose_and_cannot_self_approve`, `an_agent_session_over_stdio` |
+| Malicious arguments | Unknown fields rejected; generated schemas; targets with absolute, backslash or `..` paths refused by the shared parser; snippet reads through `PathScope`; repository ids validated by the services | `tool_call_errors`, `parses_targets`, `an_agent_session_over_stdio` |
+| Command injection | No tool runs a program named by request input; Git runs with fixed argument vectors and codebase-memory-mcp only as configured by the user | `an_agent_session_over_stdio` (shell metacharacters in queries) |
+| Modifying repositories or configuration | No tool writes outside the Barnhouse database; registration, indexing, restore and configuration are not exposed | `an_agent_session_over_stdio` (repository and `config.toml` unchanged), `tool_catalogue_is_well_formed_and_excludes_human_operations` |
+| Resource exhaustion | Messages over 1 MiB refused; results over 512 KiB refused; page sizes, depths and token budgets bounded by the services; bounded input queue; cancellation | `bounded_line_reads`, `oversized_results_are_refused_not_cut`, `stdio_loop_answers_in_order_and_honours_cancellation` |
+| Corrupting the protocol stream | stdout carries only protocol messages (also with `--json`); logs on stderr record tool names and timings, never arguments or results | `refuses_to_start_outside_a_workspace` |
+| Spoofed agent names | Names are labels for attribution, sanitized to `[a-z0-9._-]{1,64}`; they grant nothing | `agent_identity` |
+
 ## Memory safety
 
 - Credential-like text (keys, tokens, JWTs, credential assignments, URLs with
@@ -36,8 +48,10 @@ Spec §10 lists the security requirements. Status per requirement:
 - Content is limited to 8,000 characters: memories hold distilled knowledge, never transcripts.
 - Versions cannot be edited or deleted (database triggers); approval is human-only
   and conflicts are explicit. Audit events carry identifiers, not content.
-- Known limitation: the CLI acts as the local human user. Agents should use MCP
-  (Phase 6), where they are identified as agents and cannot approve.
+- The CLI acts as the local human user. Agents should use MCP, where every
+  call is attributed to an agent and approval is refused (Phase 6). Nothing
+  stops an agent from running the CLI itself; that is the host's permission
+  model to enforce.
 
 ## Indexing safety (M3)
 
