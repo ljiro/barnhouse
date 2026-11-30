@@ -22,7 +22,9 @@ your source code.
 > [MCP server](docs/api/MCP_TOOLS.md) (`barnhouse mcp serve`, stdio), where they
 > can propose memories but never approve them. Tasks, checkpoints and optional
 > [Claude Code hooks](docs/integrations/claude-code.md) carry work across
-> compaction and new sessions.
+> compaction and new sessions. A terminal dashboard (`barnhouse ui`) and a
+> slash-command shell (`barnhouse shell`) show the workspace, how repositories
+> link to each other, memories awaiting approval and tasks.
 > See [implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) and the
 > [target architecture](docs/architecture/TARGET_ARCHITECTURE.md).
 
@@ -57,6 +59,9 @@ barnhouse memory propose --type architecture_decision --title "Auth owns tokens"
 barnhouse memory search tokens
 barnhouse context compile "Add pagination to the users API" --budget 4000
 barnhouse backends
+barnhouse map                  # how repositories depend on each other
+barnhouse ui                   # full-screen dashboard
+barnhouse shell                # slash-command prompt (/help)
 barnhouse mcp serve            # for agents: MCP over stdio
 barnhouse task create "Add pagination" --repo backend --start
 barnhouse task checkpoint --summary "Route accepts ?page" --next "Add tests"

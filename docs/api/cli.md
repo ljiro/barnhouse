@@ -41,6 +41,9 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse context feedback <PACKET> <ITEM_KEY> useful\|irrelevant\|missing [--note]` | Record retrieval feedback (`missing` accepts keys not in the packet) |
 | `barnhouse eval <DATASET.json> [--budget N] [--backends B,...]` | P@5, R@10, MRR, duplicate rate, tokens and latency for packets versus a grep-style baseline. `--backends` overrides `knowledge.backends` for the run (native is appended); the report lists the order and the backends used |
 | `barnhouse backends` | Knowledge backends in priority order: health, version, capabilities and the repositories each has indexed |
+| `barnhouse map` | Repositories and inferred links between them: package imports matched to the repository whose `package.json` declares the package; HTTP calls matched to routes by method and normalized path. File-and-line evidence per link |
+| `barnhouse ui` | Full-screen dashboard (needs a terminal): `1` Overview · `2` Map · `3` Explore (`/` search, `Enter` trace, `i` incoming) · `4` Memory (`a` approve, `x` reject, `t` toggle) · `5` Tasks · `6` Context (`/` compile) · `r` refresh · `q` quit |
+| `barnhouse shell` | Prompt with slash commands (`/help`, `/map`, `/link <from> <to>`, `/search`, `/trace`, `/memories pending`, `/approve`, `/recover`, `/context`, `/ui`, …); plain text searches symbols. With piped stdin, runs one command per line without prompt or colours |
 | `barnhouse task create <TITLE>... [--description D] [--repo R]... [--start]` | Record a task; `--start` marks it in progress and focuses it |
 | `barnhouse task list [--status S]... [--all] [--limit N]` | Open, in-progress and blocked tasks by default; `*` marks the focused one |
 | `barnhouse task show [ID]` / `start <ID>` | Details (checkpoints, sessions, changed files; default: focused) / mark in progress and focus |

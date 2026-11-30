@@ -110,8 +110,9 @@ these events; the core never sees agent-specific formats. Events are stored in
   `docs/api/MCP_TOOLS.md`.
 - **Hooks**: optional and independent of MCP. Claude Code adapter implemented
   (ADR 0010); other agents can send generic events with `events ingest`.
-- **CLI**: command mode (existing) plus interactive mode (`barnhouse` with no
-  arguments) for deterministic exploration — not a coding agent.
+- **CLI**: command mode plus two interactive interfaces for deterministic
+  exploration — `barnhouse ui` (full-screen dashboard) and `barnhouse shell`
+  (slash commands, inline results); not a coding agent (ADR 0011).
 
 ## Removed from scope (never implemented)
 

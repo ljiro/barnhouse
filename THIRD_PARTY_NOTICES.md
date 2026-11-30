@@ -13,6 +13,7 @@ hardening.
 | `tree-sitter-javascript` | MIT | JS/JSX parsing |
 | `ignore` | MIT OR Unlicense | gitignore-aware discovery |
 | `blake3` | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | Content hashing |
+| `ratatui` (with `crossterm`), `rustyline` | MIT | Terminal dashboard and interactive shell |
 | `clap`, `serde`, `serde_json`, `toml`, `toml_edit`, `thiserror`, `tracing`, `tracing-subscriber`, `uuid`, `time`, `schemars`, `ctrlc`, `wait-timeout` | MIT and/or Apache-2.0 | CLI, serialization, config, errors, logging, IDs, time, schemas, signals, process timeouts |
 
 ## Optional external programs (not distributed)

@@ -66,6 +66,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_repository_status` | read | **repository** | as `repo status --json` (remote credentials redacted) |
 | `barnhouse_index_status` | read | repositories | `{repositories: [...]}` as `index status --json` |
 | `barnhouse_backend_status` | read | — | `{backends: [...]}` as `backends --json` |
+| `barnhouse_workspace_map` | read | — | repositories and inferred links (package imports, HTTP calls) with evidence |
 | `barnhouse_search_symbols` | read | **query**, repositories, kinds, languages, path_prefix, limit (20), cursor | evidence page, routed per repository (ADR 0008) |
 | `barnhouse_search_files` | read | **query**, repositories, path_prefix, limit (20), cursor | evidence page |
 | `barnhouse_lookup_symbol` | read | **qualified_name**, repository | evidence page |

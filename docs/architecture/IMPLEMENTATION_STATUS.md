@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-11-30 · 356 tests passing.
+Last updated: 2026-11-30 · 366 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -30,6 +30,7 @@ Last updated: 2026-11-30 · 356 tests passing.
 | Endpoint ↔ client-call matching | Not started |
 | codebase-memory-mcp adapter (optional, read-only): symbol search and lookup, working-tree snippets, call-graph trace and impact, freshness; root-directory bindings; version gate | Implemented against fixtures constructed from CBM 0.12.1 source and fake executables; **not yet run against a real installation** (`docs/integrations/codebase-memory.md`) |
 | Per-repository routing across backends with fall-through to native; `backends` command; `eval --backends` | Implemented |
+| Workspace map: inferred links between repositories (package imports via `package.json` names, HTTP calls to routes) with evidence (`map`, MCP) | Implemented (TypeScript/JavaScript, native index) |
 | Native call graphs, extra languages, type resolution, semantic search | **Not planned** — obtained from external backends |
 
 ## C. Engineering Memory — implemented
@@ -94,13 +95,14 @@ downstream impact yet.
 | 5 | codebase-memory-mcp adapter (optional) | **Done** |
 | 6 | Barnhouse MCP server | **Done** |
 | 7 | Sessions, tasks, checkpoints, Claude Code hooks | **Done** |
+| 8 | Workspace map, terminal dashboard and shell | **Done** |
 
 ## Interfaces
 
 | Interface | Status |
 |---|---|
 | CLI command mode (JSON envelope, stable exit codes) | Implemented |
-| CLI interactive mode | Not started |
+| Terminal interfaces: full-screen dashboard (`ui`) and slash-command shell (`shell`) | Implemented (ADR 0011); exercised in a pseudo-terminal and with an in-memory test backend |
 | MCP server (stdio) | Implemented (`barnhouse mcp serve`); HTTP transport not implemented |
 | HTTP API, Rust/TS SDKs, dashboard | Not started |
 
