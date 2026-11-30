@@ -107,6 +107,8 @@ pub trait KnowledgeService {
         cancel: &CancelToken,
     ) -> AppResult<TraceReport>;
     fn backends(&self, layout: &WorkspaceLayout) -> AppResult<Vec<BackendStatus>>;
+    /// Repositories and the inferred links between them (native index).
+    fn map(&self, layout: &WorkspaceLayout) -> AppResult<barnhouse_domain::map::WorkspaceMap>;
 }
 
 #[derive(Debug, Clone)]
@@ -490,6 +492,10 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
             })?;
             Ok(report(backend, Capability::ImpactAnalysis, page))
         })
+    }
+
+    fn map(&self, layout: &WorkspaceLayout) -> AppResult<barnhouse_domain::map::WorkspaceMap> {
+        crate::map::workspace_map(&self.stores, layout)
     }
 
     fn backends(&self, layout: &WorkspaceLayout) -> AppResult<Vec<BackendStatus>> {

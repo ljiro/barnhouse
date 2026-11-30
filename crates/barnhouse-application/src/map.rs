@@ -1,0 +1,418 @@
+//! The workspace map: repositories and the links between them, inferred from
+//! the native index. Package imports are matched to the repository whose
+//! `package.json` declares the package; HTTP client calls are matched to
+//! route registrations with the same method and normalized path.
+//!
+//! Links are `inferred`: a name match cannot tell whether the build resolves
+//! the workspace copy or a published one, and a route match ignores hosts and
+//! mount prefixes.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use barnhouse_config as config;
+use barnhouse_domain::RepositoryId;
+use barnhouse_domain::map::{
+    LinkEvidence, LinkKind, MAX_LINK_EVIDENCE, RepositoryLink, RepositoryNode, WorkspaceMap,
+};
+use barnhouse_domain::ports::{IndexStore, OpenMode, SearchStore, StoreProvider};
+use barnhouse_domain::search::{ApiCallRow, EndpointRow, ImportRow};
+use barnhouse_shared::Timestamp;
+use barnhouse_workspace::{PathScope, WorkspaceLayout};
+
+use crate::error::{AppError, AppResult};
+use crate::repository::resolve_entry_path;
+
+/// Confidence of a package-name match.
+pub const PACKAGE_LINK_CONFIDENCE: f64 = 0.8;
+/// Confidence of a method + normalized-path match.
+pub const HTTP_LINK_CONFIDENCE: f64 = 0.6;
+/// `package.json` files read per repository, and their maximum size.
+const MAX_MANIFESTS: usize = 200;
+const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
+
+/// What the matcher needs from one repository.
+#[derive(Debug, Clone, Default)]
+pub struct RepositoryFacts {
+    pub id: Option<RepositoryId>,
+    /// Declared package name and the manifest declaring it.
+    pub packages: Vec<(String, String)>,
+    pub imports: Vec<ImportRow>,
+    pub endpoints: Vec<EndpointRow>,
+    pub calls: Vec<ApiCallRow>,
+}
+
+/// The package an import specifier refers to: `@scope/name` or `name`.
+/// `None` for relative, absolute, URL and `node:` specifiers.
+pub fn package_of(specifier: &str) -> Option<&str> {
+    let s = specifier.trim();
+    if s.is_empty()
+        || s.starts_with('.')
+        || s.starts_with('/')
+        || s.starts_with('#')
+        || s.contains(':')
+    {
+        return None;
+    }
+    let mut parts = s.splitn(3, '/');
+    let first = parts.next()?;
+    if first.starts_with('@') {
+        let second = parts.next().filter(|p| !p.is_empty())?;
+        Some(&s[..first.len() + 1 + second.len()])
+    } else {
+        Some(first)
+    }
+}
+
+type Key = (RepositoryId, RepositoryId, LinkKind, String);
+
+fn add(
+    links: &mut BTreeMap<Key, RepositoryLink>,
+    key: Key,
+    confidence: f64,
+    evidence: LinkEvidence,
+) {
+    let link = links.entry(key.clone()).or_insert_with(|| RepositoryLink {
+        from: key.0.clone(),
+        to: key.1.clone(),
+        kind: key.2,
+        label: key.3.clone(),
+        count: 0,
+        evidence_class: "inferred".into(),
+        confidence,
+        evidence: Vec::new(),
+    });
+    link.count += 1;
+    if link.evidence.len() < MAX_LINK_EVIDENCE {
+        link.evidence.push(evidence);
+    }
+}
+
+/// Links between different repositories, sorted by from, to, kind, label.
+pub fn link_repositories(repos: &[RepositoryFacts]) -> Vec<RepositoryLink> {
+    let mut links = BTreeMap::new();
+    for from in repos {
+        let Some(from_id) = &from.id else { continue };
+        for import in &from.imports {
+            let Some(package) = package_of(&import.specifier) else {
+                continue;
+            };
+            for to in repos {
+                let Some(to_id) = &to.id else { continue };
+                if to_id == from_id {
+                    continue;
+                }
+                if let Some((_, manifest)) = to.packages.iter().find(|(n, _)| n == package) {
+                    add(
+                        &mut links,
+                        (
+                            from_id.clone(),
+                            to_id.clone(),
+                            LinkKind::PackageImport,
+                            package.to_owned(),
+                        ),
+                        PACKAGE_LINK_CONFIDENCE,
+                        LinkEvidence {
+                            path: import.path.clone(),
+                            line: import.line,
+                            detail: import.specifier.clone(),
+                            target_path: Some(manifest.clone()),
+                            target_line: None,
+                        },
+                    );
+                }
+            }
+        }
+        for call in &from.calls {
+            for to in repos {
+                let Some(to_id) = &to.id else { continue };
+                if to_id == from_id {
+                    continue;
+                }
+                if let Some(ep) = to.endpoints.iter().find(|e| {
+                    e.http_method.eq_ignore_ascii_case(&call.http_method)
+                        && e.pattern == call.pattern
+                }) {
+                    add(
+                        &mut links,
+                        (
+                            from_id.clone(),
+                            to_id.clone(),
+                            LinkKind::HttpCall,
+                            format!("{} {}", call.http_method.to_ascii_uppercase(), call.pattern),
+                        ),
+                        HTTP_LINK_CONFIDENCE,
+                        LinkEvidence {
+                            path: call.path.clone(),
+                            line: call.line,
+                            detail: call.client.clone(),
+                            target_path: Some(ep.path.clone()),
+                            target_line: Some(ep.line),
+                        },
+                    );
+                }
+            }
+        }
+    }
+    links.into_values().collect()
+}
+
+/// Package names declared by `package.json` files of the current snapshot,
+/// read from the working tree through `PathScope`.
+fn declared_packages(root: &Path, manifests: &[String]) -> Vec<(String, String)> {
+    let Ok(scope) = PathScope::new(root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for rel in manifests.iter().take(MAX_MANIFESTS) {
+        let Ok(abs) = scope.resolve(rel) else {
+            continue;
+        };
+        if std::fs::metadata(&abs).map_or(true, |m| m.len() > MAX_MANIFEST_BYTES) {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&abs) else {
+            continue;
+        };
+        let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            continue;
+        };
+        if let Some(name) = json.get("name").and_then(|n| n.as_str())
+            && !name.trim().is_empty()
+            && !out.iter().any(|(n, _): &(String, String)| n == name)
+        {
+            out.push((name.to_owned(), rel.clone()));
+        }
+    }
+    out
+}
+
+/// Build the map for a workspace (read-only).
+pub fn workspace_map<P: StoreProvider>(
+    stores: &P,
+    layout: &WorkspaceLayout,
+) -> AppResult<WorkspaceMap> {
+    let cfg = config::load(&layout.config_path())?;
+    let store = stores
+        .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+        .map_err(|e| {
+            AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+        })?;
+    let err = |e| AppError::store("map failed", e);
+    let mut facts = Vec::new();
+    let mut nodes = Vec::new();
+    let mut notes = Vec::new();
+    for entry in &cfg.repositories {
+        let Ok(id) = RepositoryId::new(&entry.id) else {
+            continue;
+        };
+        let snapshot = store.current_snapshot(&id).map_err(err)?;
+        let Some(snap) = snapshot else {
+            notes.push(format!(
+                "`{id}` is not indexed; run `barnhouse index` to map it"
+            ));
+            nodes.push(RepositoryNode {
+                id,
+                indexed: false,
+                commit_sha: None,
+                files: 0,
+                symbols: 0,
+                packages: Vec::new(),
+                endpoints: 0,
+                http_calls: 0,
+            });
+            continue;
+        };
+        let manifests: Vec<String> = store
+            .current_files(&id)
+            .map_err(err)?
+            .into_iter()
+            .map(|f| f.path)
+            .filter(|p| p == "package.json" || p.ends_with("/package.json"))
+            .filter(|p| !p.split('/').any(|s| s == "node_modules"))
+            .collect();
+        let packages = declared_packages(&resolve_entry_path(layout, entry), &manifests);
+        let f = RepositoryFacts {
+            id: Some(id.clone()),
+            packages,
+            imports: store.current_imports(&id).map_err(err)?,
+            endpoints: store.current_endpoints(&id).map_err(err)?,
+            calls: store.current_api_calls(&id).map_err(err)?,
+        };
+        nodes.push(RepositoryNode {
+            id,
+            indexed: true,
+            commit_sha: snap.commit_sha,
+            files: snap.file_count,
+            symbols: snap.symbol_count,
+            packages: f.packages.iter().map(|(n, _)| n.clone()).collect(),
+            endpoints: u32::try_from(f.endpoints.len()).unwrap_or(u32::MAX),
+            http_calls: u32::try_from(f.calls.len()).unwrap_or(u32::MAX),
+        });
+        facts.push(f);
+    }
+    notes.push(
+        "links are inferred from the native (TypeScript/JavaScript) index: package names from \
+         package.json, HTTP calls by method and normalized path (hosts and mount prefixes are \
+         not resolved)"
+            .into(),
+    );
+    Ok(WorkspaceMap {
+        links: link_repositories(&facts),
+        repositories: nodes,
+        notes,
+        generated_at: Timestamp::now(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use barnhouse_domain::ImportKind;
+
+    use super::*;
+
+    fn repo(id: &str) -> RepositoryFacts {
+        RepositoryFacts {
+            id: Some(RepositoryId::new(id).unwrap()),
+            ..RepositoryFacts::default()
+        }
+    }
+
+    fn import(path: &str, specifier: &str) -> ImportRow {
+        ImportRow {
+            path: path.into(),
+            specifier: specifier.into(),
+            kind: ImportKind::Static,
+            type_only: false,
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn package_names_from_specifiers() {
+        assert_eq!(package_of("@acme/shared"), Some("@acme/shared"));
+        assert_eq!(package_of("@acme/shared/dist/x"), Some("@acme/shared"));
+        assert_eq!(package_of("lodash/fp"), Some("lodash"));
+        for none in [
+            "./a",
+            "../b",
+            "/abs",
+            "node:fs",
+            "https://x",
+            "#internal",
+            "@scope",
+            "",
+        ] {
+            assert_eq!(package_of(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn links_packages_and_http_calls_across_repositories() {
+        let mut shared = repo("shared");
+        shared.packages = vec![("@acme/shared".into(), "package.json".into())];
+        let mut api = repo("api");
+        api.packages = vec![("@acme/api".into(), "package.json".into())];
+        api.imports = vec![
+            import("src/users.ts", "@acme/shared/types"),
+            import("src/x.ts", "express"),
+        ];
+        api.endpoints = vec![EndpointRow {
+            path: "src/routes.ts".into(),
+            line: 12,
+            http_method: "GET".into(),
+            pattern: "/api/users/{}".into(),
+        }];
+        // The API calling itself is not a cross-repository link.
+        api.calls = vec![ApiCallRow {
+            path: "src/self.ts".into(),
+            line: 3,
+            http_method: "GET".into(),
+            pattern: "/api/users/{}".into(),
+            client: "fetch".into(),
+        }];
+        let mut web = repo("web");
+        web.imports = vec![
+            import("src/a.ts", "@acme/shared"),
+            import("src/b.ts", "@acme/shared"),
+            import("src/c.ts", "./local"),
+        ];
+        web.calls = vec![
+            ApiCallRow {
+                path: "src/client.ts".into(),
+                line: 7,
+                http_method: "get".into(),
+                pattern: "/api/users/{}".into(),
+                client: "axios.get".into(),
+            },
+            ApiCallRow {
+                path: "src/client.ts".into(),
+                line: 9,
+                http_method: "POST".into(),
+                pattern: "/api/users/{}".into(),
+                client: "fetch".into(),
+            },
+        ];
+        let links = link_repositories(&[shared, api, web]);
+        let summary: Vec<(String, String, &str, String, u32)> = links
+            .iter()
+            .map(|l| {
+                (
+                    l.from.to_string(),
+                    l.to.to_string(),
+                    l.kind.as_str(),
+                    l.label.clone(),
+                    l.count,
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (
+                    "api".into(),
+                    "shared".into(),
+                    "package_import",
+                    "@acme/shared".into(),
+                    1
+                ),
+                (
+                    "web".into(),
+                    "api".into(),
+                    "http_call",
+                    "GET /api/users/{}".into(),
+                    1
+                ),
+                (
+                    "web".into(),
+                    "shared".into(),
+                    "package_import",
+                    "@acme/shared".into(),
+                    2
+                ),
+            ]
+        );
+        let http = &links[1];
+        assert_eq!(http.evidence_class, "inferred");
+        assert_eq!(
+            http.evidence[0].target_path.as_deref(),
+            Some("src/routes.ts")
+        );
+        assert_eq!(http.evidence[0].target_line, Some(12));
+        assert_eq!(
+            links[0].evidence[0].target_path.as_deref(),
+            Some("package.json")
+        );
+    }
+
+    #[test]
+    fn evidence_is_bounded() {
+        let mut shared = repo("shared");
+        shared.packages = vec![("s".into(), "package.json".into())];
+        let mut web = repo("web");
+        web.imports = (0..50).map(|i| import(&format!("f{i}.ts"), "s")).collect();
+        let links = link_repositories(&[shared, web]);
+        assert_eq!(links[0].count, 50);
+        assert_eq!(links[0].evidence.len(), MAX_LINK_EVIDENCE);
+    }
+}

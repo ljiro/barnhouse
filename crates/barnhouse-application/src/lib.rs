@@ -10,6 +10,7 @@ pub mod error;
 pub mod eval;
 pub mod index;
 pub mod knowledge;
+pub mod map;
 pub mod memory;
 pub mod repository;
 pub mod workspace;
