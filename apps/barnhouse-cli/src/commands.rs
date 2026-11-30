@@ -15,7 +15,7 @@ use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
 
 use crate::cli::{
-    Cli, Command, ConfigCommand, DbCommand, DirectionArg, IndexCommand, RepoCommand,
+    Cli, Command, ConfigCommand, DbCommand, DirectionArg, IndexCommand, McpCommand, RepoCommand,
     WorkspaceCommand,
 };
 use crate::exit::Exit;
@@ -677,6 +677,22 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let layout = locate(cli)?;
             let list = knowledge().backends(&layout)?;
             out.success(&list, || backends_text(&list));
+            Ok(Exit::Success)
+        }
+
+        Command::Mcp(McpCommand::Serve { agent }) => {
+            let layout = locate(cli)?;
+            tracing::info!(workspace = %layout.root().display(), "serving MCP on stdio");
+            let tools = barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, GitCli::new());
+            let mut server = barnhouse_mcp::Server::new(
+                tools,
+                barnhouse_mcp::ServerOptions {
+                    agent: agent.clone(),
+                },
+            );
+            let stdin = std::io::BufReader::new(std::io::stdin());
+            barnhouse_mcp::serve(&mut server, stdin, std::io::stdout().lock())
+                .map_err(|e| AppError::Internal(format!("MCP transport: {e}")))?;
             Ok(Exit::Success)
         }
 

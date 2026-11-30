@@ -1,0 +1,324 @@
+//! `barnhouse mcp serve` as a real stdio process: an MCP client session
+//! over pipes, one request at a time.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, ChildStdin, ChildStdout, Command as StdCommand, Stdio};
+
+use assert_cmd::Command;
+use serde_json::{Value, json};
+
+fn barnhouse(cwd: &Path) -> Command {
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
+    cmd.current_dir(cwd)
+        .env_remove("BARNHOUSE_WORKSPACE")
+        .env_remove("BARNHOUSE_LOG");
+    cmd
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = StdCommand::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+fn workspace() -> (tempfile::TempDir, std::path::PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir(&root).unwrap();
+    barnhouse(&root)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    let repo = root.join("billing");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(
+        repo.join("src/charges.ts"),
+        "import { audit } from './audit';\nexport function chargeInvoice(id: string) { audit(id); return id; }\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("src/audit.ts"),
+        "export function audit(id: string) { return id; }\n",
+    )
+    .unwrap();
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "init"]);
+    barnhouse(&root)
+        .args(["repo", "add", "billing", "-q"])
+        .assert()
+        .success();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    (tmp, root)
+}
+
+struct Client {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    stdout: BufReader<ChildStdout>,
+    next: u64,
+}
+
+impl Client {
+    fn start(root: &Path, args: &[&str]) -> Client {
+        let mut child = StdCommand::new(assert_cmd::cargo::cargo_bin!("barnhouse"))
+            .current_dir(root)
+            .args(["mcp", "serve"])
+            .args(args)
+            .env_remove("BARNHOUSE_WORKSPACE")
+            .env_remove("BARNHOUSE_LOG")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        Client {
+            stdin: child.stdin.take(),
+            stdout: BufReader::new(child.stdout.take().unwrap()),
+            child,
+            next: 0,
+        }
+    }
+
+    fn send(&mut self, message: &Value) {
+        let stdin = self.stdin.as_mut().unwrap();
+        writeln!(stdin, "{message}").unwrap();
+        stdin.flush().unwrap();
+    }
+
+    /// Every stdout line must be one JSON-RPC message.
+    fn receive(&mut self) -> Value {
+        let mut line = String::new();
+        self.stdout.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("not JSON ({e}): {line:?}"))
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let id = self.next;
+        self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        let r = self.receive();
+        assert_eq!(r["id"], id);
+        r
+    }
+
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        let r = self.request(
+            "tools/call",
+            json!({ "name": name, "arguments": arguments }),
+        );
+        r["result"].clone()
+    }
+
+    fn close(mut self) -> std::process::ExitStatus {
+        drop(self.stdin.take());
+        self.child.wait().unwrap()
+    }
+}
+
+fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push((p.display().to_string(), fs::read(&p).unwrap()));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn an_agent_session_over_stdio() {
+    let (_tmp, root) = workspace();
+    let repo_before = snapshot(&root.join("billing"));
+    let config_before = fs::read(root.join(".barnhouse/config.toml")).unwrap();
+
+    let mut c = Client::start(&root, &[]);
+    let init = c.request(
+        "initialize",
+        json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "e2e-agent", "version": "1" } }),
+    );
+    assert_eq!(init["result"]["protocolVersion"], "2025-11-25");
+    c.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+
+    let list = c.request("tools/list", json!({}));
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"barnhouse_context_compile"));
+    assert!(!names.iter().any(|n| n.contains("approve")));
+
+    // Knowledge, routed through the same services as the CLI.
+    let r = c.call("barnhouse_search_symbols", json!({ "query": "charge" }));
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(
+        r["structuredContent"]["items"][0]["native_ref"],
+        "billing:src/charges.ts#chargeInvoice"
+    );
+    let r = c.call(
+        "barnhouse_dependency_trace",
+        json!({ "target": "billing:src/charges.ts" }),
+    );
+    assert_eq!(
+        r["structuredContent"]["steps"][0]["to"]["path"], "src/audit.ts",
+        "{r}"
+    );
+
+    // Malicious input is refused, never resolved outside the repository.
+    for target in [
+        "billing:../../../etc/passwd",
+        "billing:/etc/passwd",
+        "billing:src/../../x",
+    ] {
+        let r = c.call("barnhouse_dependency_trace", json!({ "target": target }));
+        assert_eq!(r["isError"], true, "{target}: {r}");
+    }
+    let r = c.call(
+        "barnhouse_context_compile",
+        json!({ "task": "charge invoice", "seeds": ["billing:../../../etc/hosts"] }),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    let r = c.call(
+        "barnhouse_search_symbols",
+        json!({ "query": "$(touch pwned); `id`", "repositories": ["billing"] }),
+    );
+    assert_eq!(r["isError"], false);
+    assert!(!root.join("pwned").exists() && !root.join("billing/pwned").exists());
+
+    // Context packets: Markdown for the model, ids for follow-up calls.
+    let r = c.call(
+        "barnhouse_context_compile",
+        json!({ "task": "fix charge invoice auditing", "token_budget": 2000 }),
+    );
+    assert_eq!(r["isError"], false, "{r}");
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("# Context:")
+    );
+    let packet = r["structuredContent"]["packet_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let key = r["structuredContent"]["items"][0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = c.call(
+        "barnhouse_context_feedback",
+        json!({ "packet_id": packet, "item_key": key, "rating": "useful" }),
+    );
+    assert_eq!(r["structuredContent"]["actor"]["kind"], "agent", "{r}");
+    let r = c.call("barnhouse_context_explain", json!({ "packet_id": packet }));
+    assert_eq!(r["structuredContent"]["feedback"][0]["rating"], "useful");
+    let r = c.call(
+        "barnhouse_context_expand",
+        json!({ "packet_id": packet, "extra_tokens": 1000 }),
+    );
+    assert_eq!(r["structuredContent"]["parent_id"], packet.as_str());
+
+    // Memory: an agent proposes; only the human (CLI) approves.
+    let r = c.call(
+        "barnhouse_memory_propose",
+        json!({
+            "memory_type": "architecture_decision",
+            "category": "observed",
+            "title": "Charges are audited",
+            "content": "chargeInvoice calls audit before returning.",
+            "sources": ["billing:src/charges.ts#chargeInvoice"],
+        }),
+    );
+    let m = &r["structuredContent"]["memory"];
+    assert_eq!(m["status"], "proposed", "{r}");
+    assert_eq!(m["author"]["id"], "e2e-agent");
+    let id = m["id"].as_str().unwrap().to_owned();
+    barnhouse(&root)
+        .args(["memory", "approve", &id, "-q"])
+        .assert()
+        .success();
+    let r = c.call(
+        "barnhouse_memory_update",
+        json!({ "id": id, "content": "chargeInvoice no longer audits." }),
+    );
+    assert_eq!(
+        r["structuredContent"]["memory"]["status"], "proposed",
+        "{r}"
+    );
+    // The approved decision is still the one in force.
+    let r = c.call("barnhouse_memory_search", json!({ "query": "audited" }));
+    let items = r["structuredContent"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["id"], id.as_str());
+    assert_eq!(items[0]["status"], "approved");
+
+    assert!(c.close().success());
+    // Nothing outside the database changed.
+    assert_eq!(snapshot(&root.join("billing")), repo_before);
+    assert_eq!(
+        fs::read(root.join(".barnhouse/config.toml")).unwrap(),
+        config_before
+    );
+}
+
+#[test]
+fn serves_per_request_versioning_and_an_agent_override() {
+    let (_tmp, root) = workspace();
+    let mut c = Client::start(&root, &["--agent", "Review Bot"]);
+    let meta = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+    });
+    let d = c.request("server/discover", json!({ "_meta": meta }));
+    assert_eq!(d["result"]["resultType"], "complete");
+    let r = c.request(
+        "tools/call",
+        json!({ "_meta": meta, "name": "barnhouse_memory_propose", "arguments": {
+            "memory_type": "known_bug", "title": "t", "content": "c" } }),
+    );
+    assert_eq!(
+        r["result"]["structuredContent"]["memory"]["author"]["id"],
+        "review-bot"
+    );
+    assert!(c.close().success());
+}
+
+#[test]
+fn refuses_to_start_outside_a_workspace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = barnhouse(tmp.path())
+        .args(["--json", "mcp", "serve"])
+        .assert()
+        .code(4)
+        .get_output()
+        .clone();
+    // Even with --json, stdout stays free of non-protocol output.
+    assert!(out.stdout.is_empty());
+}

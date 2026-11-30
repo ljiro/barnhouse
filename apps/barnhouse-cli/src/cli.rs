@@ -83,6 +83,9 @@ pub enum Command {
     /// List knowledge backends: health, version, capabilities and the
     /// repositories each has indexed.
     Backends,
+    /// Model Context Protocol server for coding agents.
+    #[command(subcommand)]
+    Mcp(McpCommand),
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -421,6 +424,17 @@ pub enum DbCommand {
         /// Confirm replacing the current database.
         #[arg(long)]
         yes: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum McpCommand {
+    /// Serve MCP over stdin/stdout for one workspace (no network listener).
+    /// Callers are recorded as agents: they can propose memories, never approve them.
+    Serve {
+        /// Agent name recorded on proposals and feedback (default: the client's reported name).
+        #[arg(long, value_name = "NAME")]
+        agent: Option<String>,
     },
 }
 

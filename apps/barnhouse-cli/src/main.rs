@@ -26,7 +26,9 @@ fn main() -> ExitCode {
     };
     barnhouse_observability::init(verbosity, log_format);
 
-    let out = Output::new(cli.global.json, cli.global.quiet);
+    // stdout carries only protocol messages while serving MCP.
+    let mcp = matches!(cli.command, cli::Command::Mcp(_));
+    let out = Output::new(cli.global.json && !mcp, cli.global.quiet);
     match commands::run(&cli, &out) {
         Ok(code) => code.into(),
         Err(err) => {

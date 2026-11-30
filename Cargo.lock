@@ -119,6 +119,7 @@ dependencies = [
  "barnhouse-database",
  "barnhouse-domain",
  "barnhouse-indexer",
+ "barnhouse-mcp",
  "barnhouse-observability",
  "barnhouse-repositories",
  "barnhouse-shared",
