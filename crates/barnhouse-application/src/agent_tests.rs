@@ -1,0 +1,392 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use barnhouse_database::SqliteStoreProvider;
+use barnhouse_domain::memory::{
+    Actor, ActorKind, MemoryCategory, MemoryDraft, MemoryScope, MemoryType,
+};
+use barnhouse_repositories::GitCli;
+use barnhouse_workspace::WorkspaceLayout;
+
+use super::*;
+use crate::ErrorKind;
+use crate::memory::{LocalMemoryService, MemoryService};
+use crate::repository::{LocalRepositoryService, RegisterRepository, RepositoryService};
+use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+struct Fx {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    layout: WorkspaceLayout,
+}
+
+fn fixture() -> Fx {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir_all(&root).unwrap();
+    LocalWorkspaceService::new(SqliteStoreProvider)
+        .initialize(InitializeWorkspace {
+            root: root.clone(),
+            id: Some("ws".into()),
+            name: None,
+        })
+        .unwrap();
+    let layout = WorkspaceLayout::open_existing(&root).unwrap();
+    let dir = root.join("api");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/users.ts"), "export const users = 1;\n").unwrap();
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "init"]);
+    LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
+        .register(
+            &layout,
+            RegisterRepository {
+                path: dir,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    Fx {
+        _tmp: tmp,
+        root,
+        layout,
+    }
+}
+
+fn svc() -> LocalAgentService<SqliteStoreProvider, GitCli> {
+    LocalAgentService::new(SqliteStoreProvider, GitCli::new())
+}
+
+fn human() -> Actor {
+    Actor::human("lead")
+}
+
+fn event(kind: &str, session: &str, payload: serde_json::Value) -> AgentEvent {
+    serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "event_type": kind,
+        "session_id": session,
+        "client": { "kind": "claude-code", "version": "2.1" },
+        "payload": payload,
+    }))
+    .unwrap()
+}
+
+fn new_task(f: &Fx, title: &str, start: bool) -> Task {
+    svc()
+        .create_task(
+            &f.layout,
+            &human(),
+            NewTask {
+                title: title.into(),
+                description: Some("Paginate GET /users".into()),
+                repositories: vec!["api".into()],
+                start,
+            },
+        )
+        .unwrap()
+}
+
+#[test]
+fn task_lifecycle_and_focus() {
+    let f = fixture();
+    let t = new_task(&f, "Add pagination", false);
+    assert_eq!(t.status, TaskStatus::Open);
+    let list = svc().list_tasks(&f.layout, &[], 20).unwrap();
+    assert_eq!(list.items.len(), 1);
+    assert_eq!(list.focused_task_id, None);
+    // No focused task yet.
+    assert_eq!(
+        svc().recover(&f.layout, None).unwrap_err().kind(),
+        ErrorKind::NotFound
+    );
+    let id = t.id.to_string();
+    let started = svc()
+        .start_task(&f.layout, &human(), &id[id.len() - 8..])
+        .unwrap();
+    assert_eq!(started.status, TaskStatus::InProgress);
+    assert!(svc().get_task(&f.layout, None).unwrap().focused);
+    let done = svc()
+        .update_task(
+            &f.layout,
+            &human(),
+            &id,
+            TaskChanges {
+                status: Some(TaskStatus::Done),
+                outcome: Some("Merged".into()),
+                ..TaskChanges::default()
+            },
+        )
+        .unwrap();
+    assert!(done.completed_at.is_some());
+    // Closing the focused task clears the focus; closed tasks cannot start.
+    assert_eq!(
+        svc()
+            .list_tasks(&f.layout, &[], 20)
+            .unwrap()
+            .focused_task_id,
+        None
+    );
+    assert_eq!(
+        svc()
+            .start_task(&f.layout, &human(), &id)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidInput
+    );
+    assert_eq!(
+        svc()
+            .list_tasks(&f.layout, &[TaskStatus::Done], 20)
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn task_input_is_validated() {
+    let f = fixture();
+    let bad = |title: &str, repos: Vec<String>| {
+        svc()
+            .create_task(
+                &f.layout,
+                &human(),
+                NewTask {
+                    title: title.into(),
+                    repositories: repos,
+                    ..NewTask::default()
+                },
+            )
+            .unwrap_err()
+            .kind()
+    };
+    assert_eq!(bad(" ", vec![]), ErrorKind::InvalidInput);
+    assert_eq!(
+        bad(&"x".repeat(MAX_TITLE_CHARS + 1), vec![]),
+        ErrorKind::InvalidInput
+    );
+    let key = format!("ghp_{}", "a".repeat(36));
+    assert_eq!(
+        bad(&format!("rotate {key}"), vec![]),
+        ErrorKind::InvalidInput
+    );
+    assert_eq!(bad("ok", vec!["nope".into()]), ErrorKind::NotFound);
+    let t = new_task(&f, "t", true);
+    let err = svc()
+        .checkpoint(&f.layout, &human(), None, " ", &[])
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    let many = vec!["step".to_owned(); MAX_NEXT_STEPS + 1];
+    assert!(
+        svc()
+            .checkpoint(&f.layout, &human(), None, "s", &many)
+            .is_err()
+    );
+    assert!(svc().get_task(&f.layout, Some("abc")).is_err());
+    assert_eq!(
+        svc()
+            .get_task(&f.layout, Some(&t.id.to_string()))
+            .unwrap()
+            .task
+            .id,
+        t.id
+    );
+}
+
+#[test]
+fn sessions_attribute_file_changes_to_the_focused_task() {
+    let f = fixture();
+    let t = new_task(&f, "Add pagination", true);
+    let api = f.root.join("api");
+    let out = svc()
+        .ingest(
+            &f.layout,
+            event(
+                "SESSION_STARTED",
+                "s-1",
+                serde_json::json!({ "source": "startup" }),
+            ),
+        )
+        .unwrap();
+    assert_eq!(out.session.task_id, Some(t.id));
+    let brief = out.brief.expect("focused task brief");
+    assert_eq!(brief.task.id, t.id);
+    assert!(brief.latest_checkpoint.is_none());
+
+    let out = svc()
+        .ingest(
+            &f.layout,
+            event(
+                "FILES_MODIFIED",
+                "s-1",
+                serde_json::json!({ "tool": "Edit", "paths": [
+                    api.join("src/users.ts").display().to_string(),
+                    api.join("src/new.ts").display().to_string(),
+                    api.join("src/../src/users.ts").display().to_string(),
+                    api.join(".git/config").display().to_string(),
+                    "/etc/passwd",
+                    "relative/path.ts",
+                    "api:src/routes.ts",
+                    "api:../escape.ts",
+                ]}),
+            ),
+        )
+        .unwrap();
+    assert_eq!(
+        out.recorded,
+        vec!["api:src/users.ts", "api:src/new.ts", "api:src/routes.ts"]
+    );
+    assert_eq!(out.ignored, 4);
+
+    let brief = svc().recover(&f.layout, None).unwrap();
+    assert_eq!(brief.changed_files.len(), 3);
+    assert!(brief.focused);
+    assert_eq!(brief.repositories.len(), 1);
+    assert!(brief.repositories[0].now.head_commit.is_some());
+
+    // A checkpoint captures Git state; later changes are listed after it.
+    let cp = svc()
+        .checkpoint(
+            &f.layout,
+            &Actor {
+                kind: ActorKind::Agent,
+                id: "claude-code".into(),
+                session: None,
+            },
+            None,
+            "Added the page parameter to the users route.",
+            &["Write tests for the last page".into()],
+        )
+        .unwrap();
+    assert_eq!(cp.repositories[0].branch.as_deref(), Some("main"));
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    svc()
+        .ingest(
+            &f.layout,
+            event(
+                "FILES_MODIFIED",
+                "s-1",
+                serde_json::json!({ "paths": ["api:src/users.test.ts"] }),
+            ),
+        )
+        .unwrap();
+    fs::write(f.root.join("api/src/users.ts"), "export const users = 2;\n").unwrap();
+    git(&f.root.join("api"), &["commit", "-qam", "next"]);
+    let brief = svc().recover(&f.layout, None).unwrap();
+    assert_eq!(brief.latest_checkpoint.as_ref().unwrap().id, cp.id);
+    assert_eq!(brief.checkpoint_count, 1);
+    let paths: Vec<&str> = brief
+        .changed_files
+        .iter()
+        .map(|c| c.path.as_str())
+        .collect();
+    assert_eq!(paths, vec!["src/users.test.ts"]);
+    assert!(brief.repositories[0].head_moved);
+
+    let out = svc()
+        .ingest(
+            &f.layout,
+            event(
+                "SESSION_ENDED",
+                "s-1",
+                serde_json::json!({ "reason": "logout" }),
+            ),
+        )
+        .unwrap();
+    assert_eq!(out.session.status, SessionStatus::Ended);
+    assert!(svc().sessions(&f.layout, true, 10).unwrap().is_empty());
+    let all = svc().sessions(&f.layout, false, 10).unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].end_reason.as_deref(), Some("logout"));
+    // Resuming reactivates the same session.
+    svc()
+        .ingest(
+            &f.layout,
+            event(
+                "SESSION_STARTED",
+                "s-1",
+                serde_json::json!({ "source": "resume" }),
+            ),
+        )
+        .unwrap();
+    let all = svc().sessions(&f.layout, true, 10).unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].start_source.as_deref(), Some("resume"));
+}
+
+#[test]
+fn work_without_a_focused_task_is_still_recorded() {
+    let f = fixture();
+    let out = svc()
+        .ingest(
+            &f.layout,
+            event(
+                "FILES_MODIFIED",
+                "s-2",
+                serde_json::json!({ "paths": ["api:src/a.ts"] }),
+            ),
+        )
+        .unwrap();
+    assert_eq!(out.session.task_id, None);
+    assert_eq!(out.recorded, vec!["api:src/a.ts"]);
+    let out = svc()
+        .ingest(
+            &f.layout,
+            event("SESSION_STARTED", "s-3", serde_json::json!({})),
+        )
+        .unwrap();
+    assert!(out.brief.is_none());
+    let mut bad = event("SESSION_ENDED", "s-2", serde_json::json!({}));
+    bad.schema_version = 9;
+    assert_eq!(
+        svc().ingest(&f.layout, bad).unwrap_err().kind(),
+        ErrorKind::InvalidInput
+    );
+}
+
+#[test]
+fn briefs_list_task_scoped_memories() {
+    let f = fixture();
+    let t = new_task(&f, "Add pagination", true);
+    let memory = |task: String| MemoryDraft {
+        scope: MemoryScope::Task { task },
+        memory_type: MemoryType::ImplementationLearning,
+        category: MemoryCategory::Learned,
+        title: "Cursor pagination only".into(),
+        content: "Offsets are too slow for the users table.".into(),
+        confidence: None,
+        sources: vec![],
+        supersedes: None,
+    };
+    let mem = LocalMemoryService::new(SqliteStoreProvider);
+    mem.propose(&f.layout, &human(), memory(t.id.to_string()))
+        .unwrap();
+    mem.propose(&f.layout, &human(), memory("other-task".into()))
+        .unwrap();
+    let brief = svc().recover(&f.layout, None).unwrap();
+    assert_eq!(brief.memories.len(), 1);
+    assert_eq!(brief.memories[0].status, "proposed");
+}

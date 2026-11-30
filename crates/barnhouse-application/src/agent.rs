@@ -1,0 +1,817 @@
+//! Work continuity: tasks, checkpoints, recovery briefs, agent sessions and
+//! the agent-agnostic event intake used by hook adapters. Shared by the CLI,
+//! MCP and hooks.
+//!
+//! Records hold identifiers, paths, Git state and short summaries written by
+//! people or agents — never transcripts, prompts, file contents or
+//! credentials. Nothing here runs a model.
+
+use std::path::{Path, PathBuf};
+
+use barnhouse_config::{self as config, Config};
+use barnhouse_domain::agent::{
+    AgentEvent, AgentEventBody, AgentSession, Checkpoint, FileChange, MAX_NEXT_STEPS,
+    MAX_STEP_CHARS, MAX_TEXT_CHARS, MAX_TITLE_CHARS, RecoveryBrief, RepositoryDrift,
+    RepositoryState, SessionStatus, Task, TaskMemory, TaskStatus, text_problems,
+};
+use barnhouse_domain::memory::{Actor, MemoryQuery, MemoryScope, MemoryStatus};
+use barnhouse_domain::ports::{
+    AgentStore, FileChangeFilter, GitInspector, OpenMode, StoreError, StoreProvider,
+};
+use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
+use barnhouse_shared::{Timestamp, Uid};
+use barnhouse_workspace::WorkspaceLayout;
+use serde::Serialize;
+
+use crate::error::{AppError, AppResult};
+use crate::memory::{LocalMemoryService, MemoryService};
+use crate::repository::resolve_entry_path;
+
+/// Changed files listed in a recovery brief.
+pub const BRIEF_FILES: usize = 50;
+/// Repositories whose Git state a checkpoint records.
+const MAX_CHECKPOINT_REPOSITORIES: usize = 20;
+const MAX_LIST: u32 = 200;
+
+#[derive(Debug, Clone, Default)]
+pub struct NewTask {
+    pub title: String,
+    pub description: Option<String>,
+    pub repositories: Vec<String>,
+    /// Mark in progress and focus it.
+    pub start: bool,
+}
+
+/// `None` keeps the current value.
+#[derive(Debug, Clone, Default)]
+pub struct TaskChanges {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub status: Option<TaskStatus>,
+    pub outcome: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TaskDetail {
+    pub task: Task,
+    pub focused: bool,
+    /// Newest first (at most 10).
+    pub checkpoints: Vec<Checkpoint>,
+    pub checkpoint_count: u32,
+    /// Most recently seen first (at most 20).
+    pub sessions: Vec<AgentSession>,
+    /// Most recent first (at most 100).
+    pub file_changes: Vec<FileChange>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TaskList {
+    pub items: Vec<Task>,
+    pub focused_task_id: Option<Uid>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct IngestOutcome {
+    pub event_type: &'static str,
+    pub session: AgentSession,
+    /// `repo:path` of recorded file changes.
+    pub recorded: Vec<String>,
+    /// Paths outside registered repositories (or inside `.git`), not recorded.
+    pub ignored: u32,
+    /// For `SESSION_STARTED` with a focused task: what to resume.
+    pub brief: Option<RecoveryBrief>,
+}
+
+pub trait AgentService {
+    fn create_task(&self, layout: &WorkspaceLayout, actor: &Actor, new: NewTask)
+    -> AppResult<Task>;
+    fn update_task(
+        &self,
+        layout: &WorkspaceLayout,
+        actor: &Actor,
+        reference: &str,
+        changes: TaskChanges,
+    ) -> AppResult<Task>;
+    /// Mark in progress and focus: new agent work is attributed to it.
+    fn start_task(
+        &self,
+        layout: &WorkspaceLayout,
+        actor: &Actor,
+        reference: &str,
+    ) -> AppResult<Task>;
+    /// `None` means the focused task.
+    fn get_task(&self, layout: &WorkspaceLayout, reference: Option<&str>) -> AppResult<TaskDetail>;
+    /// Empty `statuses` means open, in progress and blocked.
+    fn list_tasks(
+        &self,
+        layout: &WorkspaceLayout,
+        statuses: &[TaskStatus],
+        limit: u32,
+    ) -> AppResult<TaskList>;
+    /// Record a checkpoint with the current Git state of the task's
+    /// repositories. `None` means the focused task.
+    fn checkpoint(
+        &self,
+        layout: &WorkspaceLayout,
+        actor: &Actor,
+        reference: Option<&str>,
+        summary: &str,
+        next_steps: &[String],
+    ) -> AppResult<Checkpoint>;
+    /// What to resume: latest checkpoint, changes since, Git drift, memories.
+    fn recover(
+        &self,
+        layout: &WorkspaceLayout,
+        reference: Option<&str>,
+    ) -> AppResult<RecoveryBrief>;
+    /// Accept one agent event (see `AgentEvent`).
+    fn ingest(&self, layout: &WorkspaceLayout, event: AgentEvent) -> AppResult<IngestOutcome>;
+    fn sessions(
+        &self,
+        layout: &WorkspaceLayout,
+        active_only: bool,
+        limit: u32,
+    ) -> AppResult<Vec<AgentSession>>;
+}
+
+#[derive(Debug, Clone)]
+pub struct LocalAgentService<P, G> {
+    stores: P,
+    git: G,
+}
+
+impl<P: StoreProvider + Clone, G: GitInspector> LocalAgentService<P, G> {
+    pub fn new(stores: P, git: G) -> Self {
+        Self { stores, git }
+    }
+}
+
+fn store_error(context: &str, e: StoreError) -> AppError {
+    match e {
+        StoreError::NotFound { path } => AppError::NotFound(format!("{context}: {path} not found")),
+        StoreError::Conflict(m) => AppError::AlreadyExists(format!("{context}: {m}")),
+        other => AppError::store(context, other),
+    }
+}
+
+fn check(problems: Vec<String>) -> AppResult<()> {
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::InvalidInput(problems.join("; ")))
+    }
+}
+
+fn short(id: &Uid) -> String {
+    let s = id.to_string();
+    s[s.len() - 8..].to_owned()
+}
+
+fn non_empty(s: Option<String>) -> Option<String> {
+    s.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+}
+
+/// Canonical roots of registered repositories.
+fn repository_roots(layout: &WorkspaceLayout, cfg: &Config) -> Vec<(RepositoryId, PathBuf)> {
+    cfg.repositories
+        .iter()
+        .filter_map(|e| {
+            Some((
+                RepositoryId::new(&e.id).ok()?,
+                resolve_entry_path(layout, e),
+            ))
+        })
+        .collect()
+}
+
+/// Audit event for a session transition: identifiers only.
+fn session_event(
+    ws: &WorkspaceId,
+    session: &AgentSession,
+    kind: EventType,
+    detail: serde_json::Value,
+) -> Event {
+    let mut e = Event::new(
+        ws.clone(),
+        kind,
+        serde_json::json!({ "session_id": session.id, "client": session.client.kind, "detail": detail }),
+    );
+    e.task_id = session.task_id.map(|t| t.to_string());
+    e
+}
+
+/// Canonicalize a possibly deleted file through its nearest existing parent.
+fn canonical(path: &Path) -> Option<PathBuf> {
+    if let Ok(p) = std::fs::canonicalize(path) {
+        return Some(p);
+    }
+    let parent = std::fs::canonicalize(path.parent()?).ok()?;
+    Some(parent.join(path.file_name()?))
+}
+
+/// Map a reported path to a registered repository and a relative path.
+fn locate(raw: &str, roots: &[(RepositoryId, PathBuf)]) -> Option<(RepositoryId, String)> {
+    let relative_ok = |p: &str| {
+        !p.is_empty()
+            && !p.starts_with('/')
+            && !p.contains('\\')
+            && !p.split('/').any(|s| s == ".." || s == ".git")
+    };
+    let path = Path::new(raw);
+    if path.is_absolute() {
+        let abs = canonical(path)?;
+        let (id, root) = roots
+            .iter()
+            .filter(|(_, root)| abs.starts_with(root))
+            .max_by_key(|(_, root)| root.as_os_str().len())?;
+        let rel = abs.strip_prefix(root).ok()?.to_str()?.to_owned();
+        return relative_ok(&rel).then(|| (id.clone(), rel));
+    }
+    let (repo, rel) = raw.split_once(':')?;
+    let id = roots.iter().find(|(id, _)| id.as_str() == repo)?.0.clone();
+    relative_ok(rel).then(|| (id, rel.to_owned()))
+}
+
+impl<P: StoreProvider + Clone, G: GitInspector> LocalAgentService<P, G> {
+    fn open(
+        &self,
+        layout: &WorkspaceLayout,
+        write: bool,
+    ) -> AppResult<(Config, WorkspaceId, P::Store)> {
+        let cfg = config::load(&layout.config_path())?;
+        let ws = WorkspaceId::new(cfg.workspace.id.clone())
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+        let mode = if write {
+            OpenMode::ExistingOnly
+        } else {
+            OpenMode::ReadOnly
+        };
+        let store = self
+            .stores
+            .open(&layout.database_path(&cfg), mode)
+            .map_err(|e| {
+                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+            })?;
+        Ok((cfg, ws, store))
+    }
+
+    /// A full id, the last 6+ characters, or `None` for the focused task.
+    fn resolve(store: &P::Store, ws: &WorkspaceId, reference: Option<&str>) -> AppResult<Task> {
+        let id = match reference.map(str::trim).filter(|r| !r.is_empty()) {
+            None => store
+                .focus(ws)
+                .map_err(|e| store_error("task lookup failed", e))?
+                .ok_or_else(|| {
+                    AppError::NotFound(
+                        "no task is focused; give a task id or start one with `barnhouse task start`"
+                            .into(),
+                    )
+                })?,
+            Some(r) => {
+                let ids = store
+                    .find_task_ids(r)
+                    .map_err(|e| store_error("task lookup failed", e))?;
+                match ids.as_slice() {
+                    [one] => *one,
+                    [] => {
+                        return Err(AppError::NotFound(format!(
+                            "no task matches `{r}` (use a full id or at least its last 6 characters)"
+                        )));
+                    }
+                    many => {
+                        return Err(AppError::InvalidInput(format!(
+                            "`{r}` is ambiguous: {}",
+                            many.iter().map(Uid::to_string).collect::<Vec<_>>().join(", ")
+                        )));
+                    }
+                }
+            }
+        };
+        store
+            .get_task(&id)
+            .map_err(|e| store_error("task lookup failed", e))?
+            .ok_or_else(|| AppError::NotFound(format!("task {id} not found")))
+    }
+
+    fn task_event(ws: &WorkspaceId, kind: EventType, task: &Task, actor: &Actor) -> Event {
+        let mut e = Event::new(
+            ws.clone(),
+            kind,
+            serde_json::json!({ "task_id": task.id, "status": task.status, "actor": actor.to_string() }),
+        );
+        e.task_id = Some(task.id.to_string());
+        e
+    }
+
+    fn repository_state(&self, id: &RepositoryId, root: &Path) -> RepositoryState {
+        match self.git.inspect(root) {
+            Ok(s) => RepositoryState {
+                repository_id: id.clone(),
+                branch: s.branch,
+                head_commit: s.head_commit,
+                changes: s.changes,
+                error: None,
+            },
+            Err(e) => RepositoryState {
+                repository_id: id.clone(),
+                branch: None,
+                head_commit: None,
+                changes: Default::default(),
+                error: Some(e.to_string()),
+            },
+        }
+    }
+
+    /// The task's repositories, or every registered one when it names none.
+    fn task_roots(
+        layout: &WorkspaceLayout,
+        cfg: &Config,
+        task: &Task,
+    ) -> Vec<(RepositoryId, PathBuf)> {
+        let roots = repository_roots(layout, cfg);
+        let mut out: Vec<_> = if task.repositories.is_empty() {
+            roots
+        } else {
+            roots
+                .into_iter()
+                .filter(|(id, _)| task.repositories.contains(id))
+                .collect()
+        };
+        out.truncate(MAX_CHECKPOINT_REPOSITORIES);
+        out
+    }
+
+    fn validate_repositories(cfg: &Config, raw: &[String]) -> AppResult<Vec<RepositoryId>> {
+        let mut out = Vec::new();
+        for r in raw {
+            if !cfg.repositories.iter().any(|e| e.id == *r) {
+                return Err(AppError::NotFound(format!(
+                    "repository `{r}` is not registered"
+                )));
+            }
+            let id = RepositoryId::new(r)
+                .map_err(|e| AppError::InvalidInput(format!("invalid repository `{r}`: {e}")))?;
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
+    fn brief(
+        &self,
+        layout: &WorkspaceLayout,
+        cfg: &Config,
+        ws: &WorkspaceId,
+        store: &P::Store,
+        task: Task,
+    ) -> AppResult<RecoveryBrief> {
+        let err = |e| store_error("recovery failed", e);
+        let focused = store.focus(ws).map_err(err)? == Some(task.id);
+        let latest = store.list_checkpoints(&task.id, 1).map_err(err)?.pop();
+        let checkpoint_count = store.count_checkpoints(&task.id).map_err(err)?;
+        let mut changed_files = store
+            .list_file_changes(&FileChangeFilter {
+                task_id: Some(task.id),
+                session_id: None,
+                since: latest.as_ref().map(|c| c.created_at),
+                limit: BRIEF_FILES as u32 + 1,
+            })
+            .map_err(err)?;
+        let changed_files_truncated = changed_files.len() > BRIEF_FILES;
+        changed_files.truncate(BRIEF_FILES);
+        let repositories = Self::task_roots(layout, cfg, &task)
+            .into_iter()
+            .map(|(id, root)| {
+                let now = self.repository_state(&id, &root);
+                let at_checkpoint = latest
+                    .as_ref()
+                    .and_then(|c| c.repositories.iter().find(|r| r.repository_id == id))
+                    .cloned();
+                let head_moved = at_checkpoint
+                    .as_ref()
+                    .is_some_and(|c| c.head_commit != now.head_commit);
+                RepositoryDrift {
+                    repository_id: id,
+                    at_checkpoint,
+                    now,
+                    head_moved,
+                }
+            })
+            .collect();
+        Ok(RecoveryBrief {
+            memories: self.task_memories(layout, &task)?,
+            focused,
+            latest_checkpoint: latest,
+            checkpoint_count,
+            changed_files,
+            changed_files_truncated,
+            repositories,
+            generated_at: Timestamp::now(),
+            task,
+        })
+    }
+
+    /// Approved and proposed memories scoped to this task (scope `task`
+    /// with the task id).
+    fn task_memories(&self, layout: &WorkspaceLayout, task: &Task) -> AppResult<Vec<TaskMemory>> {
+        let list = LocalMemoryService::new(self.stores.clone()).search(
+            layout,
+            MemoryQuery {
+                text: None,
+                statuses: vec![MemoryStatus::Approved, MemoryStatus::Proposed],
+                types: Vec::new(),
+                categories: Vec::new(),
+                scope_kinds: vec!["task".into()],
+                repositories: Vec::new(),
+                limit: 200,
+                offset: 0,
+            },
+            None,
+        )?;
+        let id = task.id.to_string();
+        Ok(list
+            .items
+            .into_iter()
+            .filter(|m| matches!(&m.scope, MemoryScope::Task { task } if *task == id))
+            .take(10)
+            .map(|m| TaskMemory {
+                id: m.id,
+                title: m.title,
+                memory_type: m.memory_type.to_string(),
+                status: m.status.to_string(),
+            })
+            .collect())
+    }
+}
+
+impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentService<P, G> {
+    fn create_task(
+        &self,
+        layout: &WorkspaceLayout,
+        actor: &Actor,
+        new: NewTask,
+    ) -> AppResult<Task> {
+        let title = new.title.trim().to_owned();
+        let description = non_empty(new.description);
+        let mut problems = text_problems("title", &title, MAX_TITLE_CHARS, true);
+        if let Some(d) = &description {
+            problems.extend(text_problems("description", d, MAX_TEXT_CHARS, false));
+        }
+        check(problems)?;
+        let (cfg, ws, store) = self.open(layout, true)?;
+        let now = Timestamp::now();
+        let task = Task {
+            id: Uid::new(),
+            workspace_id: ws.clone(),
+            title,
+            description,
+            status: if new.start {
+                TaskStatus::InProgress
+            } else {
+                TaskStatus::Open
+            },
+            outcome: None,
+            repositories: Self::validate_repositories(&cfg, &new.repositories)?,
+            created_by: actor.clone(),
+            created_at: now,
+            updated_at: now,
+            completed_at: None,
+        };
+        store
+            .insert_task(
+                &task,
+                &Self::task_event(&ws, EventType::TaskCreated, &task, actor),
+            )
+            .map_err(|e| store_error("cannot create task", e))?;
+        if new.start {
+            store
+                .set_focus(&ws, Some(&task.id), now)
+                .map_err(|e| store_error("cannot focus task", e))?;
+        }
+        Ok(task)
+    }
+
+    fn update_task(
+        &self,
+        layout: &WorkspaceLayout,
+        actor: &Actor,
+        reference: &str,
+        changes: TaskChanges,
+    ) -> AppResult<Task> {
+        let mut problems = Vec::new();
+        if let Some(t) = &changes.title {
+            problems.extend(text_problems("title", t.trim(), MAX_TITLE_CHARS, true));
+        }
+        for (field, value) in [
+            ("description", &changes.description),
+            ("outcome", &changes.outcome),
+        ] {
+            if let Some(v) = value {
+                problems.extend(text_problems(field, v, MAX_TEXT_CHARS, false));
+            }
+        }
+        check(problems)?;
+        let (_, ws, store) = self.open(layout, true)?;
+        let mut task = Self::resolve(&store, &ws, Some(reference))?;
+        let now = Timestamp::now();
+        if let Some(t) = changes.title {
+            task.title = t.trim().to_owned();
+        }
+        if let Some(d) = changes.description {
+            task.description = non_empty(Some(d));
+        }
+        if let Some(o) = changes.outcome {
+            task.outcome = non_empty(Some(o));
+        }
+        if let Some(s) = changes.status {
+            task.completed_at = if s.is_closed() {
+                task.completed_at.or(Some(now))
+            } else {
+                None
+            };
+            task.status = s;
+        }
+        task.updated_at = now;
+        store
+            .update_task(
+                &task,
+                &Self::task_event(&ws, EventType::TaskUpdated, &task, actor),
+            )
+            .map_err(|e| store_error("cannot update task", e))?;
+        if task.status.is_closed()
+            && store.focus(&ws).map_err(|e| store_error("focus", e))? == Some(task.id)
+        {
+            store
+                .set_focus(&ws, None, now)
+                .map_err(|e| store_error("cannot clear focus", e))?;
+        }
+        Ok(task)
+    }
+
+    fn start_task(
+        &self,
+        layout: &WorkspaceLayout,
+        actor: &Actor,
+        reference: &str,
+    ) -> AppResult<Task> {
+        let (_, ws, store) = self.open(layout, true)?;
+        let mut task = Self::resolve(&store, &ws, Some(reference))?;
+        if task.status.is_closed() {
+            return Err(AppError::InvalidInput(format!(
+                "task {} is {}; reopen it first (status open)",
+                short(&task.id),
+                task.status
+            )));
+        }
+        let now = Timestamp::now();
+        if task.status != TaskStatus::InProgress {
+            task.status = TaskStatus::InProgress;
+            task.updated_at = now;
+            store
+                .update_task(
+                    &task,
+                    &Self::task_event(&ws, EventType::TaskUpdated, &task, actor),
+                )
+                .map_err(|e| store_error("cannot start task", e))?;
+        }
+        store
+            .set_focus(&ws, Some(&task.id), now)
+            .map_err(|e| store_error("cannot focus task", e))?;
+        Ok(task)
+    }
+
+    fn get_task(&self, layout: &WorkspaceLayout, reference: Option<&str>) -> AppResult<TaskDetail> {
+        let (_, ws, store) = self.open(layout, false)?;
+        let task = Self::resolve(&store, &ws, reference)?;
+        let err = |e| store_error("task lookup failed", e);
+        Ok(TaskDetail {
+            focused: store.focus(&ws).map_err(err)? == Some(task.id),
+            checkpoints: store.list_checkpoints(&task.id, 10).map_err(err)?,
+            checkpoint_count: store.count_checkpoints(&task.id).map_err(err)?,
+            sessions: store
+                .list_sessions(&ws, false, Some(&task.id), 20)
+                .map_err(err)?,
+            file_changes: store
+                .list_file_changes(&FileChangeFilter {
+                    task_id: Some(task.id),
+                    limit: 100,
+                    ..FileChangeFilter::default()
+                })
+                .map_err(err)?,
+            task,
+        })
+    }
+
+    fn list_tasks(
+        &self,
+        layout: &WorkspaceLayout,
+        statuses: &[TaskStatus],
+        limit: u32,
+    ) -> AppResult<TaskList> {
+        if limit == 0 || limit > MAX_LIST {
+            return Err(AppError::InvalidInput(format!(
+                "limit must be between 1 and {MAX_LIST}"
+            )));
+        }
+        let (_, ws, store) = self.open(layout, false)?;
+        let statuses = if statuses.is_empty() {
+            vec![
+                TaskStatus::Open,
+                TaskStatus::InProgress,
+                TaskStatus::Blocked,
+            ]
+        } else {
+            statuses.to_vec()
+        };
+        let err = |e| store_error("task list failed", e);
+        Ok(TaskList {
+            items: store.list_tasks(&ws, &statuses, limit).map_err(err)?,
+            focused_task_id: store.focus(&ws).map_err(err)?,
+        })
+    }
+
+    fn checkpoint(
+        &self,
+        layout: &WorkspaceLayout,
+        actor: &Actor,
+        reference: Option<&str>,
+        summary: &str,
+        next_steps: &[String],
+    ) -> AppResult<Checkpoint> {
+        let summary = summary.trim().to_owned();
+        let next_steps: Vec<String> = next_steps
+            .iter()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut problems = text_problems("summary", &summary, MAX_TEXT_CHARS, true);
+        if next_steps.len() > MAX_NEXT_STEPS {
+            problems.push(format!("at most {MAX_NEXT_STEPS} next steps"));
+        }
+        for s in &next_steps {
+            problems.extend(text_problems("next step", s, MAX_STEP_CHARS, true));
+        }
+        check(problems)?;
+        let (cfg, ws, store) = self.open(layout, true)?;
+        let task = Self::resolve(&store, &ws, reference)?;
+        let repositories = Self::task_roots(layout, &cfg, &task)
+            .into_iter()
+            .map(|(id, root)| self.repository_state(&id, &root))
+            .collect();
+        let checkpoint = Checkpoint {
+            id: Uid::new(),
+            task_id: task.id,
+            session_id: None,
+            summary,
+            next_steps,
+            repositories,
+            created_by: actor.clone(),
+            created_at: Timestamp::now(),
+        };
+        let mut event = Event::new(
+            ws,
+            EventType::TaskCheckpointed,
+            serde_json::json!({ "task_id": task.id, "checkpoint_id": checkpoint.id, "actor": actor.to_string() }),
+        );
+        event.task_id = Some(task.id.to_string());
+        store
+            .insert_checkpoint(&checkpoint, &event)
+            .map_err(|e| store_error("cannot record checkpoint", e))?;
+        Ok(checkpoint)
+    }
+
+    fn recover(
+        &self,
+        layout: &WorkspaceLayout,
+        reference: Option<&str>,
+    ) -> AppResult<RecoveryBrief> {
+        let (cfg, ws, store) = self.open(layout, false)?;
+        let task = Self::resolve(&store, &ws, reference)?;
+        self.brief(layout, &cfg, &ws, &store, task)
+    }
+
+    fn ingest(&self, layout: &WorkspaceLayout, event: AgentEvent) -> AppResult<IngestOutcome> {
+        check(event.problems())?;
+        let (cfg, ws, store) = self.open(layout, true)?;
+        let err = |e| store_error("cannot record agent event", e);
+        let at = event.occurred_at.unwrap_or_else(Timestamp::now);
+        let focus = store.focus(&ws).map_err(err)?;
+        let existing = store
+            .find_session(&ws, &event.client.kind, &event.session_id)
+            .map_err(err)?;
+        let mut session = existing.unwrap_or_else(|| AgentSession {
+            id: Uid::new(),
+            workspace_id: ws.clone(),
+            client: event.client.clone(),
+            external_id: event.session_id.clone(),
+            task_id: None,
+            status: SessionStatus::Active,
+            start_source: None,
+            end_reason: None,
+            started_at: at,
+            last_seen_at: at,
+            ended_at: None,
+        });
+        // Work is attributed to the task focused when it is reported.
+        session.task_id = focus.or(session.task_id);
+        session.last_seen_at = at;
+        if event.client.version.is_some() {
+            session.client.version = event.client.version.clone();
+        }
+        let event_type = event.event_type();
+        let mut recorded = Vec::new();
+        let mut ignored = 0;
+        let mut brief = None;
+        match event.body {
+            AgentEventBody::SessionStarted { source } => {
+                session.status = SessionStatus::Active;
+                session.start_source = source.clone();
+                session.end_reason = None;
+                session.ended_at = None;
+                let e = session_event(
+                    &ws,
+                    &session,
+                    EventType::AgentSessionStarted,
+                    serde_json::json!({ "source": source }),
+                );
+                store.save_session(&session, Some(&e)).map_err(err)?;
+                if let Some(id) = focus
+                    && let Some(task) = store.get_task(&id).map_err(err)?
+                {
+                    brief = Some(self.brief(layout, &cfg, &ws, &store, task)?);
+                }
+            }
+            AgentEventBody::FilesModified { paths, tool } => {
+                store.save_session(&session, None).map_err(err)?;
+                let roots = repository_roots(layout, &cfg);
+                let mut changes: Vec<FileChange> = Vec::new();
+                for raw in &paths {
+                    match locate(raw, &roots) {
+                        Some((repository_id, path)) => {
+                            if changes
+                                .iter()
+                                .any(|c| c.repository_id == repository_id && c.path == path)
+                            {
+                                continue;
+                            }
+                            recorded.push(format!("{repository_id}:{path}"));
+                            changes.push(FileChange {
+                                session_id: session.id,
+                                task_id: session.task_id,
+                                repository_id,
+                                path,
+                                tool: tool.clone(),
+                                count: 1,
+                                first_at: at,
+                                last_at: at,
+                            });
+                        }
+                        None => ignored += 1,
+                    }
+                }
+                store.record_file_changes(&changes).map_err(err)?;
+            }
+            AgentEventBody::SessionEnded { reason } => {
+                session.status = SessionStatus::Ended;
+                session.end_reason = reason.clone();
+                session.ended_at = Some(at);
+                let e = session_event(
+                    &ws,
+                    &session,
+                    EventType::AgentSessionEnded,
+                    serde_json::json!({ "reason": reason }),
+                );
+                store.save_session(&session, Some(&e)).map_err(err)?;
+            }
+        }
+        Ok(IngestOutcome {
+            event_type,
+            session,
+            recorded,
+            ignored,
+            brief,
+        })
+    }
+
+    fn sessions(
+        &self,
+        layout: &WorkspaceLayout,
+        active_only: bool,
+        limit: u32,
+    ) -> AppResult<Vec<AgentSession>> {
+        if limit == 0 || limit > MAX_LIST {
+            return Err(AppError::InvalidInput(format!(
+                "limit must be between 1 and {MAX_LIST}"
+            )));
+        }
+        let (_, ws, store) = self.open(layout, false)?;
+        store
+            .list_sessions(&ws, active_only, None, limit)
+            .map_err(|e| store_error("session list failed", e))
+    }
+}
+
+#[cfg(test)]
+#[path = "agent_tests.rs"]
+mod tests;
