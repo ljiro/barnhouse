@@ -2,7 +2,9 @@
 //! search restricted to current snapshots, plus current-snapshot listings.
 
 use barnhouse_domain::ports::{SearchStore, StoreError};
-use barnhouse_domain::search::{FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit};
+use barnhouse_domain::search::{
+    ApiCallRow, EndpointRow, FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit,
+};
 use barnhouse_domain::{
     ExtractionMethod, FileStatus, ImportKind, Language, RepositoryId, SymbolKind,
 };
@@ -265,6 +267,60 @@ impl SearchStore for SqliteStore {
                     kind: parse(&kind, ImportKind::parse, "import kind")?,
                     type_only: row.get(3).map_err(backend)?,
                     line: row.get(4).map_err(backend)?,
+                })
+            },
+        )
+    }
+
+    fn current_endpoints(&self, repository: &RepositoryId) -> Result<Vec<EndpointRow>, StoreError> {
+        let sql = format!(
+            "SELECT f.path, y.start_line, y.metadata_json
+             FROM files f {CURRENT} JOIN symbols y ON y.file_id = f.id
+             WHERE r.id = ? AND y.kind = 'api_endpoint' ORDER BY f.path, y.start_line"
+        );
+        let rows = self.collect(
+            &sql,
+            vec![Value::Text(repository.as_str().to_owned())],
+            |row| {
+                let meta: Option<String> = row.get(2).map_err(backend)?;
+                Ok((
+                    row.get::<_, String>(0).map_err(backend)?,
+                    row.get::<_, u32>(1).map_err(backend)?,
+                    meta,
+                ))
+            },
+        )?;
+        // Endpoints without a method and pattern in their metadata are skipped.
+        Ok(rows
+            .into_iter()
+            .filter_map(|(path, line, meta)| {
+                let m: serde_json::Value = serde_json::from_str(meta.as_deref()?).ok()?;
+                Some(EndpointRow {
+                    path,
+                    line,
+                    http_method: m.get("http_method")?.as_str()?.to_owned(),
+                    pattern: m.get("route_pattern")?.as_str()?.to_owned(),
+                })
+            })
+            .collect())
+    }
+
+    fn current_api_calls(&self, repository: &RepositoryId) -> Result<Vec<ApiCallRow>, StoreError> {
+        let sql = format!(
+            "SELECT f.path, a.line, a.http_method, a.pattern, a.client
+             FROM files f {CURRENT} JOIN file_api_calls a ON a.file_id = f.id
+             WHERE r.id = ? ORDER BY f.path, a.line"
+        );
+        self.collect(
+            &sql,
+            vec![Value::Text(repository.as_str().to_owned())],
+            |row| {
+                Ok(ApiCallRow {
+                    path: row.get(0).map_err(backend)?,
+                    line: row.get(1).map_err(backend)?,
+                    http_method: row.get(2).map_err(backend)?,
+                    pattern: row.get(3).map_err(backend)?,
+                    client: row.get(4).map_err(backend)?,
                 })
             },
         )

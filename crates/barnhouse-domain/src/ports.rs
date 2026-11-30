@@ -242,6 +242,18 @@ pub trait SearchStore {
         &self,
         repository: &RepositoryId,
     ) -> Result<Vec<crate::search::ImportRow>, StoreError>;
+
+    /// Route registrations (API endpoint symbols) in a repository's current snapshot.
+    fn current_endpoints(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<crate::search::EndpointRow>, StoreError>;
+
+    /// Outgoing HTTP calls in a repository's current snapshot.
+    fn current_api_calls(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<crate::search::ApiCallRow>, StoreError>;
 }
 
 /// Persistence for engineering memory. Versions are immutable; decisions

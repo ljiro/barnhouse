@@ -59,6 +59,27 @@ pub struct FileHit {
     pub content_hash: String,
 }
 
+/// A route registration (API endpoint symbol) in a repository's current snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndpointRow {
+    pub path: String,
+    pub line: u32,
+    /// Upper-case HTTP method.
+    pub http_method: String,
+    /// Normalized route pattern.
+    pub pattern: String,
+}
+
+/// An outgoing HTTP call in a repository's current snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApiCallRow {
+    pub path: String,
+    pub line: u32,
+    pub http_method: String,
+    pub pattern: String,
+    pub client: String,
+}
+
 /// One import statement of a file in a current snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportRow {

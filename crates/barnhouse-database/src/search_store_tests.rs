@@ -386,3 +386,45 @@ fn api_calls_round_trip() {
         ExtractionMethod::Heuristic
     );
 }
+
+#[test]
+fn endpoints_and_api_calls_of_the_current_snapshot() {
+    let (_d, store) = store();
+    let mut route = sym(
+        0,
+        None,
+        "GET /users/:id",
+        "GET /users/:id",
+        SymbolKind::ApiEndpoint,
+    );
+    route.metadata = serde_json::json!({ "http_method": "GET", "route_pattern": "/users/{}" });
+    // An endpoint without usable metadata is skipped.
+    let bare = sym(1, None, "POST /x", "POST /x", SymbolKind::ApiEndpoint);
+    index(
+        &store,
+        "backend",
+        vec![file("routes.ts", "h1", vec![route, bare], &[])],
+    );
+    let backend = RepositoryId::new("backend").unwrap();
+    let eps = store.current_endpoints(&backend).unwrap();
+    assert_eq!(eps.len(), 1);
+    assert_eq!(
+        (
+            eps[0].path.as_str(),
+            eps[0].line,
+            eps[0].http_method.as_str(),
+            eps[0].pattern.as_str()
+        ),
+        ("routes.ts", 1, "GET", "/users/{}")
+    );
+    let calls = store.current_api_calls(&backend).unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].client, "fetch");
+    assert_eq!(calls[0].pattern, "/api/users/{}");
+    assert!(
+        store
+            .current_endpoints(&RepositoryId::new("other").unwrap())
+            .unwrap()
+            .is_empty()
+    );
+}
