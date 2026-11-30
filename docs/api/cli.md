@@ -27,7 +27,7 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse config schema` | JSON Schema for `config.toml`. |
 | `barnhouse search <QUERY>... [--files] [--kind K] [--repo R] [--language L] [--path P] [--limit N] [--cursor C]` | Search symbols (default) or file paths across all indexed repositories. All words must match as case-insensitive substrings; exact names rank first. Each result shows location, evidence class and freshness |
 | `barnhouse symbol <QUALIFIED_NAME> [--repo R]` | Exact, case-sensitive lookup, e.g. `UserService.find` |
-| `barnhouse trace <TARGET> [--direction outgoing\|incoming\|both] [--depth N] [--limit N]` | Import relationships from a file or symbol (native backend: file-level, relative imports within one repository; packages shown as external nodes) |
+| `barnhouse trace <TARGET> [--direction outgoing\|incoming\|both] [--depth N] [--limit N]` | Dependencies of a file or symbol. Native: file-level relative imports within one repository (packages as external nodes). codebase-memory-mcp, when enabled: call graph from symbols |
 | `barnhouse impact <TARGET>... [--depth N] [--limit N]` | Reverse dependencies: what imports the given files or symbols, transitively |
 | `barnhouse memory propose --type T --title X (--content C \| --content-file F) [--category observed\|derived\|learned] [--repo R] [--package-path P] [--task ID] [--session ID] [--source S]... [--note N] [--confidence 0-1] [--supersedes ID] [--author NAME] [--approve]` | Propose a memory as the local user (approved immediately with `--approve`) |
 | `barnhouse memory update <ID> [--title] [--content\|--content-file] [--category] [--confidence\|--clear-confidence] [--source S]...` | Propose a new version; the approved version is unchanged until the new one is approved |
@@ -39,8 +39,9 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse context explain <PACKET>` | Score breakdown, reasons, exclusions and feedback of a stored packet |
 | `barnhouse context expand <PACKET> [--tokens N]` | Recompile with more budget (default: double), linked to the original; lists added items |
 | `barnhouse context feedback <PACKET> <ITEM_KEY> useful\|irrelevant\|missing [--note]` | Record retrieval feedback (`missing` accepts keys not in the packet) |
-| `barnhouse eval <DATASET.json> [--budget N]` | P@5, R@10, MRR, duplicate rate, tokens and latency for packets versus a grep-style baseline |
-| `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records). |
+| `barnhouse eval <DATASET.json> [--budget N] [--backends B,...]` | P@5, R@10, MRR, duplicate rate, tokens and latency for packets versus a grep-style baseline. `--backends` overrides `knowledge.backends` for the run (native is appended); the report lists the order and the backends used |
+| `barnhouse backends` | Knowledge backends in priority order: health, version, capabilities and the repositories each has indexed |
+| `barnhouse doctor` | Read-only health checks (config, deprecated settings, layout, schema, integrity, FKs, FTS5, Git, repository paths/overlaps/records; `backend.codebase_memory` when enabled, warning only). |
 | `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |
 | `barnhouse db restore <SRC> --yes` | Replace the workspace database with a validated backup of the same workspace. Writes a pre-restore copy to `.barnhouse/state/backups/`, then applies pending migrations. Refused while an index run holds a lock (exit 11). |
 
@@ -74,7 +75,11 @@ it exists in several places).
 
 ### Knowledge responses (`--json`)
 
-`search`/`symbol`: `data.backend`, `data.items[]` (evidence with `backend`,
+Requests are routed as described in `docs/integrations/codebase-memory.md`
+(each repository's symbol search goes to the first backend that has it
+indexed; other requests fall through to native when a backend cannot answer).
+
+`search`/`symbol`: `data.backend` (comma-separated when several answered), `data.items[]` (evidence with `backend`,
 `backend_version`, `repository_id`, `path`, `lines`, `source_state`,
 `evidence` = `observed`/`derived`/`inferred`/`contract`, `method`,
 `confidence` (only when the backend supplies one), `freshness`, `summary`),
@@ -85,7 +90,9 @@ at `--limit`), `data.notes` (backend caveats), `data.warnings`.
 ## Configuration warnings
 
 Deprecated or not-yet-implemented settings (`[orchestration]`, `context.include_provenance = false`,
-`indexing.watch_files = true`, `indexing.incremental = false`) never fail a
+`indexing.watch_files = true`, `indexing.incremental = false`,
+`[knowledge.codebase_memory]` settings without `codebase-memory` in
+`knowledge.backends`) never fail a
 command. They appear in `workspace status` (`warnings`), as the
 `config.deprecations` doctor check, and on stderr for `config show`. Files are
 never rewritten automatically.
