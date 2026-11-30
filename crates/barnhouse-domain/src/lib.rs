@@ -6,6 +6,7 @@
 #[macro_use]
 mod macros;
 
+pub mod agent;
 pub mod api;
 pub mod context;
 pub mod event;

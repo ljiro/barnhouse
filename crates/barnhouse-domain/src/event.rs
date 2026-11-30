@@ -20,6 +20,11 @@ pub enum EventType {
     MemoryRejected,
     ContextCompiled,
     ContextFeedbackRecorded,
+    TaskCreated,
+    TaskUpdated,
+    TaskCheckpointed,
+    AgentSessionStarted,
+    AgentSessionEnded,
 }
 
 impl EventType {
@@ -33,6 +38,11 @@ impl EventType {
             EventType::MemoryRejected => "memory_rejected",
             EventType::ContextCompiled => "context_compiled",
             EventType::ContextFeedbackRecorded => "context_feedback_recorded",
+            EventType::TaskCreated => "task_created",
+            EventType::TaskUpdated => "task_updated",
+            EventType::TaskCheckpointed => "task_checkpointed",
+            EventType::AgentSessionStarted => "agent_session_started",
+            EventType::AgentSessionEnded => "agent_session_ended",
         }
     }
 
@@ -46,6 +56,11 @@ impl EventType {
             "memory_rejected" => Some(EventType::MemoryRejected),
             "context_compiled" => Some(EventType::ContextCompiled),
             "context_feedback_recorded" => Some(EventType::ContextFeedbackRecorded),
+            "task_created" => Some(EventType::TaskCreated),
+            "task_updated" => Some(EventType::TaskUpdated),
+            "task_checkpointed" => Some(EventType::TaskCheckpointed),
+            "agent_session_started" => Some(EventType::AgentSessionStarted),
+            "agent_session_ended" => Some(EventType::AgentSessionEnded),
             _ => None,
         }
     }
