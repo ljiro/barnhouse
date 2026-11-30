@@ -1,0 +1,81 @@
+# Claude Code hooks (optional)
+
+Barnhouse can follow Claude Code sessions through
+[hooks](https://code.claude.com/docs/en/hooks), so work survives context
+compaction, `/clear`, restarts and new sessions. Hooks are optional and
+independent of the [MCP server](../api/MCP_TOOLS.md); use either or both.
+
+## What it does
+
+| Hook | Barnhouse |
+|---|---|
+| `SessionStart` (startup, resume, clear, compact, fork) | Records the session. If a task is focused, adds its **recovery brief** to the session context: latest checkpoint and next steps, files changed since, how the repositories moved, task memories. At most 9,000 characters (Claude Code caps hook context at 10,000) |
+| `PostToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Records the file path, attributed to the focused task. Paths outside registered repositories are ignored |
+| `SessionEnd` | Marks the session ended |
+
+It never reads prompts, transcripts (`transcript_path`), tool output or file
+contents, and stores none of them. It never blocks Claude Code: the command
+always exits 0 and reports problems on stderr.
+
+## Setup
+
+1. Register repositories and create a task to focus work on:
+
+   ```sh
+   barnhouse task create "Add pagination to the users API" --repo api --start
+   ```
+
+2. Print the hook settings (nothing is written):
+
+   ```sh
+   barnhouse hooks claude-code settings
+   ```
+
+   The output uses the exec form (`command` + `args`), so no shell is
+   involved, and pins `--workspace` to the workspace it was run in:
+
+   ```json
+   {
+     "hooks": {
+       "SessionStart": [{ "hooks": [{ "type": "command", "command": "/usr/local/bin/barnhouse",
+         "args": ["hooks", "claude-code", "run", "--workspace", "/path/to/workspace"], "timeout": 15 }] }],
+       "PostToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
+       "SessionEnd": [{ "hooks": [{ "…": "same handler", "timeout": 5 }] }]
+     }
+   }
+   ```
+
+3. Merge it yourself into a Claude Code settings file: `~/.claude/settings.json`
+   (all projects), `.claude/settings.json` (shared with the project) or
+   `.claude/settings.local.json` (yours only). Claude Code holds hooks back
+   until the folder is trusted.
+
+If your Claude Code version does not support exec-form `args`, use a single
+`command` string instead, quoting the workspace path:
+`"/usr/local/bin/barnhouse hooks claude-code run --workspace '/path/to/workspace'"`.
+
+## Working with it
+
+```sh
+barnhouse task checkpoint --summary "Route accepts ?page; cursor encoding done" \
+  --next "Add tests for the last page" --next "Update the API docs"
+barnhouse task recover          # the brief Claude Code would get
+barnhouse task show             # checkpoints, sessions, changed files
+barnhouse session list --active
+barnhouse task update <id> --status done --outcome "Merged in #42"
+```
+
+Agents can do the same through MCP (`barnhouse_task_checkpoint`,
+`barnhouse_task_recover`, …). Checkpoints are written by you or the agent;
+Barnhouse never summarizes transcripts.
+
+## Limits
+
+- One focused task per workspace; work is attributed to the task focused
+  when it is reported.
+- Only file writes made through Claude Code's file tools are seen; changes
+  made by shell commands show up in the brief's Git state, not as file
+  entries.
+- Verified against the hooks reference on 2026-11-30 and exercised with
+  hook input built from the documented format in Barnhouse's tests; not yet run inside a live
+  Claude Code session.
