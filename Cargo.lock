@@ -109,6 +109,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "barnhouse-claude-code"
+version = "0.1.0"
+dependencies = [
+ "barnhouse-domain",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "barnhouse-cli"
 version = "0.1.0"
 dependencies = [

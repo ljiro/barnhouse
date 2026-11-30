@@ -15,6 +15,7 @@ members = [
     "crates/barnhouse-knowledge",
     "crates/barnhouse-context",
     "crates/barnhouse-mcp",
+    "crates/barnhouse-claude-code",
 ]
 
 [workspace.package]
@@ -39,6 +40,7 @@ barnhouse-indexer = { path = "crates/barnhouse-indexer" }
 barnhouse-knowledge = { path = "crates/barnhouse-knowledge" }
 barnhouse-context = { path = "crates/barnhouse-context" }
 barnhouse-mcp = { path = "crates/barnhouse-mcp" }
+barnhouse-claude-code = { path = "crates/barnhouse-claude-code" }
 
 # External crates (pinned to compatible minor versions; Cargo.lock pins exact)
 blake3 = "1.8.8"
