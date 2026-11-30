@@ -10,5 +10,8 @@ publish.workspace = true
 [dependencies]
 barnhouse-domain.workspace = true
 
+[dev-dependencies]
+barnhouse-shared.workspace = true
+
 [lints]
 workspace = true
