@@ -16,8 +16,8 @@ use barnhouse_domain::context::{
     MemoryEvidence, ScoreBreakdown, ScoreWeights, TOKEN_ESTIMATION_METHOD,
 };
 use barnhouse_domain::knowledge::{
-    BackendHealth, Capability, Direction, EvidenceFreshness, EvidenceItem, FileQuery,
-    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TraceRequest, parse_symbol_ref,
+    BackendError, BackendHealth, Capability, Direction, EvidenceFreshness, EvidenceItem, FileQuery,
+    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TraceRequest, file_ref, parse_symbol_ref,
 };
 use barnhouse_domain::memory::{
     Actor, MemoryQuery, MemoryRecord, MemoryScope, MemoryStatus, MemoryType, MemoryVerification,
@@ -30,8 +30,11 @@ use barnhouse_shared::{CancelToken, Timestamp, Uid};
 use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
+use crate::backends::{
+    Attempt, Backends, any_answer, attempt, candidates as usable_backends, first_answer,
+};
 use crate::error::{AppError, AppResult};
-use crate::knowledge::{LocalKnowledgeService, backend_error, native_backend, repo_id};
+use crate::knowledge::{repo_id, resolve_node};
 
 /// Smallest budget that leaves room for a useful packet.
 pub const MIN_TOKEN_BUDGET: u32 = 200;
@@ -247,6 +250,7 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
         request: ContextRequest,
         parent: Option<Uid>,
         persist: bool,
+        backend_order: Option<&[String]>,
         cancel: &CancelToken,
     ) -> AppResult<ContextPacket> {
         let problems = request.problems();
@@ -289,8 +293,8 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        let native = native_backend(&store, &self.git, &cfg, layout)?;
-        let backends: [&dyn KnowledgeBackend; 1] = [&native];
+        let set = Backends::assemble(&store, &self.git, &cfg, layout, backend_order)?;
+        let backends = set.list();
         let terms = extract_terms(&request.task);
         let n_terms = terms.words.len().max(1) as f64;
         let mut warnings = Vec::new();
@@ -310,11 +314,6 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
         let mut hits: BTreeMap<String, CodeHit> = BTreeMap::new();
 
         if request.include_code {
-            let symbol_backend =
-                LocalKnowledgeService::<P, G>::route(&backends, Capability::SymbolSearch, None)?;
-            let file_backend =
-                LocalKnowledgeService::<P, G>::route(&backends, Capability::FileSearch, None)?;
-            used_backends.insert(symbol_backend.descriptor().id.to_string());
             for term in &terms.words {
                 if cancel.is_cancelled() {
                     return Err(AppError::Backend("cancelled".into()));
@@ -324,12 +323,9 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                     kinds: Vec::new(),
                     scope: scope(SYMBOLS_PER_TERM),
                 };
-                let page = symbol_backend
-                    .symbol_search()
-                    .ok_or_else(|| AppError::Backend("symbol search unavailable".into()))?
-                    .search_symbols(&q, cancel)
-                    .map_err(backend_error)?;
-                for (rank, ev) in page.items.into_iter().enumerate() {
+                let routed = set.search_symbols(&q, None, cancel)?;
+                used_backends.extend(routed.backends);
+                for (rank, ev) in routed.value.items.into_iter().enumerate() {
                     let Some(native_ref) = ev.native_ref.clone() else {
                         continue;
                     };
@@ -354,11 +350,15 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                     text: term.clone(),
                     scope: scope(FILES_PER_TERM),
                 };
-                let page = file_backend
-                    .file_search()
-                    .ok_or_else(|| AppError::Backend("file search unavailable".into()))?
-                    .search_files(&fq, cancel)
-                    .map_err(backend_error)?;
+                let (file_backend, page) =
+                    first_answer(&backends, Capability::FileSearch, None, |b| {
+                        attempt(
+                            b.file_search()
+                                .ok_or(BackendError::Unsupported(Capability::FileSearch))
+                                .and_then(|f| f.search_files(&fq, cancel)),
+                        )
+                    })?;
+                used_backends.insert(file_backend.descriptor().id.to_string());
                 for (rank, ev) in page.items.into_iter().enumerate() {
                     let Some(path) = ev.path.clone() else {
                         continue;
@@ -380,20 +380,28 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
 
             // Seeds: explicit starting points, always included.
             if !request.seeds.is_empty() {
-                let snip =
-                    LocalKnowledgeService::<P, G>::route(&backends, Capability::Snippet, None)?;
                 for seed in &request.seeds {
-                    let node = LocalKnowledgeService::<P, G>::resolve_node(snip, seed, cancel)?;
-                    let found = snip
-                        .snippets()
-                        .ok_or_else(|| AppError::Backend("snippets unavailable".into()))?
-                        .snippet(&node, SNIPPET_LINES, cancel)
-                        .map_err(backend_error)?;
-                    let Some((ev, _)) = found else {
-                        return Err(AppError::NotFound(format!(
-                            "seed `{seed}` is not in the current index"
-                        )));
-                    };
+                    let not_found =
+                        || AppError::NotFound(format!("seed `{seed}` is not in the current index"));
+                    let (_, (node, ev)) =
+                        first_answer(&backends, Capability::Snippet, None, |b| {
+                            let node = match resolve_node(b, seed, cancel) {
+                                Ok(n) => n,
+                                Err(AppError::NotFound(_)) => {
+                                    return Ok(Attempt::Pass(not_found()));
+                                }
+                                Err(e) => return Err(e),
+                            };
+                            let found = b
+                                .snippets()
+                                .ok_or(BackendError::Unsupported(Capability::Snippet))
+                                .and_then(|sn| sn.snippet(&node, SNIPPET_LINES, cancel));
+                            match attempt(found)? {
+                                Attempt::Done(Some((ev, _))) => Ok(Attempt::Done((node, ev))),
+                                Attempt::Done(None) => Ok(Attempt::Pass(not_found())),
+                                Attempt::Pass(e) => Ok(Attempt::Pass(e)),
+                            }
+                        })?;
                     let (key, kind) = match &node {
                         NodeRef::Symbol { .. } => (
                             format!("symbol:{}", ev.native_ref.clone().unwrap_or_default()),
@@ -424,11 +432,6 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
 
             // One-hop import expansion from the strongest code hits.
             if request.include_dependencies {
-                let trace = LocalKnowledgeService::<P, G>::route(
-                    &backends,
-                    Capability::DependencyTrace,
-                    None,
-                )?;
                 let mut sources: Vec<(String, f64, RepositoryId, String)> = hits
                     .iter()
                     .filter_map(|(k, h)| {
@@ -464,13 +467,22 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                             relationships: Vec::new(),
                             limit: 20,
                         };
-                        let page = trace
-                            .dependency_trace()
-                            .ok_or_else(|| {
-                                AppError::Backend("dependency trace unavailable".into())
+                        // Sources no backend can trace (not indexed, or not a
+                        // supported start) add nothing.
+                        let Ok((trace, page)) =
+                            any_answer(&backends, Capability::DependencyTrace, None, |b| {
+                                attempt(
+                                    b.dependency_trace()
+                                        .ok_or(BackendError::Unsupported(
+                                            Capability::DependencyTrace,
+                                        ))
+                                        .and_then(|t| t.trace(&req, cancel)),
+                                )
                             })?
-                            .trace(&req, cancel)
-                            .map_err(backend_error)?;
+                        else {
+                            continue;
+                        };
+                        used_backends.insert(trace.descriptor().id.to_string());
                         for step in page.items {
                             let (neighbor, reason) = match (&step.from, &step.to, direction) {
                                 (_, NodeRef::File { path: to, .. }, Direction::Outgoing) => {
@@ -484,7 +496,7 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                             let mut ev = step.evidence.clone();
                             ev.path = Some(neighbor.clone());
                             ev.lines = None;
-                            ev.native_ref = Some(format!("{repo}:{neighbor}"));
+                            ev.native_ref = Some(file_ref(&repo, &neighbor));
                             ev.summary = format!("file related to {repo}:{path}");
                             // Symbols already found in the neighbor file inherit the reason.
                             for h in hits.values_mut() {
@@ -511,7 +523,6 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                         }
                     }
                 }
-                used_backends.insert(trace.descriptor().id.to_string());
             }
         }
 
@@ -538,14 +549,10 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
         let mut snippets: BTreeMap<String, String> = BTreeMap::new();
         let mut excluded_early = Vec::new();
         let (mut n_symbols, mut n_files) = (0usize, 0usize);
-        let snippet_backend = if request.include_code {
-            Some(LocalKnowledgeService::<P, G>::route(
-                &backends,
-                Capability::Snippet,
-                None,
-            )?)
+        let snippet_backends = if request.include_code {
+            usable_backends(&backends, Capability::Snippet, None)
         } else {
-            None
+            Vec::new()
         };
         for (relevance, key, h) in code {
             let over = match h.kind {
@@ -571,8 +578,7 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
             let mut evidence = h.evidence;
             let mut snippet = None;
             if h.kind == ItemKind::Symbol
-                && let (Some(backend), Some(native_ref)) =
-                    (snippet_backend, evidence.native_ref.clone())
+                && let Some(native_ref) = evidence.native_ref.clone()
                 && let Some((path, qualified)) = symbol_parts(&native_ref)
             {
                 let node = NodeRef::Symbol {
@@ -580,12 +586,20 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                     qualified_name: qualified.to_owned(),
                     path: Some(path.to_owned()),
                 };
-                if let Some((ev, text)) = backend
-                    .snippets()
-                    .and_then(|s| s.snippet(&node, SNIPPET_LINES, cancel).ok().flatten())
-                {
+                // The backend that found the symbol reads it first; others
+                // may still have it.
+                let mut order: Vec<&dyn KnowledgeBackend> = snippet_backends.clone();
+                order.sort_by_key(|b| b.descriptor().id != evidence.backend);
+                let found = order.iter().find_map(|b| {
+                    b.snippets()
+                        .and_then(|s| s.snippet(&node, SNIPPET_LINES, cancel).ok().flatten())
+                        .map(|(ev, text)| (b.descriptor().id == evidence.backend, ev, text))
+                });
+                if let Some((same_backend, ev, text)) = found {
                     evidence.freshness = ev.freshness;
-                    evidence.summary = ev.summary;
+                    if same_backend {
+                        evidence.summary = ev.summary;
+                    }
                     snippet = Some(text);
                 }
             }
@@ -863,14 +877,16 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
 }
 
 impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
-    /// Compile without persisting (used by evaluation).
+    /// Compile without persisting (used by evaluation). `backend_order`
+    /// overrides `knowledge.backends`.
     pub(crate) fn compile_transient(
         &self,
         layout: &WorkspaceLayout,
         request: ContextRequest,
+        backend_order: Option<&[String]>,
         cancel: &CancelToken,
     ) -> AppResult<ContextPacket> {
-        self.compile_with(layout, request, None, false, cancel)
+        self.compile_with(layout, request, None, false, backend_order, cancel)
     }
 }
 
@@ -881,7 +897,7 @@ impl<P: StoreProvider, G: GitInspector> ContextService for LocalContextService<P
         request: ContextRequest,
         cancel: &CancelToken,
     ) -> AppResult<ContextPacket> {
-        self.compile_with(layout, request, None, true, cancel)
+        self.compile_with(layout, request, None, true, None, cancel)
     }
 
     fn explain(&self, layout: &WorkspaceLayout, reference: &str) -> AppResult<PacketExplanation> {
@@ -921,7 +937,7 @@ impl<P: StoreProvider, G: GitInspector> ContextService for LocalContextService<P
         let extra = extra_tokens.unwrap_or(parent.token_budget);
         let mut request = parent.request.clone();
         request.token_budget = Some(parent.token_budget.saturating_add(extra).min(max));
-        let packet = self.compile_with(layout, request, Some(parent.id), true, cancel)?;
+        let packet = self.compile_with(layout, request, Some(parent.id), true, None, cancel)?;
         let before: BTreeSet<&str> = parent.items.iter().map(|i| i.key.as_str()).collect();
         let added = packet
             .items

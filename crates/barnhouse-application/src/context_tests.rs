@@ -562,6 +562,7 @@ fn evaluation_compares_against_the_grep_baseline() {
         &f.layout,
         &ds,
         None,
+        None,
         &CancelToken::new(),
     )
     .unwrap();
@@ -599,6 +600,8 @@ fn evaluation_compares_against_the_grep_baseline() {
         report.cases[1].barnhouse.ranked
     );
     assert!(report.method.contains("grep-style"));
+    assert_eq!(report.backend_order, vec!["native"]);
+    assert_eq!(report.backends_used, vec!["native"]);
 
     let bad = EvalDataset {
         version: 1,
@@ -614,6 +617,7 @@ fn evaluation_compares_against_the_grep_baseline() {
         &GitCli::new(),
         &f.layout,
         &bad,
+        None,
         None,
         &CancelToken::new(),
     )

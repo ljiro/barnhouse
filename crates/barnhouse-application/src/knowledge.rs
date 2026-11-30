@@ -1,25 +1,22 @@
-//! Knowledge service: search, lookup, trace and impact routed to knowledge
-//! backends by declared capability. Today only the native backend is
-//! configured; external backends plug in through the same router.
+//! Knowledge service: search, lookup, trace and impact routed to the
+//! configured knowledge backends (see [`crate::backends`]).
 
 use std::collections::BTreeSet;
 
 use barnhouse_config::{self as config};
 use barnhouse_domain::knowledge::{
     BackendDescriptor, BackendError, BackendHealth, Capability, Direction, EvidenceFreshness,
-    EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, NodeRef, QueryScope, RepositoryRef,
-    SymbolQuery, TraceRequest, TraceStep, select_backend,
+    EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, NodeRef, QueryScope, SymbolQuery,
+    TraceRequest, TraceStep,
 };
 use barnhouse_domain::ports::{GitInspector, OpenMode, StoreProvider};
 use barnhouse_domain::{Language, RepositoryId, SymbolKind};
-use barnhouse_indexer::PARSER_VERSION;
-use barnhouse_knowledge::NativeBackend;
 use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
+use crate::backends::{Attempt, Backends, attempt, first_answer};
 use crate::error::{AppError, AppResult};
-use crate::repository::resolve_entry_path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SearchTarget {
@@ -66,6 +63,15 @@ pub struct TraceReport {
 pub struct BackendStatus {
     pub descriptor: BackendDescriptor,
     pub health: BackendHealth,
+    /// Repositories this backend has indexed (in priority order of backends).
+    pub repositories: Vec<BoundRepository>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BoundRepository {
+    pub repository: String,
+    /// How the backend names it (e.g. a codebase-memory project).
+    pub external_ref: String,
 }
 
 /// Knowledge use cases shared by all adapters.
@@ -118,30 +124,6 @@ impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
 pub(crate) fn repo_id(raw: &str) -> AppResult<RepositoryId> {
     RepositoryId::new(raw)
         .map_err(|e| AppError::InvalidInput(format!("invalid repository id `{raw}`: {e}")))
-}
-
-/// The native backend over an open store, for the configured repositories.
-pub(crate) fn native_backend<'a, S, G>(
-    store: &'a S,
-    git: &'a G,
-    cfg: &barnhouse_config::Config,
-    layout: &WorkspaceLayout,
-) -> AppResult<NativeBackend<'a, S, G>>
-where
-    S: barnhouse_domain::ports::IndexStore + barnhouse_domain::ports::SearchStore,
-    G: GitInspector,
-{
-    let repositories = cfg
-        .repositories
-        .iter()
-        .map(|e| {
-            Ok(RepositoryRef {
-                id: repo_id(&e.id)?,
-                root: resolve_entry_path(layout, e),
-            })
-        })
-        .collect::<AppResult<Vec<_>>>()?;
-    Ok(NativeBackend::new(store, git, repositories, PARSER_VERSION))
 }
 
 /// Parse a node target:
@@ -215,7 +197,7 @@ impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
     fn with_backends<T>(
         &self,
         layout: &WorkspaceLayout,
-        f: impl FnOnce(&[&dyn KnowledgeBackend]) -> AppResult<T>,
+        f: impl FnOnce(&Backends<'_, P::Store, G>) -> AppResult<T>,
     ) -> AppResult<T> {
         let cfg = config::load(&layout.config_path())?;
         let store = self
@@ -224,121 +206,91 @@ impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        let native = native_backend(&store, &self.git, &cfg, layout)?;
-        f(&[&native])
+        let backends = Backends::assemble(&store, &self.git, &cfg, layout, None)?;
+        f(&backends)
     }
+}
 
-    /// Choose the backend for a capability (first usable in priority order).
-    pub(crate) fn route<'b>(
-        backends: &[&'b dyn KnowledgeBackend],
-        capability: Capability,
-        language: Option<Language>,
-    ) -> AppResult<&'b dyn KnowledgeBackend> {
-        let healths: Vec<BackendHealth> = backends.iter().map(|b| b.health()).collect();
-        let candidates: Vec<_> = backends
-            .iter()
-            .zip(&healths)
-            .map(|(b, h)| (b.descriptor(), h))
-            .collect();
-        select_backend(&candidates, capability, language)
-            .map(|i| backends[i])
-            .ok_or_else(|| {
-                let reasons: Vec<String> = backends
-                    .iter()
-                    .zip(&healths)
-                    .map(|(b, h)| format!("{}: {h:?}", b.descriptor().id))
-                    .collect();
-                AppError::Backend(format!(
-                    "no usable backend supports {capability} ({})",
-                    reasons.join("; ")
-                ))
-            })
-    }
-
-    /// Warnings for repositories whose evidence is not fresh.
-    pub(crate) fn freshness_warnings<'i>(
-        backend: &dyn KnowledgeBackend,
-        items: impl Iterator<Item = &'i EvidenceItem>,
-    ) -> Vec<String> {
-        let mut seen = BTreeSet::new();
-        let mut out = Vec::new();
-        for item in items {
-            if item.freshness != EvidenceFreshness::Fresh && seen.insert(item.repository_id.clone())
-            {
-                out.push(format!(
-                    "`{}`: evidence is {} — re-run `barnhouse index` for current results",
-                    item.repository_id, item.freshness
-                ));
-            }
+/// Warnings for repositories whose evidence is not fresh.
+pub(crate) fn freshness_warnings<'i>(
+    backend: &dyn KnowledgeBackend,
+    items: impl Iterator<Item = &'i EvidenceItem>,
+) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for item in items {
+        if item.freshness != EvidenceFreshness::Fresh && seen.insert(item.repository_id.clone()) {
+            out.push(format!(
+                "`{}`: evidence is {} — re-run `barnhouse index` for current results",
+                item.repository_id, item.freshness
+            ));
         }
-        if let BackendHealth::Degraded(reason) = backend.health() {
-            out.push(reason);
-        }
-        out
     }
+    if let BackendHealth::Degraded(reason) = backend.health() {
+        out.push(reason);
+    }
+    out
+}
 
-    pub(crate) fn resolve_node(
-        backend: &dyn KnowledgeBackend,
-        raw: &str,
-        cancel: &CancelToken,
-    ) -> AppResult<NodeRef> {
-        let (repo, target) = parse_target(raw)?;
-        match (repo, target) {
-            (Some(repository_id), NodeTarget::InFile { path, symbol: None }) => Ok(NodeRef::File {
-                repository_id,
+pub(crate) fn resolve_node(
+    backend: &dyn KnowledgeBackend,
+    raw: &str,
+    cancel: &CancelToken,
+) -> AppResult<NodeRef> {
+    let (repo, target) = parse_target(raw)?;
+    match (repo, target) {
+        (Some(repository_id), NodeTarget::InFile { path, symbol: None }) => Ok(NodeRef::File {
+            repository_id,
+            path,
+        }),
+        (
+            Some(repository_id),
+            NodeTarget::InFile {
                 path,
-            }),
-            (
-                Some(repository_id),
-                NodeTarget::InFile {
-                    path,
-                    symbol: Some(s),
-                },
-            ) => Ok(NodeRef::Symbol {
-                repository_id,
-                qualified_name: s,
-                path: Some(path),
-            }),
-            (repo, NodeTarget::Symbol(name)) => {
-                let lookup = backend.symbol_lookup().ok_or_else(|| {
-                    AppError::InvalidInput(
-                        "symbol targets need a backend with symbol lookup".into(),
-                    )
-                })?;
-                let hits = lookup
-                    .lookup_symbol(&name, repo.as_ref(), cancel)
-                    .map_err(backend_error)?;
-                let places: BTreeSet<(RepositoryId, String)> = hits
-                    .iter()
-                    .filter_map(|h| h.path.clone().map(|p| (h.repository_id.clone(), p)))
-                    .collect();
-                match places.len() {
-                    0 => Err(AppError::NotFound(format!("symbol `{name}` not found"))),
-                    1 => {
-                        let Some((repository_id, path)) = places.into_iter().next() else {
-                            unreachable!("one element")
-                        };
-                        Ok(NodeRef::Symbol {
-                            repository_id,
-                            qualified_name: name,
-                            path: Some(path),
-                        })
-                    }
-                    _ => {
-                        let list: Vec<String> = places
-                            .iter()
-                            .map(|(r, p)| format!("{r}:{p}#{name}"))
-                            .collect();
-                        Err(AppError::InvalidInput(format!(
-                            "symbol `{name}` is ambiguous; use one of: {}",
-                            list.join(", ")
-                        )))
-                    }
+                symbol: Some(s),
+            },
+        ) => Ok(NodeRef::Symbol {
+            repository_id,
+            qualified_name: s,
+            path: Some(path),
+        }),
+        (repo, NodeTarget::Symbol(name)) => {
+            let lookup = backend.symbol_lookup().ok_or_else(|| {
+                AppError::InvalidInput("symbol targets need a backend with symbol lookup".into())
+            })?;
+            let hits = lookup
+                .lookup_symbol(&name, repo.as_ref(), cancel)
+                .map_err(backend_error)?;
+            let places: BTreeSet<(RepositoryId, String)> = hits
+                .iter()
+                .filter_map(|h| h.path.clone().map(|p| (h.repository_id.clone(), p)))
+                .collect();
+            match places.len() {
+                0 => Err(AppError::NotFound(format!("symbol `{name}` not found"))),
+                1 => {
+                    let Some((repository_id, path)) = places.into_iter().next() else {
+                        unreachable!("one element")
+                    };
+                    Ok(NodeRef::Symbol {
+                        repository_id,
+                        qualified_name: name,
+                        path: Some(path),
+                    })
+                }
+                _ => {
+                    let list: Vec<String> = places
+                        .iter()
+                        .map(|(r, p)| format!("{r}:{p}#{name}"))
+                        .collect();
+                    Err(AppError::InvalidInput(format!(
+                        "symbol `{name}` is ambiguous; use one of: {}",
+                        list.join(", ")
+                    )))
                 }
             }
-            (None, NodeTarget::InFile { .. }) => {
-                unreachable!("parse_target always sets repo for files")
-            }
+        }
+        (None, NodeTarget::InFile { .. }) => {
+            unreachable!("parse_target always sets repo for files")
         }
     }
 }
@@ -364,47 +316,51 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
             limit: request.limit,
             cursor: request.cursor.clone(),
         };
-        self.with_backends(layout, |backends| {
-            let (capability, language) = match request.target {
-                SearchTarget::Symbols => (Capability::SymbolSearch, languages.first().copied()),
-                SearchTarget::Files => (Capability::FileSearch, languages.first().copied()),
-            };
-            let backend = Self::route(backends, capability, language)?;
-            let page = match request.target {
-                SearchTarget::Symbols => backend
-                    .symbol_search()
-                    .ok_or(BackendError::Unsupported(capability))
-                    .and_then(|s| {
-                        s.search_symbols(
-                            &SymbolQuery {
-                                text: request.text.clone(),
-                                kinds,
-                                scope,
-                            },
-                            cancel,
-                        )
-                    }),
-                SearchTarget::Files => backend
-                    .file_search()
-                    .ok_or(BackendError::Unsupported(capability))
-                    .and_then(|s| {
-                        s.search_files(
-                            &FileQuery {
-                                text: request.text.clone(),
-                                scope,
-                            },
-                            cancel,
-                        )
-                    }),
+        let language = languages.first().copied();
+        self.with_backends(layout, |backends| match request.target {
+            SearchTarget::Symbols => {
+                let routed = backends.search_symbols(
+                    &SymbolQuery {
+                        text: request.text.clone(),
+                        kinds,
+                        scope,
+                    },
+                    language,
+                    cancel,
+                )?;
+                Ok(EvidencePage {
+                    backend: routed.backends.join(","),
+                    items: routed.value.items,
+                    next_cursor: routed.value.next_cursor,
+                    total: routed.value.total,
+                    warnings: routed.warnings,
+                })
             }
-            .map_err(backend_error)?;
-            Ok(EvidencePage {
-                backend: backend.descriptor().id.to_string(),
-                warnings: Self::freshness_warnings(backend, page.items.iter()),
-                items: page.items,
-                next_cursor: page.next_cursor,
-                total: page.total,
-            })
+            SearchTarget::Files => {
+                let list = backends.list();
+                let (backend, page) = first_answer(&list, Capability::FileSearch, language, |b| {
+                    attempt(
+                        b.file_search()
+                            .ok_or(BackendError::Unsupported(Capability::FileSearch))
+                            .and_then(|s| {
+                                s.search_files(
+                                    &FileQuery {
+                                        text: request.text.clone(),
+                                        scope: scope.clone(),
+                                    },
+                                    cancel,
+                                )
+                            }),
+                    )
+                })?;
+                Ok(EvidencePage {
+                    backend: backend.descriptor().id.to_string(),
+                    warnings: freshness_warnings(backend, page.items.iter()),
+                    items: page.items,
+                    next_cursor: page.next_cursor,
+                    total: page.total,
+                })
+            }
         })
     }
 
@@ -416,17 +372,29 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
     ) -> AppResult<EvidencePage> {
         let repository = repository.map(repo_id).transpose()?;
         self.with_backends(layout, |backends| {
-            let backend = Self::route(backends, Capability::SymbolLookup, None)?;
-            let items = backend
-                .symbol_lookup()
-                .ok_or(BackendError::Unsupported(Capability::SymbolLookup))
-                .and_then(|l| {
-                    l.lookup_symbol(qualified_name, repository.as_ref(), &CancelToken::new())
-                })
-                .map_err(backend_error)?;
+            let list = backends.list();
+            let (backend, items) = first_answer(&list, Capability::SymbolLookup, None, |b| {
+                let r = b
+                    .symbol_lookup()
+                    .ok_or(BackendError::Unsupported(Capability::SymbolLookup))
+                    .and_then(|l| {
+                        l.lookup_symbol(qualified_name, repository.as_ref(), &CancelToken::new())
+                    });
+                match r {
+                    // Nothing found here: another backend may know it.
+                    Ok(items) if items.is_empty() => Ok(Attempt::Pass(AppError::NotFound(
+                        format!("symbol `{qualified_name}` not found"),
+                    ))),
+                    other => attempt(other),
+                }
+            })
+            .or_else(|e| match e {
+                AppError::NotFound(_) => Ok((list[list.len() - 1], Vec::new())),
+                other => Err(other),
+            })?;
             Ok(EvidencePage {
                 backend: backend.descriptor().id.to_string(),
-                warnings: Self::freshness_warnings(backend, items.iter()),
+                warnings: freshness_warnings(backend, items.iter()),
                 total: Some(items.len() as u64),
                 next_cursor: None,
                 items,
@@ -444,35 +412,31 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
         cancel: &CancelToken,
     ) -> AppResult<TraceReport> {
         self.with_backends(layout, |backends| {
-            let backend = Self::route(backends, Capability::DependencyTrace, None)?;
-            let start = Self::resolve_node(backend, target, cancel)?;
-            let page = backend
-                .dependency_trace()
-                .ok_or(BackendError::Unsupported(Capability::DependencyTrace))
-                .and_then(|t| {
-                    t.trace(
-                        &TraceRequest {
-                            start,
-                            direction,
-                            depth,
-                            relationships: Vec::new(),
-                            limit,
-                        },
-                        cancel,
-                    )
-                })
-                .map_err(backend_error)?;
-            Ok(TraceReport {
-                backend: backend.descriptor().id.to_string(),
-                notes: backend
-                    .descriptor()
-                    .capability(Capability::DependencyTrace)
-                    .map(|c| c.notes.clone())
-                    .unwrap_or_default(),
-                warnings: Self::freshness_warnings(backend, page.items.iter().map(|s| &s.evidence)),
-                total: page.total,
-                steps: page.items,
-            })
+            let list = backends.list();
+            let (backend, page) = first_answer(&list, Capability::DependencyTrace, None, |b| {
+                let start = match resolve_node(b, target, cancel) {
+                    Ok(n) => n,
+                    Err(e @ AppError::NotFound(_)) => return Ok(Attempt::Pass(e)),
+                    Err(e) => return Err(e),
+                };
+                attempt(
+                    b.dependency_trace()
+                        .ok_or(BackendError::Unsupported(Capability::DependencyTrace))
+                        .and_then(|t| {
+                            t.trace(
+                                &TraceRequest {
+                                    start,
+                                    direction,
+                                    depth,
+                                    relationships: Vec::new(),
+                                    limit,
+                                },
+                                cancel,
+                            )
+                        }),
+                )
+            })?;
+            Ok(report(backend, Capability::DependencyTrace, page))
         })
     }
 
@@ -490,49 +454,81 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
             ));
         }
         self.with_backends(layout, |backends| {
-            let backend = Self::route(backends, Capability::ImpactAnalysis, None)?;
-            let nodes = targets
-                .iter()
-                .map(|t| Self::resolve_node(backend, t, cancel))
-                .collect::<AppResult<Vec<_>>>()?;
-            let page = backend
-                .impact_analysis()
-                .ok_or(BackendError::Unsupported(Capability::ImpactAnalysis))
-                .and_then(|i| {
-                    i.impact(
-                        &ImpactRequest {
-                            targets: nodes,
-                            depth,
-                            limit,
-                        },
-                        cancel,
-                    )
-                })
-                .map_err(backend_error)?;
-            Ok(TraceReport {
-                backend: backend.descriptor().id.to_string(),
-                notes: backend
-                    .descriptor()
-                    .capability(Capability::ImpactAnalysis)
-                    .map(|c| c.notes.clone())
-                    .unwrap_or_default(),
-                warnings: Self::freshness_warnings(backend, page.items.iter().map(|s| &s.evidence)),
-                total: page.total,
-                steps: page.items,
-            })
+            let list = backends.list();
+            let (backend, page) = first_answer(&list, Capability::ImpactAnalysis, None, |b| {
+                let mut nodes = Vec::new();
+                for t in targets {
+                    match resolve_node(b, t, cancel) {
+                        Ok(n) => nodes.push(n),
+                        Err(e @ AppError::NotFound(_)) => return Ok(Attempt::Pass(e)),
+                        Err(e) => return Err(e),
+                    }
+                }
+                attempt(
+                    b.impact_analysis()
+                        .ok_or(BackendError::Unsupported(Capability::ImpactAnalysis))
+                        .and_then(|i| {
+                            i.impact(
+                                &ImpactRequest {
+                                    targets: nodes,
+                                    depth,
+                                    limit,
+                                },
+                                cancel,
+                            )
+                        }),
+                )
+            })?;
+            Ok(report(backend, Capability::ImpactAnalysis, page))
         })
     }
 
     fn backends(&self, layout: &WorkspaceLayout) -> AppResult<Vec<BackendStatus>> {
         self.with_backends(layout, |backends| {
             Ok(backends
+                .list()
                 .iter()
-                .map(|b| BackendStatus {
-                    descriptor: b.descriptor().clone(),
-                    health: b.health(),
+                .map(|b| {
+                    let health = b.health();
+                    let bound = if health.is_usable() {
+                        backends
+                            .repositories()
+                            .iter()
+                            .filter_map(|r| b.binding(r).ok().flatten())
+                            .map(|binding| BoundRepository {
+                                repository: binding.repository_id.to_string(),
+                                external_ref: binding.external_ref,
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    BackendStatus {
+                        descriptor: b.descriptor().clone(),
+                        health,
+                        repositories: bound,
+                    }
                 })
                 .collect())
         })
+    }
+}
+
+fn report(
+    backend: &dyn KnowledgeBackend,
+    capability: Capability,
+    page: barnhouse_domain::knowledge::Page<TraceStep>,
+) -> TraceReport {
+    TraceReport {
+        backend: backend.descriptor().id.to_string(),
+        notes: backend
+            .descriptor()
+            .capability(capability)
+            .map(|c| c.notes.clone())
+            .unwrap_or_default(),
+        warnings: freshness_warnings(backend, page.items.iter().map(|s| &s.evidence)),
+        total: page.total,
+        steps: page.items,
     }
 }
 

@@ -75,7 +75,14 @@ pub enum Command {
         dataset: PathBuf,
         #[arg(long)]
         budget: Option<u32>,
+        /// Backend priority order for this run, e.g. `codebase-memory,native`
+        /// (default: `knowledge.backends`). Compare backends by running twice.
+        #[arg(long)]
+        backends: Option<String>,
     },
+    /// List knowledge backends: health, version, capabilities and the
+    /// repositories each has indexed.
+    Backends,
     /// Configuration commands.
     #[command(subcommand)]
     Config(ConfigCommand),

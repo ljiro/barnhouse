@@ -158,6 +158,50 @@ fn knowledge() -> LocalKnowledgeService<SqliteStoreProvider, GitCli> {
     LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new())
 }
 
+fn backends_text(list: &[barnhouse_application::BackendStatus]) -> String {
+    use barnhouse_domain::knowledge::BackendHealth;
+    let mut s = String::new();
+    for (i, b) in list.iter().enumerate() {
+        let health = match &b.health {
+            BackendHealth::Available => "available".to_owned(),
+            BackendHealth::Degraded(r) => format!("degraded: {r}"),
+            BackendHealth::Unavailable(r) => format!("unavailable: {r}"),
+        };
+        let _ = writeln!(
+            s,
+            "{}. {} ({}) {} — {health}",
+            i + 1,
+            b.descriptor.id,
+            b.descriptor.display_name,
+            b.descriptor.version
+        );
+        let caps: Vec<String> = b
+            .descriptor
+            .capabilities
+            .keys()
+            .map(ToString::to_string)
+            .collect();
+        let _ = writeln!(s, "   capabilities: {}", caps.join(", "));
+        if b.repositories.is_empty() {
+            let _ = writeln!(s, "   repositories: none indexed");
+        } else {
+            let repos: Vec<String> = b
+                .repositories
+                .iter()
+                .map(|r| {
+                    if r.external_ref == r.repository {
+                        r.repository.clone()
+                    } else {
+                        format!("{} ({})", r.repository, r.external_ref)
+                    }
+                })
+                .collect();
+            let _ = writeln!(s, "   repositories: {}", repos.join(", "));
+        }
+    }
+    s
+}
+
 fn evidence_line(e: &barnhouse_domain::knowledge::EvidenceItem) -> String {
     let location = match (&e.path, e.lines) {
         (Some(p), Some((a, b))) if a == b => format!("{}:{p}:{a}", e.repository_id),
@@ -613,9 +657,27 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             crate::context_commands::run(cmd, &layout, out, &cancel_on_ctrl_c())
         }
 
-        Command::Eval { dataset, budget } => {
+        Command::Eval {
+            dataset,
+            budget,
+            backends,
+        } => {
             let layout = locate(cli)?;
-            crate::context_commands::eval(dataset, *budget, &layout, out, &cancel_on_ctrl_c())
+            crate::context_commands::eval(
+                dataset,
+                *budget,
+                backends.as_deref(),
+                &layout,
+                out,
+                &cancel_on_ctrl_c(),
+            )
+        }
+
+        Command::Backends => {
+            let layout = locate(cli)?;
+            let list = knowledge().backends(&layout)?;
+            out.success(&list, || backends_text(&list));
+            Ok(Exit::Success)
         }
 
         Command::Memory(cmd) => {

@@ -80,6 +80,10 @@ pub struct EvalReport {
     pub barnhouse: Summary,
     pub baseline: Summary,
     pub token_budget: u32,
+    /// Backend priority order used for the Barnhouse packets.
+    pub backend_order: Vec<String>,
+    /// Backends that actually contributed evidence, across all cases.
+    pub backends_used: Vec<String>,
     pub method: String,
 }
 
@@ -162,9 +166,21 @@ pub fn run_eval<P: StoreProvider + Clone, G: GitInspector + Clone>(
     layout: &WorkspaceLayout,
     dataset: &EvalDataset,
     budget: Option<u32>,
+    backend_order: Option<&[String]>,
     cancel: &CancelToken,
 ) -> AppResult<EvalReport> {
     let cfg = config::load(&layout.config_path())?;
+    let order = match backend_order {
+        Some(o) => {
+            let mut o = o.to_vec();
+            if !o.iter().any(|b| b == "native") {
+                o.push("native".into());
+            }
+            o
+        }
+        None => cfg.backend_order(),
+    };
+    let mut used = std::collections::BTreeSet::new();
     let registered: BTreeMap<&str, &barnhouse_config::RepositoryEntry> = cfg
         .repositories
         .iter()
@@ -209,7 +225,8 @@ pub fn run_eval<P: StoreProvider + Clone, G: GitInspector + Clone>(
         req.repositories = repos.clone();
         req.token_budget = Some(token_budget);
         let start = Instant::now();
-        let packet = context.compile_transient(layout, req, cancel)?;
+        let packet = context.compile_transient(layout, req, Some(&order), cancel)?;
+        used.extend(packet.backends.iter().cloned());
         let latency = start.elapsed().as_secs_f64() * 1000.0;
         let code: Vec<_> = packet
             .items
@@ -313,6 +330,8 @@ pub fn run_eval<P: StoreProvider + Clone, G: GitInspector + Clone>(
         baseline: summarize(&cases.iter().map(|c| &c.baseline).collect::<Vec<_>>()),
         cases,
         token_budget,
+        backend_order: order,
+        backends_used: used.into_iter().collect(),
         method: METHOD.to_owned(),
     })
 }

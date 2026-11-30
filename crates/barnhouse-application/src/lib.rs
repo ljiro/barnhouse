@@ -1,6 +1,7 @@
 //! Application services. Every interface adapter (CLI, MCP, local HTTP API)
 //! calls these services; adapters must not re-implement business logic.
 
+pub mod backends;
 pub mod context;
 pub mod database;
 pub mod doctor;
@@ -12,6 +13,7 @@ pub mod memory;
 pub mod repository;
 pub mod workspace;
 
+pub use backends::parse_backend_order;
 pub use context::{ContextService, ExpandedPacket, LocalContextService, PacketExplanation};
 pub use database::{BackupReport, DatabaseService, LocalDatabaseService, RestoreReport};
 pub use doctor::doctor;
@@ -24,8 +26,8 @@ pub use index::{
     LocalIndexService, RepositoryIndexResult, RepositoryIndexStatus,
 };
 pub use knowledge::{
-    BackendStatus, EvidencePage, KnowledgeService, LocalKnowledgeService, NodeTarget,
-    SearchRequest, SearchTarget, TraceReport, parse_target,
+    BackendStatus, BoundRepository, EvidencePage, KnowledgeService, LocalKnowledgeService,
+    NodeTarget, SearchRequest, SearchTarget, TraceReport, parse_target,
 };
 pub use memory::{
     LocalMemoryService, MemoryChanges, MemoryDetail, MemoryList, MemoryOutcome, MemoryService,

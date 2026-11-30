@@ -4,7 +4,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use barnhouse_application::{
-    AppError, AppResult, ContextService, LocalContextService, load_dataset, run_eval,
+    AppError, AppResult, ContextService, LocalContextService, load_dataset, parse_backend_order,
+    run_eval,
 };
 use barnhouse_context::render_markdown;
 use barnhouse_database::SqliteStoreProvider;
@@ -171,24 +172,29 @@ pub fn run(
 pub fn eval(
     dataset: &Path,
     budget: Option<u32>,
+    backends: Option<&str>,
     layout: &WorkspaceLayout,
     out: &Output,
     cancel: &CancelToken,
 ) -> AppResult<Exit> {
     let ds = load_dataset(dataset)?;
+    let order = backends.map(parse_backend_order).transpose()?;
     let report = run_eval(
         &SqliteStoreProvider,
         &GitCli::new(),
         layout,
         &ds,
         budget,
+        order.as_deref(),
         cancel,
     )?;
     out.success(&report, || {
         let mut s = format!(
-            "{} case(s), budget {} tokens\n\n",
+            "{} case(s), budget {} tokens, backends {} (used: {})\n\n",
             report.cases.len(),
-            report.token_budget
+            report.token_budget,
+            report.backend_order.join(" > "),
+            report.backends_used.join(", ")
         );
         let _ = writeln!(
             s,
