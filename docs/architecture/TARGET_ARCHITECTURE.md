@@ -71,7 +71,7 @@ safety) remains in force. The current state is tracked in
 | **F. Agent Integration** | Agent clients, sessions, versioned lifecycle events, task association, checkpoints, memory proposals, integration health. Only place that knows Claude Code / OpenBot formats (under `integrations/`) | `agent-integration` (planned), `integrations/claude-code` |
 
 Supporting: `config`, `database`, `observability`, `shared`, `domain`,
-`application`, `apps/barnhouse-cli`, later `mcp`, `api`.
+`application`, `mcp` (stdio adapter, implemented), `apps/barnhouse-cli`, later `api`.
 
 ### Crate policy
 
@@ -102,10 +102,12 @@ these events; the core never sees agent-specific formats. Events are stored in
 
 ## Interfaces
 
-- **MCP** (stdio default; authenticated HTTP only when configured): tool groups
-  workspace, indexing, search, knowledge graph, memory, context, changes,
-  tasks/sessions, feedback. Read operations by default; no shell execution, no
-  arbitrary filesystem writes. Catalogue in `docs/api/MCP_TOOLS.md` (when implemented).
+- **MCP** (stdio; authenticated HTTP only when configured, not implemented):
+  workspace, search, knowledge graph, memory, context and feedback tools are
+  implemented (ADR 0009); changes and tasks/sessions follow. Reads by default;
+  writes are limited to proposals, packets and feedback in the Barnhouse
+  database; no shell execution, no filesystem writes. Catalogue in
+  `docs/api/MCP_TOOLS.md`.
 - **Hooks**: optional. MCP works without them.
 - **CLI**: command mode (existing) plus interactive mode (`barnhouse` with no
   arguments) for deterministic exploration — not a coding agent.

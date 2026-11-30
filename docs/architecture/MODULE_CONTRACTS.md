@@ -89,6 +89,10 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
 | `AgentService` | Planned | `register_client`, `session_start/update/end`, `ingest(event)`, `checkpoint` |
 
+The MCP adapter (`barnhouse-mcp`, ADR 0009) calls these services with an
+`ActorKind::Agent` actor and exposes only the operations listed in
+`docs/api/MCP_TOOLS.md`.
+
 ## Evidence and provenance model (all subsystems)
 
 Every item returned to an adapter carries:

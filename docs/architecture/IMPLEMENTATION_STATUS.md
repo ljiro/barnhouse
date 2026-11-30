@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-11-30 · 318 tests passing.
+Last updated: 2026-11-30 · 334 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -42,7 +42,7 @@ Last updated: 2026-11-30 · 318 tests passing.
 | Verification against the current index (`verified` / `stale` / `unverified`) | Implemented (`memory verify`) |
 | Credential rejection, content bounds, identifier-only audit events | Implemented |
 | Stemmed full-text search with filters | Implemented (`memory search`) |
-| Agent identity for proposals (MCP) | Planned (Phase 6); the CLI acts as the local human |
+| Agent identity for proposals and feedback | Implemented for MCP callers (always agents; cannot approve); the CLI acts as the local human |
 | Export to `.barnhouse-context/` Markdown; contracts as records | Not started |
 
 ## D. Context Intelligence — implemented
@@ -62,9 +62,12 @@ Snapshot comparison during indexing (parsed/reused/deleted counts, branch and
 commit tracking, freshness). No `file_changes` records, symbol-level diffs or
 downstream impact yet.
 
-## F. Agent Integration — not started
+## F. Agent Integration — MCP server implemented
 
-No event model, sessions, MCP server or Claude Code hooks yet.
+| Capability | Status |
+|---|---|
+| MCP server over stdio (`mcp serve`): handshake versions 2024-11-05 to 2025-11-25 and per-request 2026-07-28; 18 tools over workspace, knowledge, memory and context ([MCP_TOOLS.md](../api/MCP_TOOLS.md)) | Implemented; checked by hand with the official TypeScript (1.32.2) and Python (2.3.0) SDK clients; per-request mode covered by Barnhouse's own tests only |
+| Event model, sessions, tasks, checkpoints, Claude Code hooks | Planned (Phase 7) |
 
 ## Operations and safety
 
@@ -86,8 +89,8 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 | 3 | Engineering memory engine | **Done** |
 | 4 | Context compiler, budgets, evaluation harness | **Done** |
 | 5 | codebase-memory-mcp adapter (optional) | **Done** |
-| 6 | Barnhouse MCP server | Next |
-| 7 | Sessions, tasks, checkpoints, Claude Code hooks | Planned |
+| 6 | Barnhouse MCP server | **Done** |
+| 7 | Sessions, tasks, checkpoints, Claude Code hooks | Next |
 
 ## Interfaces
 
@@ -95,7 +98,7 @@ No event model, sessions, MCP server or Claude Code hooks yet.
 |---|---|
 | CLI command mode (JSON envelope, stable exit codes) | Implemented |
 | CLI interactive mode | Not started |
-| MCP server | Not started |
+| MCP server (stdio) | Implemented (`barnhouse mcp serve`); HTTP transport not implemented |
 | HTTP API, Rust/TS SDKs, dashboard | Not started |
 
 ## Deprecated

@@ -19,10 +19,11 @@ organization boundaries, not processes. See the
 | `barnhouse-knowledge` | infrastructure | Knowledge backends: TS/JS import resolution, `NativeBackend` (the native index behind `KnowledgeBackend`) and the optional read-only `CbmBackend` (the user's codebase-memory-mcp, run as a subprocess) |
 | `barnhouse-observability` | infrastructure | `tracing` subscriber setup (stderr only) |
 | `barnhouse-application` | application | `WorkspaceService`, `RepositoryService`, `IndexService`, `KnowledgeService`, `DatabaseService`, `doctor` composition |
-| `apps/barnhouse-cli` | adapter | `barnhouse` binary: argument parsing and rendering only |
+| `barnhouse-mcp` | adapter | MCP server over stdio: JSON-RPC framing, tool catalogue, dispatch to application services (ADR 0009) |
+| `apps/barnhouse-cli` | adapter | `barnhouse` binary: argument parsing and rendering only; `mcp serve` runs `barnhouse-mcp` |
 
 Crates for later milestones (`indexer`, `parsers`, `search`, `memory`,
-`context`, `orchestration`, `execution`, `mcp`, `sync`, dashboard API) are
+`context`, `orchestration`, `execution`, `sync`, dashboard API) are
 added when their milestone starts — no placeholder crates exist.
 
 ## Dependency graph
@@ -41,7 +42,7 @@ barnhouse-application ──► barnhouse-indexer ──► barnhouse-parsers �
 
 Rules:
 
-- Adapters (CLI, later MCP/HTTP) depend on application services and compose
+- Adapters (CLI, MCP, later HTTP) depend on application services and compose
   infrastructure (e.g. pass `SqliteStoreProvider` into `LocalWorkspaceService`).
 - `barnhouse-application` must not depend on `barnhouse-database`
   (it is a dev-dependency only, for tests).
