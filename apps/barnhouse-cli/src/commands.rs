@@ -202,6 +202,66 @@ fn backends_text(list: &[barnhouse_application::BackendStatus]) -> String {
     s
 }
 
+fn map_text(map: &barnhouse_domain::map::WorkspaceMap) -> String {
+    let mut s = String::from("Repositories\n");
+    for r in &map.repositories {
+        if !r.indexed {
+            let _ = writeln!(s, "  {:<18} not indexed", r.id);
+            continue;
+        }
+        let _ = writeln!(
+            s,
+            "  {:<18} {:<12} {:>6} files {:>7} symbols  {} endpoints, {} HTTP calls{}",
+            r.id,
+            short(r.commit_sha.as_deref()),
+            r.files,
+            r.symbols,
+            r.endpoints,
+            r.http_calls,
+            if r.packages.is_empty() {
+                String::new()
+            } else {
+                format!("  packages: {}", r.packages.join(", "))
+            }
+        );
+    }
+    s.push_str("\nLinks (from → to, inferred)\n");
+    if map.links.is_empty() {
+        s.push_str("  none found\n");
+    }
+    for l in &map.links {
+        let (kind, unit) = match l.kind {
+            barnhouse_domain::map::LinkKind::PackageImport => ("package", "import"),
+            barnhouse_domain::map::LinkKind::HttpCall => ("http", "call"),
+        };
+        let _ = writeln!(
+            s,
+            "  {} → {}  {kind:<7} {}  ({} {unit}{})",
+            l.from,
+            l.to,
+            l.label,
+            l.count,
+            if l.count == 1 { "" } else { "s" }
+        );
+        for e in l.evidence.iter().take(3) {
+            let target = match (&e.target_path, e.target_line) {
+                (Some(p), Some(n)) => format!(" → {}:{p}:{n}", l.to),
+                (Some(p), None) => format!(" → {}:{p}", l.to),
+                _ => String::new(),
+            };
+            let _ = writeln!(
+                s,
+                "      {}:{}:{}  {}{target}",
+                l.from, e.path, e.line, e.detail
+            );
+        }
+    }
+    for n in &map.notes {
+        let _ = writeln!(s, "note: {n}");
+    }
+    s
+}
+
 fn evidence_line(e: &barnhouse_domain::knowledge::EvidenceItem) -> String {
     let location = match (&e.path, e.lines) {
         (Some(p), Some((a, b))) if a == b => format!("{}:{p}:{a}", e.repository_id),
@@ -693,6 +753,13 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let stdin = std::io::BufReader::new(std::io::stdin());
             barnhouse_mcp::serve(&mut server, stdin, std::io::stdout().lock())
                 .map_err(|e| AppError::Internal(format!("MCP transport: {e}")))?;
+            Ok(Exit::Success)
+        }
+
+        Command::Map => {
+            let layout = locate(cli)?;
+            let map = knowledge().map(&layout)?;
+            out.success(&map, || map_text(&map));
             Ok(Exit::Success)
         }
 

@@ -83,6 +83,8 @@ pub enum Command {
     /// List knowledge backends: health, version, capabilities and the
     /// repositories each has indexed.
     Backends,
+    /// Repositories and the links between them (package imports, HTTP calls; inferred).
+    Map,
     /// Model Context Protocol server for coding agents.
     #[command(subcommand)]
     Mcp(McpCommand),

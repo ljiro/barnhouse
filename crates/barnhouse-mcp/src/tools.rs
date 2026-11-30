@@ -121,6 +121,13 @@ pub static TOOLS: &[ToolDef] = &[
         "Code-intelligence backends in priority order (native, and codebase-memory-mcp when configured) with health, capabilities and the repositories each has indexed."
     ),
     tool!(
+        "barnhouse_workspace_map",
+        "Workspace map",
+        Read,
+        NoArgs,
+        "Registered repositories and the links between them: package imports matched to the repository declaring the package, and HTTP calls matched to routes by method and path. Links are inferred and carry file and line evidence."
+    ),
+    tool!(
         "barnhouse_search_symbols",
         "Search symbols",
         Read,
@@ -455,6 +462,10 @@ where
                 self.knowledge
                     .backends(l)
                     .map(|v| Output::data(&json!({ "backends": v })))
+            }
+            "barnhouse_workspace_map" => {
+                parse::<NoArgs>(a)?;
+                self.knowledge.map(l).map(|v| Output::data(&v))
             }
             "barnhouse_search_symbols" => {
                 let a: SearchSymbolsArgs = parse(a)?;
