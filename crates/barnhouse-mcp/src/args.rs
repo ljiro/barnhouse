@@ -1,6 +1,7 @@
 //! Tool arguments. Unknown fields are rejected; JSON Schemas are generated
 //! from these types, so the published schema and the parser cannot drift.
 
+use barnhouse_domain::agent::TaskStatus;
 use barnhouse_domain::context::FeedbackRating;
 use barnhouse_domain::knowledge::Direction;
 use barnhouse_domain::memory::{MemoryCategory, MemoryStatus, MemoryType};
@@ -58,6 +59,18 @@ fn scopes(_: &mut SchemaGenerator) -> Schema {
 
 fn rating(_: &mut SchemaGenerator) -> Schema {
     one_of(names(FeedbackRating::ALL, FeedbackRating::as_str))
+}
+
+fn task_status(_: &mut SchemaGenerator) -> Schema {
+    one_of(names(TaskStatus::ALL, TaskStatus::as_str))
+}
+
+fn task_statuses(_: &mut SchemaGenerator) -> Schema {
+    many_of(names(TaskStatus::ALL, TaskStatus::as_str))
+}
+
+fn default_task_limit() -> u32 {
+    50
 }
 
 fn default_limit() -> u32 {
@@ -339,6 +352,79 @@ pub struct ContextFeedbackArgs {
     pub rating: FeedbackRating,
     #[serde(default)]
     pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaskListArgs {
+    /// Default: open, in_progress and blocked.
+    #[serde(default)]
+    #[schemars(schema_with = "task_statuses")]
+    pub statuses: Vec<TaskStatus>,
+    /// 1-200.
+    #[serde(default = "default_task_limit")]
+    pub limit: u32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaskRefArgs {
+    /// Task id or its last 6+ characters; omit for the focused task.
+    #[serde(default)]
+    pub task_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaskIdArgs {
+    /// Task id or its last 6+ characters.
+    pub task_id: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaskCreateArgs {
+    /// At most 200 characters.
+    pub title: String,
+    /// At most 4000 characters.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Repository ids; empty means the whole workspace.
+    #[serde(default)]
+    pub repositories: Vec<String>,
+    /// Also mark it in progress and focus it.
+    #[serde(default)]
+    pub start: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaskUpdateArgs {
+    /// Task id or its last 6+ characters.
+    pub task_id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    #[schemars(schema_with = "task_status")]
+    pub status: Option<TaskStatus>,
+    /// What came of the task (at most 4000 characters).
+    #[serde(default)]
+    pub outcome: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaskCheckpointArgs {
+    /// Task id or its last 6+ characters; omit for the focused task.
+    #[serde(default)]
+    pub task_id: Option<String>,
+    /// What is done and what was learned (at most 4000 characters, no credentials).
+    pub summary: String,
+    /// Up to 20 next steps.
+    #[serde(default)]
+    pub next_steps: Vec<String>,
 }
 
 /// The input schema of `T`: an object schema without generator metadata.

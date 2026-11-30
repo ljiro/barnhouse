@@ -490,3 +490,64 @@ fn cancels_the_request_in_flight() {
     cancel(&state, &json!({ "requestId": null }));
     assert_eq!(state.lock().unwrap().pending.len(), 1);
 }
+
+#[test]
+fn agents_track_tasks_and_checkpoints() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-11-25");
+    let r = call(
+        &mut s,
+        "barnhouse_task_create",
+        json!({ "title": "Add pagination", "start": true }),
+    );
+    let task = &r["result"]["structuredContent"];
+    assert_eq!(task["status"], "in_progress", "{r}");
+    assert_eq!(task["created_by"]["kind"], "agent");
+    let r = call(
+        &mut s,
+        "barnhouse_task_checkpoint",
+        json!({ "summary": "Route accepts a page parameter.", "next_steps": ["Add tests"] }),
+    );
+    assert_eq!(
+        r["result"]["structuredContent"]["created_by"]["id"], "test-client",
+        "{r}"
+    );
+    let r = call(&mut s, "barnhouse_task_recover", json!({}));
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("# Barnhouse task: Add pagination"),
+        "{text}"
+    );
+    assert!(text.contains("- Add tests"));
+    assert_eq!(
+        r["result"]["structuredContent"]["latest_checkpoint"]["summary"],
+        "Route accepts a page parameter."
+    );
+    let r = call(&mut s, "barnhouse_task_list", json!({}));
+    assert_eq!(
+        r["result"]["structuredContent"]["focused_task_id"],
+        r["result"]["structuredContent"]["items"][0]["id"]
+    );
+    let id = r["result"]["structuredContent"]["items"][0]["id"].clone();
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": id, "status": "done", "outcome": "Merged" }),
+    );
+    assert_eq!(r["result"]["structuredContent"]["status"], "done");
+    let r = call(&mut s, "barnhouse_task_recover", json!({}));
+    assert_eq!(
+        r["result"]["isError"], true,
+        "no focused task after closing it"
+    );
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": "zzzzzz", "status": "finished" }),
+    );
+    assert_eq!(
+        r["result"]["structuredContent"]["error"]["kind"],
+        "invalid_arguments"
+    );
+}

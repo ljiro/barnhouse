@@ -2,10 +2,11 @@
 //! translate arguments and shape results; all rules live in the services.
 
 use barnhouse_application::{
-    AppError, AppResult, ContextService, IndexService, KnowledgeService, LocalContextService,
-    LocalIndexService, LocalKnowledgeService, LocalMemoryService, LocalRepositoryService,
-    LocalWorkspaceService, MemoryChanges, MemoryService, RepositoryService, SearchRequest,
-    SearchTarget, WorkspaceService, build_scope, parse_source,
+    AgentService, AppError, AppResult, ContextService, IndexService, KnowledgeService,
+    LocalAgentService, LocalContextService, LocalIndexService, LocalKnowledgeService,
+    LocalMemoryService, LocalRepositoryService, LocalWorkspaceService, MemoryChanges,
+    MemoryService, NewTask, RepositoryService, SearchRequest, SearchTarget, TaskChanges,
+    WorkspaceService, build_scope, parse_source,
 };
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::context::{ContextPacket, ContextRequest};
@@ -24,6 +25,8 @@ use crate::args::{self, *};
 /// Largest tool result (text form). Larger results are refused with advice
 /// to narrow the request instead of being cut mid-document.
 pub const MAX_RESULT_BYTES: usize = 512 * 1024;
+/// Recovery briefs returned as text.
+const RECOVERY_CHARS: usize = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -77,7 +80,8 @@ macro_rules! tool {
     };
 }
 
-/// Every tool, in a stable order. Repository registration, indexing,
+/// Every tool, in a stable order. Sessions are reported by hooks or
+/// `barnhouse events ingest`, not through MCP. Repository registration, indexing,
 /// memory approval/rejection, database and configuration operations are
 /// deliberately not exposed: they are for the local human via the CLI.
 pub static TOOLS: &[ToolDef] = &[
@@ -201,6 +205,55 @@ pub static TOOLS: &[ToolDef] = &[
         "Why each item of a stored packet was included (score breakdown and reasons), the strongest exclusions and recorded feedback."
     ),
     tool!(
+        "barnhouse_task_list",
+        "List tasks",
+        Read,
+        TaskListArgs,
+        "Tasks in this workspace (open, in progress and blocked by default) and which one is focused."
+    ),
+    tool!(
+        "barnhouse_task_get",
+        "Get a task",
+        Read,
+        TaskRefArgs,
+        "A task with its checkpoints, agent sessions and the files sessions reported changing. Defaults to the focused task."
+    ),
+    tool!(
+        "barnhouse_task_create",
+        "Create a task",
+        Record,
+        TaskCreateArgs,
+        "Record a task to work on. With start, it becomes the focused task that hook-reported work is attributed to."
+    ),
+    tool!(
+        "barnhouse_task_start",
+        "Start a task",
+        Record,
+        TaskIdArgs,
+        "Mark a task in progress and focus it."
+    ),
+    tool!(
+        "barnhouse_task_update",
+        "Update a task",
+        Record,
+        TaskUpdateArgs,
+        "Change a task's title, description, status or outcome. Closing the focused task clears the focus."
+    ),
+    tool!(
+        "barnhouse_task_checkpoint",
+        "Checkpoint a task",
+        Record,
+        TaskCheckpointArgs,
+        "Record what is done and what is next, with the current Git state of the task's repositories, so the work can be resumed after compaction or in a new session."
+    ),
+    tool!(
+        "barnhouse_task_recover",
+        "Recover a task",
+        Read,
+        TaskRefArgs,
+        "What to resume: the latest checkpoint and next steps, files changed since, how the repositories moved, and task-scoped memories. Defaults to the focused task."
+    ),
+    tool!(
         "barnhouse_context_feedback",
         "Rate a context item",
         Record,
@@ -275,6 +328,7 @@ pub struct Tools<P, G> {
     knowledge: LocalKnowledgeService<P, G>,
     memory: LocalMemoryService<P>,
     context: LocalContextService<P, G>,
+    agent: LocalAgentService<P, G>,
 }
 
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, Output> {
@@ -342,7 +396,8 @@ where
             index: LocalIndexService::new(stores.clone(), git.clone()),
             knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
             memory: LocalMemoryService::new(stores.clone()),
-            context: LocalContextService::new(stores, git),
+            context: LocalContextService::new(stores.clone(), git.clone()),
+            agent: LocalAgentService::new(stores, git),
         }
     }
 
@@ -492,6 +547,69 @@ where
                 self.context
                     .feedback(l, &a.packet_id, &a.item_key, a.rating, a.note, agent)
                     .map(|v| Output::data(&v))
+            }
+            "barnhouse_task_list" => {
+                let a: TaskListArgs = parse(a)?;
+                self.agent
+                    .list_tasks(l, &a.statuses, a.limit)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_task_get" => {
+                let a: TaskRefArgs = parse(a)?;
+                self.agent
+                    .get_task(l, a.task_id.as_deref())
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_task_create" => {
+                let a: TaskCreateArgs = parse(a)?;
+                self.agent
+                    .create_task(
+                        l,
+                        agent,
+                        NewTask {
+                            title: a.title,
+                            description: a.description,
+                            repositories: a.repositories,
+                            start: a.start,
+                        },
+                    )
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_task_start" => {
+                let a: TaskIdArgs = parse(a)?;
+                self.agent
+                    .start_task(l, agent, &a.task_id)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_task_update" => {
+                let a: TaskUpdateArgs = parse(a)?;
+                self.agent
+                    .update_task(
+                        l,
+                        agent,
+                        &a.task_id,
+                        TaskChanges {
+                            title: a.title,
+                            description: a.description,
+                            status: a.status,
+                            outcome: a.outcome,
+                        },
+                    )
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_task_checkpoint" => {
+                let a: TaskCheckpointArgs = parse(a)?;
+                self.agent
+                    .checkpoint(l, agent, a.task_id.as_deref(), &a.summary, &a.next_steps)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_task_recover" => {
+                let a: TaskRefArgs = parse(a)?;
+                self.agent.recover(l, a.task_id.as_deref()).map(|b| Output {
+                    text: barnhouse_context::render_recovery(&b, RECOVERY_CHARS),
+                    structured: serde_json::to_value(&b).unwrap_or_default(),
+                    is_error: false,
+                })
             }
             other => Err(AppError::Internal(format!("tool `{other}` has no handler"))),
         })
