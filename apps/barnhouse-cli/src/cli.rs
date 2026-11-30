@@ -85,6 +85,10 @@ pub enum Command {
     Backends,
     /// Repositories and the links between them (package imports, HTTP calls; inferred).
     Map,
+    /// Full-screen dashboard: overview, repository map, explorer, memory approvals, tasks, context.
+    Ui,
+    /// Interactive prompt with slash commands (/help); reads commands from stdin when piped.
+    Shell,
     /// Model Context Protocol server for coding agents.
     #[command(subcommand)]
     Mcp(McpCommand),

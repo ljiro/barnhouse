@@ -163,6 +163,7 @@ dependencies = [
  "barnhouse-observability",
  "barnhouse-repositories",
  "barnhouse-shared",
+ "barnhouse-tui",
  "barnhouse-workspace",
  "clap",
  "ctrlc",

@@ -23,6 +23,7 @@ barnhouse-mcp.workspace = true
 barnhouse-observability.workspace = true
 barnhouse-repositories.workspace = true
 barnhouse-shared.workspace = true
+barnhouse-tui.workspace = true
 barnhouse-workspace.workspace = true
 clap.workspace = true
 ctrlc.workspace = true

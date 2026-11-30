@@ -763,6 +763,38 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
 
+        Command::Ui | Command::Shell => {
+            let layout = locate(cli)?;
+            let services = barnhouse_tui::Services::new(layout, SqliteStoreProvider, GitCli::new());
+            let io_err = |e: std::io::Error| AppError::Internal(format!("terminal: {e}"));
+            let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+            if matches!(cli.command, Command::Ui) {
+                if !interactive {
+                    return Err(AppError::InvalidInput(
+                        "`barnhouse ui` needs an interactive terminal; use `barnhouse shell` \
+                         with piped commands or `barnhouse map`"
+                            .into(),
+                    ));
+                }
+                barnhouse_tui::dashboard::run(&services).map_err(io_err)?;
+            } else if interactive {
+                barnhouse_tui::shell::run_interactive(&services, &mut || {
+                    barnhouse_tui::dashboard::run(&services)
+                })
+                .map_err(io_err)?;
+            } else {
+                let color = std::io::stdout().is_terminal();
+                barnhouse_tui::shell::run_batch(
+                    &services,
+                    std::io::stdin().lock(),
+                    &mut std::io::stdout().lock(),
+                    color,
+                )
+                .map_err(io_err)?;
+            }
+            Ok(Exit::Success)
+        }
+
         Command::Task(cmd) => {
             let layout = locate(cli)?;
             crate::agent_commands::task(cmd, &layout, out)

@@ -162,3 +162,38 @@ fn maps_package_and_http_links_between_repositories() {
         "{text}"
     );
 }
+
+#[test]
+fn shell_reads_piped_commands_and_ui_needs_a_terminal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir(&root).unwrap();
+    barnhouse(&root)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    repo(
+        &root,
+        "api",
+        &[(
+            "src/routes.ts",
+            "export function listUsers() { return []; }\n",
+        )],
+    );
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    let out = barnhouse(&root)
+        .arg("shell")
+        .write_stdin("/overview\nlistUsers\n/quit\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        out.contains("Workspace ws") && out.contains("api:src/routes.ts"),
+        "{out}"
+    );
+    assert!(!out.contains('\x1b'), "no colours when piped");
+    barnhouse(&root).arg("ui").write_stdin("").assert().code(2);
+}
