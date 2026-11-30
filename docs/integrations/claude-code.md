@@ -50,6 +50,13 @@ always exits 0 and reports problems on stderr.
    `.claude/settings.local.json` (yours only). Claude Code holds hooks back
    until the folder is trusted.
 
+To give the agent Barnhouse's MCP tools as well, add the server to the
+project's `.mcp.json` (see [MCP_TOOLS.md](../api/MCP_TOOLS.md)). Claude Code
+ignores `permissions.allow` in a project's `.claude/settings.json` until the
+folder is trusted: accept the trust dialog once in an interactive session,
+or pass `--allowedTools mcp__barnhouse` to headless `claude -p` runs.
+Hooks themselves ran in an untrusted folder with `claude -p`.
+
 If your Claude Code version does not support exec-form `args`, use a single
 `command` string instead, quoting the workspace path:
 `"/usr/local/bin/barnhouse hooks claude-code run --workspace '/path/to/workspace'"`.
@@ -76,6 +83,9 @@ Barnhouse never summarizes transcripts.
 - Only file writes made through Claude Code's file tools are seen; changes
   made by shell commands show up in the brief's Git state, not as file
   entries.
-- Verified against the hooks reference on 2026-11-30 and exercised with
-  hook input built from the documented format in Barnhouse's tests; not yet run inside a live
-  Claude Code session.
+- Verified against the hooks reference on 2026-11-30 and run live on
+  2026-11-30 with Claude Code 2.1.331 (headless `claude -p`, project-level
+  settings): the brief was injected at session start, an `Edit` was
+  recorded, `SessionEnd` closed the session, and MCP checkpoints and
+  memory proposals were attributed to `agent:claude-code`. Interactive
+  sessions were not tested.

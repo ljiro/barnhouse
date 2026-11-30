@@ -47,7 +47,8 @@ labels for attribution, not authentication.
 
 Interoperability: checked by hand on 2026-11-30 with the official
 TypeScript SDK client (1.32.2, handshake) and Python SDK client (2.3.0,
-negotiated `2025-11-25`). Per-request `2026-07-28` mode is covered by
+negotiated `2025-11-25`), and in a headless Claude Code 2.1.331 session
+(search, checkpoint, memory proposal, recovery). Per-request `2026-07-28` mode is covered by
 Barnhouse's own tests only.
 
 ## Tools

@@ -66,10 +66,10 @@ downstream impact yet.
 
 | Capability | Status |
 |---|---|
-| MCP server over stdio (`mcp serve`): handshake versions 2024-11-05 to 2025-11-25 and per-request 2026-07-28; 18 tools over workspace, knowledge, memory and context ([MCP_TOOLS.md](../api/MCP_TOOLS.md)) | Implemented; checked by hand with the official TypeScript (1.32.2) and Python (2.3.0) SDK clients; per-request mode covered by Barnhouse's own tests only |
+| MCP server over stdio (`mcp serve`): handshake versions 2024-11-05 to 2025-11-25 and per-request 2026-07-28; 18 tools over workspace, knowledge, memory and context ([MCP_TOOLS.md](../api/MCP_TOOLS.md)) | Implemented; checked by hand with the official TypeScript (1.32.2) and Python (2.3.0) SDK clients and Claude Code 2.1.331 (headless); per-request mode covered by Barnhouse's own tests only |
 | Tasks, focus, checkpoints with Git state, recovery briefs (`task`, MCP task tools) | Implemented |
 | Agent-agnostic events (`SESSION_STARTED`, `FILES_MODIFIED`, `SESSION_ENDED`; `events ingest`), agent sessions, reported file changes | Implemented ([agent-events.md](../api/agent-events.md)) |
-| Claude Code hooks adapter (SessionStart context, PostToolUse file writes, SessionEnd; fail-open; printed settings) | Implemented against the documented hook format (read 2026-11-30); not yet run inside a live Claude Code session ([guide](../integrations/claude-code.md)) |
+| Claude Code hooks adapter (SessionStart context, PostToolUse file writes, SessionEnd; fail-open; printed settings) | Implemented against the documented hook format (read 2026-11-30); run live with Claude Code 2.1.331 in headless mode (interactive sessions not yet tested) ([guide](../integrations/claude-code.md)) |
 | Task dependencies, per-session focus, other agents' adapters | Not started |
 
 ## Operations and safety
