@@ -41,6 +41,13 @@ fi
 if "$bin" context --help >/dev/null 2>&1; then
   (cd "$work/ws" && "$bin" context compile -q "Fix UserService.find for missing users" --budget 1500)
 fi
+# A task with a checkpoint and a hook-reported session (schema v7+).
+if "$bin" task --help >/dev/null 2>&1; then
+  (cd "$work/ws" && "$bin" task create -q "Handle missing users" --repo backend --start &&
+    "$bin" task checkpoint -q --summary "find returns undefined for unknown ids" --next "Return a typed error" &&
+    printf '{"session_id":"fixture-session","cwd":"%s","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"}}' \
+      "$work/ws/backend" "$work/ws/backend/src/index.ts" | "$bin" hooks claude-code run)
+fi
 
 db="$work/ws/.barnhouse/state/barnhouse.db"
 root="$(cd "$work/ws" && pwd -P)"

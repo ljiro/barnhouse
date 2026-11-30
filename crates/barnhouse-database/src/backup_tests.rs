@@ -372,6 +372,21 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 .unwrap();
             assert_eq!((n, with_text), (1, 0), "{}", fixture.display());
         }
+        // Tasks, checkpoints and reported file changes (schema v7+).
+        if from >= 7 {
+            use barnhouse_domain::ports::AgentStore;
+            let tasks = store.list_tasks(&ws[0].id, &[], 10).unwrap();
+            assert_eq!(tasks.len(), 1, "{}", fixture.display());
+            assert_eq!(store.count_checkpoints(&tasks[0].id).unwrap(), 1);
+            let changes = store
+                .list_file_changes(&barnhouse_domain::ports::FileChangeFilter {
+                    task_id: Some(tasks[0].id),
+                    limit: 10,
+                    ..Default::default()
+                })
+                .unwrap();
+            assert_eq!(changes.len(), 1, "{}", fixture.display());
+        }
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,
