@@ -14,8 +14,20 @@ Spec §10 lists the security requirements. Status per requirement:
 | 8 | Exclude secrets; redact logs | **M3**: no source content logged; remote URL credentials redacted; secret-like files (`.env*` except templates, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfvars`, `id_rsa`-style keys, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `credentials(.json)`, `secrets.*`) are never read, hashed or stored |
 | 9 | Validate every MCP request | M7 |
 | 10 | No network listeners by default | **M1**: none exist |
-| 11 | No shell string execution | **M2**: only `git` is executed, with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse) |
+| 11 | No shell string execution | **M2**: `git` is executed with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse). **Phase 5**: the only other program is the user-configured codebase-memory-mcp executable (see below) |
 | 12 | No source upload via sync | M11 |
+
+## External backend: codebase-memory-mcp (Phase 5)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Running an unintended program | Only `knowledge.codebase_memory.command`: an absolute path or a bare name on `PATH` (absolute `PATH` entries only); relative paths rejected by config validation and resolution; never bundled or downloaded | `programs_resolve_from_absolute_paths_or_path_only`, config tests |
+| Mutating repositories or external state | Read-only allowlist (`list_projects`, `index_status`, `search_graph`, `trace_path`) checked before spawning; `persistence` refused | `only_read_only_tools_can_be_called`; end-to-end tool log check |
+| Argument injection | No shell; arguments travel as JSON in a 0600 temporary file removed after the call | `arguments_travel_in_a_file_and_the_envelope_is_returned` |
+| Hangs and resource exhaustion | Per-call timeout and cancellation kill the process; stdout capped at 8 MiB, stderr at 64 KiB | `slow_processes_time_out_and_cancellation_stops_them` |
+| Leaking credentials via error text | stderr and tool errors cut to one line, 300 chars; withheld if credential-shaped | `failures_report_a_bounded_screened_message` |
+| Reading outside a repository | Snippet text read through `PathScope` (traversal and symlink escapes refused) | `snippets_are_read_from_the_working_tree` |
+| Malformed or drifted output | Payloads validated by column name; mismatches are `contract` errors; versions < 0.12.1 refused | envelope and version tests |
 
 ## Memory safety
 

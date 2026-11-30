@@ -14,3 +14,9 @@ hardening.
 | `ignore` | MIT OR Unlicense | gitignore-aware discovery |
 | `blake3` | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | Content hashing |
 | `clap`, `serde`, `serde_json`, `toml`, `toml_edit`, `thiserror`, `tracing`, `tracing-subscriber`, `uuid`, `time`, `schemars`, `ctrlc`, `wait-timeout` | MIT and/or Apache-2.0 | CLI, serialization, config, errors, logging, IDs, time, schemas, signals, process timeouts |
+
+## Optional external programs (not distributed)
+
+| Program | License | Use |
+|---|---|---|
+| codebase-memory-mcp | MIT (its embedded vectors and vendored grammars carry their own licences) | Optional read-only knowledge backend. Barnhouse only runs a copy the user installed; it is not bundled, so no notices are redistributed. Bundling it would require carrying its THIRD_PARTY notices and Apache-2.0 NOTICE |
