@@ -100,6 +100,8 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | 8 | Workspace map, terminal dashboard and shell | **Done** |
 | 9 | Agent activity timeline (live) | **Done** |
 
+Proposed next phases (10–20, none approved yet): [ROADMAP.md](ROADMAP.md).
+
 ## Interfaces
 
 | Interface | Status |

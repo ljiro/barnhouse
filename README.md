@@ -84,6 +84,7 @@ Every command supports `--json` (machine-readable output on stdout),
 - [Getting started](docs/guides/getting-started.md) — from an empty directory to an agent-connected workspace
 - [Terminal interfaces](docs/guides/terminal-interfaces.md) — `barnhouse ui` and `barnhouse shell`
 - [Target architecture](docs/architecture/TARGET_ARCHITECTURE.md) — subsystems and principles
+- [Roadmap](docs/architecture/ROADMAP.md) — proposed next phases · [Trail-code assessment](docs/architecture/COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)
 - [Implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) — what works today
 - [Architecture overview](docs/architecture/overview.md) — crates and dependency rules
 - [Module contracts](docs/architecture/MODULE_CONTRACTS.md) · [Migration plan](docs/architecture/MIGRATION_PLAN.md)
