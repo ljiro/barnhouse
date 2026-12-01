@@ -551,3 +551,47 @@ fn agents_track_tasks_and_checkpoints() {
         "invalid_arguments"
     );
 }
+
+#[test]
+fn tool_calls_are_recorded_on_the_activity_timeline() {
+    use barnhouse_application::{ActivityService, LocalActivityService};
+    use barnhouse_domain::activity::{ActivityKind, ActivitySource};
+
+    let (_t, layout) = workspace();
+    let feed = |l: &WorkspaceLayout| {
+        LocalActivityService::new(SqliteStoreProvider)
+            .recent(l, None, None, 50)
+            .unwrap()
+    };
+    let mut s = server(layout.clone(), None);
+    initialize(&mut s, "2025-11-25");
+    call(
+        &mut s,
+        "barnhouse_search_symbols",
+        json!({ "query": "pagination" }),
+    );
+    let r = call(
+        &mut s,
+        "barnhouse_context_compile",
+        json!({ "task": "Add pagination to users" }),
+    );
+    let packet = r["result"]["structuredContent"]["packet_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    call(&mut s, "barnhouse_memory_get", json!({ "id": "zzzzzz" }));
+    let entries = feed(&layout);
+    assert_eq!(entries.len(), 3);
+    let (err, compile, search) = (&entries[0].entry, &entries[1].entry, &entries[2].entry);
+    assert_eq!(search.source, ActivitySource::Mcp);
+    assert_eq!(search.kind, ActivityKind::ToolCall);
+    assert_eq!(search.actor, "test-client");
+    assert_eq!(search.tool.as_deref(), Some("barnhouse_search_symbols"));
+    assert_eq!(search.summary.as_deref(), Some("pagination"));
+    assert_eq!(search.result_count, Some(0));
+    assert_eq!(compile.summary.as_deref(), Some("Add pagination to users"));
+    assert_eq!(compile.packet_id.map(|p| p.to_string()), Some(packet));
+    assert!(err.is_error && err.result_count.is_none());
+    assert_eq!(err.target.as_deref(), Some("zzzzzz"));
+    assert!(compile.duration_ms.is_some());
+}

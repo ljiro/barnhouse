@@ -2,11 +2,11 @@
 //! translate arguments and shape results; all rules live in the services.
 
 use barnhouse_application::{
-    AgentService, AppError, AppResult, ContextService, IndexService, KnowledgeService,
-    LocalAgentService, LocalContextService, LocalIndexService, LocalKnowledgeService,
-    LocalMemoryService, LocalRepositoryService, LocalWorkspaceService, MemoryChanges,
-    MemoryService, NewTask, RepositoryService, SearchRequest, SearchTarget, TaskChanges,
-    WorkspaceService, build_scope, parse_source,
+    ActivityInput, ActivityService, AgentService, AppError, AppResult, ContextService,
+    IndexService, KnowledgeService, LocalActivityService, LocalAgentService, LocalContextService,
+    LocalIndexService, LocalKnowledgeService, LocalMemoryService, LocalRepositoryService,
+    LocalWorkspaceService, MemoryChanges, MemoryService, NewTask, RepositoryService, SearchRequest,
+    SearchTarget, TaskChanges, WorkspaceService, build_scope, parse_source,
 };
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::context::{ContextPacket, ContextRequest};
@@ -336,6 +336,7 @@ pub struct Tools<P, G> {
     memory: LocalMemoryService<P>,
     context: LocalContextService<P, G>,
     agent: LocalAgentService<P, G>,
+    activity: LocalActivityService<P>,
 }
 
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, Output> {
@@ -404,6 +405,7 @@ where
             knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
             memory: LocalMemoryService::new(stores.clone()),
             context: LocalContextService::new(stores.clone(), git.clone()),
+            activity: LocalActivityService::new(stores.clone()),
             agent: LocalAgentService::new(stores, git),
         }
     }
@@ -711,5 +713,102 @@ where
             structured: packet_summary(&packet, None),
             is_error: false,
         })
+    }
+}
+
+/// What an activity entry says about a call: the input's main value, a
+/// target, the number of results and a packet handed over.
+#[derive(Debug, Default, PartialEq)]
+pub struct CallFacts {
+    pub summary: Option<String>,
+    pub target: Option<String>,
+    pub result_count: Option<u32>,
+    pub packet_id: Option<barnhouse_shared::Uid>,
+}
+
+fn str_arg(args: &Value, key: &str) -> Option<String> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .filter(|s| !s.trim().is_empty())
+}
+
+/// Facts for the activity timeline. Only short, high-level inputs are kept
+/// (queries, task descriptions, titles); content fields never are.
+pub fn call_facts(args: &Value, out: &Output) -> CallFacts {
+    let summary = ["query", "task", "title", "summary", "qualified_name"]
+        .iter()
+        .find_map(|k| str_arg(args, k));
+    let target = ["target", "id", "task_id", "repository", "item_key"]
+        .iter()
+        .find_map(|k| str_arg(args, k))
+        .or_else(|| {
+            args.get("targets").and_then(Value::as_array).map(|t| {
+                t.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+        });
+    let st = &out.structured;
+    let result_count = [
+        "items",
+        "steps",
+        "links",
+        "repositories",
+        "backends",
+        "added",
+    ]
+    .iter()
+    .find_map(|k| st.get(k).and_then(Value::as_array))
+    .map(|a| u32::try_from(a.len()).unwrap_or(u32::MAX));
+    let packet_id = st
+        .get("packet_id")
+        .and_then(Value::as_str)
+        .or_else(|| args.get("packet_id").and_then(Value::as_str))
+        .and_then(|p| p.parse().ok());
+    CallFacts {
+        summary,
+        target,
+        result_count,
+        packet_id,
+    }
+}
+
+impl<P, G> Tools<P, G>
+where
+    P: StoreProvider + Clone,
+    G: GitInspector + Clone,
+{
+    /// Add the call to the activity timeline. Failures are logged and never
+    /// affect the call.
+    pub fn record_call(
+        &self,
+        tool: &ToolDef,
+        args: &Value,
+        out: &Output,
+        agent: &Actor,
+        duration_ms: u64,
+    ) {
+        let facts = call_facts(args, out);
+        let mut entry = ActivityInput::new(
+            barnhouse_domain::activity::ActivitySource::Mcp,
+            barnhouse_domain::activity::ActivityKind::ToolCall,
+            agent.id.clone(),
+        );
+        entry.tool = Some(tool.name.to_owned());
+        entry.summary = facts.summary;
+        entry.target = facts.target;
+        entry.result_count = if out.is_error {
+            None
+        } else {
+            facts.result_count
+        };
+        entry.packet_id = facts.packet_id;
+        entry.duration_ms = Some(duration_ms);
+        entry.is_error = out.is_error;
+        if let Err(e) = self.activity.record(&self.layout, vec![entry]) {
+            tracing::warn!(tool = tool.name, error = %e, "could not record MCP activity");
+        }
     }
 }

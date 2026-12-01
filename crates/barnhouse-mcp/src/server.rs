@@ -325,14 +325,15 @@ where
             }
         };
         let started = Instant::now();
-        let out = self
-            .tools
-            .call(tool, arguments, &self.agent(client), cancel);
+        let agent = self.agent(client);
+        let out = self.tools.call(tool, arguments.clone(), &agent, cancel);
+        let ms = started.elapsed().as_millis() as u64;
+        self.tools.record_call(tool, &arguments, &out, &agent, ms);
         // Identifiers and timings only: never arguments or results.
         tracing::info!(
             tool = tool.name,
             is_error = out.is_error,
-            ms = started.elapsed().as_millis() as u64,
+            ms,
             "mcp tool call"
         );
         let mut result = json!({
