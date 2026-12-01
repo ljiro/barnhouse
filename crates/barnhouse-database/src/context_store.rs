@@ -1,7 +1,8 @@
 //! SQLite implementation of [`ContextStore`].
 
 use barnhouse_domain::Event;
-use barnhouse_domain::context::{ContextFeedback, ContextPacket, FeedbackRating};
+use barnhouse_domain::WorkspaceId;
+use barnhouse_domain::context::{ContextFeedback, ContextPacket, FeedbackRating, PacketSummary};
 use barnhouse_domain::memory::{Actor, ActorKind};
 use barnhouse_domain::ports::{ContextStore, StoreError};
 use barnhouse_shared::{Timestamp, Uid};
@@ -142,6 +143,50 @@ impl ContextStore for SqliteStore {
         }
         Ok(out)
     }
+
+    fn list_packets(
+        &self,
+        workspace: &WorkspaceId,
+        limit: u32,
+    ) -> Result<Vec<PacketSummary>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, parent_id, created_at, request_json, task_ref, item_count,
+                     estimated_tokens, token_budget
+                 FROM context_packets WHERE workspace_id = ?1
+                 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt
+            .query(params![workspace.as_str(), limit])
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(backend)? {
+            let id: String = r.get(0).map_err(backend)?;
+            let parent: Option<String> = r.get(1).map_err(backend)?;
+            let at: String = r.get(2).map_err(backend)?;
+            let request: String = r.get(3).map_err(backend)?;
+            let request: serde_json::Value = serde_json::from_str(&request).map_err(corrupt)?;
+            out.push(PacketSummary {
+                id: id.parse().map_err(|e| corrupt(format!("{id}: {e}")))?,
+                parent_id: parent
+                    .map(|p| p.parse().map_err(|e| corrupt(format!("{p}: {e}"))))
+                    .transpose()?,
+                created_at: Timestamp::parse(&at).map_err(corrupt)?,
+                task: request
+                    .get("task")
+                    .and_then(|t| t.as_str())
+                    .unwrap_or_default()
+                    .to_owned(),
+                task_ref: r.get(4).map_err(backend)?,
+                item_count: r.get(5).map_err(backend)?,
+                estimated_tokens: r.get(6).map_err(backend)?,
+                token_budget: r.get(7).map_err(backend)?,
+            });
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -237,6 +282,13 @@ mod tests {
         let stripped = p.without_snippets();
         store.insert_packet(&stripped, &event()).unwrap();
         assert_eq!(store.get_packet(&p.id).unwrap(), Some(stripped));
+        let listed = store
+            .list_packets(&WorkspaceId::new("w").unwrap(), 10)
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, p.id);
+        assert_eq!(listed[0].task, "add pagination");
+        assert_eq!((listed[0].item_count, listed[0].token_budget), (1, 100));
         let raw: String = store
             .conn
             .query_row("SELECT packet_json FROM context_packets", [], |r| r.get(0))

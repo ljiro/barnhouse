@@ -52,6 +52,15 @@ impl Timestamp {
         )
     }
 
+    /// This instant minus whole days (saturating at the earliest representable time).
+    pub fn minus_days(&self, days: i64) -> Self {
+        Self::from_offset_datetime(
+            self.0
+                .checked_sub(time::Duration::days(days))
+                .unwrap_or(time::OffsetDateTime::UNIX_EPOCH),
+        )
+    }
+
     pub fn parse(input: &str) -> Result<Self, TimestampError> {
         OffsetDateTime::parse(input, &Rfc3339)
             .map(Self::from_offset_datetime)
@@ -90,6 +99,13 @@ impl<'de> Deserialize<'de> for Timestamp {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn minus_days() {
+        let t = Timestamp::parse("2026-12-01T10:00:00.000Z").unwrap();
+        assert_eq!(t.minus_days(14).to_rfc3339(), "2026-11-17T10:00:00.000Z");
+    }
+
     use super::*;
 
     #[test]

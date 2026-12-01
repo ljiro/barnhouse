@@ -1,10 +1,11 @@
 //! SQLite implementation of [`AgentStore`].
 
+use barnhouse_domain::activity::{ActivityEntry, ActivityKind, ActivitySource, NewActivity};
 use barnhouse_domain::agent::{
     AgentSession, Checkpoint, ClientInfo, FileChange, SessionStatus, Task, TaskStatus,
 };
 use barnhouse_domain::memory::{Actor, ActorKind};
-use barnhouse_domain::ports::{AgentStore, FileChangeFilter, StoreError};
+use barnhouse_domain::ports::{ActivityFilter, AgentStore, FileChangeFilter, StoreError};
 use barnhouse_domain::{Event, RepositoryId, WorkspaceId};
 use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::{OptionalExtension, Row, params};
@@ -436,6 +437,115 @@ impl AgentStore for SqliteStore {
         let mut out = Vec::new();
         while let Some(r) = rows.next().map_err(backend)? {
             out.push(Self::session_row(r)?);
+        }
+        Ok(out)
+    }
+
+    fn insert_activity(&self, entries: &[NewActivity]) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        for e in entries {
+            tx.execute(
+                "INSERT INTO activity (workspace_id, occurred_at, source, kind, actor, session_id,
+                     task_id, tool, target, summary, result_count, packet_id, duration_ms, is_error)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                params![
+                    e.workspace_id.as_str(),
+                    e.occurred_at.to_rfc3339(),
+                    e.source.as_str(),
+                    e.kind.as_str(),
+                    e.actor,
+                    e.session_id.map(|s| s.to_string()),
+                    e.task_id.map(|t| t.to_string()),
+                    e.tool,
+                    e.target,
+                    e.summary,
+                    e.result_count,
+                    e.packet_id.map(|p| p.to_string()),
+                    e.duration_ms.map(|d| i64::try_from(d).unwrap_or(i64::MAX)),
+                    e.is_error,
+                ],
+            )
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn prune_activity(
+        &self,
+        workspace: &WorkspaceId,
+        before: Timestamp,
+        keep: u32,
+    ) -> Result<u64, StoreError> {
+        let old = self
+            .conn
+            .execute(
+                "DELETE FROM activity WHERE workspace_id = ?1 AND occurred_at < ?2",
+                params![workspace.as_str(), before.to_rfc3339()],
+            )
+            .map_err(backend)?;
+        let excess = self
+            .conn
+            .execute(
+                "DELETE FROM activity WHERE workspace_id = ?1 AND id <= (
+                     SELECT id FROM activity WHERE workspace_id = ?1
+                     ORDER BY id DESC LIMIT 1 OFFSET ?2)",
+                params![workspace.as_str(), keep],
+            )
+            .map_err(backend)?;
+        Ok((old + excess) as u64)
+    }
+
+    fn list_activity(
+        &self,
+        workspace: &WorkspaceId,
+        f: &ActivityFilter,
+    ) -> Result<Vec<ActivityEntry>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, occurred_at, source, kind, actor, session_id, task_id, tool, target,
+                     summary, result_count, packet_id, duration_ms, is_error
+                 FROM activity
+                 WHERE workspace_id = ?1 AND (?2 IS NULL OR id > ?2)
+                     AND (?3 IS NULL OR session_id = ?3)
+                 ORDER BY id DESC LIMIT ?4",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt
+            .query(params![
+                workspace.as_str(),
+                f.after_id,
+                f.session_id.map(|s| s.to_string()),
+                f.limit
+            ])
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(backend)? {
+            let get = |i: usize| -> Result<String, StoreError> { r.get(i).map_err(backend) };
+            let opt =
+                |i: usize| -> Result<Option<String>, StoreError> { r.get(i).map_err(backend) };
+            let source = get(2)?;
+            let kind = get(3)?;
+            let duration: Option<i64> = r.get(12).map_err(backend)?;
+            out.push(ActivityEntry {
+                id: r.get(0).map_err(backend)?,
+                entry: NewActivity {
+                    workspace_id: workspace.clone(),
+                    occurred_at: ts(&get(1)?)?,
+                    source: ActivitySource::parse(&source).ok_or_else(|| corrupt(&source))?,
+                    kind: ActivityKind::parse(&kind).ok_or_else(|| corrupt(&kind))?,
+                    actor: get(4)?,
+                    session_id: opt(5)?.as_deref().map(uid).transpose()?,
+                    task_id: opt(6)?.as_deref().map(uid).transpose()?,
+                    tool: opt(7)?,
+                    target: opt(8)?,
+                    summary: opt(9)?,
+                    result_count: r.get(10).map_err(backend)?,
+                    packet_id: opt(11)?.as_deref().map(uid).transpose()?,
+                    duration_ms: duration.map(|d| u64::try_from(d).unwrap_or(0)),
+                    is_error: r.get(13).map_err(backend)?,
+                },
+            });
         }
         Ok(out)
     }

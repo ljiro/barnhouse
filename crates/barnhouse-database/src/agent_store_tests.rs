@@ -243,3 +243,81 @@ fn sessions_and_file_changes() {
         Err(StoreError::NotFound { .. })
     ));
 }
+
+fn activity(
+    kind: barnhouse_domain::activity::ActivityKind,
+    at: &str,
+) -> barnhouse_domain::activity::NewActivity {
+    barnhouse_domain::activity::NewActivity {
+        workspace_id: ws(),
+        occurred_at: Timestamp::parse(at).unwrap(),
+        source: barnhouse_domain::activity::ActivitySource::Hook,
+        kind,
+        actor: "claude-code".into(),
+        session_id: None,
+        task_id: None,
+        tool: Some("Read".into()),
+        target: Some("api:src/a.ts".into()),
+        summary: None,
+        result_count: None,
+        packet_id: None,
+        duration_ms: Some(3),
+        is_error: false,
+    }
+}
+
+#[test]
+fn activity_is_listed_newest_first_and_pruned() {
+    use barnhouse_domain::activity::ActivityKind;
+    use barnhouse_domain::ports::ActivityFilter;
+    let (_d, s) = store();
+    s.insert_activity(&[
+        activity(ActivityKind::SessionStarted, "2026-01-01T00:00:00Z"),
+        activity(ActivityKind::FileRead, "2026-11-01T00:00:00Z"),
+        activity(ActivityKind::FileEdit, "2026-11-02T00:00:00Z"),
+        activity(ActivityKind::ToolCall, "2026-11-03T00:00:00Z"),
+    ])
+    .unwrap();
+    let all = s
+        .list_activity(
+            &ws(),
+            &ActivityFilter {
+                limit: 10,
+                ..ActivityFilter::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(all.len(), 4);
+    assert_eq!(all[0].entry.kind, ActivityKind::ToolCall);
+    assert_eq!(
+        all[3].entry,
+        activity(ActivityKind::SessionStarted, "2026-01-01T00:00:00Z")
+    );
+    let newer = s
+        .list_activity(
+            &ws(),
+            &ActivityFilter {
+                after_id: Some(all[1].id),
+                limit: 10,
+                ..ActivityFilter::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(newer.len(), 1);
+    // Older than the cut-off, then beyond the newest two.
+    let removed = s
+        .prune_activity(&ws(), Timestamp::parse("2026-06-01T00:00:00Z").unwrap(), 2)
+        .unwrap();
+    assert_eq!(removed, 2);
+    let left = s
+        .list_activity(
+            &ws(),
+            &ActivityFilter {
+                limit: 10,
+                ..ActivityFilter::default()
+            },
+        )
+        .unwrap();
+    let kinds: Vec<_> = left.iter().map(|e| e.entry.kind).collect();
+    assert_eq!(kinds, vec![ActivityKind::ToolCall, ActivityKind::FileEdit]);
+}

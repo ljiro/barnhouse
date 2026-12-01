@@ -335,6 +335,21 @@ pub trait ContextStore {
         &self,
         packet_id: &barnhouse_shared::Uid,
     ) -> Result<Vec<crate::context::ContextFeedback>, StoreError>;
+
+    /// Most recent packets first.
+    fn list_packets(
+        &self,
+        workspace: &WorkspaceId,
+        limit: u32,
+    ) -> Result<Vec<crate::context::PacketSummary>, StoreError>;
+}
+
+/// Filter for listing activity.
+#[derive(Debug, Clone, Default)]
+pub struct ActivityFilter {
+    pub after_id: Option<i64>,
+    pub session_id: Option<barnhouse_shared::Uid>,
+    pub limit: u32,
 }
 
 /// Filter for listing file changes.
@@ -407,6 +422,23 @@ pub trait AgentStore {
         task: Option<&barnhouse_shared::Uid>,
         limit: u32,
     ) -> Result<Vec<crate::agent::AgentSession>, StoreError>;
+
+    /// Record activity entries in one transaction.
+    fn insert_activity(&self, entries: &[crate::activity::NewActivity]) -> Result<(), StoreError>;
+    /// Delete entries older than `before`, then the oldest beyond `keep` per
+    /// workspace. Returns how many were deleted.
+    fn prune_activity(
+        &self,
+        workspace: &WorkspaceId,
+        before: barnhouse_shared::Timestamp,
+        keep: u32,
+    ) -> Result<u64, StoreError>;
+    /// Newest first; with `after_id`, only entries recorded after it.
+    fn list_activity(
+        &self,
+        workspace: &WorkspaceId,
+        filter: &ActivityFilter,
+    ) -> Result<Vec<crate::activity::ActivityEntry>, StoreError>;
 
     /// Add one report per (session, task, repository, path), incrementing
     /// counts of existing ones.

@@ -226,6 +226,19 @@ impl ContextPacket {
     }
 }
 
+/// A stored packet, summarized for listings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PacketSummary {
+    pub id: Uid,
+    pub parent_id: Option<Uid>,
+    pub created_at: Timestamp,
+    pub task: String,
+    pub task_ref: Option<String>,
+    pub item_count: u32,
+    pub estimated_tokens: u32,
+    pub token_budget: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextFeedback {
     pub packet_id: Uid,
