@@ -15,7 +15,7 @@ Spec §10 lists the security requirements. Status per requirement:
 | 9 | Validate every MCP request | **Phase 6**: see below |
 | 10 | No network listeners by default | **M1**: none exist; the MCP server (Phase 6) is stdio only |
 | 11 | No shell string execution | **M2**: `git` is executed with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse). **Phase 5**: the only other program is the user-configured codebase-memory-mcp executable (see below) |
-| 12 | No source upload via sync | M11 |
+| 12 | No source upload via sync | **Not applicable yet**: no sync exists; nothing is uploaded |
 
 ## External backend: codebase-memory-mcp (Phase 5)
 
@@ -40,6 +40,15 @@ Spec §10 lists the security requirements. Status per requirement:
 | Resource exhaustion | Messages over 1 MiB refused; results over 512 KiB refused; page sizes, depths and token budgets bounded by the services; bounded input queue; cancellation | `bounded_line_reads`, `oversized_results_are_refused_not_cut`, `stdio_loop_answers_in_order_and_honours_cancellation` |
 | Corrupting the protocol stream | stdout carries only protocol messages (also with `--json`); logs on stderr record tool names and timings, never arguments or results | `refuses_to_start_outside_a_workspace` |
 | Spoofed agent names | Names are labels for attribution, sanitized to `[a-z0-9._-]{1,64}`; they grant nothing | `agent_identity` |
+
+## Terminal interfaces and workspace map (Phase 8)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Approving a memory by accident | The dashboard asks for an explicit `y` after `a`; rejecting needs a reason; both go through the memory service and are audited as the local human | `dashboard_views_and_actions` |
+| Reading outside a repository for the map | `package.json` files come from the current snapshot (outside `node_modules`), are read through `PathScope`, at most 200 per repository and 256 KiB each | `maps_package_and_http_links_between_repositories` |
+| Overstating relationships | Every link is `inferred` with a confidence and file-and-line evidence on both sides | `links_packages_and_http_calls_across_repositories` |
+| Leaking typed input | The shell keeps history in memory only; nothing is written to disk | — |
 
 ## Sessions, tasks and hooks (Phase 7)
 

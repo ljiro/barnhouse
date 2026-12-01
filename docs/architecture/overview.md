@@ -18,36 +18,44 @@ organization boundaries, not processes. See the
 | `barnhouse-indexer` | infrastructure | File discovery and the incremental, cancellable indexing pipeline |
 | `barnhouse-knowledge` | infrastructure | Knowledge backends: TS/JS import resolution, `NativeBackend` (the native index behind `KnowledgeBackend`) and the optional read-only `CbmBackend` (the user's codebase-memory-mcp, run as a subprocess) |
 | `barnhouse-observability` | infrastructure | `tracing` subscriber setup (stderr only) |
-| `barnhouse-application` | application | `WorkspaceService`, `RepositoryService`, `IndexService`, `KnowledgeService`, `DatabaseService`, `doctor` composition |
+| `barnhouse-context` | domain support | Pure, I/O-free context building blocks: term extraction, ranking and budget selection, token estimates, packet and recovery-brief Markdown |
+| `barnhouse-application` | application | Services: workspace, repository, index, knowledge (with backend routing and the workspace map), memory, context and evaluation, agent work (tasks, sessions, events), database; `doctor` |
 | `barnhouse-tui` | adapter | Terminal interfaces: dashboard (ratatui) and slash-command shell, sharing data and view layers (ADR 0011) |
 | `barnhouse-claude-code` | adapter | Claude Code hooks: hook input → `AgentEvent`, SessionStart output, printed settings (ADR 0010) |
 | `barnhouse-mcp` | adapter | MCP server over stdio: JSON-RPC framing, tool catalogue, dispatch to application services (ADR 0009) |
 | `apps/barnhouse-cli` | adapter | `barnhouse` binary: argument parsing and rendering only; `mcp serve` runs `barnhouse-mcp` |
 
-Crates for later milestones (`indexer`, `parsers`, `search`, `memory`,
-`context`, `orchestration`, `execution`, `sync`, dashboard API) are
-added when their milestone starts — no placeholder crates exist.
+Crates are created when a subsystem's first change lands; there are no
+placeholder crates.
 
 ## Dependency graph
 
 ```text
-barnhouse-cli ──► barnhouse-application ──► barnhouse-domain ──► barnhouse-shared
-     │                    │   └──────────► barnhouse-workspace ──► barnhouse-config ──► barnhouse-shared
-     │                    └──────────────► barnhouse-config
-     ├──► barnhouse-database ──► barnhouse-domain   (implements store ports)
-     ├──► barnhouse-repositories ──► barnhouse-domain   (implements GitInspector)
-barnhouse-application ──► barnhouse-indexer ──► barnhouse-parsers ──► barnhouse-domain
-                                 └──────────► IndexStore port (implemented by barnhouse-database)
-     ├──► barnhouse-workspace
-     └──► barnhouse-observability
+barnhouse-cli (binary; the only crate that composes infrastructure)
+├── barnhouse-mcp ──────────► application, context, domain, workspace
+├── barnhouse-tui ──────────► application, context, domain, workspace
+├── barnhouse-claude-code ──► domain
+├── barnhouse-application ──► context, knowledge, indexer, workspace, config, domain
+│     ├── barnhouse-context ────► domain
+│     ├── barnhouse-knowledge ──► domain, workspace
+│     └── barnhouse-indexer ────► parsers ──► domain
+├── barnhouse-database ─────► domain   (implements the store ports)
+├── barnhouse-repositories ─► domain   (implements GitInspector)
+└── barnhouse-observability
+barnhouse-workspace ──► config;   barnhouse-shared holds primitives used by most crates
 ```
 
 Rules:
 
-- Adapters (CLI, MCP, later HTTP) depend on application services and compose
-  infrastructure (e.g. pass `SqliteStoreProvider` into `LocalWorkspaceService`).
-- `barnhouse-application` must not depend on `barnhouse-database`
-  (it is a dev-dependency only, for tests).
+- Adapters (CLI, MCP, terminal interfaces, Claude Code hooks; later HTTP)
+  translate input and render output; business rules live in the application
+  services. The CLI binary composes infrastructure (e.g. passes
+  `SqliteStoreProvider` and `GitCli` into the services).
+- `barnhouse-application` and the adapter crates must not depend on
+  `barnhouse-database` or `barnhouse-repositories` (dev-dependencies only, for
+  tests); only the CLI binary composes them.
+- `barnhouse-claude-code` depends only on the domain: it translates formats
+  and never touches storage.
 - `barnhouse-domain` must not depend on SQLite, CLI, MCP, HTTP or dashboard crates.
 - SQLite types never leave `barnhouse-database`.
 
@@ -62,7 +70,7 @@ discovery thread ──candidates──► N parser workers ──results──�
 ```
 
 Storage model: content-addressed `files` (per path + hash + parser version)
-with their `symbols`, `file_imports` and `file_exports`; `snapshot_files`
+with their `symbols`, `file_imports`, `file_exports` and `file_api_calls`; `snapshot_files`
 defines snapshot membership; `repositories.current_snapshot_id` is what
 readers use. See [ADR 0005](../decisions/0005-index-storage-and-change-detection.md).
 

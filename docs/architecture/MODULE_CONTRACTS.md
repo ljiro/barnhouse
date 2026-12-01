@@ -21,14 +21,15 @@ Rules for every contract:
 | `RepositoryStore` | Stable | `SqliteStore` | Upsert record (+ optional event, atomic); rows are never deleted (status `unregistered`) |
 | `IndexStore` | Stable | `SqliteStore` | begin → write_entries* → complete \| abandon. Current snapshot switches atomically only after consistency checks; baseline includes interrupted work |
 | `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect. Never modifies repositories; credentials redacted |
-| `StoreProvider` | Stable (to be split) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
-| `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files and imports — always restricted to current snapshots |
+| `StoreProvider` | Stable (split outstanding) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
+| `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files, imports, endpoints and HTTP calls — always restricted to current snapshots |
 | `MemoryStore` | Stable | `SqliteStore` | Immutable versions; atomic approve/reject with base-version conflict detection and supersession; filtered FTS search; short-id (suffix) resolution; verification updates |
 | `ContextStore` | Stable | `SqliteStore` | Packets without snippets (refused otherwise), parent links, suffix short ids, feedback with events |
-| `SessionStore` | Planned | `SqliteStore` | Agent clients, sessions, tasks, checkpoints, events |
+| `AgentStore` | Stable | `SqliteStore` | Tasks and their repositories, one focused task per workspace, checkpoints (newest first), agent sessions keyed by client and external id, file changes aggregated per session/task/path |
 
-Before more than two planned stores are added, `StoreProvider` will be split
-into per-subsystem providers so services depend only on what they use.
+`StoreProvider` still opens one store implementing every port. Splitting it
+into per-subsystem providers, so services depend only on what they use, is
+outstanding design debt.
 
 ## Knowledge backends
 
@@ -83,7 +84,7 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `IndexService` | Stable | `index(request, cancel, progress)`, `status(repos)` |
 | `doctor` | Stable | Composes read-only checks from all services |
 | `DatabaseService` | Stage 1 | `backup(destination)`, `restore(source)` |
-| `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`; routes per capability via `select_backend`, names the answering backend, surfaces caveats and freshness warnings |
+| `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`, `map` (inferred links between repositories, ADR 0011); routes per repository and capability through `backends`, names the answering backend, surfaces caveats and freshness warnings |
 | `MemoryService` | Stable | `propose`, `update` (new version), `decide` (humans only), `get` (with history), `search` (approved by default), `verify` |
 | `ContextService` | Stable | `compile`, `explain`, `expand`, `feedback` (see ADR 0007); `run_eval` for retrieval evaluation |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
@@ -91,7 +92,8 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 
 The MCP adapter (`barnhouse-mcp`, ADR 0009) calls these services with an
 `ActorKind::Agent` actor and exposes only the operations listed in
-`docs/api/MCP_TOOLS.md`.
+`docs/api/MCP_TOOLS.md`. The terminal interfaces (`barnhouse-tui`, ADR 0011)
+call them as the local human, like the CLI.
 
 ## Evidence and provenance model (all subsystems)
 

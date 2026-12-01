@@ -4,11 +4,19 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 3)
+### Current schema (version 7)
 
-`schema_migrations`, `workspaces`, `events`, `repositories`
-(+`current_snapshot_id`), `index_snapshots`, `files`, `snapshot_files`,
-`symbols`, `file_imports`, `file_exports`, `index_jobs`. See
+| Migration | Tables |
+|---|---|
+| 0001 initial | `schema_migrations`, `workspaces`, `events` |
+| 0002 repositories | `repositories` |
+| 0003 index | `index_snapshots`, `files`, `snapshot_files`, `symbols`, `file_imports`, `file_exports`, `index_jobs` (+ `repositories.current_snapshot_id`) |
+| 0004 search | `file_api_calls`, `symbols_fts`, `files_path_fts` |
+| 0005 memory | `memories`, `memory_sources`, `memories_fts` |
+| 0006 context | `context_packets`, `context_feedback` |
+| 0007 agent work | `tasks`, `task_repositories`, `task_focus`, `agent_sessions`, `checkpoints`, `file_changes` |
+
+Every migration was additive. The schema as of version 3 is assessed in
 [ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).
 
 ### Safety net (Stage 1)
@@ -33,7 +41,7 @@ How existing workspaces move to the target architecture without data loss.
    produced by the current schema; tests open and migrate it so every future
    migration is tested against actual prior data.
 
-### Planned additive migrations
+### Additive migrations by phase
 
 All planned changes add tables, columns or indexes. None drops or rewrites
 existing data.

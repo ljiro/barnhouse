@@ -61,12 +61,12 @@ safety) remains in force. The current state is tracked in
    SQLite/FTS5 (barnhouse-database) · filesystem/locks (barnhouse-workspace) · Git CLI (barnhouse-repositories)
 ```
 
-| Subsystem | Responsibility | Crates (existing → planned) |
+| Subsystem | Responsibility | Where it lives |
 |---|---|---|
 | **A. Repository Intelligence** | Workspace & repository registration, Git inspection, discovery, ignores, hashing, Tree-sitter parsing, symbol/import/export extraction, snapshots, freshness, coverage | `workspace`, `repositories`, `parsers`, `indexer` (existing) |
 | **B. Knowledge Engine** | Routes code-intelligence requests (search, lookup, trace, impact, changes, coverage) to the best available backend by declared capability and language; normalizes results into provenance-carrying evidence; contracts | `barnhouse-domain::knowledge` (interface); native backend and optional codebase-memory-mcp adapter in `barnhouse-knowledge`; routing in `barnhouse-application::backends` (implemented) |
-| **C. Engineering Memory** | Decisions, constraints, conventions, contracts, learnings, known bugs, task outcomes; scopes workspace/repository/package/task/session; categories OBSERVED/DERIVED/LEARNED; provenance, versioning, supersession, approval | `memory` (planned) |
-| **D. Context Intelligence** (flagship) | Deterministic task-context packets: candidates, expansion, memory/contract retrieval, freshness, ranking (configurable weights), dedupe, token estimate, budget, explain/expand, feedback, evaluation | `context` (planned) |
+| **C. Engineering Memory** | Decisions, constraints, conventions, contracts, learnings, known bugs, task outcomes; scopes workspace/repository/package/task/session; categories OBSERVED/DERIVED/LEARNED; provenance, versioning, supersession, approval | `barnhouse-application::memory` with `MemoryStore` (implemented, ADR 0006) |
+| **D. Context Intelligence** (flagship) | Deterministic task-context packets: candidates, expansion, memory/contract retrieval, freshness, ranking (configurable weights), dedupe, token estimate, budget, explain/expand, feedback, evaluation | `barnhouse-context` (pure ranking, budgeting, rendering) and `barnhouse-application::context` (implemented, ADR 0007) |
 | **E. Change Intelligence** | File/symbol change detection between snapshots and from reported events, signature changes, downstream consumers (marked inferred), stale marking, reindex scheduling, change summaries | `changes` (planned) |
 | **F. Agent Integration** | Agent clients, sessions, versioned lifecycle events, task association, checkpoints, memory proposals, integration health. Only place that knows Claude Code / OpenBot formats (under `integrations/`) | `barnhouse-application::agent` and the `barnhouse-claude-code` adapter (implemented, ADR 0010); other agents' adapters planned |
 

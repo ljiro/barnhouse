@@ -72,11 +72,15 @@ barnhouse db backup ../workspace-backup.db
 barnhouse config show
 ```
 
+New here? Follow [Getting started](docs/guides/getting-started.md).
+
 Every command supports `--json` (machine-readable output on stdout),
 `--quiet`, `-v/-vv/-vvv`, and `--workspace <PATH>` (or `BARNHOUSE_WORKSPACE`).
 
 ## Documentation
 
+- [Getting started](docs/guides/getting-started.md) — from an empty directory to an agent-connected workspace
+- [Terminal interfaces](docs/guides/terminal-interfaces.md) — `barnhouse ui` and `barnhouse shell`
 - [Target architecture](docs/architecture/TARGET_ARCHITECTURE.md) — subsystems and principles
 - [Implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) — what works today
 - [Architecture overview](docs/architecture/overview.md) — crates and dependency rules

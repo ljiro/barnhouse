@@ -69,6 +69,7 @@ barnhouse task checkpoint --summary "Route accepts ?page; cursor encoding done" 
 barnhouse task recover          # the brief Claude Code would get
 barnhouse task show             # checkpoints, sessions, changed files
 barnhouse session list --active
+barnhouse ui                    # Overview lists sessions; Tasks shows each brief
 barnhouse task update <id> --status done --outcome "Merged in #42"
 ```
 

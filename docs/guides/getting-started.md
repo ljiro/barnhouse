@@ -1,0 +1,114 @@
+# Getting started
+
+This walks through a workspace from scratch: register repositories, index
+them, see how they relate, record knowledge, and connect a coding agent.
+Barnhouse runs locally, needs no model API, and never modifies your
+repositories.
+
+## 1. Build
+
+Requires Git on `PATH` and [rustup](https://rustup.rs) (the pinned toolchain
+installs itself).
+
+```sh
+cargo build --release
+cp target/release/barnhouse ~/.local/bin/   # or anywhere on PATH
+cargo clean                                  # optional: build output is several GB
+```
+
+## 2. Create a workspace and register repositories
+
+A workspace is a directory with a `.barnhouse/` folder (configuration and a
+SQLite database). Repositories can live inside it or anywhere else.
+
+```sh
+mkdir ~/work && cd ~/work
+barnhouse init --name "My workspace"
+barnhouse repo add ./web            # a Git working tree inside the workspace
+barnhouse repo add ~/code/api       # or anywhere else
+barnhouse repo list
+```
+
+Registering only records the path; nothing in the repository changes.
+
+## 3. Index
+
+```sh
+barnhouse index          # incremental; Ctrl-C stops at a consistent point
+barnhouse index status   # snapshot, language coverage, freshness
+```
+
+The native indexer parses TypeScript and JavaScript (other files are tracked
+by hash only). Secret-looking files such as `.env` are never read. For other
+languages and call graphs, see the optional
+[codebase-memory-mcp backend](../integrations/codebase-memory.md).
+
+## 4. Explore
+
+```sh
+barnhouse search user service              # symbols across every repository
+barnhouse trace web:src/api/users.ts       # what a file imports, transitively
+barnhouse impact api#UserRecord            # what depends on a symbol
+barnhouse map                              # how repositories depend on each other
+```
+
+`map` links repositories by package imports (matched to `package.json`
+names) and by HTTP calls (matched to routes with the same method and path).
+Links are marked *inferred* and list the files and lines on both sides.
+
+Or open the interactive views (see [Terminal interfaces](terminal-interfaces.md)):
+
+```sh
+barnhouse ui      # full-screen dashboard
+barnhouse shell   # prompt with slash commands
+```
+
+## 5. Record engineering memory
+
+Memories are decisions, conventions, constraints and learnings with sources.
+Agents can only propose them; you approve.
+
+```sh
+barnhouse memory propose --type architecture_decision \
+  --title "User type lives in shared" \
+  --content "Services import User from @acme/shared; never redefine it." \
+  --category observed --source "shared:src/index.ts#User" --approve
+barnhouse memory search --status proposed   # proposals waiting for you
+barnhouse memory approve <id>
+```
+
+## 6. Get context for a task
+
+```sh
+barnhouse context compile "Add pagination to the users API" --budget 4000
+```
+
+The packet ranks code, related files and approved memories within a token
+budget and explains every choice (`barnhouse context explain <packet>`).
+
+## 7. Track a task across sessions
+
+```sh
+barnhouse task create "Paginate the users API" --repo api --repo web --start
+barnhouse task checkpoint --summary "Route reads ?cursor" --next "Update the web client"
+barnhouse task recover   # latest checkpoint, files changed since, Git drift
+```
+
+## 8. Connect a coding agent (optional)
+
+- **MCP** — any MCP client can run `barnhouse mcp serve --workspace ~/work` and
+  use the search, memory, context and task tools ([MCP_TOOLS.md](../api/MCP_TOOLS.md)).
+- **Claude Code hooks** — record sessions and edited files, and give the agent
+  the task's recovery brief at session start, including after compaction
+  ([guide](../integrations/claude-code.md)). `barnhouse hooks claude-code settings`
+  prints the configuration; Barnhouse never edits agent settings itself.
+
+## Housekeeping
+
+```sh
+barnhouse doctor                          # read-only health checks
+barnhouse db backup ~/barnhouse-backup.db
+```
+
+Every command accepts `--json`, `--quiet`, `-v` and `--workspace <path>`.
+Full reference: [CLI](../api/cli.md).

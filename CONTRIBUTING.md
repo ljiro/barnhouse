@@ -17,14 +17,16 @@ cargo test --workspace
 ## Conventions
 
 - Follow the layering in [docs/architecture/overview.md](docs/architecture/overview.md):
-  adapters (CLI/MCP/HTTP) contain no business logic; domain types never depend
+  adapters (CLI, MCP, terminal interfaces, hooks) contain no business logic; domain types never depend
   on SQLite, CLI, MCP or HTTP.
 - Typed errors (`thiserror`) in libraries; validate all external input.
 - `unsafe` is forbidden workspace-wide.
 - No `unwrap`/`expect` outside tests.
 - Database changes: add a new numbered file in `migrations/` and register it in
   `crates/barnhouse-database/src/migrations.rs`. Never edit an applied
-  migration — checksums are verified on open.
+  migration — checksums are verified on open. Then generate a fixture of the
+  new schema with `scripts/generate-db-fixture.sh <version>` so migrations are
+  tested against real data.
 - Config schema changes: regenerate `schemas/config.v1.schema.json` with
   `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`.
 - Changing extraction output or bumping a Tree-sitter grammar requires bumping
@@ -33,3 +35,4 @@ cargo test --workspace
 - Never log source contents, credentials, secrets or agent transcripts.
 - Do not claim performance improvements without benchmark evidence.
 - Record significant decisions as ADRs in `docs/decisions/`.
+- Build output under `target/` grows to several GB; `cargo clean` reclaims it.

@@ -6,6 +6,9 @@ an additional, **read-only** knowledge backend. It is optional: without it
 Barnhouse uses its native TypeScript/JavaScript index. Barnhouse never bundles,
 installs, updates or configures codebase-memory-mcp. Design: ADR 0008.
 
+The workspace map (`barnhouse map`) is built from the native index only;
+codebase-memory-mcp results are not used for it.
+
 ## Setup
 
 1. Install codebase-memory-mcp (0.12.1 or later) and index your repositories

@@ -19,7 +19,9 @@ Barnhouse is local-first. By default it:
 - treats `barnhouse doctor` as strictly read-only.
 
 Barnhouse never edits source files or runs commands on behalf of agents.
-Database migrations are preceded by automatic backups. MCP input validation
-arrives with the MCP server; see
+Database migrations are preceded by automatic backups. The MCP server is stdio
+only, validates every request, and identifies callers as agents who can
+propose memories but never approve them. Claude Code hooks fail open and store
+paths, never prompts, transcripts or file contents. See
 [docs/security/threat-model.md](docs/security/threat-model.md) for the full
 model and its current implementation status.

@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-11-30 · 366 tests passing.
+Last updated: 2026-12-01 · 367 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -27,7 +27,7 @@ Last updated: 2026-11-30 · 366 tests passing.
 | `KnowledgeBackend` interface, capabilities as data, normalized evidence, contract check, backend selection | Implemented |
 | Native backend: TS/JS symbol search and lookup, file search, file-level relative-import trace and impact, coverage gaps | Implemented (`search`, `symbol`, `trace`, `impact`) |
 | Persisted HTTP client calls; trigram FTS5 for symbols and paths | Implemented (migration 0004) |
-| Endpoint ↔ client-call matching | Not started |
+| Endpoint ↔ client-call matching | Implemented across repositories (workspace map); calls to routes in the same repository are not linked |
 | codebase-memory-mcp adapter (optional, read-only): symbol search and lookup, working-tree snippets, call-graph trace and impact, freshness; root-directory bindings; version gate | Implemented against fixtures constructed from CBM 0.12.1 source and fake executables; **not yet run against a real installation** (`docs/integrations/codebase-memory.md`) |
 | Per-repository routing across backends with fall-through to native; `backends` command; `eval --backends` | Implemented |
 | Workspace map: inferred links between repositories (package imports via `package.json` names, HTTP calls to routes) with evidence (`map`, MCP) | Implemented (TypeScript/JavaScript, native index) |
@@ -60,8 +60,9 @@ Last updated: 2026-11-30 · 366 tests passing.
 ## E. Change Intelligence — partial
 
 Snapshot comparison during indexing (parsed/reused/deleted counts, branch and
-commit tracking, freshness). No `file_changes` records, symbol-level diffs or
-downstream impact yet.
+commit tracking, freshness), files reported modified by agent sessions
+(`events ingest`, Claude Code hooks), and Git drift since a task checkpoint in
+recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 
 ## F. Agent Integration — implemented
 
@@ -104,7 +105,7 @@ downstream impact yet.
 | CLI command mode (JSON envelope, stable exit codes) | Implemented |
 | Terminal interfaces: full-screen dashboard (`ui`) and slash-command shell (`shell`) | Implemented (ADR 0011); exercised in a pseudo-terminal and with an in-memory test backend |
 | MCP server (stdio) | Implemented (`barnhouse mcp serve`); HTTP transport not implemented |
-| HTTP API, Rust/TS SDKs, dashboard | Not started |
+| HTTP API, Rust/TS SDKs, web dashboard | Not started |
 
 ## Deprecated
 
