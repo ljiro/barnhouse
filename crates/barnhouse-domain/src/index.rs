@@ -238,6 +238,11 @@ pub struct Extraction {
     pub api_calls: Vec<ExtractedApiCall>,
     /// Number of syntax-error nodes recovered by the parser.
     pub error_count: u32,
+    /// Search terms: identifier parts and comment words, space-separated
+    /// (see [`crate::search::search_tokens`]). Indexed in a contentless
+    /// full-text index for ranking; never stored as text or returned.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub terms: String,
 }
 
 /// Metadata for an index snapshot of one repository.
@@ -312,6 +317,10 @@ pub struct IndexedFile {
 }
 
 /// One file's membership in a snapshot.
+// Entries are written in batches of 256, so the size gap between variants
+// costs at most a few tens of KB per batch; boxing `New` would only add
+// allocations.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum SnapshotEntry {
     /// Unchanged since a baseline file version.

@@ -98,9 +98,59 @@ impl LanguageAdapter for EcmaAdapter {
         };
         ctx.scope(root, None, "");
         ctx.scan_calls_and_errors(root);
+        ctx.out.terms = collect_terms(root, source);
         Ok(ctx.out)
         // `tree` is dropped here: syntax trees are not retained after extraction.
     }
+}
+
+/// Terms per file at most (bounds index size for generated or minified code).
+const MAX_FILE_TERMS: usize = 20_000;
+
+/// Node kinds whose text contributes search terms: identifiers of every
+/// flavour and comments. String literals are deliberately excluded (they are
+/// where keys, URLs and other secrets usually live).
+fn term_node(kind: &str) -> bool {
+    matches!(
+        kind,
+        "identifier"
+            | "property_identifier"
+            | "type_identifier"
+            | "shorthand_property_identifier"
+            | "shorthand_property_identifier_pattern"
+            | "private_property_identifier"
+            | "statement_identifier"
+            | "comment"
+    )
+}
+
+/// Identifier parts and comment words of a file, space-separated.
+fn collect_terms(root: Node<'_>, src: &[u8]) -> String {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut cursor = root.walk();
+    'walk: loop {
+        let node = cursor.node();
+        if term_node(node.kind()) {
+            if let Ok(text) = node.utf8_text(src) {
+                tokens.extend(barnhouse_domain::search::search_tokens(text));
+                if tokens.len() >= MAX_FILE_TERMS {
+                    tokens.truncate(MAX_FILE_TERMS);
+                    break 'walk;
+                }
+            }
+        } else if cursor.goto_first_child() {
+            continue;
+        }
+        loop {
+            if cursor.goto_next_sibling() {
+                break;
+            }
+            if !cursor.goto_parent() {
+                break 'walk;
+            }
+        }
+    }
+    tokens.join(" ")
 }
 
 struct Ctx<'s> {

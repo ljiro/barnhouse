@@ -114,6 +114,7 @@ fn extraction(tag: &str) -> Extraction {
         }],
         api_calls: Vec::new(),
         error_count: 0,
+        terms: String::new(),
     }
 }
 

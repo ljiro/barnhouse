@@ -3,7 +3,8 @@
 
 use barnhouse_domain::ports::{SearchStore, StoreError};
 use barnhouse_domain::search::{
-    ApiCallRow, EndpointRow, FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit,
+    ApiCallRow, ContentHit, ContentQuery, EndpointRow, FileHit, ImportRow, SnapshotRef,
+    StoreSearch, SymbolHit,
 };
 use barnhouse_domain::{
     ExtractionMethod, FileStatus, ImportKind, Language, RepositoryId, SymbolKind,
@@ -270,6 +271,47 @@ impl SearchStore for SqliteStore {
                 })
             },
         )
+    }
+
+    fn search_content(&self, q: &ContentQuery) -> Result<Vec<ContentHit>, StoreError> {
+        let terms: Vec<String> = q
+            .terms
+            .iter()
+            .filter(|t| !t.trim().is_empty())
+            .map(|t| fts_term(t))
+            .collect();
+        if terms.is_empty() || q.limit == 0 {
+            return Ok(Vec::new());
+        }
+        // Path matches weigh most, then symbol names, then body terms.
+        let mut params = vec![Value::Text(terms.join(" OR "))];
+        let mut sql = format!(
+            "SELECT {FILE_COLUMNS}, t.score
+             FROM (SELECT rowid AS id, -bm25(file_terms_fts, 4.0, 2.0, 1.0) AS score
+                   FROM file_terms_fts WHERE file_terms_fts MATCH ?
+                   ORDER BY bm25(file_terms_fts, 4.0, 2.0, 1.0) LIMIT 5000) t
+             JOIN files f ON f.id = t.id {CURRENT}
+             WHERE 1 = 1"
+        );
+        if !q.repositories.is_empty() {
+            sql.push_str(&format!(
+                " AND r.id IN ({})",
+                vec!["?"; q.repositories.len()].join(", ")
+            ));
+            params.extend(
+                q.repositories
+                    .iter()
+                    .map(|r| Value::Text(r.as_str().to_owned())),
+            );
+        }
+        sql.push_str(" ORDER BY t.score DESC, f.path LIMIT ?");
+        params.push(Value::Integer(i64::from(q.limit)));
+        self.collect(&sql, params, |row| {
+            Ok(ContentHit {
+                file: file_hit(row)?,
+                score: row.get(8).map_err(backend)?,
+            })
+        })
     }
 
     fn current_endpoints(&self, repository: &RepositoryId) -> Result<Vec<EndpointRow>, StoreError> {

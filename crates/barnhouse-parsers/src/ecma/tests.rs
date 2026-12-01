@@ -410,3 +410,32 @@ fn records_class_and_interface_heritage() {
     );
     assert_eq!(sym(&x, "D").metadata["extends"], serde_json::json!(["E"]));
 }
+
+#[test]
+fn search_terms_come_from_identifiers_and_comments_only() {
+    let x = extract(
+        "a.ts",
+        "// Unwind the memoizer stack when a parse throws.\nexport function parseBody(rawInput: string) {\n  const apiKey = 'sk-live-not-a-word';\n  return rawInput.trim();\n}\n",
+    );
+    let terms: Vec<&str> = x.terms.split(' ').collect();
+    for want in [
+        "unwind",
+        "memoizer",
+        "throws",
+        "parse",
+        "body",
+        "parsebody",
+        "raw",
+        "input",
+        "api",
+        "key",
+        "trim",
+    ] {
+        assert!(terms.contains(&want), "missing {want}: {terms:?}");
+    }
+    assert!(
+        !x.terms.contains("live") && !x.terms.contains("word"),
+        "string literals are not indexed: {}",
+        x.terms
+    );
+}

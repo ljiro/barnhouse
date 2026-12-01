@@ -243,6 +243,13 @@ pub trait SearchStore {
         repository: &RepositoryId,
     ) -> Result<Vec<crate::search::ImportRow>, StoreError>;
 
+    /// Files of current snapshots ranked by BM25 over their indexed terms
+    /// (path, symbol names, identifier parts and comment words).
+    fn search_content(
+        &self,
+        query: &crate::search::ContentQuery,
+    ) -> Result<Vec<crate::search::ContentHit>, StoreError>;
+
     /// Route registrations (API endpoint symbols) in a repository's current snapshot.
     fn current_endpoints(
         &self,

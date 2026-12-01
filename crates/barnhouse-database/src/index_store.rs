@@ -148,7 +148,37 @@ fn upsert_file(
     if let Some(x) = &file.extraction {
         insert_extraction(tx, snapshot, file_id, x)?;
     }
+    insert_terms(tx, file_id, &file.path, file.extraction.as_ref())?;
     Ok(file_id)
+}
+
+/// Index the file's search terms (path, symbol names, body terms). The FTS
+/// table is contentless: only terms and positions are kept.
+fn insert_terms(
+    tx: &Transaction<'_>,
+    file_id: i64,
+    path: &str,
+    x: Option<&Extraction>,
+) -> Result<(), StoreError> {
+    use barnhouse_domain::search::search_tokens;
+    let path_terms = search_tokens(path).join(" ");
+    let symbol_terms = x
+        .map(|x| {
+            x.symbols
+                .iter()
+                .flat_map(|s| search_tokens(&s.name))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default();
+    let body = x.map(|x| x.terms.as_str()).unwrap_or_default();
+    tx.prepare_cached(
+        "INSERT INTO file_terms_fts (rowid, path, symbols, body) VALUES (?1, ?2, ?3, ?4)",
+    )
+    .map_err(backend)?
+    .execute(params![file_id, path_terms, symbol_terms, body])
+    .map_err(backend)?;
+    Ok(())
 }
 
 fn insert_extraction(

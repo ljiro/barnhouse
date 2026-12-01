@@ -110,6 +110,7 @@ fn file(path: &str, hash: &str, symbols: Vec<ExtractedSymbol>, imports: &[&str])
                 confidence: 0.5,
             }],
             error_count: 0,
+            terms: format!("{} shared words", hash),
         }),
     })
 }
@@ -427,4 +428,59 @@ fn endpoints_and_api_calls_of_the_current_snapshot() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn content_search_ranks_files_by_their_terms() {
+    use barnhouse_domain::search::ContentQuery;
+    let (_d, store) = store();
+    let mut memo = file("src/core/memoizer.ts", "memoizer stack unwind", vec![], &[]);
+    let mut other = file("src/util/strings.ts", "trim words", vec![], &[]);
+    // `file()` puts the hash into the body terms; give the second file the
+    // word "stack" once and the first one several times.
+    if let SnapshotEntry::New(f) = &mut memo {
+        f.extraction.as_mut().unwrap().terms = "memoizer stack stack unwind parse".into();
+    }
+    if let SnapshotEntry::New(f) = &mut other {
+        f.extraction.as_mut().unwrap().terms = "trim stack words".into();
+    }
+    index(&store, "backend", vec![memo, other]);
+    index(
+        &store,
+        "frontend",
+        vec![file("source/stack.ts", "x", vec![], &[])],
+    );
+    let q = |terms: &[&str], repos: &[&str]| ContentQuery {
+        terms: terms.iter().map(|t| (*t).to_owned()).collect(),
+        repositories: repos
+            .iter()
+            .map(|r| RepositoryId::new(*r).unwrap())
+            .collect(),
+        limit: 10,
+    };
+    let hits = store
+        .search_content(&q(&["memoizer", "stack"], &[]))
+        .unwrap();
+    let paths: Vec<&str> = hits.iter().map(|h| h.file.path.as_str()).collect();
+    assert_eq!(paths[0], "src/core/memoizer.ts", "{paths:?}");
+    assert!(
+        paths.contains(&"source/stack.ts"),
+        "path terms match too: {paths:?}"
+    );
+    assert!(hits.windows(2).all(|w| w[0].score >= w[1].score));
+    // Porter stemming: "memoizers" finds "memoizer".
+    assert!(
+        !store
+            .search_content(&q(&["memoizers"], &[]))
+            .unwrap()
+            .is_empty()
+    );
+    let zod_only = store.search_content(&q(&["stack"], &["backend"])).unwrap();
+    assert!(!zod_only.is_empty());
+    assert!(
+        zod_only
+            .iter()
+            .all(|h| h.file.snapshot.repository_id.as_str() == "backend")
+    );
+    assert!(store.search_content(&q(&[], &[])).unwrap().is_empty());
 }
