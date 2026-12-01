@@ -15,10 +15,13 @@ use barnhouse_domain::knowledge::{
     EvidenceClass, EvidenceFreshness, EvidenceItem, FileQuery, FileSearch, ImpactAnalysis,
     ImpactRequest, IndexCoverage, KnowledgeBackend, Limits, MAX_PAGE_SIZE, MAX_SUMMARY_CHARS,
     MAX_TRACE_DEPTH, NodeRef, Page, QueryScope, RepositoryRef, SnippetSource, SourceState,
-    SymbolLookup, SymbolQuery, SymbolSearch, TraceRequest, TraceStep, file_ref, symbol_ref,
+    SymbolLookup, SymbolQuery, SymbolSearch, TextQuery, TextSearch, TraceRequest, TraceStep,
+    file_ref, symbol_ref,
 };
 use barnhouse_domain::ports::{GitInspector, IndexStore, SearchStore, StoreError};
-use barnhouse_domain::search::{FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit};
+use barnhouse_domain::search::{
+    ContentQuery, FileHit, ImportRow, SnapshotRef, StoreSearch, SymbolHit, search_tokens,
+};
 use barnhouse_domain::{
     ExtractionMethod, FileStatus, IndexFreshness, Language, RepositoryId, classify_index_freshness,
 };
@@ -123,6 +126,15 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         capabilities.insert(Capability::SymbolSearch, ecma());
         capabilities.insert(Capability::SymbolLookup, ecma());
         capabilities.insert(Capability::FileSearch, CapabilityInfo::all_languages());
+        capabilities.insert(
+            Capability::TextSearch,
+            CapabilityInfo {
+                notes: vec![
+                    "BM25 over path segments, symbol names, identifier parts and comment words (TS/JS; paths only for other files); string literals are not indexed".to_owned(),
+                ],
+                ..CapabilityInfo::all_languages()
+            },
+        );
         capabilities.insert(Capability::IndexCoverage, CapabilityInfo::all_languages());
         capabilities.insert(
             Capability::Snippet,
@@ -570,6 +582,9 @@ impl<S: IndexStore + SearchStore, G: GitInspector> KnowledgeBackend for NativeBa
     fn file_search(&self) -> Option<&dyn FileSearch> {
         Some(self)
     }
+    fn text_search(&self) -> Option<&dyn TextSearch> {
+        Some(self)
+    }
     fn symbol_lookup(&self) -> Option<&dyn SymbolLookup> {
         Some(self)
     }
@@ -692,6 +707,47 @@ impl<S: IndexStore + SearchStore, G: GitInspector> FileSearch for NativeBackend<
         let q = self.store_search(&query.text, &query.scope, offset)?;
         let hits = self.store.search_files(&q).map_err(store_err)?;
         let items = hits.iter().map(|h| self.file_evidence(h)).collect();
+        Ok(Self::page(items, query.scope.limit, offset))
+    }
+}
+
+impl<S: IndexStore + SearchStore, G: GitInspector> TextSearch for NativeBackend<'_, S, G> {
+    /// Files ranked by how well their indexed terms match the query (any
+    /// term may match; rare terms count more).
+    fn search_text(
+        &self,
+        query: &TextQuery,
+        cancel: &CancelToken,
+    ) -> BackendResult<Page<EvidenceItem>> {
+        check(cancel)?;
+        self.validate_scope(&query.scope)?;
+        let offset = parse_cursor(query.scope.cursor.as_deref())?;
+        let mut terms = search_tokens(&query.text);
+        terms.sort();
+        terms.dedup();
+        if terms.is_empty() {
+            return Err(BackendError::InvalidRequest(
+                "the query has no searchable words".into(),
+            ));
+        }
+        let hits = self
+            .store
+            .search_content(&ContentQuery {
+                terms,
+                repositories: query.scope.repositories.clone(),
+                limit: query.scope.limit + offset + 1,
+            })
+            .map_err(store_err)?;
+        check(cancel)?;
+        let items = hits
+            .iter()
+            .skip(offset as usize)
+            .map(|h| EvidenceItem {
+                method: "content_terms".to_owned(),
+                summary: truncate(format!("{} file, content match", h.file.language)),
+                ..self.file_evidence(&h.file)
+            })
+            .collect();
         Ok(Self::page(items, query.scope.limit, offset))
     }
 }

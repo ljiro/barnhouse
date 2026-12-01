@@ -218,6 +218,7 @@ fn descriptor_matches_implementation() {
         caps,
         vec![
             "symbol_search",
+            "text_search",
             "file_search",
             "symbol_lookup",
             "snippet",
@@ -405,6 +406,52 @@ fn file_search_and_exact_lookup() {
             .lookup_symbol("userservice.find", None, &CancelToken::new())
             .unwrap()
             .is_empty()
+    );
+}
+
+#[test]
+fn text_search_ranks_files_by_content_terms() {
+    let f = fixture(true);
+    let b = backend(&f, &CLEAN);
+    let search = |text: &str| {
+        b.text_search()
+            .unwrap()
+            .search_text(
+                &TextQuery {
+                    text: text.into(),
+                    scope: scope(10),
+                },
+                &CancelToken::new(),
+            )
+            .unwrap()
+    };
+    // "find" is a method body identifier, "service" a path and symbol term.
+    let page = search("find the user service");
+    let paths: Vec<_> = page.items.iter().filter_map(|i| i.path.clone()).collect();
+    assert_eq!(
+        paths.first().map(String::as_str),
+        Some("src/users/service.ts"),
+        "{paths:?}"
+    );
+    assert!(page.items.iter().all(|i| i.method == "content_terms"));
+    // Secret files are never indexed, so their contents never match.
+    assert!(
+        search("secret token")
+            .items
+            .iter()
+            .all(|i| i.path.as_deref() != Some(".env"))
+    );
+    assert!(
+        b.text_search()
+            .unwrap()
+            .search_text(
+                &TextQuery {
+                    text: "!!".into(),
+                    scope: scope(10),
+                },
+                &CancelToken::new(),
+            )
+            .is_err()
     );
 }
 
