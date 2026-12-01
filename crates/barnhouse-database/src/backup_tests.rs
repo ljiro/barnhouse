@@ -387,6 +387,26 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 .unwrap();
             assert_eq!(changes.len(), 1, "{}", fixture.display());
         }
+        // Agent activity (schema v8+).
+        if from >= 8 {
+            use barnhouse_domain::ports::AgentStore;
+            let entries = store
+                .list_activity(
+                    &ws[0].id,
+                    &barnhouse_domain::ports::ActivityFilter {
+                        limit: 10,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert!(
+                entries
+                    .iter()
+                    .any(|e| e.entry.target.as_deref() == Some("backend:src/index.ts")),
+                "{}",
+                fixture.display()
+            );
+        }
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,
