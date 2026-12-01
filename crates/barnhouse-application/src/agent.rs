@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use barnhouse_config::{self as config, Config};
+use barnhouse_domain::activity::{ActivityKind, ActivitySource};
 use barnhouse_domain::agent::{
     AgentEvent, AgentEventBody, AgentSession, Checkpoint, FileChange, MAX_NEXT_STEPS,
     MAX_STEP_CHARS, MAX_TEXT_CHARS, MAX_TITLE_CHARS, RecoveryBrief, RepositoryDrift,
@@ -23,6 +24,7 @@ use barnhouse_shared::{Timestamp, Uid};
 use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
+use crate::activity::ActivityInput;
 use crate::error::{AppError, AppResult};
 use crate::memory::{LocalMemoryService, MemoryService};
 use crate::repository::resolve_entry_path;
@@ -74,7 +76,7 @@ pub struct TaskList {
 pub struct IngestOutcome {
     pub event_type: &'static str,
     pub session: AgentSession,
-    /// `repo:path` of recorded file changes.
+    /// `repo:path` of recorded file changes or reads.
     pub recorded: Vec<String>,
     /// Paths outside registered repositories (or inside `.git`), not recorded.
     pub ignored: u32,
@@ -207,6 +209,18 @@ fn canonical(path: &Path) -> Option<PathBuf> {
     }
     let parent = std::fs::canonicalize(path.parent()?).ok()?;
     Some(parent.join(path.file_name()?))
+}
+
+/// `repo` or `repo:dir` for a directory inside a registered repository.
+fn locate_dir(raw: &str, roots: &[(RepositoryId, PathBuf)]) -> Option<String> {
+    let path = Path::new(raw);
+    if path.is_absolute() {
+        let abs = std::fs::canonicalize(path).ok()?;
+        if let Some((id, _)) = roots.iter().find(|(_, root)| *root == abs) {
+            return Some(id.to_string());
+        }
+    }
+    locate(raw, roots).map(|(id, rel)| format!("{id}:{rel}"))
 }
 
 /// Map a reported path to a registered repository and a relative path.
@@ -723,6 +737,14 @@ impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentServi
         let mut recorded = Vec::new();
         let mut ignored = 0;
         let mut brief = None;
+        let mut activity: Vec<ActivityInput> = Vec::new();
+        let actor = event.client.kind.clone();
+        let entry = |kind: ActivityKind, session: &AgentSession| {
+            let mut i = ActivityInput::new(ActivitySource::Hook, kind, actor.clone());
+            i.session_id = Some(session.id);
+            i.occurred_at = Some(at);
+            i
+        };
         match event.body {
             AgentEventBody::SessionStarted { source } => {
                 session.status = SessionStatus::Active;
@@ -736,9 +758,17 @@ impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentServi
                     serde_json::json!({ "source": source }),
                 );
                 store.save_session(&session, Some(&e)).map_err(err)?;
+                let mut started = entry(ActivityKind::SessionStarted, &session);
+                started.summary = source;
+                activity.push(started);
                 if let Some(id) = focus
                     && let Some(task) = store.get_task(&id).map_err(err)?
                 {
+                    let mut given = entry(ActivityKind::ContextInjected, &session);
+                    given.tool = Some("recovery brief".into());
+                    given.target = Some(format!("task {}", short(&task.id)));
+                    given.summary = Some(task.title.clone());
+                    activity.push(given);
                     brief = Some(self.brief(layout, &cfg, &ws, &store, task)?);
                 }
             }
@@ -756,6 +786,10 @@ impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentServi
                                 continue;
                             }
                             recorded.push(format!("{repository_id}:{path}"));
+                            let mut edit = entry(ActivityKind::FileEdit, &session);
+                            edit.tool = tool.clone();
+                            edit.target = Some(format!("{repository_id}:{path}"));
+                            activity.push(edit);
                             changes.push(FileChange {
                                 session_id: session.id,
                                 task_id: session.task_id,
@@ -783,8 +817,48 @@ impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentServi
                     serde_json::json!({ "reason": reason }),
                 );
                 store.save_session(&session, Some(&e)).map_err(err)?;
+                let mut ended = entry(ActivityKind::SessionEnded, &session);
+                ended.summary = reason;
+                activity.push(ended);
+            }
+            AgentEventBody::FilesRead { paths, tool } => {
+                store.save_session(&session, None).map_err(err)?;
+                let roots = repository_roots(layout, &cfg);
+                for raw in &paths {
+                    match locate(raw, &roots) {
+                        Some((repository_id, path)) => {
+                            let target = format!("{repository_id}:{path}");
+                            if recorded.contains(&target) {
+                                continue;
+                            }
+                            let mut read = entry(ActivityKind::FileRead, &session);
+                            read.tool = tool.clone();
+                            read.target = Some(target.clone());
+                            activity.push(read);
+                            recorded.push(target);
+                        }
+                        None => ignored += 1,
+                    }
+                }
+            }
+            AgentEventBody::ToolUsed { tool, path } => {
+                store.save_session(&session, None).map_err(err)?;
+                let roots = repository_roots(layout, &cfg);
+                let mut used = entry(ActivityKind::ToolUsed, &session);
+                used.tool = Some(tool);
+                // Only directories inside registered repositories are named.
+                used.target = path.as_deref().and_then(|p| locate_dir(p, &roots));
+                if path.is_some() && used.target.is_none() {
+                    ignored += 1;
+                }
+                activity.push(used);
             }
         }
+        let entries: Vec<_> = activity
+            .into_iter()
+            .map(|i| crate::activity::to_new(&ws, session.task_id, i))
+            .collect();
+        crate::activity::store_entries(&store, &ws, &entries)?;
         Ok(IngestOutcome {
             event_type,
             session,

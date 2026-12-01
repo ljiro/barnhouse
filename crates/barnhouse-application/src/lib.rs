@@ -1,6 +1,7 @@
 //! Application services. Every interface adapter (CLI, MCP, local HTTP API)
 //! calls these services; adapters must not re-implement business logic.
 
+pub mod activity;
 pub mod agent;
 pub mod backends;
 pub mod context;
@@ -15,6 +16,7 @@ pub mod memory;
 pub mod repository;
 pub mod workspace;
 
+pub use activity::{ActivityInput, ActivityService, LocalActivityService};
 pub use agent::{
     AgentService, IngestOutcome, LocalAgentService, NewTask, TaskChanges, TaskDetail, TaskList,
 };

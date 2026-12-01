@@ -167,6 +167,17 @@ pub enum AgentEventBody {
     SessionEnded {
         reason: Option<String>,
     },
+    /// Files the agent read (absolute or `repo:path`); contents are never sent.
+    FilesRead {
+        paths: Vec<String>,
+        tool: Option<String>,
+    },
+    /// Another tool ran, e.g. a search or a shell command. Only the tool name
+    /// and, for searches, the directory searched; never patterns or command text.
+    ToolUsed {
+        tool: String,
+        path: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -195,6 +206,14 @@ struct FilesPayload {
     paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tool: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolPayload {
+    tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -230,9 +249,24 @@ impl TryFrom<AgentEventWire> for AgentEvent {
                 let p: EndedPayload = serde_json::from_value(payload).map_err(bad)?;
                 AgentEventBody::SessionEnded { reason: p.reason }
             }
+            "FILES_READ" => {
+                let p: FilesPayload = serde_json::from_value(payload).map_err(bad)?;
+                AgentEventBody::FilesRead {
+                    paths: p.paths,
+                    tool: p.tool,
+                }
+            }
+            "TOOL_USED" => {
+                let p: ToolPayload = serde_json::from_value(payload).map_err(bad)?;
+                AgentEventBody::ToolUsed {
+                    tool: p.tool,
+                    path: p.path,
+                }
+            }
             other => {
                 return Err(format!(
-                    "unknown event_type `{other}` (SESSION_STARTED, FILES_MODIFIED, SESSION_ENDED)"
+                    "unknown event_type `{other}` (SESSION_STARTED, FILES_MODIFIED, FILES_READ, \
+                     TOOL_USED, SESSION_ENDED)"
                 ));
             }
         };
@@ -258,6 +292,12 @@ impl From<AgentEvent> for AgentEventWire {
             }
             AgentEventBody::SessionEnded { reason } => {
                 serde_json::to_value(EndedPayload { reason })
+            }
+            AgentEventBody::FilesRead { paths, tool } => {
+                serde_json::to_value(FilesPayload { paths, tool })
+            }
+            AgentEventBody::ToolUsed { tool, path } => {
+                serde_json::to_value(ToolPayload { tool, path })
             }
         }
         .unwrap_or_default();
@@ -309,7 +349,16 @@ impl AgentEvent {
         let labels = match &self.body {
             AgentEventBody::SessionStarted { source } => vec![source.as_deref()],
             AgentEventBody::SessionEnded { reason } => vec![reason.as_deref()],
-            AgentEventBody::FilesModified { paths, tool } => {
+            AgentEventBody::ToolUsed { tool, path } => {
+                if path.as_deref().is_some_and(|p| {
+                    p.is_empty() || p.chars().count() > MAX_PATH_CHARS || p.contains('\0')
+                }) {
+                    out.push(format!("path must be 1-{MAX_PATH_CHARS} characters"));
+                }
+                vec![Some(tool.as_str())]
+            }
+            AgentEventBody::FilesModified { paths, tool }
+            | AgentEventBody::FilesRead { paths, tool } => {
                 if paths.len() > MAX_EVENT_PATHS {
                     out.push(format!("at most {MAX_EVENT_PATHS} paths per event"));
                 }
@@ -335,6 +384,8 @@ impl AgentEvent {
             AgentEventBody::SessionStarted { .. } => "SESSION_STARTED",
             AgentEventBody::FilesModified { .. } => "FILES_MODIFIED",
             AgentEventBody::SessionEnded { .. } => "SESSION_ENDED",
+            AgentEventBody::FilesRead { .. } => "FILES_READ",
+            AgentEventBody::ToolUsed { .. } => "TOOL_USED",
         }
     }
 }
@@ -424,6 +475,31 @@ mod tests {
             event(serde_json::json!({
                 "schema_version": 1, "event_type": "SESSION_ENDED", "session_id": "a",
                 "client": { "kind": "x" }, "payload": {}, "transcript": "..."
+            }))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn read_and_tool_events() {
+        let e = event(serde_json::json!({
+            "schema_version": 1, "event_type": "FILES_READ", "session_id": "s",
+            "client": { "kind": "claude-code" }, "payload": { "paths": ["/w/a.ts"], "tool": "Read" }
+        }))
+        .unwrap();
+        assert!(e.problems().is_empty());
+        assert_eq!(e.event_type(), "FILES_READ");
+        let e = event(serde_json::json!({
+            "schema_version": 1, "event_type": "TOOL_USED", "session_id": "s",
+            "client": { "kind": "claude-code" }, "payload": { "tool": "Grep", "path": "/w/api" }
+        }))
+        .unwrap();
+        assert_eq!(serde_json::to_value(&e).unwrap()["payload"]["tool"], "Grep");
+        // A search pattern or command text has no field.
+        assert!(
+            event(serde_json::json!({
+                "schema_version": 1, "event_type": "TOOL_USED", "session_id": "s",
+                "client": { "kind": "x" }, "payload": { "tool": "Bash", "command": "cat .env" }
             }))
             .is_err()
         );

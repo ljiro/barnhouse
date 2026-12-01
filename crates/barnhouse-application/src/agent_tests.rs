@@ -390,3 +390,107 @@ fn briefs_list_task_scoped_memories() {
     assert_eq!(brief.memories.len(), 1);
     assert_eq!(brief.memories[0].status, "proposed");
 }
+
+#[test]
+fn ingest_builds_an_activity_timeline() {
+    use barnhouse_domain::activity::ActivityKind;
+
+    use crate::activity::{ActivityService, LocalActivityService};
+    let f = fixture();
+    let t = new_task(&f, "Add pagination", true);
+    let api = f.root.join("api");
+    for (kind, payload) in [
+        (
+            "SESSION_STARTED",
+            serde_json::json!({ "source": "startup" }),
+        ),
+        (
+            "FILES_READ",
+            serde_json::json!({ "tool": "Read", "paths": [
+            api.join("src/users.ts").display().to_string(), "/etc/hosts" ] }),
+        ),
+        (
+            "TOOL_USED",
+            serde_json::json!({ "tool": "Grep", "path": api.join("src").display().to_string() }),
+        ),
+        (
+            "TOOL_USED",
+            serde_json::json!({ "tool": "Grep", "path": api.display().to_string() }),
+        ),
+        ("TOOL_USED", serde_json::json!({ "tool": "Bash" })),
+        (
+            "TOOL_USED",
+            serde_json::json!({ "tool": "Glob", "path": "/Users" }),
+        ),
+        (
+            "FILES_MODIFIED",
+            serde_json::json!({ "tool": "Edit", "paths": ["api:src/users.ts"] }),
+        ),
+        ("SESSION_ENDED", serde_json::json!({ "reason": "logout" })),
+    ] {
+        svc()
+            .ingest(&f.layout, event(kind, "s-9", payload))
+            .unwrap();
+    }
+    let feed = LocalActivityService::new(SqliteStoreProvider)
+        .recent(&f.layout, None, None, 50)
+        .unwrap();
+    let got: Vec<(ActivityKind, Option<String>, Option<String>)> = feed
+        .iter()
+        .rev()
+        .map(|e| (e.entry.kind, e.entry.tool.clone(), e.entry.target.clone()))
+        .collect();
+    let s = |v: &str| Some(v.to_owned());
+    assert_eq!(
+        got,
+        vec![
+            (ActivityKind::SessionStarted, None, None),
+            (
+                ActivityKind::ContextInjected,
+                s("recovery brief"),
+                Some(format!("task {}", &t.id.to_string()[28..]))
+            ),
+            (ActivityKind::FileRead, s("Read"), s("api:src/users.ts")),
+            (ActivityKind::ToolUsed, s("Grep"), s("api:src")),
+            (ActivityKind::ToolUsed, s("Grep"), s("api")),
+            (ActivityKind::ToolUsed, s("Bash"), None),
+            (ActivityKind::ToolUsed, s("Glob"), None),
+            (ActivityKind::FileEdit, s("Edit"), s("api:src/users.ts")),
+            (ActivityKind::SessionEnded, None, None),
+        ]
+    );
+    assert!(
+        feed.iter()
+            .all(|e| e.entry.task_id == Some(t.id) && e.entry.session_id.is_some())
+    );
+    assert!(
+        feed.iter()
+            .all(|e| e.entry.target.as_deref() != Some("/etc/hosts"))
+    );
+    // Live views ask for what is new since the last id they saw.
+    let newest = feed[0].id;
+    assert!(
+        LocalActivityService::new(SqliteStoreProvider)
+            .recent(&f.layout, Some(newest), None, 50)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn old_activity_is_pruned_on_write() {
+    use barnhouse_domain::activity::{ActivityKind, ActivitySource};
+
+    use crate::activity::{ActivityInput, ActivityService, LocalActivityService};
+    let f = fixture();
+    let a = LocalActivityService::new(SqliteStoreProvider);
+    let mut old = ActivityInput::new(ActivitySource::Mcp, ActivityKind::ToolCall, "agent");
+    old.occurred_at = Some(barnhouse_shared::Timestamp::parse("2020-01-01T00:00:00Z").unwrap());
+    a.record(&f.layout, vec![old]).unwrap();
+    // The old entry is pruned as soon as it is written.
+    assert!(a.recent(&f.layout, None, None, 10).unwrap().is_empty());
+    let fresh = ActivityInput::new(ActivitySource::Mcp, ActivityKind::ToolCall, "agent");
+    a.record(&f.layout, vec![fresh]).unwrap();
+    assert_eq!(a.recent(&f.layout, None, None, 10).unwrap().len(), 1);
+    assert!(a.recent(&f.layout, None, None, 0).is_err());
+}
