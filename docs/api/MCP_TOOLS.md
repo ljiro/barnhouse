@@ -51,6 +51,17 @@ negotiated `2025-11-25`), and in a headless Claude Code 2.1.331 session
 (search, checkpoint, memory proposal, recovery). Per-request `2026-07-28` mode is covered by
 Barnhouse's own tests only.
 
+## Activity
+
+Every tool call is added to the workspace's
+[activity timeline](../decisions/0012-agent-activity.md) after it runs: the
+agent name, tool, the main input in one line (query, task description or
+memory title; at most 200 characters, `[withheld]` if credential-shaped), the
+target, the number of results, the context packet handed over, timing and
+whether it failed. Nothing else from arguments or results is kept, and entries
+are deleted after 14 days. Recording never affects the call. Read-only tools
+keep `readOnlyHint: true`: the timeline entry is Barnhouse's own audit record.
+
 ## Tools
 
 Arguments are JSON objects; unknown fields are rejected. The input schemas

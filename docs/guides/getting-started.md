@@ -103,6 +103,10 @@ barnhouse task recover   # latest checkpoint, files changed since, Git drift
   ([guide](../integrations/claude-code.md)). `barnhouse hooks claude-code settings`
   prints the configuration; Barnhouse never edits agent settings itself.
 
+To watch what agents ask for, read, edit and are given while they work, open
+`barnhouse ui` and press `7`, or run `barnhouse activity --follow` in a
+second terminal.
+
 ## Housekeeping
 
 ```sh

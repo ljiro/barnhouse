@@ -11,10 +11,15 @@ independent of the [MCP server](../api/MCP_TOOLS.md); use either or both.
 |---|---|
 | `SessionStart` (startup, resume, clear, compact, fork) | Records the session. If a task is focused, adds its **recovery brief** to the session context: latest checkpoint and next steps, files changed since, how the repositories moved, task memories. At most 9,000 characters (Claude Code caps hook context at 10,000) |
 | `PostToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Records the file path, attributed to the focused task. Paths outside registered repositories are ignored |
+| `PostToolUse` for `Read` | Adds the file path to the [activity timeline](../decisions/0012-agent-activity.md) (never its contents) |
+| `PostToolUse` for `Grep`, `Glob` | Adds the directory searched to the timeline (never the pattern) |
+| `PostToolUse` for `Bash` | Records that a command ran (never the command text) |
 | `SessionEnd` | Marks the session ended |
 
-It never reads prompts, transcripts (`transcript_path`), tool output or file
-contents, and stores none of them. It never blocks Claude Code: the command
+It never reads prompts, transcripts (`transcript_path`), tool output, file
+contents, search patterns or command text, and stores none of them. Watch
+the timeline live in `barnhouse ui` (view `7`) or with
+`barnhouse activity --follow`. It never blocks Claude Code: the command
 always exits 0 and reports problems on stderr.
 
 ## Setup
@@ -39,7 +44,7 @@ always exits 0 and reports problems on stderr.
      "hooks": {
        "SessionStart": [{ "hooks": [{ "type": "command", "command": "/usr/local/bin/barnhouse",
          "args": ["hooks", "claude-code", "run", "--workspace", "/path/to/workspace"], "timeout": 15 }] }],
-       "PostToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
+       "PostToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
        "SessionEnd": [{ "hooks": [{ "…": "same handler", "timeout": 5 }] }]
      }
    }
@@ -60,6 +65,12 @@ Hooks themselves ran in an untrusted folder with `claude -p`.
 If your Claude Code version does not support exec-form `args`, use a single
 `command` string instead, quoting the workspace path:
 `"/usr/local/bin/barnhouse hooks claude-code run --workspace '/path/to/workspace'"`.
+
+**Upgrading from an earlier Barnhouse:** older settings only listen to
+`Write|Edit|MultiEdit|NotebookEdit`. They keep working, but to see reads and
+searches on the activity timeline, re-run `barnhouse hooks claude-code
+settings` and replace the `PostToolUse` matcher with
+`Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash`.
 
 ## Working with it
 

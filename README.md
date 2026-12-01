@@ -24,7 +24,8 @@ your source code.
 > [Claude Code hooks](docs/integrations/claude-code.md) carry work across
 > compaction and new sessions. A terminal dashboard (`barnhouse ui`) and a
 > slash-command shell (`barnhouse shell`) show the workspace, how repositories
-> link to each other, memories awaiting approval and tasks.
+> link to each other, memories awaiting approval, tasks, and a live timeline of
+> what agents ask for, read, edit and are given.
 > See [implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) and the
 > [target architecture](docs/architecture/TARGET_ARCHITECTURE.md).
 
@@ -62,6 +63,7 @@ barnhouse backends
 barnhouse map                  # how repositories depend on each other
 barnhouse ui                   # full-screen dashboard
 barnhouse shell                # slash-command prompt (/help)
+barnhouse activity --follow    # watch agents work: calls, reads, edits, context given
 barnhouse mcp serve            # for agents: MCP over stdio
 barnhouse task create "Add pagination" --repo backend --start
 barnhouse task checkpoint --summary "Route accepts ?page" --next "Add tests"

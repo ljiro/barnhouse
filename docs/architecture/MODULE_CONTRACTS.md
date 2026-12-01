@@ -24,8 +24,8 @@ Rules for every contract:
 | `StoreProvider` | Stable (split outstanding) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
 | `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files, imports, endpoints and HTTP calls — always restricted to current snapshots |
 | `MemoryStore` | Stable | `SqliteStore` | Immutable versions; atomic approve/reject with base-version conflict detection and supersession; filtered FTS search; short-id (suffix) resolution; verification updates |
-| `ContextStore` | Stable | `SqliteStore` | Packets without snippets (refused otherwise), parent links, suffix short ids, feedback with events |
-| `AgentStore` | Stable | `SqliteStore` | Tasks and their repositories, one focused task per workspace, checkpoints (newest first), agent sessions keyed by client and external id, file changes aggregated per session/task/path |
+| `ContextStore` | Stable | `SqliteStore` | Packets without snippets (refused otherwise), parent links, suffix short ids, feedback with events, recent-packet listing |
+| `AgentStore` | Stable | `SqliteStore` | Tasks and their repositories, one focused task per workspace, checkpoints (newest first), agent sessions keyed by client and external id, file changes aggregated per session/task/path; activity entries (insert, prune by age and count, list newest first or after an id) |
 
 `StoreProvider` still opens one store implementing every port. Splitting it
 into per-subsystem providers, so services depend only on what they use, is
@@ -87,6 +87,7 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`, `map` (inferred links between repositories, ADR 0011); routes per repository and capability through `backends`, names the answering backend, surfaces caveats and freshness warnings |
 | `MemoryService` | Stable | `propose`, `update` (new version), `decide` (humans only), `get` (with history), `search` (approved by default), `verify` |
 | `ContextService` | Stable | `compile`, `explain`, `expand`, `feedback` (see ADR 0007); `run_eval` for retrieval evaluation |
+| `ActivityService` | Stable | `record` (bounded, screened, attributed to the focused task, prunes), `recent(after_id, session)`, `packets` (ADR 0012) |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
 | `AgentService` | Stable | `create_task`, `update_task`, `start_task` (focus), `get_task`, `list_tasks`, `checkpoint`, `recover`, `ingest(AgentEvent)`, `sessions` (ADR 0010) |
 

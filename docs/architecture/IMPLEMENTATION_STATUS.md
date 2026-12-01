@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-01 · 367 tests passing.
+Last updated: 2026-12-01 · 379 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript)
 
@@ -72,6 +72,7 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | Tasks, focus, checkpoints with Git state, recovery briefs (`task`, MCP task tools) | Implemented |
 | Agent-agnostic events (`SESSION_STARTED`, `FILES_MODIFIED`, `SESSION_ENDED`; `events ingest`), agent sessions, reported file changes | Implemented ([agent-events.md](../api/agent-events.md)) |
 | Claude Code hooks adapter (SessionStart context, PostToolUse file writes, SessionEnd; fail-open; printed settings) | Implemented against the documented hook format (read 2026-11-30); run live with Claude Code 2.1.331 in headless mode (interactive sessions not yet tested) ([guide](../integrations/claude-code.md)) |
+| Agent activity timeline: MCP tool calls, reads, edits, searches and commands reported by hooks, context given at session start; 14-day retention (`activity`, dashboard view 7, shell `/activity`) | Implemented (ADR 0012); live view exercised in a pseudo-terminal |
 | Task dependencies, per-session focus, other agents' adapters | Not started |
 
 ## Operations and safety
@@ -82,7 +83,7 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
-| Migrations tested against committed real databases (schemas v3–v7, with memories, packets and tasks) | Implemented | `fixtures/databases/` |
+| Migrations tested against committed real databases (schemas v3–v8, with memories, packets, tasks and activity) | Implemented | `fixtures/databases/` |
 | Benchmarks | Not started | — |
 
 ## Roadmap (approved phases)
@@ -97,6 +98,7 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | 6 | Barnhouse MCP server | **Done** |
 | 7 | Sessions, tasks, checkpoints, Claude Code hooks | **Done** |
 | 8 | Workspace map, terminal dashboard and shell | **Done** |
+| 9 | Agent activity timeline (live) | **Done** |
 
 ## Interfaces
 

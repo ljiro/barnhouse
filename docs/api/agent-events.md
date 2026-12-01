@@ -23,6 +23,8 @@ barnhouse events ingest < event.json
 |---|---|---|
 | `SESSION_STARTED` | `source?` | Creates or reactivates the session (keyed by `client.kind` + `session_id`); returns the focused task's recovery brief |
 | `FILES_MODIFIED` | `paths` (1–100), `tool?` | Records each path inside a registered repository (absolute, or `repo:relative/path`); others are ignored and counted |
+| `FILES_READ` | `paths` (1–100), `tool?` | Adds a `file_read` entry to the [activity timeline](../decisions/0012-agent-activity.md) for each path inside a registered repository |
+| `TOOL_USED` | `tool`, `path?` | Adds a `tool_used` entry (e.g. a search or shell command); `path` is the directory searched and is kept only if it is inside a registered repository |
 | `SESSION_ENDED` | `reason?` | Marks the session ended |
 
 Rules:
@@ -36,7 +38,10 @@ Rules:
 - Paths inside `.git`, with `..` segments, or outside every registered
   repository are not recorded.
 - Work is attributed to the task focused at the time (`barnhouse task start`).
+- Every event also adds entries to the activity timeline (`barnhouse activity`),
+  kept for 14 days.
 - Events carry labels and paths only. Never send prompts, transcripts, file
-  contents or credentials; there is no field for them.
+  contents, search patterns, command text or credentials; there is no field
+  for them.
 
 The JSON result (`--json`) is `{event_type, session, recorded, ignored, brief}`.

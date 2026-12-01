@@ -41,6 +41,15 @@ Spec §10 lists the security requirements. Status per requirement:
 | Corrupting the protocol stream | stdout carries only protocol messages (also with `--json`); logs on stderr record tool names and timings, never arguments or results | `refuses_to_start_outside_a_workspace` |
 | Spoofed agent names | Names are labels for attribution, sanitized to `[a-z0-9._-]{1,64}`; they grant nothing | `agent_identity` |
 
+## Agent activity timeline (Phase 9)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Recording secrets, prompts or code | Hooks send paths and tool names only: no file contents, search patterns or command text (no fields for them); MCP entries keep one bounded input line, `[withheld]` when credential-shaped | `reads_searches_and_commands_carry_no_content`, `activity_combines_hooks_and_mcp_calls` (output scanned for the password and file content), `summaries_are_bounded_and_screened` |
+| Recording places outside the workspace | Paths and search directories outside registered repositories are dropped | `ingest_builds_an_activity_timeline` |
+| Unbounded growth | Entries older than 14 days and beyond 50,000 per workspace are deleted on every write | `activity_is_listed_newest_first_and_pruned`, `old_activity_is_pruned_on_write` |
+| Breaking agent calls | Recording happens after the MCP call and failures are only logged; hooks still fail open | `tool_calls_are_recorded_on_the_activity_timeline`, `hooks_fail_open` |
+
 ## Terminal interfaces and workspace map (Phase 8)
 
 | Threat | Mitigation | Tests |
