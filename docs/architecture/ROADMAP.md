@@ -12,7 +12,7 @@ tests before claims.
 | # | Phase | Track | Size | Depends on | Needs a decision |
 |---|---|---|---|---|---|
 | 10 | Measurement baseline | Evidence | S | — | — (**done**: [baseline](../performance/baseline-2026-12-01.md)) |
-| 11 | Retrieval quality | Evidence | M | 10 | — |
+| 11 | Retrieval quality | Evidence | M | 10 | — (**done**: [report](../performance/retrieval-2026-12-01.md)) |
 | 12 | Python and call graphs | Code map | L | — | Reverse the "native scope frozen" decision |
 | 13 | Always-fresh index | Code map | M | — | — |
 | 14 | Edit-time context | Delivery | M | 11, 12, 13 | Opt-in prompt-time context |
@@ -55,7 +55,12 @@ or none.
 Acceptance: a reproducible `scripts/benchmark.sh`; published baseline table;
 no performance claim anywhere without a linked measurement.
 
-### Phase 11 — Retrieval quality
+### Phase 11 — Retrieval quality (done)
+
+Results: [retrieval-2026-12-01.md](../performance/retrieval-2026-12-01.md),
+design: [ADR 0013](../decisions/0013-content-terms-and-ranking.md). Held-out
+MRR 0.226 → 0.401 and recall@10 0.44 → 0.66 (grep 0.369 / 0.632); small
+budgets (2,000 tokens) still trail grep on recall.
 
 Goal: find the right files at least as often as a grep-style search, while
 keeping packets small. The baseline showed MRR 0.225 vs 0.302 and recall@10

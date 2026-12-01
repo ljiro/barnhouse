@@ -7,6 +7,10 @@ Published measurements:
   real commits). Barnhouse currently retrieves the right files **less often**
   than a grep-style baseline; see the report for why.
 
+- [Retrieval quality, Phase 11](retrieval-2026-12-01.md): before and after
+  on the same tasks plus a held-out set; now above the grep baseline on MRR
+  and recall@10 at an 8,000-token budget, still below it on recall at 2,000.
+
 Reproduce with `scripts/benchmark.sh` (raw results in `results/`). No other
 performance claims are made.
 

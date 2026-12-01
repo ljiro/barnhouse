@@ -12,7 +12,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$repo_root/target/benchmark}"
 cache="${BENCH_CACHE:-${TMPDIR:-/tmp}/barnhouse-bench}"
-dataset="$repo_root/fixtures/eval/public-ts.json"
+datasets=(public-ts public-ts-holdout)
 mkdir -p "$out" "$cache/src"
 out="$(cd "$out" && pwd)"
 
@@ -59,8 +59,11 @@ git -C "$cache/src/hono" checkout -q -- src/utils/body.ts
 db_bytes=$(wc -c < "$ws/.barnhouse/state/barnhouse.db" | tr -d ' ')
 
 (cd "$ws" && bh index status --json) > "$out/index-status.json"
-for budget in 2000 8000; do
-  (cd "$ws" && bh eval "$dataset" --budget "$budget" --json) > "$out/eval-$budget.json"
+for name in "${datasets[@]}"; do
+  for budget in 2000 8000; do
+    (cd "$ws" && bh eval "$repo_root/fixtures/eval/$name.json" --budget "$budget" --json) \
+      > "$out/eval-$name-$budget.json"
+  done
 done
 
 python3 -I - "$out" "$cold" "$noop" "$incremental" "$db_bytes" "$BARNHOUSE" "$repo_root" <<'PY'
@@ -74,9 +77,10 @@ repos = [{"id": s["repository_id"], "files": s["current"]["file_count"],
           "symbols": s["current"]["symbol_count"], "commit": s["current"]["commit_sha"]}
          for s in status if s.get("current")]
 evals = {}
-for b in ("2000", "8000"):
-    d = json.load(open(f"{out}/eval-{b}.json"))["data"]
-    evals[b] = {"cases": len(d["cases"]), "barnhouse": d["barnhouse"], "baseline": d["baseline"]}
+for name in ("public-ts", "public-ts-holdout"):
+    for b in ("2000", "8000"):
+        d = json.load(open(f"{out}/eval-{name}-{b}.json"))["data"]
+        evals[f"{name}/{b}"] = {"cases": len(d["cases"]), "barnhouse": d["barnhouse"], "baseline": d["baseline"]}
 result = {
     "barnhouse": run(binary, "--version"),
     "barnhouse_commit": run("git", "-C", root, "rev-parse", "--short", "HEAD"),

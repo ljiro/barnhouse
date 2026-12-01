@@ -27,6 +27,7 @@ Last updated: 2026-12-01 · 379 tests passing.
 | `KnowledgeBackend` interface, capabilities as data, normalized evidence, contract check, backend selection | Implemented |
 | Native backend: TS/JS symbol search and lookup, file search, file-level relative-import trace and impact, coverage gaps | Implemented (`search`, `symbol`, `trace`, `impact`) |
 | Persisted HTTP client calls; trigram FTS5 for symbols and paths | Implemented (migration 0004) |
+| Content search: contentless BM25 index of path, symbol and identifier/comment terms (no text, no string literals) | Implemented (migration 0009, native `text_search`, ADR 0013) |
 | Endpoint ↔ client-call matching | Implemented across repositories (workspace map); calls to routes in the same repository are not linked |
 | codebase-memory-mcp adapter (optional, read-only): symbol search and lookup, working-tree snippets, call-graph trace and impact, freshness; root-directory bindings; version gate | Implemented against fixtures constructed from CBM 0.12.1 source and fake executables; **not yet run against a real installation** (`docs/integrations/codebase-memory.md`) |
 | Per-repository routing across backends with fall-through to native; `backends` command; `eval --backends` | Implemented |
@@ -54,7 +55,8 @@ Last updated: 2026-12-01 · 379 tests passing.
 | Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented |
 | Live, scoped, freshness-checked snippets | Implemented (native and codebase-memory `snippet` capability) |
 | Explain, expand, feedback; packets stored without source text | Implemented |
-| Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline published](../performance/baseline-2026-12-01.md): below the grep baseline on recall and MRR, with much smaller packets |
+| Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000 |
+| Ranking with content matches, repository affinity and test down-weighting, each shown as a reason | Implemented (ADR 0013) |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
 ## E. Change Intelligence — partial
@@ -100,8 +102,9 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | 8 | Workspace map, terminal dashboard and shell | **Done** |
 | 9 | Agent activity timeline (live) | **Done** |
 | 10 | Measurement baseline | **Done** |
+| 11 | Retrieval quality | **Done** |
 
-Proposed next phases (11–21, none approved yet): [ROADMAP.md](ROADMAP.md).
+Proposed next phases (12–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 
 ## Interfaces
 

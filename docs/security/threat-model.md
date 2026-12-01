@@ -41,6 +41,14 @@ Spec §10 lists the security requirements. Status per requirement:
 | Corrupting the protocol stream | stdout carries only protocol messages (also with `--json`); logs on stderr record tool names and timings, never arguments or results | `refuses_to_start_outside_a_workspace` |
 | Spoofed agent names | Names are labels for attribution, sanitized to `[a-z0-9._-]{1,64}`; they grant nothing | `agent_identity` |
 
+## Content terms index (Phase 11)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Storing source code | Contentless FTS5: terms and positions only, never text; snippets are still read from disk | `content_search_ranks_files_by_their_terms` |
+| Indexing secrets | Only identifiers and comments (never string literals); long digit-heavy tokens dropped; secret files are never read | `search_terms_come_from_identifiers_and_comments_only`, `random_looking_tokens_are_dropped`, `text_search_ranks_files_by_content_terms` |
+| Unbounded index growth | 20,000 terms per file; rows deleted with their file version | — |
+
 ## Agent activity timeline (Phase 9)
 
 | Threat | Mitigation | Tests |

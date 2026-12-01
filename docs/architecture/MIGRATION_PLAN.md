@@ -4,7 +4,7 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 8)
+### Current schema (version 9)
 
 | Migration | Tables |
 |---|---|
@@ -16,6 +16,7 @@ How existing workspaces move to the target architecture without data loss.
 | 0006 context | `context_packets`, `context_feedback` |
 | 0007 agent work | `tasks`, `task_repositories`, `task_focus`, `agent_sessions`, `checkpoints`, `file_changes` |
 | 0008 activity | `activity` (agent activity timeline; pruned after 14 days and beyond 50,000 entries) |
+| 0009 content terms | `file_terms_fts` (contentless FTS5; filled by the next index run after the parser-version bump) |
 
 Every migration was additive. The schema as of version 3 is assessed in
 [ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).

@@ -86,7 +86,8 @@ surface stabilizes.
 The native index remains the zero-dependency baseline and is not removed. Its
 scope is limited to what offline context compilation needs: TS/JS extraction
 (existing), persistence of already-extracted heritage and HTTP calls, minimal
-FTS5 symbol/path search and relative-import resolution. Additional languages,
+FTS5 symbol/path search, a contentless content-terms index used for ranking
+(ADR 0013) and relative-import resolution. Additional languages,
 call graphs, type resolution, infrastructure graphs, semantic search and visual
 exploration are obtained from external backends rather than rebuilt.
 

@@ -6,7 +6,9 @@ prefix and PR number removed), and the relevant files are the source files it
 changed that still exist at the pinned commit. Releases, merges, docs, CI,
 dependency and test-only commits are skipped.
 
-Usage: python3 -I scripts/generate-eval-dataset.py <repo-id>=<path>[@<commit>] ... [--per-repo N]
+Usage: python3 -I scripts/generate-eval-dataset.py <repo-id>=<path>[@<commit>] ... [--per-repo N] [--skip N]
+(--skip N ignores the N most recent qualifying commits per repository, e.g. to
+build a held-out set that does not overlap a first one.)
 Writes the dataset JSON (barnhouse eval format, version 1) to stdout.
 Labels are evaluated at the pinned commit, after the change, so they measure
 how well files can be found for a described change, not prediction of a
@@ -47,7 +49,7 @@ def task_text(subject):
     return PR.sub("", text).strip()
 
 
-def cases(repo_id, path, commit, per_repo):
+def cases(repo_id, path, commit, per_repo, skip=0):
     existing = set(git(path, "ls-files", "--", ".").splitlines()) if commit is None else set(
         git(path, "ls-tree", "-r", "--name-only", commit).splitlines()
     )
@@ -56,6 +58,7 @@ def cases(repo_id, path, commit, per_repo):
         "--format=%x01%H%x00%s", "--name-only",
     )
     out = []
+    skipped = 0
     for block in log.split("\x01")[1:]:
         head, _, names = block.partition("\n")
         sha, _, subject = head.partition("\x00")
@@ -67,6 +70,9 @@ def cases(repo_id, path, commit, per_repo):
             continue
         task = task_text(subject)
         if len(task.split()) < 4:
+            continue
+        if skipped < skip:
+            skipped += 1
             continue
         out.append({
             "id": f"{repo_id}-{sha[:8]}",
@@ -81,11 +87,14 @@ def cases(repo_id, path, commit, per_repo):
 
 def main(argv):
     per_repo = 20
+    skip = 0
     specs = []
     it = iter(argv)
     for a in it:
         if a == "--per-repo":
             per_repo = int(next(it))
+        elif a == "--skip":
+            skip = int(next(it))
         else:
             specs.append(a)
     if not specs:
@@ -94,7 +103,7 @@ def main(argv):
     for spec in specs:
         repo_id, _, rest = spec.partition("=")
         path, _, commit = rest.partition("@")
-        all_cases.extend(cases(repo_id, path, commit or None, per_repo))
+        all_cases.extend(cases(repo_id, path, commit or None, per_repo, skip))
     json.dump({"version": 1, "cases": all_cases}, sys.stdout, indent=2)
     sys.stdout.write("\n")
 

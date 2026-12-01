@@ -1,0 +1,2828 @@
+{
+  "data": {
+    "backend_order": [
+      "native"
+    ],
+    "backends_used": [
+      "native"
+    ],
+    "barnhouse": {
+      "duplicate_rate": 0.0,
+      "mean_estimated_tokens": 4922.25,
+      "mean_latency_ms": 60.59556521666666,
+      "mrr": 0.3851588438215472,
+      "precision_at_5": 0.15000000000000005,
+      "recall_at_10": 0.7027777777777775
+    },
+    "baseline": {
+      "duplicate_rate": 0.0,
+      "mean_estimated_tokens": 109101.68333333333,
+      "mean_latency_ms": 80.37207906666666,
+      "mrr": 0.3019568558830896,
+      "precision_at_5": 0.13000000000000006,
+      "recall_at_10": 0.6333333333333334
+    },
+    "cases": [
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4654,
+          "latency_ms": 69.695667,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/error-construction-breakdown.ts",
+            "zod:packages/zod/src/v4/core/parse.ts",
+            "zod:packages/zod/src/v4/core/zsf.ts",
+            "zod:packages/zod/src/v4/core/core.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "hono:src/request.ts",
+            "hono:src/router/reg-exp-router/router.ts",
+            "hono:src/utils/body.ts",
+            "hono:src/context.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1111111111111111
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 71295,
+          "latency_ms": 85.65858399999999,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:src/utils/body.test.ts",
+            "ky:source/core/constants.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:test/retry.ts",
+            "hono:src/request.ts",
+            "hono:src/utils/body.ts",
+            "ky:source/core/Ky.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "ky:readme.md",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.16666666666666666
+        },
+        "id": "hono-a325a491",
+        "relevant": [
+          "hono:src/utils/body.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5302,
+          "latency_ms": 61.466042,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:src/client/types.ts",
+            "hono:src/helper/accepts/accepts.ts",
+            "hono:src/helper/websocket/index.ts",
+            "hono:src/hono-base.ts",
+            "hono:src/jsx/dom/server.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/middleware/body-limit/index.ts",
+            "hono:src/utils/stream.ts",
+            "hono:adapters/lambda-edge/src/handler.ts",
+            "hono:src/helper/streaming/sse.ts"
+          ],
+          "recall_at_10": 0.3333333333333333,
+          "reciprocal_rank": 0.1
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 147163,
+          "latency_ms": 75.546291,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:test/retry.ts",
+            "ky:test/main.ts",
+            "ky:readme.md",
+            "ky:source/core/Ky.ts",
+            "hono:src/jsx/components.test.tsx",
+            "hono:src/jsx/index.test.tsx",
+            "hono:src/helper/streaming/sse.test.tsx",
+            "hono:src/jsx/streaming.test.tsx",
+            "hono:src/jsx/components.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.06666666666666667
+        },
+        "id": "hono-d867b9de",
+        "relevant": [
+          "hono:src/helper/streaming/sse.ts",
+          "hono:src/helper/streaming/stream.ts",
+          "hono:src/helper/streaming/text.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3927,
+          "latency_ms": 54.020125,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:source/utils/body.ts",
+            "ky:source/core/constants.ts",
+            "ky:source/types/options.ts",
+            "ky:source/core/Ky.ts",
+            "hono:benchmarks/fetch/summarize.mts",
+            "hono:src/helper/streaming/sse.ts",
+            "ky:source/index.ts",
+            "hono:src/utils/types.ts",
+            "zod:packages/bench/memory/compiled-slope.ts",
+            "zod:packages/bench/memory/indent-leak.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.16666666666666666
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 121445,
+          "latency_ms": 75.438083,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:test/retry.ts",
+            "ky:readme.md",
+            "ky:source/core/Ky.ts",
+            "hono:src/helper/streaming/sse.test.tsx",
+            "ky:test/fetch.ts",
+            "ky:source/types/options.ts",
+            "ky:test/main.ts",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "zod:packages/zod/src/v4/core/compile.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.023255813953488372
+        },
+        "id": "hono-79f23af6",
+        "relevant": [
+          "hono:src/helper/streaming/sse.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4770,
+          "latency_ms": 63.112291,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/jsx/base.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/jsx/hooks/index.ts",
+            "hono:src/context.ts",
+            "hono:src/jsx/children.ts",
+            "hono:src/jsx/constants.ts",
+            "hono:src/jsx/dom/render.ts",
+            "hono:src/jsx/streaming.ts",
+            "hono:src/utils/types.ts",
+            "zod:packages/bench/memory/dict-mode.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 135581,
+          "latency_ms": 74.183833,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/docs-v3/home.md",
+            "ky:test/main.ts",
+            "hono:src/jsx/index.test.tsx",
+            "ky:test/hooks.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:pnpm-lock.yaml",
+            "ky:test/retry.ts",
+            "hono:src/hono.test.ts",
+            "hono:src/jsx/base.test.tsx"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.05555555555555555
+        },
+        "id": "hono-a4b4e934",
+        "relevant": [
+          "hono:src/jsx/base.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4532,
+          "latency_ms": 66.52158299999999,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/checks.ts",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "hono:benchmarks/routers/src/express.mts",
+            "hono:src/helper/ssg/ssg.ts",
+            "zod:packages/zod/src/v4/core/regexes.ts",
+            "hono:benchmarks/routers/src/find-my-way.mts",
+            "hono:src/jsx/intrinsic-elements.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.09090909090909091
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 90525,
+          "latency_ms": 84.94579200000001,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/util.ts",
+            "hono:src/utils/mime.test.ts",
+            "ky:test/merge.ts",
+            "ky:test/hooks.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "ky:test/retry.ts",
+            "ky:source/core/Ky.ts",
+            "zod:packages/zod/src/v4/classic/tests/from-json-schema.test.ts",
+            "ky:readme.md"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.02127659574468085
+        },
+        "id": "hono-979ebdfd",
+        "relevant": [
+          "hono:src/utils/mime.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6139,
+          "latency_ms": 62.884625,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/middleware/basic-auth/index.ts",
+            "hono:src/utils/basic-auth.ts",
+            "hono:src/helper/css/common.ts",
+            "hono:src/helper/ssg/ssg.ts",
+            "hono:adapters/aws-lambda/src/types.ts",
+            "hono:src/client/types.ts",
+            "zod:packages/bench/compile-wrapper-cost.ts",
+            "zod:packages/bench/typia-case/src/index.ts",
+            "zod:scripts/fail-on-console.ts",
+            "hono:src/adapter/aws-lambda/types.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 63861,
+          "latency_ms": 79.99050000000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/zod/src/v4/classic/tests/template-literal.test.ts",
+            "hono:src/middleware/basic-auth/index.test.ts",
+            "hono:src/middleware/basic-auth/index.ts",
+            "hono:adapters/lambda-edge/test/index.test.ts",
+            "hono:runtime-tests/fastly/index.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/string.test.ts",
+            "hono:adapters/aws-lambda/test/index.test.ts",
+            "zod:packages/docs/content/blog/zod-4-6.mdx"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "id": "hono-dd30c11e",
+        "relevant": [
+          "hono:src/middleware/basic-auth/index.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6693,
+          "latency_ms": 63.256042,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/compile-codec-direction.ts",
+            "zod:packages/docs/components/inkeep-bubble.tsx",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:scripts/compile-fuzz.ts",
+            "zod:packages/docs/components/inkeep-search.tsx",
+            "zod:packages/zod/src/v3/helpers/parseUtil.ts",
+            "zod:packages/zod/src/v4/classic/in-out.ts",
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/zod/src/v4/core/core.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.045454545454545456
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 123714,
+          "latency_ms": 77.153333,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:wiki/compile.md",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/treeshake/default-locale.test.ts",
+            "ky:readme.md"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.025
+        },
+        "id": "hono-5704c751",
+        "relevant": [
+          "hono:src/utils/mount.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3939,
+          "latency_ms": 55.647957999999996,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:src/helper/accepts/accepts.ts",
+            "hono:src/middleware/compress/index.ts",
+            "hono:src/utils/jwt/index.ts",
+            "hono:src/utils/jwt/jws.ts",
+            "hono:src/utils/accept.ts",
+            "hono:src/utils/jwt/jwa.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/middleware/serve-static/index.ts",
+            "hono:src/utils/headers.ts",
+            "hono:src/utils/jwt/jwt.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 70845,
+          "latency_ms": 72.85133300000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/utils/jwt/jwt.ts",
+            "zod:packages/zod/src/v4/classic/tests/string.test.ts",
+            "hono:src/utils/jwt/jwt.test.ts",
+            "zod:packages/zod/src/v3/tests/string.test.ts",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "hono:src/middleware/jwt/index.test.ts",
+            "hono:src/jsx/dom/intrinsic-element/components.test.tsx",
+            "hono:src/utils/headers.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "hono-c59d3dda",
+        "relevant": [
+          "hono:src/utils/jwt/jwt.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4535,
+          "latency_ms": 60.160125,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:src/utils/mount.ts",
+            "hono:adapters/aws-lambda/src/types.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/middleware/trailing-slash/index.ts",
+            "hono:src/adapter/aws-lambda/types.ts",
+            "hono:perf-measures/type-check/client.ts",
+            "hono:src/utils/mime.ts",
+            "hono:benchmarks/http-server/benchmark.ts",
+            "hono:src/client/types.ts",
+            "hono:src/hono-base.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.04
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 121245,
+          "latency_ms": 87.76337500000001,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:readme.md",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "hono:src/client/utils.test.ts",
+            "hono:src/hono.test.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/docs/content/api.mdx",
+            "zod:pnpm-lock.yaml",
+            "ky:source/types/options.ts",
+            "hono:src/hono-base.ts",
+            "zod:packages/docs/content/v4/changelog.mdx"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.023255813953488372
+        },
+        "id": "hono-7d3fc310",
+        "relevant": [
+          "hono:src/client/utils.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2792,
+          "latency_ms": 56.931625,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:adapters/aws-lambda/src/types.ts",
+            "hono:src/client/types.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/adapter/aws-lambda/types.ts",
+            "hono:src/request.ts",
+            "hono:perf-measures/type-check/client.ts",
+            "hono:src/helper/dev/index.ts",
+            "hono:src/client/client.ts",
+            "hono:src/types.ts",
+            "hono:adapters/aws-lambda/src/handler.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.05
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 85315,
+          "latency_ms": 70.98829099999999,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:src/client/client.test.ts",
+            "hono:src/hono.test.ts",
+            "hono:src/types.test.ts",
+            "hono:src/client/utils.test.ts",
+            "hono:src/client/types.ts",
+            "hono:adapters/aws-lambda/src/handler.test.ts",
+            "hono:src/adapter/aws-lambda/handler.test.ts",
+            "hono:src/client/types.test.ts",
+            "hono:src/helper/ssg/ssg.ts",
+            "hono:adapters/lambda-edge/test/index.test.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.02040816326530612
+        },
+        "id": "hono-accfec97",
+        "relevant": [
+          "hono:src/client/utils.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4244,
+          "latency_ms": 60.302665999999995,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:adapters/aws-lambda/src/types.ts",
+            "hono:src/context.ts",
+            "hono:src/request.ts",
+            "hono:src/utils/basic-auth.ts",
+            "hono:src/adapter/aws-lambda/types.ts",
+            "hono:adapters/lambda-edge/src/handler.ts",
+            "hono:src/adapter/lambda-edge/handler.ts",
+            "hono:src/client/types.ts",
+            "hono:src/utils/jwt/utf8.ts",
+            "hono:src/router/reg-exp-router/trie.ts"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.16666666666666666
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 20820,
+          "latency_ms": 82.37091600000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:adapters/lambda-edge/src/handler.test.ts",
+            "hono:src/adapter/lambda-edge/handler.test.ts",
+            "hono:adapters/aws-lambda/src/handler.test.ts",
+            "hono:src/adapter/aws-lambda/handler.test.ts",
+            "hono:src/adapter/lambda-edge/handler.ts",
+            "hono:adapters/lambda-edge/src/handler.ts",
+            "zod:pnpm-lock.yaml",
+            "hono:src/adapter/aws-lambda/handler.ts",
+            "hono:adapters/aws-lambda/src/handler.ts",
+            "zod:packages/zod/src/v4/core/compile.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "id": "hono-64d4cd22",
+        "relevant": [
+          "hono:adapters/aws-lambda/src/handler.ts",
+          "hono:adapters/lambda-edge/src/handler.ts",
+          "hono:src/adapter/aws-lambda/handler.ts",
+          "hono:src/adapter/lambda-edge/handler.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5898,
+          "latency_ms": 67.064,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/docs/components/heading.tsx",
+            "zod:packages/docs/components/inkeep-bubble.tsx",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/checks.ts",
+            "zod:packages/bench/compile-vs-arktype.ts",
+            "zod:packages/docs/components/inkeep-search.tsx",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/standard-schema.ts",
+            "zod:packages/zod/src/v3/standard-schema.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.08333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 177701,
+          "latency_ms": 84.855,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/util.ts",
+            "hono:src/context.ts",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:pnpm-lock.yaml",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/docs-v3/home.md",
+            "ky:readme.md",
+            "zod:packages/docs/content/api.mdx"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.016666666666666666
+        },
+        "id": "hono-01b43fbb",
+        "relevant": [
+          "hono:src/utils/types.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4427,
+          "latency_ms": 58.222958,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/jsx/base.ts",
+            "hono:src/jsx/context.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:adapters/aws-lambda/src/types.ts",
+            "hono:src/adapter/aws-lambda/types.ts",
+            "hono:src/jsx/jsx-runtime.ts",
+            "hono:src/jsx/dom/context.ts",
+            "hono:src/jsx/constants.ts",
+            "hono:src/jsx/dom/jsx-runtime.ts",
+            "hono:src/jsx/jsx-dev-runtime.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 62997,
+          "latency_ms": 71.802667,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/jsx/index.test.tsx",
+            "hono:src/jsx/context-isolation.test.ts",
+            "hono:src/jsx/context.ts",
+            "hono:src/jsx/streaming.test.tsx",
+            "hono:src/jsx/dom/index.test.tsx",
+            "zod:pnpm-lock.yaml",
+            "hono:src/jsx/dom/context.test.tsx",
+            "hono:src/jsx/streaming.ts",
+            "hono:src/client/client.test.ts",
+            "hono:src/helper/streaming/sse.test.tsx"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "hono-24f5adac",
+        "relevant": [
+          "hono:src/jsx/context.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5375,
+          "latency_ms": 60.365583,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/jsx/base.ts",
+            "hono:src/jsx/dom/hooks/index.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/jsx/constants.ts",
+            "hono:src/jsx/dom/index.ts",
+            "hono:vite.config.ts",
+            "hono:src/jsx/index.ts",
+            "hono:src/helper/websocket/index.ts",
+            "hono:src/jsx/dom/jsx-runtime.ts",
+            "hono:.github/actions/perf-measures/action.yml"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 47545,
+          "latency_ms": 80.09545899999999,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/jsx/dom/index.test.tsx",
+            "hono:src/jsx/dom/hooks/index.test.tsx",
+            "hono:src/jsx/dom/hooks/index.ts",
+            "hono:src/jsx/dom/intrinsic-element/components.test.tsx",
+            "hono:src/jsx/dom/index.ts",
+            "hono:src/jsx/index.test.tsx",
+            "hono:src/jsx/index.ts",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:pnpm-lock.yaml",
+            "hono:src/jsx/hooks/index.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "hono-e86bdaf4",
+        "relevant": [
+          "hono:src/jsx/dom/hooks/index.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6388,
+          "latency_ms": 65.760792,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/docs/components/heading.tsx",
+            "zod:packages/docs/components/inkeep-bubble.tsx",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/bench/compile-vs-arktype.ts",
+            "zod:packages/docs/components/inkeep-search.tsx",
+            "zod:packages/zod/src/v4/core/standard-schema.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v3/standard-schema.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "hono:src/utils/types.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 112434,
+          "latency_ms": 88.248708,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/docs-v3/home.md",
+            "hono:src/utils/types.test.ts",
+            "ky:test/retry.ts",
+            "zod:packages/docs/content/api.mdx",
+            "ky:source/core/Ky.ts",
+            "ky:test/http-error.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07692307692307693
+        },
+        "id": "hono-75ff8e3e",
+        "relevant": [
+          "hono:src/utils/types.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4906,
+          "latency_ms": 58.039042,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:adapters/bun/src/websocket.ts",
+            "hono:src/helper/websocket/index.ts",
+            "hono:src/adapter/bun/websocket.ts",
+            "hono:src/jsx/constants.ts",
+            "hono:src/jsx/dom/css.ts",
+            "hono:src/helper/css/index.ts",
+            "hono:src/jsx/base.ts",
+            "hono:src/jsx/dom/index.ts",
+            "hono:adapters/cloudflare-workers/src/websocket.ts",
+            "hono:src/helper/ssg/ssg.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 222518,
+          "latency_ms": 73.98837499999999,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:src/helper/websocket/index.test.ts",
+            "hono:package.json",
+            "zod:pnpm-lock.yaml",
+            "hono:pnpm-lock.yaml",
+            "zod:packages/docs-v3/home.md",
+            "hono:src/client/client.test.ts",
+            "hono:jsr.json",
+            "hono:src/helper/websocket/index.ts",
+            "ky:test/retry.ts",
+            "ky:test/main.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.125
+        },
+        "id": "hono-a8ae5b1d",
+        "relevant": [
+          "hono:src/helper/websocket/index.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3902,
+          "latency_ms": 61.619958000000004,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/helper/accepts/accepts.ts",
+            "hono:src/middleware/timing/timing.ts",
+            "hono:src/utils/cookie.ts",
+            "hono:src/helper/cookie/index.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/utils/accept.ts",
+            "hono:src/client/types.ts",
+            "hono:src/utils/headers.ts",
+            "hono:src/middleware/jwk/jwk.ts",
+            "zod:packages/bench/typia-case/src/index.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 60598,
+          "latency_ms": 77.807,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/utils/cookie.test.ts",
+            "hono:src/utils/cookie.ts",
+            "hono:src/middleware/jwk/index.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/string.test.ts",
+            "zod:packages/docs/content/api.mdx",
+            "hono:adapters/aws-lambda/src/handler.ts",
+            "hono:src/adapter/aws-lambda/handler.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "hono:src/jsx/index.test.tsx",
+            "hono:src/middleware/cache/index.test.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "hono-fd7a3305",
+        "relevant": [
+          "hono:src/utils/cookie.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5143,
+          "latency_ms": 58.906542,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/helper/websocket/index.ts",
+            "hono:src/client/types.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/middleware/bearer-auth/index.ts",
+            "hono:src/middleware/compress/index.ts",
+            "hono:adapters/bun/src/websocket.ts",
+            "hono:src/context.ts",
+            "hono:src/adapter/bun/websocket.ts",
+            "ky:source/types/hooks.ts",
+            "hono:src/middleware/secure-headers/secure-headers.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 46722,
+          "latency_ms": 81.371042,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:src/middleware/compress/index.test.ts",
+            "ky:readme.md",
+            "ky:test/response-size.ts",
+            "ky:source/types/options.ts",
+            "ky:test/stream.ts",
+            "hono:src/middleware/serve-static/index.test.ts",
+            "ky:test/hooks.ts",
+            "ky:test/headers.ts",
+            "ky:test/main.ts",
+            "ky:test/retry.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.047619047619047616
+        },
+        "id": "hono-95431d13",
+        "relevant": [
+          "hono:src/middleware/compress/index.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4743,
+          "latency_ms": 59.38375,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "hono:adapters/aws-lambda/src/types.ts",
+            "ky:source/types/hooks.ts",
+            "hono:src/adapter/aws-lambda/types.ts",
+            "zod:packages/docs/components/inkeep-bubble.tsx",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/core.ts",
+            "ky:source/utils/body.ts",
+            "hono:adapters/lambda-edge/src/handler.ts",
+            "hono:perf-measures/type-check/client.ts",
+            "hono:src/helper/websocket/index.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.02127659574468085
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 116851,
+          "latency_ms": 82.068167,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:test/retry.ts",
+            "ky:readme.md",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/docs/content/api.mdx",
+            "ky:source/core/Ky.ts",
+            "ky:test/main.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:source/utils/merge.ts",
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/docs/content/v4/changelog.mdx"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.003134796238244514
+        },
+        "id": "hono-a46d6025",
+        "relevant": [
+          "hono:src/client/utils.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4396,
+          "latency_ms": 62.83683299999999,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/middleware/bearer-auth/index.ts",
+            "hono:src/middleware/jwt/jwt.ts",
+            "hono:src/utils/jwt/index.ts",
+            "hono:src/utils/jwt/jwt.ts",
+            "hono:src/context.ts",
+            "hono:src/helper/accepts/accepts.ts",
+            "hono:src/request.ts",
+            "hono:src/middleware/jwk/jwk.ts",
+            "hono:src/utils/jwt/types.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 32663,
+          "latency_ms": 76.19429099999999,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "hono:src/utils/jwt/jwt.test.ts",
+            "hono:src/middleware/jwk/index.test.ts",
+            "hono:src/utils/jwt/jwt.ts",
+            "hono:src/middleware/jwt/jwt.ts",
+            "hono:src/middleware/jwk/jwk.ts",
+            "hono:src/utils/jwt/types.ts",
+            "hono:pnpm-lock.yaml",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "ky:test/hooks.ts",
+            "hono:src/client/client.test.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "hono-9995a384",
+        "relevant": [
+          "hono:src/utils/jwt/jwt.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4675,
+          "latency_ms": 56.950374999999994,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/errors.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/parse.ts",
+            "zod:packages/zod/src/v4/core/core.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/classic/parse.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 96806,
+          "latency_ms": 72.019167,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/docs/content/blog/zod-4-6.mdx",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:wiki/compile.md",
+            "zod:packages/docs/content/api.mdx",
+            "ky:test/main.ts",
+            "zod:packages/docs-v3/home.md",
+            "ky:test/retry.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07142857142857142
+        },
+        "id": "zod-d40c3299",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/memoizer.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4481,
+          "latency_ms": 61.994,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/compile-matrix.ts",
+            "zod:packages/bench/memory/indent-leak.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v3/standard-schema.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/standard-schema.ts",
+            "zod:packages/bench/discriminated-union.ts",
+            "zod:packages/bench/jit-union.ts",
+            "zod:packages/bench/memory/throughput.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.08333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 91793,
+          "latency_ms": 82.14954200000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/classic/tests/union.test.ts",
+            "zod:.claude/skills/triage/SKILL.md",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "zod:packages/zod/src/v4/core/util.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "zod-43f0ef43",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/schemas.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4687,
+          "latency_ms": 57.898125,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/parse.ts",
+            "zod:scripts/compile-fuzz.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/errors.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/bench/memory/throughput.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/mini/tests/cyclic-data.test.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 134666,
+          "latency_ms": 81.007792,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:test/hooks.ts",
+            "ky:test/retry.ts",
+            "zod:packages/zod/src/v4/classic/tests/from-json-schema.test.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "ky:readme.md",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1111111111111111
+        },
+        "id": "zod-5c2b41f2",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/memoizer.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4244,
+          "latency_ms": 58.713042,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/compile-codec-direction.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/bench/compile-vs-arktype.ts",
+            "zod:packages/docs/next.config.mjs",
+            "zod:scripts/triage-signal.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 97670,
+          "latency_ms": 84.451583,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/docs-v3/README_ZH.md",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/docs-v3/MIGRATION.md",
+            "ky:test/hooks.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1
+        },
+        "id": "zod-2a343ed2",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/schemas.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4741,
+          "latency_ms": 62.365792000000006,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/memory/snapshot.ts",
+            "zod:packages/tsc/bench/lots-of-objects.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:scripts/triage-signal.ts",
+            "zod:packages/bench/compile-codec-direction.ts",
+            "zod:packages/bench/memory/retainers.ts",
+            "zod:packages/zod/src/v3/standard-schema.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/zod/src/v4/core/standard-schema.ts",
+            "zod:packages/docs/components/inkeep-search.tsx"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.06666666666666667
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 70894,
+          "latency_ms": 86.68675,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:scripts/triage-signal.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "ky:readme.md",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/docs/content/blog/zod-4-5.mdx"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.25
+        },
+        "id": "zod-41e286c2",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/memoizer.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5096,
+          "latency_ms": 63.164874999999995,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/error-construction-breakdown.ts",
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/zod/src/v4/core/doc.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:scripts/compile-fuzz.ts",
+            "zod:packages/bench/memory/snapshot.ts",
+            "zod:packages/zod/src/v3/types.ts"
+          ],
+          "recall_at_10": 0.25,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 127878,
+          "latency_ms": 77.59,
+          "precision_at_5": 0.6,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/record.test.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/object.test.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/docs/content/api.mdx"
+          ],
+          "recall_at_10": 0.75,
+          "reciprocal_rank": 0.5
+        },
+        "id": "zod-90bf57b8",
+        "relevant": [
+          "zod:packages/zod/src/v3/helpers/parseUtil.ts",
+          "zod:packages/zod/src/v4/core/compile.ts",
+          "zod:packages/zod/src/v4/core/schemas.ts",
+          "zod:packages/zod/src/v4/core/util.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4453,
+          "latency_ms": 62.394208,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:scripts/compile-fuzz.ts",
+            "zod:packages/bench/compile-base64-inline-vs-hoist.ts",
+            "zod:packages/bench/compile-matrix.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/bench/compile-codec-direction.ts",
+            "zod:packages/bench/compile-vs-arktype.ts",
+            "zod:packages/bench/validate-vs-safeparse.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/zsf.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07692307692307693
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 64059,
+          "latency_ms": 78.326375,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "zod:wiki/compile.md",
+            "zod:packages/zod/src/v4/classic/tests/validate.test.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/bench/compile-vs-arktype.ts",
+            "zod:packages/docs/content/compile.mdx",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:packages/docs/content/blog/zod-4-6.mdx"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "zod-c5ce5f60",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/compile.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4722,
+          "latency_ms": 63.881040999999996,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/zod/src/v4/core/json-schema.ts",
+            "zod:packages/bench/compile.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/bench/compile-startswith.ts",
+            "zod:packages/bench/libs.ts",
+            "hono:src/jsx/base.ts",
+            "hono:src/jsx/dom/render.ts",
+            "hono:src/jsx/types.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 81947,
+          "latency_ms": 83.825333,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/from-json-schema.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:.claude/skills/triage/SKILL.md",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/docs/content/json-schema.mdx"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.25
+        },
+        "id": "zod-00f532f1",
+        "relevant": [
+          "zod:packages/zod/src/v4/classic/from-json-schema.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4478,
+          "latency_ms": 65.89087500000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/bench/compile-codec-direction.ts",
+            "zod:packages/zod/src/v3/benchmarks/primitives.ts",
+            "zod:packages/zod/src/v4/classic/in-out.ts",
+            "zod:packages/zod/src/v4/core/core.ts",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:scripts/check-comments.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 105448,
+          "latency_ms": 78.963083,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/docs-v3/README_KO.md",
+            "zod:packages/zod/src/v4/classic/tests/from-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/docs-v3/README_ZH.md",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "zod:packages/zod/src/v4/mini/tests/index.test.ts"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.5
+        },
+        "id": "zod-1e099241",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+          "zod:packages/zod/src/v4/core/to-json-schema.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4148,
+          "latency_ms": 75.910375,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/checks.ts",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v3/helpers/util.ts",
+            "zod:packages/zod/src/v4/core/json-schema.ts",
+            "zod:packages/bench/compile.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.25
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 157744,
+          "latency_ms": 104.404,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/classic/tests/string.test.ts",
+            "zod:packages/docs/content/v4/index.mdx",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/zod/src/v3/types.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1111111111111111
+        },
+        "id": "zod-fef16cba",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/json-schema-processors.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3019,
+          "latency_ms": 56.356542000000005,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/registries.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:scripts/update-iso-4217.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v3/locales/en.ts",
+            "zod:packages/zod/src/v4/core/regexes.ts",
+            "zod:packages/zod/src/v3/tests/Mocker.ts",
+            "zod:packages/zod/src/v4/core/tests/locales/parity.test.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 115496,
+          "latency_ms": 70.821166,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/docs/content/v4/index.mdx",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/docs-v3/home.md",
+            "ky:readme.md",
+            "zod:packages/docs-v3/CHANGELOG.md",
+            "zod:packages/zod/src/v4/classic/tests/discriminated-unions.test.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/compile.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.005050505050505051
+        },
+        "id": "zod-4fb18a3e",
+        "relevant": [
+          "zod:packages/zod/src/v4/locales/hy.ts",
+          "zod:packages/zod/src/v4/locales/lt.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4909,
+          "latency_ms": 65.49933300000001,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/compile-base64-inline-vs-hoist.ts",
+            "zod:packages/integration/fixtures/internal-types/cjs-test.cts",
+            "zod:packages/zod/src/v3/benchmarks/object.ts",
+            "zod:packages/zod/src/v4/core/json-schema-generator.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/bench/validate-abort-sweep.ts",
+            "zod:packages/integration/fixtures/internal-types/index.ts",
+            "zod:packages/zod/src/v3/benchmarks/string.ts",
+            "zod:packages/zod/src/v4/core/json-schema.ts",
+            "zod:packages/bench/compile.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07142857142857142
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 88806,
+          "latency_ms": 77.97483299999999,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:packages/zod/src/v4/classic/tests/tuple.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/from-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "ky:test/main.ts",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1111111111111111
+        },
+        "id": "zod-b539e166",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/json-schema-processors.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3788,
+          "latency_ms": 57.451958,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/bench/compile-output.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:scripts/check-comments.ts",
+            "zod:packages/zod/src/v3/helpers/parseUtil.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/docs/components/copy-markdown-button.tsx",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "hono:src/jsx/intrinsic-elements.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 99523,
+          "latency_ms": 74.162333,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:wiki/optionality.md",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 1.0
+        },
+        "id": "zod-19c40d20",
+        "relevant": [
+          "zod:packages/zod/src/v4/classic/schemas.ts",
+          "zod:packages/zod/src/v4/core/schemas.ts",
+          "zod:packages/zod/src/v4/core/util.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4933,
+          "latency_ms": 61.497667,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/bench/metabench.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/bench/index.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/tsc/bench/index.ts",
+            "zod:packages/zod/src/v4/core/api.ts",
+            "zod:packages/bench/lazy-box.ts",
+            "zod:packages/zod/src/v4/core/regexes.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.16666666666666666
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 92530,
+          "latency_ms": 82.822834,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:wiki/compile.md",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v3/types.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "zod-6fd04774",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/util.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5278,
+          "latency_ms": 58.364875,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/visit.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/core/errors.ts",
+            "zod:packages/zod/src/v4/core/parse.ts",
+            "hono:src/jsx/dom/render.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "hono:src/router/reg-exp-router/node.ts",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 95266,
+          "latency_ms": 79.822666,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "ky:readme.md",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "hono:src/jsx/index.test.tsx",
+            "ky:test/resilience.ts",
+            "ky:test/http-error.ts",
+            "hono:src/jsx/streaming.test.tsx",
+            "ky:test/fetch.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "zod-2ec830fd",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/memoizer.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3932,
+          "latency_ms": 57.712084,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/bench/compile-matrix.ts",
+            "zod:packages/bench/memory/indent-leak.ts",
+            "zod:packages/zod/src/v4/core/parse.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/classic/parse.ts",
+            "zod:packages/bench/discriminated-union.ts",
+            "zod:packages/bench/jit-union.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "hono:src/jsx/intrinsic-elements.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.1111111111111111
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 134596,
+          "latency_ms": 73.021959,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/classic/tests/union.test.ts",
+            "ky:test/retry.ts",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:source/types/options.ts",
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "ky:test/stream.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/docs/content/blog/zod-4-5.mdx"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "zod-ab1e132c",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/schemas.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3372,
+          "latency_ms": 58.401666999999996,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/bench/error-construction-breakdown.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/bench/memory/throughput.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/bench/moltar-libs.ts",
+            "zod:packages/resolution/src/index.cts",
+            "zod:scripts/compile-fuzz.ts",
+            "zod:packages/bench/memory/snapshot.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v3/standard-schema.ts"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.25
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 110092,
+          "latency_ms": 69.035041,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/classic/tests/object.test.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/parse.ts",
+            "hono:src/jsx/dom/index.test.tsx"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "zod-cc96d77a",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/memoizer.ts",
+          "zod:packages/zod/src/v4/core/util.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5170,
+          "latency_ms": 50.417084,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:scripts/triage-signal.ts",
+            "hono:src/utils/jwt/types.ts",
+            "hono:src/router/reg-exp-router/node.ts",
+            "zod:.configs/rollup.config.js",
+            "hono:src/client/types.ts",
+            "zod:scripts/check-comments.ts",
+            "zod:packages/treeshake/rollup.config.js",
+            "zod:packages/treeshake/locale-treeshake.test.ts",
+            "ky:source/core/constants.ts",
+            "zod:packages/docs/content/api.test.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 230080,
+          "latency_ms": 76.494958,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:pnpm-lock.yaml",
+            "hono:pnpm-lock.yaml",
+            "ky:readme.md",
+            "zod:scripts/triage-signal.ts",
+            "zod:packages/treeshake/locale-treeshake.test.ts",
+            "hono:src/middleware/bearer-auth/index.test.ts",
+            "zod:packages/treeshake/rollup.config.js",
+            "ky:source/types/hooks.ts",
+            "zod:.configs/rollup.config.js"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.01282051282051282
+        },
+        "id": "zod-2720b8a5",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/regexes.ts",
+          "zod:packages/zod/src/v4/core/util.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5254,
+          "latency_ms": 62.055125000000004,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:packages/bench/compile-startswith.ts",
+            "zod:packages/zod/src/v3/standard-schema.ts",
+            "zod:packages/zod/src/v4/core/core.ts",
+            "zod:packages/zod/src/v4/mini/schemas.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/checks.ts",
+            "zod:packages/zod/src/v4/core/standard-schema.ts",
+            "zod:packages/zod/src/v4/core/errors.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 82420,
+          "latency_ms": 77.797584,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:wiki/optionality.md",
+            "zod:packages/docs/content/blog/zod-4-5.mdx",
+            "zod:wiki/compile.md",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/classic/tests/object.test.ts",
+            "zod:packages/zod/src/v4/core/errors.ts",
+            "zod:packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+            "ky:readme.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "zod-2554b70c",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/schemas.ts",
+          "zod:packages/zod/src/v4/core/util.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5594,
+          "latency_ms": 65.709958,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:scripts/compile-fuzz.ts",
+            "zod:packages/bench/metabench.ts",
+            "zod:packages/zod/src/v4/core/json-schema.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "zod:packages/bench/compile.ts",
+            "zod:packages/bench/index.ts",
+            "zod:packages/bench/memory/compiled-slope.ts",
+            "zod:packages/bench/compile-vs-arktype.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 85863,
+          "latency_ms": 76.855041,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/classic/from-json-schema.ts",
+            "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/docs/content/codecs.mdx",
+            "zod:packages/bench/compile-matrix.ts",
+            "zod:packages/zod/src/v4/classic/tests/from-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "zod:packages/zod/src/v4/core/tests/compile.test.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.03125
+        },
+        "id": "zod-b1f6ba06",
+        "relevant": [
+          "zod:packages/zod/src/v4/core/memoizer.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5393,
+          "latency_ms": 53.135166,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/core/constants.ts",
+            "ky:source/types/options.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/index.ts",
+            "hono:src/client/types.ts",
+            "hono:adapters/deno/src/deno.d.ts",
+            "hono:adapters/lambda-edge/src/handler.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "ky:source/utils/body.ts",
+            "hono:src/adapter/deno/deno.d.ts"
+          ],
+          "recall_at_10": 0.75,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 123351,
+          "latency_ms": 70.845458,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/core/Ky.ts",
+            "ky:readme.md",
+            "ky:test/hooks.ts",
+            "ky:source/types/options.ts",
+            "ky:test/retry.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/index.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "ky:test/retry-options.ts",
+            "ky:test/main.ts"
+          ],
+          "recall_at_10": 0.75,
+          "reciprocal_rank": 1.0
+        },
+        "id": "ky-13c8da55",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/types/hooks.ts",
+          "ky:source/types/options.ts",
+          "ky:source/utils/body.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4976,
+          "latency_ms": 55.581625,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/core/constants.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/types/options.ts",
+            "ky:source/utils/merge.ts",
+            "ky:source/types/ky.ts",
+            "zod:packages/docs/components/blog-toc.tsx",
+            "ky:test-d/hooks.ts",
+            "zod:packages/bench/compile-scaling.ts",
+            "zod:packages/zod/src/v4/core/zsf.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 79740,
+          "latency_ms": 78.752833,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:readme.md",
+            "ky:source/core/Ky.ts",
+            "zod:wiki/optionality.md",
+            "ky:test/retry.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/types/options.ts",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "zod:.claude/skills/triage/SKILL.md",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/docs/content/blog/zod-4-6.mdx"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.5
+        },
+        "id": "ky-692c4357",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/utils/merge.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4448,
+          "latency_ms": 55.665791,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/types/hooks.ts",
+            "ky:source/utils/merge.ts",
+            "ky:source/types/options.ts",
+            "ky:source/errors/ForceRetryError.ts",
+            "ky:test-d/hooks.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "zod:packages/bench/memory/compiled-slope.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/util.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 124105,
+          "latency_ms": 83.4335,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:readme.md",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:source/types/options.ts",
+            "zod:packages/docs/content/api.mdx",
+            "ky:test/hooks.ts",
+            "ky:test/main.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/utils/merge.ts",
+            "zod:wiki/optionality.md",
+            "ky:test/validation.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "ky-33462fcb",
+        "relevant": [
+          "ky:source/types/options.ts",
+          "ky:source/utils/merge.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6626,
+          "latency_ms": 55.928292,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:source/types/hooks.ts",
+            "ky:source/core/constants.ts",
+            "ky:source/errors/ForceRetryError.ts",
+            "ky:source/errors/NetworkError.ts",
+            "ky:source/types/options.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/utils/body.ts",
+            "ky:source/errors/KyError.ts",
+            "ky:source/types/ky.ts",
+            "ky:test-d/network-error-cause.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.16666666666666666
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 147163,
+          "latency_ms": 85.949,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:readme.md",
+            "ky:source/core/Ky.ts",
+            "ky:test/retry.ts",
+            "ky:test/main.ts",
+            "ky:test/resilience.ts",
+            "ky:source/core/constants.ts",
+            "ky:source/types/options.ts",
+            "ky:source/types/hooks.ts",
+            "ky:test/fetch.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "ky-4cc6698c",
+        "relevant": [
+          "ky:source/core/Ky.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4811,
+          "latency_ms": 60.968125,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:source/types/options.ts",
+            "ky:source/utils/body.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/errors/HTTPError.ts",
+            "ky:source/errors/NetworkError.ts",
+            "ky:source/errors/TimeoutError.ts",
+            "hono:src/hono-base.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/checks.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 94013,
+          "latency_ms": 80.995875,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:source/core/Ky.ts",
+            "ky:readme.md",
+            "ky:test/browser.ts",
+            "ky:source/types/options.ts",
+            "ky:source/types/hooks.ts",
+            "ky:test/response-handling.ts",
+            "ky:source/core/constants.ts",
+            "ky:test/validation.ts",
+            "ky:test/main.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "ky-6e275943",
+        "relevant": [
+          "ky:source/core/Ky.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6576,
+          "latency_ms": 62.736749999999994,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/types/hooks.ts",
+            "ky:source/utils/body.ts",
+            "ky:source/utils/merge.ts",
+            "hono:src/jsx/hooks/index.ts",
+            "hono:src/router/reg-exp-router/router.ts",
+            "zod:packages/bench/memory/compiled-slope.ts",
+            "zod:packages/docs/components/codec-image.tsx",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:packages/zod/src/v4/core/checks.ts",
+            "hono:src/utils/html.ts"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 109917,
+          "latency_ms": 79.147417,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:readme.md",
+            "ky:source/core/Ky.ts",
+            "zod:wiki/compile.md",
+            "ky:test/hooks.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:test/retry.ts",
+            "ky:source/types/options.ts",
+            "ky:source/types/hooks.ts",
+            "ky:test/validation.ts",
+            "ky:source/core/constants.ts"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.5
+        },
+        "id": "ky-16b5936d",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/types/options.ts",
+          "ky:source/utils/body.ts",
+          "ky:source/utils/merge.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5711,
+          "latency_ms": 62.377167,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:source/types/options.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/errors/NonError.ts",
+            "zod:packages/bench/compile-wrapper-cost.ts",
+            "zod:packages/zod/src/v4/core/memoizer.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:scripts/fail-on-console.ts",
+            "ky:source/errors/KyError.ts",
+            "ky:source/utils/body.ts",
+            "ky:test-d/network-error-cause.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 123351,
+          "latency_ms": 80.296708,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:test/retry.ts",
+            "ky:source/core/Ky.ts",
+            "ky:readme.md",
+            "ky:source/types/options.ts",
+            "ky:test/main.ts",
+            "ky:test-d/normalized-options.ts",
+            "zod:wiki/compile.md",
+            "ky:test/stream.ts",
+            "ky:test/http-error.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "ky-74224d8b",
+        "relevant": [
+          "ky:source/core/Ky.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5092,
+          "latency_ms": 59.119958,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:source/errors/TimeoutError.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/utils/type-guards.ts",
+            "ky:source/utils/timeout.ts",
+            "ky:source/core/constants.ts",
+            "ky:source/errors/HTTPError.ts",
+            "ky:source/errors/KyError.ts",
+            "ky:source/errors/NetworkError.ts",
+            "ky:test/headers.ts",
+            "hono:benchmarks/routers/src/express.mts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 147163,
+          "latency_ms": 78.22541600000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:test/retry.ts",
+            "ky:test/main.ts",
+            "ky:source/core/Ky.ts",
+            "ky:readme.md",
+            "ky:test/errors.ts",
+            "ky:test/browser.ts",
+            "ky:test/resilience.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/types/options.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.25
+        },
+        "id": "ky-619c4276",
+        "relevant": [
+          "ky:source/core/Ky.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3333,
+          "latency_ms": 61.499166,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:source/core/constants.ts",
+            "ky:source/errors/HTTPError.ts",
+            "ky:source/errors/NetworkError.ts",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:scripts/update-iso-4217.ts",
+            "ky:media/logo.ai",
+            "ky:source/core/Ky.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "ky:test-d/response-clone.ts",
+            "ky:source/types/retry.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 94119,
+          "latency_ms": 81.437333,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:test/main.ts",
+            "ky:test/retry.ts",
+            "ky:readme.md",
+            "ky:source/types/options.ts",
+            "ky:source/core/constants.ts",
+            "ky:test/hooks.ts",
+            "ky:source/core/Ky.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:test/response-handling.ts",
+            "ky:test/response-consumption.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "id": "ky-8a3a9cfe",
+        "relevant": [
+          "ky:source/core/Ky.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6273,
+          "latency_ms": 54.526375,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/core/constants.ts",
+            "ky:source/types/ky.ts",
+            "ky:source/types/options.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/utils/merge.ts",
+            "zod:packages/bench/compile-output.ts",
+            "zod:packages/docs/components/blog-toc.tsx",
+            "zod:packages/zod/src/v4/classic/schemas.ts",
+            "zod:scripts/triage-signal.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 121342,
+          "latency_ms": 80.980083,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/retry.ts",
+            "ky:test/hooks.ts",
+            "ky:readme.md",
+            "ky:source/core/Ky.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/core/constants.ts",
+            "ky:source/types/ky.ts",
+            "ky:source/utils/merge.ts",
+            "ky:test/fetch.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.25
+        },
+        "id": "ky-01b08399",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/core/constants.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4833,
+          "latency_ms": 63.742875000000005,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/types/options.ts",
+            "ky:source/utils/body.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/checks.ts",
+            "zod:packages/zod/src/v4/core/doc.ts",
+            "zod:packages/zod/src/v4/core/to-json-schema.ts",
+            "ky:test-d/normalized-options.ts",
+            "hono:src/client/types.ts",
+            "zod:packages/docs/components/copy-markdown-button.tsx",
+            "zod:packages/zod/src/v4/core/core.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 131301,
+          "latency_ms": 82.630209,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/stream.ts",
+            "ky:test/hooks.ts",
+            "ky:readme.md",
+            "ky:source/types/options.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "ky:test/retry.ts",
+            "ky:source/core/Ky.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "ky:test/browser.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 0.25
+        },
+        "id": "ky-0b1f462c",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/types/options.ts",
+          "ky:source/utils/body.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5183,
+          "latency_ms": 57.204125000000005,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:source/types/hooks.ts",
+            "ky:source/utils/merge.ts",
+            "ky:source/types/options.ts",
+            "ky:source/index.ts",
+            "ky:test-d/hooks.ts",
+            "ky:test-d/headers.ts",
+            "ky:source/errors/ForceRetryError.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "ky:test-d/method-options.ts",
+            "ky:source/utils/options.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 147163,
+          "latency_ms": 70.123375,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:test/main.ts",
+            "ky:source/core/Ky.ts",
+            "ky:readme.md",
+            "ky:test/retry.ts",
+            "ky:source/utils/merge.ts",
+            "ky:source/types/options.ts",
+            "ky:source/types/ky.ts",
+            "ky:test/retry-options.ts",
+            "ky:test/fetch.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.16666666666666666
+        },
+        "id": "ky-0a9cbb1a",
+        "relevant": [
+          "ky:source/utils/merge.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4869,
+          "latency_ms": 61.359207999999995,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:source/types/options.ts",
+            "ky:source/utils/body.ts",
+            "hono:perf-measures/type-check/scripts/generate-app.ts",
+            "hono:src/client/types.ts",
+            "hono:src/middleware/compress/index.ts",
+            "hono:src/utils/stream.ts",
+            "ky:source/core/Ky.ts",
+            "ky:test-d/headers.ts",
+            "hono:adapters/lambda-edge/src/handler.ts",
+            "hono:benchmarks/http-server/benchmark.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 123351,
+          "latency_ms": 92.50204099999999,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:readme.md",
+            "ky:source/types/options.ts",
+            "ky:test/hooks.ts",
+            "ky:test/retry.ts",
+            "ky:source/core/Ky.ts",
+            "zod:packages/docs-v3/home.md",
+            "ky:source/utils/body.ts",
+            "ky:test/main.ts",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "ky:test/resilience.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 0.2
+        },
+        "id": "ky-3f0e330d",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/utils/body.ts",
+          "ky:source/utils/merge.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4051,
+          "latency_ms": 61.449625,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/utils/merge.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/errors/HTTPError.ts",
+            "hono:benchmarks/routers/src/express.mts",
+            "hono:src/hono-base.ts",
+            "hono:src/jsx/dom/render.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "ky:source/errors/NetworkError.ts",
+            "hono:benchmarks/routers/src/find-my-way.mts",
+            "ky:test-d/headers.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 145541,
+          "latency_ms": 101.16270800000001,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:test/retry.ts",
+            "ky:test/main.ts",
+            "ky:test/stream.ts",
+            "ky:test/hooks.ts",
+            "ky:readme.md",
+            "ky:test/response-size.ts",
+            "ky:source/types/options.ts",
+            "ky:source/utils/merge.ts",
+            "ky:test/browser.ts",
+            "zod:packages/zod/src/v4/classic/tests/to-json-schema.test.ts"
+          ],
+          "recall_at_10": 0.3333333333333333,
+          "reciprocal_rank": 0.125
+        },
+        "id": "ky-a0eeae21",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/core/constants.ts",
+          "ky:source/utils/merge.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4912,
+          "latency_ms": 58.36275,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/core/retry-timing.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/types/options.ts",
+            "ky:test-d/hooks.ts",
+            "ky:test/resilience.ts",
+            "ky:test/retry.ts",
+            "ky:source/core/Ky.ts",
+            "ky:test-d/request-options.ts",
+            "zod:packages/bench/error-construction-breakdown.ts",
+            "hono:adapters/aws-lambda/src/types.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 95903,
+          "latency_ms": 87.3555,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/retry.ts",
+            "ky:readme.md",
+            "ky:source/types/options.ts",
+            "ky:test/response-size.ts",
+            "ky:test/main.ts",
+            "ky:source/core/Ky.ts",
+            "ky:test/stream.ts",
+            "ky:test/browser.ts",
+            "ky:test/retry-timing.ts",
+            "zod:packages/docs/content/api.mdx"
+          ],
+          "recall_at_10": 0.3333333333333333,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "ky-23ca5643",
+        "relevant": [
+          "ky:source/core/retry-timing.ts",
+          "ky:source/types/options.ts",
+          "ky:source/utils/body.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6535,
+          "latency_ms": 62.442541,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/core/Ky.ts",
+            "ky:source/types/ky.ts",
+            "ky:source/errors/HTTPError.ts",
+            "ky:source/index.ts",
+            "ky:test-d/hooks.ts",
+            "zod:packages/bench/compile-output.ts",
+            "zod:packages/bench/validate-abort-sweep.ts",
+            "zod:packages/zod/src/v3/types.ts",
+            "zod:packages/zod/src/v4/core/util.ts",
+            "zod:scripts/update-iso-4217.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 135648,
+          "latency_ms": 87.984375,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:readme.md",
+            "ky:test/hooks.ts",
+            "ky:test/main.ts",
+            "ky:test/retry.ts",
+            "ky:source/types/ky.ts",
+            "zod:packages/docs/content/api.mdx",
+            "zod:packages/docs-v3/home.md",
+            "zod:packages/docs/content/v4/changelog.mdx",
+            "zod:packages/zod/src/v4/core/schemas.ts",
+            "ky:source/core/Ky.ts"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.1
+        },
+        "id": "ky-5b7080a1",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/index.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7776,
+          "latency_ms": 61.288833000000004,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:source/types/options.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/errors/HTTPError.ts",
+            "ky:source/errors/NetworkError.ts",
+            "ky:source/utils/type-guards.ts",
+            "ky:source/errors/ForceRetryError.ts",
+            "ky:source/errors/TimeoutError.ts",
+            "ky:source/utils/body.ts",
+            "hono:src/hono-base.ts",
+            "hono:src/jsx/intrinsic-elements.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 147163,
+          "latency_ms": 89.67358300000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/hooks.ts",
+            "ky:source/core/Ky.ts",
+            "ky:readme.md",
+            "ky:test/retry.ts",
+            "ky:test/main.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/core/constants.ts",
+            "zod:.claude/skills/triage/SKILL.md",
+            "zod:packages/zod/src/v4/core/tests/compile-differential.test.ts",
+            "ky:test/stream.ts"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.5
+        },
+        "id": "ky-f3b1f7d9",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/utils/body.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5633,
+          "latency_ms": 62.392375,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:source/types/options.ts",
+            "ky:source/types/hooks.ts",
+            "ky:source/utils/merge.ts",
+            "hono:src/client/types.ts",
+            "hono:src/router.ts",
+            "ky:test-d/hooks.ts",
+            "hono:src/jsx/intrinsic-elements.ts",
+            "zod:packages/zod/src/v4/core/compile.ts",
+            "zod:packages/zod/src/v4/core/core.ts",
+            "hono:src/adapter/cloudflare-pages/handler.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.029411764705882353
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 138958,
+          "latency_ms": 87.954917,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "ky:test/main.ts",
+            "ky:test/hooks.ts",
+            "ky:test/retry.ts",
+            "ky:readme.md",
+            "ky:source/utils/merge.ts",
+            "ky:source/types/options.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/types/hooks.ts",
+            "zod:packages/docs-v3/home.md",
+            "ky:test/browser.ts"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.09090909090909091
+        },
+        "id": "ky-38bbe4ed",
+        "relevant": [
+          "ky:source/utils/options.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6074,
+          "latency_ms": 58.599582999999996,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "ky:source/core/constants.ts",
+            "ky:source/utils/options.ts",
+            "ky:source/types/options.ts",
+            "ky:source/core/Ky.ts",
+            "ky:test-d/headers.ts",
+            "ky:test-d/method-options.ts",
+            "hono:src/client/types.ts",
+            "hono:src/helper/ssg/ssg.ts",
+            "hono:src/helper/streaming/sse.ts",
+            "ky:test-d/response-size.ts"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 90669,
+          "latency_ms": 76.298041,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:readme.md",
+            "ky:test/fetch.ts",
+            "ky:test/hooks.ts",
+            "ky:source/core/Ky.ts",
+            "ky:source/core/constants.ts",
+            "ky:test/response-size.ts",
+            "ky:test/merge.ts",
+            "hono:src/utils/headers.ts",
+            "ky:test/retry.ts",
+            "ky:test/main.ts"
+          ],
+          "recall_at_10": 0.3333333333333333,
+          "reciprocal_rank": 0.25
+        },
+        "id": "ky-d9774cf8",
+        "relevant": [
+          "ky:source/core/Ky.ts",
+          "ky:source/utils/normalize.ts",
+          "ky:source/utils/options.ts"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4551,
+          "latency_ms": 58.526375,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:source/core/Ky.ts",
+            "ky:source/utils/timeout.ts",
+            "ky:source/core/constants.ts",
+            "ky:test-d/timeout-options.ts",
+            "ky:test/headers.ts",
+            "hono:src/middleware/timeout/index.ts",
+            "zod:packages/bench/memory/breakdown.ts",
+            "zod:packages/bench/memory/compiled-slope.ts",
+            "zod:packages/zod/src/v3/helpers/parseUtil.ts",
+            "zod:packages/zod/src/v3/types.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 130725,
+          "latency_ms": 75.02329200000001,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "ky:test/retry.ts",
+            "ky:source/core/Ky.ts",
+            "ky:test/main.ts",
+            "ky:test/hooks.ts",
+            "ky:test/validation.ts",
+            "ky:readme.md",
+            "ky:test/http-error.ts",
+            "ky:test/fetch.ts",
+            "ky:source/types/options.ts",
+            "ky:test/error-data.ts"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "ky-f4467458",
+        "relevant": [
+          "ky:source/core/Ky.ts"
+        ]
+      }
+    ],
+    "method": "Barnhouse: files of packet items (symbols and files) in rank order; memories are not scored. Baseline: grep-style ranking of indexed text files by distinct task terms matched, then total occurrences (case-insensitive), ties by path. Duplicate rate counts items with identical locations. Token costs are estimates (ceil(chars/4) + 8).",
+    "token_budget": 8000
+  },
+  "ok": true,
+  "schema_version": 1
+}
