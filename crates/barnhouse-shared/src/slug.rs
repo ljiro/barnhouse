@@ -80,8 +80,9 @@ fn validate(value: &str) -> Result<(), SlugError> {
 }
 
 impl fmt::Display for Slug {
+    /// Honours width and alignment (`{:<18}`), so ids line up in tables.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.pad(&self.0)
     }
 }
 
@@ -102,6 +103,14 @@ impl<'de> Deserialize<'de> for Slug {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_honours_width() {
+        let s = Slug::new("api").unwrap();
+        assert_eq!(format!("[{s:<6}]"), "[api   ]");
+        assert_eq!(format!("[{s:>6}]"), "[   api]");
+        assert_eq!(format!("[{s}]"), "[api]");
+    }
 
     #[test]
     fn accepts_valid_slugs() {
