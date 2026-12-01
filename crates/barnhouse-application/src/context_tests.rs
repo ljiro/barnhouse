@@ -82,6 +82,10 @@ const REPOS: &[(&str, &[(&str, &str)])] = &[
 ];
 
 fn fixture() -> Fx {
+    fixture_with(REPOS)
+}
+
+fn fixture_with(repos: &[(&str, &[(&str, &str)])]) -> Fx {
     let tmp = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
     fs::create_dir_all(&root).unwrap();
@@ -93,7 +97,7 @@ fn fixture() -> Fx {
         })
         .unwrap();
     let layout = WorkspaceLayout::open_existing(&root).unwrap();
-    for (name, files) in REPOS {
+    for (name, files) in repos {
         let dir = root.join(name);
         for (path, content) in *files {
             let p = dir.join(path);
@@ -664,4 +668,94 @@ fn dataset_validation() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn content_terms_affinity_and_tests_shape_ranking() {
+    const CONTENT: &[(&str, &[(&str, &str)])] = &[
+        (
+            "parser",
+            &[
+                (
+                    "src/core/cache.ts",
+                    "// Unwind the memoizer stack when a cyclic parse throws.\nexport function run(node: unknown) { return node; }\n",
+                ),
+                (
+                    "src/core/cache.test.ts",
+                    "// memoizer stack cyclic parse tests\nexport const t = 1;\n",
+                ),
+                (
+                    "src/util/strings.ts",
+                    "export function trim(s: string) { return s; }\n",
+                ),
+            ],
+        ),
+        (
+            "web",
+            &[("src/stack.ts", "export function stack() { return 1; }\n")],
+        ),
+    ];
+    let f = fixture_with(CONTENT);
+    let p = compile(
+        &f,
+        ContextRequest::new("unwind the memoizer when a cyclic parse throws"),
+    )
+    .unwrap();
+    let k = keys(&p);
+    // Words that appear only in a comment still find the file, first.
+    let first_file = k.iter().find(|k| k.starts_with("file:")).copied();
+    assert_eq!(first_file, Some("file:parser:src/core/cache.ts"), "{k:?}");
+    let cache = p
+        .items
+        .iter()
+        .find(|i| i.key == "file:parser:src/core/cache.ts")
+        .unwrap();
+    assert!(
+        cache
+            .reasons
+            .iter()
+            .any(|r| r == "content matches the task"),
+        "{:?}",
+        cache.reasons
+    );
+    assert!(
+        cache.matched_terms.contains(&"memoizer".to_owned()),
+        "{:?}",
+        cache.matched_terms
+    );
+    // The test file is found too, but ranked lower and explained.
+    let pos = |key: &str| k.iter().position(|x| *x == key);
+    let test_pos = pos("file:parser:src/core/cache.test.ts").expect("test file in packet");
+    assert!(test_pos > pos("file:parser:src/core/cache.ts").unwrap());
+    let t = p
+        .items
+        .iter()
+        .find(|i| i.key == "file:parser:src/core/cache.test.ts")
+        .unwrap();
+    assert!(
+        t.reasons.iter().any(|r| r.starts_with("test file")),
+        "{:?}",
+        t.reasons
+    );
+    // A task about tests does not down-weight them.
+    let p = compile(&f, ContextRequest::new("memoizer cyclic parse tests")).unwrap();
+    assert!(
+        p.items
+            .iter()
+            .all(|i| i.reasons.iter().all(|r| !r.starts_with("test file")))
+    );
+    // The other repository matches fewer terms and says so.
+    let p = compile(&f, ContextRequest::new("unwind the memoizer stack")).unwrap();
+    let web = p
+        .items
+        .iter()
+        .find(|i| i.key.contains(":web:"))
+        .expect("web item in packet");
+    assert!(
+        web.reasons
+            .iter()
+            .any(|r| r.starts_with("repository matches fewer task terms")),
+        "{:?}",
+        web.reasons
+    );
 }

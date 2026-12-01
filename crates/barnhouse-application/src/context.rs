@@ -17,7 +17,8 @@ use barnhouse_domain::context::{
 };
 use barnhouse_domain::knowledge::{
     BackendError, BackendHealth, Capability, Direction, EvidenceFreshness, EvidenceItem, FileQuery,
-    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TraceRequest, file_ref, parse_symbol_ref,
+    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TextQuery, TraceRequest, file_ref,
+    parse_symbol_ref,
 };
 use barnhouse_domain::memory::{
     Actor, MemoryQuery, MemoryRecord, MemoryScope, MemoryStatus, MemoryType, MemoryVerification,
@@ -40,6 +41,13 @@ use crate::knowledge::{repo_id, resolve_node};
 pub const MIN_TOKEN_BUDGET: u32 = 200;
 const SYMBOLS_PER_TERM: u32 = 8;
 const FILES_PER_TERM: u32 = 5;
+/// Files taken from the content (BM25) search of the whole task.
+const CONTENT_FILES: u32 = 30;
+/// Relevance multiplier for test files when the task is not about tests.
+const TEST_FILE_WEIGHT: f64 = 0.6;
+/// Floor of the repository-affinity multiplier (a repository the task's
+/// terms barely point to keeps at least this share of its relevance).
+const AFFINITY_FLOOR: f64 = 0.5;
 const MEMORIES_PER_TERM: u32 = 10;
 /// Candidates whose snippets are read (by provisional score).
 const MAX_SYMBOL_CANDIDATES: usize = 40;
@@ -137,6 +145,20 @@ fn verification_value(v: MemoryVerification) -> f64 {
         MemoryVerification::Unverified => 0.6,
         MemoryVerification::Stale => 0.2,
     }
+}
+
+/// Test sources: a `test`/`tests`/`__tests__`/`spec`/`e2e` directory, or a
+/// `.test.` / `.spec.` file name.
+fn is_test_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.split('/').any(|s| {
+        matches!(
+            s,
+            "test" | "tests" | "__tests__" | "spec" | "specs" | "e2e" | "test-d"
+        )
+    }) || lower.contains(".test.")
+        || lower.contains(".spec.")
+        || lower.contains(".test-d.")
 }
 
 /// Rank-position score for the n-th result of a query (0-based).
@@ -312,6 +334,8 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
 
         // ---- code candidates ----
         let mut hits: BTreeMap<String, CodeHit> = BTreeMap::new();
+        // Sum of content-search rank scores per repository (affinity).
+        let mut content_scores: BTreeMap<RepositoryId, f64> = BTreeMap::new();
 
         if request.include_code {
             for term in &terms.words {
@@ -375,6 +399,64 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
                         format!("path matches: {term}"),
                         false,
                     );
+                }
+            }
+
+            // Content: files whose identifiers, comments, symbol names and
+            // paths match the task as a whole (BM25: rare terms count more).
+            if !terms.words.is_empty() {
+                let content = |text: String, limit: u32| {
+                    let tq = TextQuery {
+                        text,
+                        scope: scope(limit),
+                    };
+                    first_answer(&backends, Capability::TextSearch, None, |b| {
+                        attempt(
+                            b.text_search()
+                                .ok_or(BackendError::Unsupported(Capability::TextSearch))
+                                .and_then(|t| t.search_text(&tq, cancel)),
+                        )
+                    })
+                    .ok()
+                };
+                if let Some((backend, page)) = content(terms.words.join(" "), CONTENT_FILES) {
+                    used_backends.insert(backend.descriptor().id.to_string());
+                    for (rank, ev) in page.items.into_iter().enumerate() {
+                        let Some(path) = ev.path.clone() else {
+                            continue;
+                        };
+                        let key = format!("file:{}:{path}", ev.repository_id);
+                        let score = rank_score(rank);
+                        *content_scores
+                            .entry(ev.repository_id.clone())
+                            .or_insert(0.0) += score;
+                        add_hit(
+                            &mut hits,
+                            key,
+                            ev,
+                            ItemKind::File,
+                            0.9 * score,
+                            1.0,
+                            None,
+                            "content matches the task".to_owned(),
+                            false,
+                        );
+                    }
+                    // Which task terms each of those files contains (coverage).
+                    for term in &terms.words {
+                        if let Some((_, page)) = content(term.clone(), CONTENT_FILES) {
+                            for ev in page.items {
+                                let Some(path) = ev.path.as_deref() else {
+                                    continue;
+                                };
+                                if let Some(h) =
+                                    hits.get_mut(&format!("file:{}:{path}", ev.repository_id))
+                                {
+                                    h.terms.insert(term.clone());
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -527,15 +609,41 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
         }
 
         // Score code hits; keep the strongest within candidate limits.
+        let best_repo = content_scores.values().copied().fold(0.0_f64, f64::max);
+        let about_tests = terms
+            .words
+            .iter()
+            .any(|w| matches!(w.as_str(), "test" | "tests" | "spec" | "specs" | "testing"));
         let mut code: Vec<(f64, String, CodeHit)> = hits
             .into_iter()
-            .map(|(k, h)| {
+            .map(|(k, mut h)| {
                 let coverage = h.terms.len() as f64 / n_terms;
-                let relevance = if h.mandatory {
+                let mut relevance = if h.mandatory {
                     1.0
                 } else {
                     (0.6 * h.best_rank + 0.4 * coverage).min(1.0)
                 };
+                if !h.mandatory {
+                    // Concentrate on repositories the task's terms point to.
+                    if repos.len() > 1 && best_repo > 0.0 {
+                        let share = content_scores
+                            .get(&h.evidence.repository_id)
+                            .copied()
+                            .unwrap_or(0.0)
+                            / best_repo;
+                        let factor = AFFINITY_FLOOR + (1.0 - AFFINITY_FLOOR) * share;
+                        if factor < 0.95 {
+                            h.reasons.push(format!(
+                                "repository matches fewer task terms (×{factor:.2})"
+                            ));
+                        }
+                        relevance *= factor;
+                    }
+                    if !about_tests && h.evidence.path.as_deref().is_some_and(is_test_path) {
+                        h.reasons.push(format!("test file (×{TEST_FILE_WEIGHT})"));
+                        relevance *= TEST_FILE_WEIGHT;
+                    }
+                }
                 (relevance, k, h)
             })
             .collect();
