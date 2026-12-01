@@ -3,13 +3,15 @@
 //! so one failure (e.g. an unavailable backend) does not hide the rest.
 
 use barnhouse_application::{
-    AgentService, AppResult, BackendStatus, IndexService, KnowledgeService, LocalAgentService,
-    LocalContextService, LocalIndexService, LocalKnowledgeService, LocalMemoryService,
-    LocalRepositoryService, LocalWorkspaceService, MemoryList, MemoryService,
-    RepositoryIndexStatus, RepositoryService, RepositoryView, TaskList, WorkspaceOverview,
-    WorkspaceService,
+    ActivityService, AgentService, AppResult, BackendStatus, IndexService, KnowledgeService,
+    LocalActivityService, LocalAgentService, LocalContextService, LocalIndexService,
+    LocalKnowledgeService, LocalMemoryService, LocalRepositoryService, LocalWorkspaceService,
+    MemoryList, MemoryService, RepositoryIndexStatus, RepositoryService, RepositoryView, TaskList,
+    WorkspaceOverview, WorkspaceService,
 };
+use barnhouse_domain::activity::ActivityEntry;
 use barnhouse_domain::agent::{AgentSession, RecoveryBrief};
+use barnhouse_domain::context::PacketSummary;
 use barnhouse_domain::map::WorkspaceMap;
 use barnhouse_domain::memory::{Actor, MemoryQuery, MemoryStatus};
 use barnhouse_domain::ports::{GitInspector, StoreProvider};
@@ -32,6 +34,7 @@ pub struct Services<P, G> {
     pub memory: LocalMemoryService<P>,
     pub context: LocalContextService<P, G>,
     pub agent: LocalAgentService<P, G>,
+    pub activity: LocalActivityService<P>,
 }
 
 impl<P, G> Services<P, G>
@@ -48,6 +51,7 @@ where
             knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
             memory: LocalMemoryService::new(stores.clone()),
             context: LocalContextService::new(stores.clone(), git.clone()),
+            activity: LocalActivityService::new(stores.clone()),
             agent: LocalAgentService::new(stores, git),
         }
     }
@@ -85,6 +89,11 @@ where
             tasks,
             focused_brief: brief,
             sessions: self.agent.sessions(l, false, 50).map_err(s),
+            activity: self
+                .activity
+                .recent(l, None, None, ACTIVITY_SHOWN)
+                .map_err(s),
+            packets: self.activity.packets(l, 100).map_err(s),
         }
     }
 }
@@ -102,7 +111,14 @@ pub struct Snapshot {
     pub tasks: Result<TaskList, String>,
     pub focused_brief: Option<RecoveryBrief>,
     pub sessions: Result<Vec<AgentSession>, String>,
+    /// Newest first.
+    pub activity: Result<Vec<ActivityEntry>, String>,
+    /// Newest first.
+    pub packets: Result<Vec<PacketSummary>, String>,
 }
+
+/// Timeline entries kept on screen.
+pub const ACTIVITY_SHOWN: u32 = 500;
 
 // Re-exported so front ends need not depend on the service traits directly.
 pub use barnhouse_application::{SearchRequest, SearchTarget};

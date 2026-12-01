@@ -1,14 +1,16 @@
 //! `barnhouse ui`: a full-screen dashboard of the workspace.
 //!
-//! Keys: `1`-`6` or Tab switch views · `↑`/`↓` (`k`/`j`) select ·
+//! Keys: `1`-`7` or Tab switch views · `↑`/`↓` (`k`/`j`) select ·
 //! `PgUp`/`PgDn` scroll details · `r` refresh · `q` quit. Explore: `/`
 //! search, `Enter` trace outgoing, `i` incoming. Memory: `t` proposed ↔
-//! approved, `a` approve, `x` reject. Context: `/` compile a packet.
+//! approved, `a` approve, `x` reject. Context: recent packets, `/` compile
+//! one. Activity: live timeline of agent work, `p` pause.
 
 use std::io;
+use std::time::Duration;
 
 use barnhouse_application::{
-    AgentService, ContextService, EvidencePage, KnowledgeService, MemoryService,
+    ActivityService, AgentService, ContextService, EvidencePage, KnowledgeService, MemoryService,
 };
 use barnhouse_context::{render_markdown, render_recovery};
 use barnhouse_domain::context::ContextRequest;
@@ -23,10 +25,14 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph, Tabs, Wrap};
 
-use crate::data::{SearchRequest, SearchTarget, Services, Snapshot, local_user};
+use crate::data::{ACTIVITY_SHOWN, SearchRequest, SearchTarget, Services, Snapshot, local_user};
 use crate::views::{self, Lines};
 
-pub const TABS: [&str; 6] = ["Overview", "Map", "Explore", "Memory", "Tasks", "Context"];
+pub const TABS: [&str; 7] = [
+    "Overview", "Map", "Explore", "Memory", "Tasks", "Context", "Activity",
+];
+/// How often the dashboard looks for new activity.
+pub const TICK: Duration = Duration::from_millis(1000);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
@@ -54,12 +60,13 @@ pub struct App<'a, P, G> {
     pub mode: Mode,
     pub quit: bool,
     pub message: Option<(String, bool)>,
-    lists: [ListState; 6],
+    lists: [ListState; 7],
     scroll: u16,
     search: Option<EvidencePage>,
     detail: Lines,
     show_approved: bool,
-    context: Lines,
+    /// Live activity updates are paused.
+    pub paused: bool,
 }
 
 impl<P, G> std::fmt::Debug for App<'_, P, G> {
@@ -89,9 +96,7 @@ where
             search: None,
             detail: Vec::new(),
             show_approved: false,
-            context: vec![Line::from(views::dim(
-                "Press / and describe a task to compile a context packet.",
-            ))],
+            paused: false,
         };
         for l in &mut app.lists {
             l.select(Some(0));
@@ -115,7 +120,17 @@ where
             2 => self.search.as_ref().map_or(0, |p| p.items.len()),
             3 => self.memories().len(),
             4 => self.snapshot.tasks.as_ref().map_or(0, |t| t.items.len()),
+            5 => self.snapshot.packets.as_ref().map_or(0, Vec::len),
+            6 => self.snapshot.activity.as_ref().map_or(0, Vec::len),
             _ => 0,
+        }
+    }
+
+    fn explain(&self, packet: &barnhouse_shared::Uid) -> Lines {
+        let s = self.services;
+        match s.context.explain(&s.layout, &packet.to_string()) {
+            Ok(e) => views::packet_explanation(&e),
+            Err(e) => views::error(e.to_string()),
         }
     }
 
@@ -167,8 +182,65 @@ where
                     "No open tasks. Create one with `barnhouse task create <title> --start`.",
                 ))],
             },
+            5 => match self.snapshot.packets.as_ref().ok().and_then(|p| p.get(i)) {
+                Some(p) => self.explain(&p.id),
+                None => vec![Line::from(views::dim(
+                    "No packets yet. Press / and describe a task to compile one.",
+                ))],
+            },
+            6 => match self.snapshot.activity.as_ref().ok().and_then(|a| a.get(i)) {
+                Some(a) => {
+                    let mut out = views::activity_detail(a);
+                    if let Some(p) = a.entry.packet_id {
+                        out.push(Line::default());
+                        out.push(views::title("What the agent was given"));
+                        out.extend(self.explain(&p));
+                    }
+                    out
+                }
+                None => views::activity(&[]),
+            },
             _ => Vec::new(),
         };
+    }
+
+    /// Pull activity recorded since the newest entry shown. Returns whether
+    /// anything new arrived.
+    pub fn tick(&mut self) -> bool {
+        if self.paused {
+            return false;
+        }
+        let s = self.services;
+        let Ok(current) = &mut self.snapshot.activity else {
+            return false;
+        };
+        let after = current.first().map(|e| e.id);
+        let Ok(new) = s.activity.recent(&s.layout, after, None, ACTIVITY_SHOWN) else {
+            return false;
+        };
+        if new.is_empty() {
+            return false;
+        }
+        let added = new.len();
+        let packets = new.iter().any(|e| e.entry.packet_id.is_some());
+        current.splice(0..0, new);
+        current.truncate(ACTIVITY_SHOWN as usize);
+        // Keep the selected entry selected unless following the newest.
+        if let Some(i) = self.lists[6].selected().filter(|i| *i > 0) {
+            self.lists[6].select(Some((i + added).min(current.len() - 1)));
+        }
+        if packets && let Ok(p) = s.activity.packets(&s.layout, 100) {
+            self.snapshot.packets = Ok(p);
+        }
+        if let Ok(sessions) = s.agent.sessions(&s.layout, false, 50) {
+            self.snapshot.sessions = Ok(sessions);
+        }
+        if self.tab == 6 {
+            let scroll = self.scroll;
+            self.update_detail();
+            self.scroll = scroll;
+        }
+        true
     }
 
     pub fn refresh(&mut self) {
@@ -269,7 +341,11 @@ where
                     .compile(&s.layout, ContextRequest::new(text), &CancelToken::new())
                 {
                     Ok(p) => {
-                        self.context = views::markdown(&render_markdown(&p));
+                        if let Ok(list) = s.activity.packets(&s.layout, 100) {
+                            self.snapshot.packets = Ok(list);
+                        }
+                        self.lists[5].select(Some(0));
+                        self.detail = views::markdown(&render_markdown(&p));
                         self.scroll = 0;
                     }
                     Err(e) => self.message = Some((e.to_string(), true)),
@@ -334,7 +410,7 @@ where
         self.message = None;
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
-            KeyCode::Char(c @ '1'..='6') => self.set_tab(c as usize - '1' as usize),
+            KeyCode::Char(c @ '1'..='7') => self.set_tab(c as usize - '1' as usize),
             KeyCode::Tab | KeyCode::Right => self.set_tab(self.tab + 1),
             KeyCode::BackTab | KeyCode::Left => self.set_tab(self.tab + TABS.len() - 1),
             KeyCode::Down | KeyCode::Char('j') => self.move_selection(1),
@@ -354,6 +430,18 @@ where
             }
             KeyCode::Enter if self.tab == 2 => self.trace_selected(Direction::Outgoing),
             KeyCode::Char('i') if self.tab == 2 => self.trace_selected(Direction::Incoming),
+            KeyCode::Char('p') if self.tab == 6 => {
+                self.paused = !self.paused;
+                self.message = Some((
+                    if self.paused {
+                        "live updates paused"
+                    } else {
+                        "live updates on"
+                    }
+                    .into(),
+                    false,
+                ));
+            }
             KeyCode::Char('t') if self.tab == 3 => {
                 self.show_approved = !self.show_approved;
                 self.lists[3].select(Some(0));
@@ -468,13 +556,37 @@ where
                 };
                 self.split(frame, main, "Tasks (* focused)", items, "Recovery brief");
             }
-            _ => frame.render_widget(
-                Paragraph::new(self.context.clone())
-                    .wrap(Wrap { trim: false })
-                    .scroll((self.scroll, 0))
-                    .block(Block::bordered().title("Context packet (/ to compile)")),
-                main,
-            ),
+            5 => {
+                let items: Vec<ListItem<'_>> = match &self.snapshot.packets {
+                    Ok(p) => p
+                        .iter()
+                        .map(|x| ListItem::new(views::packet_line(x)))
+                        .collect(),
+                    Err(_) => Vec::new(),
+                };
+                self.split(
+                    frame,
+                    main,
+                    "Context packets (/ to compile)",
+                    items,
+                    "What it contains and why",
+                );
+            }
+            _ => {
+                let items: Vec<ListItem<'_>> = match &self.snapshot.activity {
+                    Ok(a) => a
+                        .iter()
+                        .map(|x| ListItem::new(views::activity_line(x)))
+                        .collect(),
+                    Err(_) => Vec::new(),
+                };
+                let title = if self.paused {
+                    "Agent activity (paused · p resume)"
+                } else {
+                    "Agent activity (live · p pause)"
+                };
+                self.split(frame, main, title, items, "Detail");
+            }
         }
         self.draw_footer(frame, bottom);
     }
@@ -507,6 +619,14 @@ where
                 line.spans.insert(0, Span::raw("  "));
                 lines.push(line);
             }
+        }
+        lines.push(Line::default());
+        lines.push(views::title(
+            "Recent agent activity (details in 7 Activity)",
+        ));
+        match &snap.activity {
+            Ok(a) => lines.extend(views::activity(&a[..a.len().min(8)])),
+            Err(e) => lines.extend(views::error(e)),
         }
         lines.push(Line::default());
         lines.push(views::title("Agent sessions"));
@@ -589,7 +709,7 @@ where
                     Line::from(Span::styled(m.clone(), Style::default().fg(Color::Green)))
                 }
                 None => Line::from(views::dim(
-                    "1-6/Tab views · ↑↓ select · PgUp/PgDn scroll · r refresh · q quit",
+                    "1-7/Tab views · ↑↓ select · PgUp/PgDn scroll · r refresh · q quit",
                 )),
             },
         };
@@ -608,6 +728,11 @@ where
     let result = (|| {
         while !app.quit {
             terminal.draw(|f| app.draw(f))?;
+            // Wake up periodically to pull new agent activity.
+            if !event::poll(TICK)? {
+                app.tick();
+                continue;
+            }
             if let Event::Key(key) = event::read()?
                 && key.kind == KeyEventKind::Press
             {

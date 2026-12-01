@@ -6,7 +6,8 @@
 use std::io::{self, BufRead, Write};
 
 use barnhouse_application::{
-    AgentService, ContextService, KnowledgeService, MemoryService, SearchRequest, SearchTarget,
+    ActivityService, AgentService, ContextService, KnowledgeService, MemoryService, SearchRequest,
+    SearchTarget,
 };
 use barnhouse_context::{render_markdown, render_recovery};
 use barnhouse_domain::context::ContextRequest;
@@ -77,6 +78,17 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "the recovery brief an agent gets at session start",
     ),
     ("/sessions", "", "agent sessions reported by hooks"),
+    (
+        "/activity",
+        "[n]",
+        "what agents asked for, were given, read and edited (default 30)",
+    ),
+    ("/packets", "", "context packets compiled recently"),
+    (
+        "/packet",
+        "<id>",
+        "what a packet handed over, item by item, and why",
+    ),
     ("/context", "<task>", "compile a context packet for a task"),
     (
         "/explain",
@@ -311,29 +323,34 @@ where
                 |p| views::markdown(&render_markdown(&p)),
             )
         }
-        "/explain" => {
+        "/explain" | "/packet" => {
             if rest.is_empty() {
-                return usage("/explain");
+                return usage(&cmd);
             }
             lines(s.context.explain(l, rest), |e| {
-                let mut out = vec![views::title(format!(
-                    "Packet {} · {}",
-                    e.packet.id, e.packet.request.task
-                ))];
-                for i in &e.packet.items {
-                    out.push(Line::from(vec![
-                        ratatui::text::Span::raw(format!(
-                            "{:>3}. {:.3} {}",
-                            i.rank, i.score.total, i.key
-                        )),
-                        views::dim(format!("  {}", i.reasons.join("; "))),
-                    ]));
+                views::packet_explanation(&e)
+            })
+        }
+        "/packets" => lines(s.activity.packets(l, 30), |p| {
+            if p.is_empty() {
+                vec![Line::from(views::dim("no packets yet — /context <task>"))]
+            } else {
+                p.iter().map(views::packet_line).collect()
+            }
+        }),
+        "/activity" => {
+            let n = if rest.is_empty() {
+                30
+            } else {
+                match rest.parse::<u32>() {
+                    Ok(n) if (1..=1000).contains(&n) => n,
+                    _ => return usage("/activity"),
                 }
-                out.push(Line::from(views::dim(format!(
-                    "{} excluded",
-                    e.packet.excluded_total
-                ))));
-                out
+            };
+            // Oldest first, like a log.
+            lines(s.activity.recent(l, None, None, n), |mut a| {
+                a.reverse();
+                views::activity(&a)
             })
         }
         other => Outcome::Lines(views::error(format!(

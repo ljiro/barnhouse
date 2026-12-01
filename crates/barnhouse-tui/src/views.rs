@@ -585,3 +585,165 @@ pub fn to_ansi(lines: &[Line<'_>]) -> String {
     }
     out
 }
+
+fn activity_label(k: barnhouse_domain::activity::ActivityKind) -> Span<'static> {
+    use barnhouse_domain::activity::ActivityKind as K;
+    let (text, color) = match k {
+        K::SessionStarted => ("start", Color::Green),
+        K::SessionEnded => ("end  ", Color::DarkGray),
+        K::ContextInjected => ("given", Color::Green),
+        K::ToolCall => ("call ", Color::Cyan),
+        K::FileRead => ("read ", Color::Gray),
+        K::FileEdit => ("edit ", Color::Yellow),
+        K::ToolUsed => ("used ", Color::DarkGray),
+    };
+    Span::styled(
+        text,
+        Style::default().fg(color).add_modifier(Modifier::BOLD),
+    )
+}
+
+/// `HH:MM:SS` (UTC) of a timestamp.
+fn clock(t: &barnhouse_shared::Timestamp) -> String {
+    let s = t.to_rfc3339();
+    s.get(11..19).unwrap_or(&s).to_owned()
+}
+
+/// One timeline entry: time, who, what, on what, with what result.
+pub fn activity_line(a: &barnhouse_domain::activity::ActivityEntry) -> Line<'static> {
+    let e = &a.entry;
+    let mut spans = vec![
+        dim(format!("{} ", clock(&e.occurred_at))),
+        Span::raw(format!(
+            "{:<12} ",
+            e.actor.chars().take(12).collect::<String>()
+        )),
+        activity_label(e.kind),
+        Span::raw(" "),
+    ];
+    if let Some(t) = &e.tool {
+        spans.push(Span::raw(format!(
+            "{} ",
+            t.trim_start_matches("barnhouse_")
+        )));
+    }
+    if let Some(t) = &e.target {
+        spans.push(Span::styled(
+            format!("{t} "),
+            Style::default().fg(Color::Green),
+        ));
+    }
+    if let Some(s) = &e.summary {
+        spans.push(dim(format!("“{s}” ")));
+    }
+    if let Some(n) = e.result_count {
+        spans.push(Span::raw(format!("→ {n} ")));
+    }
+    if e.packet_id.is_some() {
+        spans.push(accent("packet "));
+    }
+    if e.is_error {
+        spans.push(bad("failed"));
+    }
+    Line::from(spans)
+}
+
+pub fn activity(entries: &[barnhouse_domain::activity::ActivityEntry]) -> Lines {
+    if entries.is_empty() {
+        return vec![Line::from(dim(
+            "no agent activity yet (MCP tool calls and Claude Code hooks are recorded here)",
+        ))];
+    }
+    entries.iter().map(activity_line).collect()
+}
+
+/// Every field of one entry.
+pub fn activity_detail(a: &barnhouse_domain::activity::ActivityEntry) -> Lines {
+    let e = &a.entry;
+    let row = |k: &str, v: String| Line::from(vec![dim(format!("{k:<10}")), Span::raw(v)]);
+    let mut out = vec![activity_line(a), Line::default()];
+    out.push(row("when", e.occurred_at.to_rfc3339()));
+    out.push(row("who", format!("{} via {}", e.actor, e.source.as_str())));
+    out.push(row("what", e.kind.as_str().to_owned()));
+    if let Some(t) = &e.tool {
+        out.push(row("tool", t.clone()));
+    }
+    if let Some(t) = &e.target {
+        out.push(row("target", t.clone()));
+    }
+    if let Some(s) = &e.summary {
+        out.push(row("input", s.clone()));
+    }
+    if let Some(n) = e.result_count {
+        out.push(row("results", n.to_string()));
+    }
+    if let Some(d) = e.duration_ms {
+        out.push(row("took", format!("{d} ms")));
+    }
+    if let Some(s) = e.session_id {
+        out.push(row("session", short(&s.to_string())));
+    }
+    if let Some(t) = e.task_id {
+        out.push(row("task", short(&t.to_string())));
+    }
+    if let Some(p) = e.packet_id {
+        out.push(row("packet", p.to_string()));
+    }
+    out
+}
+
+pub fn packet_line(p: &barnhouse_domain::context::PacketSummary) -> Line<'static> {
+    Line::from(vec![
+        dim(format!(
+            "{} {} ",
+            clock(&p.created_at),
+            short(&p.id.to_string())
+        )),
+        Span::raw(format!("{:>3} items ", p.item_count)),
+        dim(format!("~{}/{} tok  ", p.estimated_tokens, p.token_budget)),
+        Span::raw(p.task.chars().take(60).collect::<String>()),
+    ])
+}
+
+/// What a packet handed to the agent, item by item, and why.
+pub fn packet_explanation(e: &barnhouse_application::PacketExplanation) -> Lines {
+    let p = &e.packet;
+    let mut out = vec![
+        title(format!(
+            "Packet {} · {}",
+            short(&p.id.to_string()),
+            p.request.task.trim()
+        )),
+        Line::from(dim(format!(
+            "~{} of {} tokens · {} items · {} excluded · backends {}",
+            p.estimated_tokens,
+            p.token_budget,
+            p.items.len(),
+            p.excluded_total,
+            p.backends.join(", ")
+        ))),
+        Line::default(),
+    ];
+    for i in &p.items {
+        out.push(Line::from(vec![
+            Span::raw(format!("{:>3}. ", i.rank)),
+            dim(format!("{:.2} ", i.score.total)),
+            Span::styled(i.key.clone(), Style::default().fg(Color::Green)),
+            dim(format!("  ~{} tok", i.estimated_tokens)),
+        ]));
+        if !i.reasons.is_empty() {
+            out.push(Line::from(dim(format!("       {}", i.reasons.join("; ")))));
+        }
+    }
+    if !e.feedback.is_empty() {
+        out.push(Line::default());
+        out.push(title("Feedback"));
+        for f in &e.feedback {
+            out.push(Line::from(format!(
+                "  {} {} by {}",
+                f.rating, f.item_key, f.actor
+            )));
+        }
+    }
+    out
+}
