@@ -1,6 +1,14 @@
 # Performance
 
-No benchmarks have been run yet, and no performance claims are made.
+Published measurements:
+
+- [Baseline, 2026-12-01](baseline-2026-12-01.md): indexing time, database size
+  and retrieval quality on three public TypeScript repositories (60 tasks from
+  real commits). Barnhouse currently retrieves the right files **less often**
+  than a grep-style baseline; see the report for why.
+
+Reproduce with `scripts/benchmark.sh` (raw results in `results/`). No other
+performance claims are made.
 
 ## Memory and throughput controls in place (indexing)
 
@@ -19,11 +27,11 @@ repository being indexed.
 ## Retrieval evaluation
 
 `barnhouse eval <dataset.json>` measures packet quality against a grep-style
-baseline on your own labeled tasks (see docs/api/cli.md). No dataset results
-are published yet; results describe the dataset and machine they were run on.
+baseline on your own labeled tasks (see docs/api/cli.md). Datasets can be built
+from real Git history with `scripts/generate-eval-dataset.py`. Results describe
+the dataset and machine they were run on.
 
 ## To do
 
-Reproducible small/medium/large fixtures and measurements of peak RSS,
-files/s, symbols/s, index duration and incremental cost (spec §11), compared
-with a ripgrep baseline.
+Larger fixtures, peak memory, files/s and symbols/s, more languages once
+indexed, and an agent A/B harness (same tasks with and without Barnhouse).

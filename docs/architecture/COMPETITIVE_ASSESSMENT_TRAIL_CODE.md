@@ -66,6 +66,7 @@ by default (opt-out). A hosted team workspace is "coming soon".
 3. Team value needs memories that travel with the code (reviewable files).
 4. Adoption needs a one-command install and setup with a dry run.
 5. Claims need measurements: run the evaluation on real repositories before
-   and after each improvement.
+   and after each improvement. The first [baseline](../performance/baseline-2026-12-01.md)
+   shows Barnhouse's own retrieval below a grep-style search today.
 
 The phased plan is in [ROADMAP.md](ROADMAP.md).

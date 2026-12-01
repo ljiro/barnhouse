@@ -1,0 +1,521 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "hono-a325a491",
+      "task": "utils/body: skip keys with `constructor.prototype` in `parseBody()`",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/body.ts"
+      ]
+    },
+    {
+      "id": "hono-d867b9de",
+      "task": "streaming: accept a sync onError callback",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/streaming/sse.ts",
+        "hono:src/helper/streaming/stream.ts",
+        "hono:src/helper/streaming/text.ts"
+      ]
+    },
+    {
+      "id": "hono-79f23af6",
+      "task": "sse: reject line breaks in `retry`",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/streaming/sse.ts"
+      ]
+    },
+    {
+      "id": "hono-a4b4e934",
+      "task": "jsx: do not treat a plain object child as an array",
+      "repositories": [],
+      "relevant": [
+        "hono:src/jsx/base.ts"
+      ]
+    },
+    {
+      "id": "hono-979ebdfd",
+      "task": "utils/mime: return undefined for an extension that is an inherited property name",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/mime.ts"
+      ]
+    },
+    {
+      "id": "hono-dd30c11e",
+      "task": "basic-auth: throw an error if the username or the password is not a string",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/basic-auth/index.ts"
+      ]
+    },
+    {
+      "id": "hono-5704c751",
+      "task": "mount: keep the malformed path guard in the built output",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/mount.ts"
+      ]
+    },
+    {
+      "id": "hono-c59d3dda",
+      "task": "jwt: accept only the canonical encoding of a signature",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/jwt/jwt.ts"
+      ]
+    },
+    {
+      "id": "hono-7d3fc310",
+      "task": "client: remove trailing slashes of the base URL without a regular expression",
+      "repositories": [],
+      "relevant": [
+        "hono:src/client/utils.ts"
+      ]
+    },
+    {
+      "id": "hono-accfec97",
+      "task": "client: do not change the host with a path param",
+      "repositories": [],
+      "relevant": [
+        "hono:src/client/utils.ts"
+      ]
+    },
+    {
+      "id": "hono-64d4cd22",
+      "task": "aws-lambda,lambda-edge: keep a leading UTF-8 BOM in a text body",
+      "repositories": [],
+      "relevant": [
+        "hono:adapters/aws-lambda/src/handler.ts",
+        "hono:adapters/lambda-edge/src/handler.ts",
+        "hono:src/adapter/aws-lambda/handler.ts",
+        "hono:src/adapter/lambda-edge/handler.ts"
+      ]
+    },
+    {
+      "id": "hono-01b43fbb",
+      "task": "utils/types: keep an optional property optional in JSONParsed",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/types.ts"
+      ]
+    },
+    {
+      "id": "hono-24f5adac",
+      "task": "jsx: isolate the value of each async Provider",
+      "repositories": [],
+      "relevant": [
+        "hono:src/jsx/context.ts"
+      ]
+    },
+    {
+      "id": "hono-e86bdaf4",
+      "task": "jsx/dom: restore the useActionState changes removed by #5636",
+      "repositories": [],
+      "relevant": [
+        "hono:src/jsx/dom/hooks/index.ts"
+      ]
+    },
+    {
+      "id": "hono-75ff8e3e",
+      "task": "utils/types: keep JSONParsed cheap for non-recursive types",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/types.ts"
+      ]
+    },
+    {
+      "id": "hono-a8ae5b1d",
+      "task": "helper/websocket: do not depend on DOM-only types",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/websocket/index.ts"
+      ]
+    },
+    {
+      "id": "hono-fd7a3305",
+      "task": "cookie: do not accept a lone double quote as a cookie value",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/cookie.ts"
+      ]
+    },
+    {
+      "id": "hono-95431d13",
+      "task": "compress: send the compressed response headers for HEAD requests",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/compress/index.ts"
+      ]
+    },
+    {
+      "id": "hono-a46d6025",
+      "task": "client: keep class instances in the init options as they are",
+      "repositories": [],
+      "relevant": [
+        "hono:src/client/utils.ts"
+      ]
+    },
+    {
+      "id": "hono-9995a384",
+      "task": "jwt: add a typ option to verify the token header",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/jwt/jwt.ts"
+      ]
+    },
+    {
+      "id": "zod-d40c3299",
+      "task": "v4: unwind the memoizer's stack when a parse throws",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/memoizer.ts"
+      ]
+    },
+    {
+      "id": "zod-43f0ef43",
+      "task": "v4: report an issue every union option shares once, beside the union",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-5c2b41f2",
+      "task": "v4: parse a cyclic node again once a node it skipped fails",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/memoizer.ts"
+      ]
+    },
+    {
+      "id": "zod-2a343ed2",
+      "task": "v4: let z.intersection merge cyclic outputs instead of overflowing",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-41e286c2",
+      "task": "v4: stop shared nodes from doubling the issue count per level",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/memoizer.ts"
+      ]
+    },
+    {
+      "id": "zod-90bf57b8",
+      "task": "v4: skip a record key that converts to __proto__ at the write",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v3/helpers/parseUtil.ts",
+        "zod:packages/zod/src/v4/core/compile.ts",
+        "zod:packages/zod/src/v4/core/schemas.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-c5ce5f60",
+      "task": "v4: hand an intersection's rejection back to the runtime in compiled code",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/compile.ts"
+      ]
+    },
+    {
+      "id": "zod-00f532f1",
+      "task": "v4: resolve the whole JSON Pointer in a fromJSONSchema $ref",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/classic/from-json-schema.ts"
+      ]
+    },
+    {
+      "id": "zod-1e099241",
+      "task": "v4: list null in nullable enums in openapi-3.0 output",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+        "zod:packages/zod/src/v4/core/to-json-schema.ts"
+      ]
+    },
+    {
+      "id": "zod-fef16cba",
+      "task": "v4: omit internal format names for includes/startsWith/endsWith in toJSONSchema",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/json-schema-processors.ts"
+      ]
+    },
+    {
+      "id": "zod-4fb18a3e",
+      "task": "locales: remove literal \"undefined\" from lt and hy messages",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/locales/hy.ts",
+        "zod:packages/zod/src/v4/locales/lt.ts"
+      ]
+    },
+    {
+      "id": "zod-b539e166",
+      "task": "v4: emit valid JSON Schema for empty tuples",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/json-schema-processors.ts"
+      ]
+    },
+    {
+      "id": "zod-19c40d20",
+      "task": "v4: copy a path a transform pushes before any receiver prefixes it",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/classic/schemas.ts",
+        "zod:packages/zod/src/v4/core/schemas.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-6fd04774",
+      "task": "v4: re-run a z.lazy getter that threw instead of answering undefined (#6688)",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-2ec830fd",
+      "task": "v4: wait on a node a concurrent async visit still holds",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/memoizer.ts"
+      ]
+    },
+    {
+      "id": "zod-ab1e132c",
+      "task": "v4: report a capped union option on encode",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-cc96d77a",
+      "task": "v4: skip a shape key that has no descriptor (#6684)",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/memoizer.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-2720b8a5",
+      "task": "v4: stop Rollup warning about annotation tokens in comments",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/regexes.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-2554b70c",
+      "task": "v4: prefix issue paths in place in the object JIT",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/schemas.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-b1f6ba06",
+      "task": "v4: run nested checks when encoding a recursive schema",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/memoizer.ts"
+      ]
+    },
+    {
+      "id": "ky-13c8da55",
+      "task": "Stop surfacing progress callback errors",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/types/hooks.ts",
+        "ky:source/types/options.ts",
+        "ky:source/utils/body.ts"
+      ]
+    },
+    {
+      "id": "ky-692c4357",
+      "task": "Restore the retry-only marker condition and cover the remaining cases",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-33462fcb",
+      "task": "Reject a nullish hook list instead of treating it as absent",
+      "repositories": [],
+      "relevant": [
+        "ky:source/types/options.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-4cc6698c",
+      "task": "Recognise a cross-realm `beforeRetry` error and keep the retried error as the cause",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-6e275943",
+      "task": "Type-check `onDownloadProgress` before the request is sent",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-16b5936d",
+      "task": "Check the callbacks before the constructor uses them and reject an array `hooks`",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/types/options.ts",
+        "ky:source/utils/body.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-74224d8b",
+      "task": "Make a non-Error progress-callback throw non-retriable too",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-619c4276",
+      "task": "Name the request that was sent on every `TimeoutError`",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-8a3a9cfe",
+      "task": "Advertise the shortcut media type on the attempt that produced the response",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-01b08399",
+      "task": "Recognise another copy of Ky: the stop symbol and the retry marker",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/core/constants.ts"
+      ]
+    },
+    {
+      "id": "ky-0b1f462c",
+      "task": "Progress from a declared content-length, and a throwing callback is never retried",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/types/options.ts",
+        "ky:source/utils/body.ts"
+      ]
+    },
+    {
+      "id": "ky-0a9cbb1a",
+      "task": "Report a `hooks` option that is not an object",
+      "repositories": [],
+      "relevant": [
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-3f0e330d",
+      "task": "Honour a late abort, count a no-op `content-encoding`, and keep wrapped headers immutable",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/body.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-a0eeae21",
+      "task": "Resolve leftover `replaceOption()` wrappers, name the request behind a response, and advertise the media types",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/core/constants.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-23ca5643",
+      "task": "Skip wrapping a body a hook read, and read a past reset epoch as a timestamp",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/retry-timing.ts",
+        "ky:source/types/options.ts",
+        "ky:source/utils/body.ts"
+      ]
+    },
+    {
+      "id": "ky-5b7080a1",
+      "task": "Explain a missing response and give `extend(fn)` a deep copy of the parent defaults",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/index.ts"
+      ]
+    },
+    {
+      "id": "ky-f3b1f7d9",
+      "task": "Skip upload progress wrapping for Request-like results and use the cross-realm guards",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/body.ts"
+      ]
+    },
+    {
+      "id": "ky-38bbe4ed",
+      "task": "Treat a null `searchParams` assigned by an `init` hook as absent",
+      "repositories": [],
+      "relevant": [
+        "ky:source/utils/options.ts"
+      ]
+    },
+    {
+      "id": "ky-d9774cf8",
+      "task": "Validate the retry options and forward every fetch-only extension",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/normalize.ts",
+        "ky:source/utils/options.ts"
+      ]
+    },
+    {
+      "id": "ky-f4467458",
+      "task": "Reject invalid `timeout` and `totalTimeout` values",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    }
+  ]
+}

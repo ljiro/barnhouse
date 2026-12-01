@@ -54,7 +54,7 @@ Last updated: 2026-12-01 · 379 tests passing.
 | Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented |
 | Live, scoped, freshness-checked snippets | Implemented (native and codebase-memory `snippet` capability) |
 | Explain, expand, feedback; packets stored without source text | Implemented |
-| Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); no published results |
+| Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline published](../performance/baseline-2026-12-01.md): below the grep baseline on recall and MRR, with much smaller packets |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
 ## E. Change Intelligence — partial
@@ -84,7 +84,7 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
 | Migrations tested against committed real databases (schemas v3–v8, with memories, packets, tasks and activity) | Implemented | `fixtures/databases/` |
-| Benchmarks | Not started | — |
+| Benchmarks | Baseline published (indexing time, database size, retrieval) | `scripts/benchmark.sh` |
 
 ## Roadmap (approved phases)
 
@@ -99,8 +99,9 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | 7 | Sessions, tasks, checkpoints, Claude Code hooks | **Done** |
 | 8 | Workspace map, terminal dashboard and shell | **Done** |
 | 9 | Agent activity timeline (live) | **Done** |
+| 10 | Measurement baseline | **Done** |
 
-Proposed next phases (10–20, none approved yet): [ROADMAP.md](ROADMAP.md).
+Proposed next phases (11–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 
 ## Interfaces
 

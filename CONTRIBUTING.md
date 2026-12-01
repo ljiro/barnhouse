@@ -33,6 +33,8 @@ cargo test --workspace
   `PARSER_VERSION` in `crates/barnhouse-parsers/src/lib.rs` so stored files are re-parsed.
 - New dependencies must have permissive licenses; record them in `THIRD_PARTY_NOTICES.md`.
 - Never log source contents, credentials, secrets or agent transcripts.
-- Do not claim performance improvements without benchmark evidence.
+- Do not claim performance improvements without benchmark evidence: run
+  `scripts/benchmark.sh` before and after, and publish both (see
+  `docs/performance/`).
 - Record significant decisions as ADRs in `docs/decisions/`.
 - Build output under `target/` grows to several GB; `cargo clean` reclaims it.

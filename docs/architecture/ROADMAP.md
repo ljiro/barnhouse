@@ -11,27 +11,31 @@ tests before claims.
 
 | # | Phase | Track | Size | Depends on | Needs a decision |
 |---|---|---|---|---|---|
-| 10 | Measurement baseline | Evidence | S | — | Which repositories to measure |
-| 11 | Python and call graphs | Code map | L | — | Reverse the "native scope frozen" decision |
-| 12 | Always-fresh index | Code map | M | — | — |
-| 13 | Edit-time context | Delivery | M | 11, 12 | Opt-in prompt-time context |
-| 14 | Shareable memory | Team | M | — | Where exported files live |
-| 15 | Knowledge capture | Team | M | 14 | Sources allowed (PR comments, docs) |
-| 16 | Guardrails and CI | Team | M | 11, 14 | — |
-| 17 | Install and setup | Adoption | M | — | Writing agent settings after confirmation |
-| 18 | More languages and external backends | Code map | L | 11 | Which languages first |
-| 19 | Views and attribution | Polish | M | 11, 13 | Local web viewer or terminal only |
-| 20 | Hardening | Platform | S–M | — | — |
+| 10 | Measurement baseline | Evidence | S | — | — (**done**: [baseline](../performance/baseline-2026-12-01.md)) |
+| 11 | Retrieval quality | Evidence | M | 10 | — |
+| 12 | Python and call graphs | Code map | L | — | Reverse the "native scope frozen" decision |
+| 13 | Always-fresh index | Code map | M | — | — |
+| 14 | Edit-time context | Delivery | M | 11, 12, 13 | Opt-in prompt-time context |
+| 15 | Shareable memory | Team | M | — | Where exported files live |
+| 16 | Knowledge capture | Team | M | 15 | Sources allowed (PR comments, docs) |
+| 17 | Guardrails and CI | Team | M | 12, 15 | — |
+| 18 | Install and setup | Adoption | M | — | Writing agent settings after confirmation |
+| 19 | More languages and external backends | Code map | L | 12 | Which languages first |
+| 20 | Views and attribution | Polish | M | 12, 14 | Local web viewer or terminal only |
+| 21 | Hardening | Platform | S–M | — | — |
 
-Order: measure first (10) so later phases can show real improvement; then
-close the code-map gap that blocks Python repositories (11, 12); then push
-knowledge at the right moment (13); then make memory a team asset (14–16);
-then make adoption easy (17); then breadth and polish (18–20). Phases 14 and
-17 do not depend on the code-map work and can be moved earlier.
+Order: the baseline (10) showed Barnhouse retrieves the right files less often
+than a grep-style search, so retrieval quality (11) comes first; then close
+the code-map gap that blocks Python repositories (12, 13); then push knowledge
+at the right moment (14); then make memory a team asset (15–17); then make
+adoption easy (18); then breadth and polish (19–21). Phases 15 and 18 do not
+depend on the code-map work and can be moved earlier.
 
 ## Track: Evidence
 
-### Phase 10 — Measurement baseline
+### Phase 10 — Measurement baseline (done)
+
+Results: [baseline-2026-12-01.md](../performance/baseline-2026-12-01.md).
 
 Goal: numbers before changes, so every later phase reports a measured effect
 or none.
@@ -51,9 +55,33 @@ or none.
 Acceptance: a reproducible `scripts/benchmark.sh`; published baseline table;
 no performance claim anywhere without a linked measurement.
 
+### Phase 11 — Retrieval quality
+
+Goal: find the right files at least as often as a grep-style search, while
+keeping packets small. The baseline showed MRR 0.225 vs 0.302 and recall@10
+0.49 vs 0.63 on 60 real tasks, with causes identified per case.
+
+- **Content terms without storing content**: a contentless FTS5 index over
+  identifier and comment tokens of each file version (consistent with the
+  data-ownership rule: tokens and positions, never source text; snippets are
+  still read from disk).
+- **Term weighting**: rare, specific terms count more than common ones
+  (IDF over the workspace); scope words matched against path segments.
+- **Repository affinity**: score repositories by how many task terms they
+  match and concentrate candidates there, instead of interleaving noise from
+  every repository.
+- **Tests**: down-weight test files unless the task is about tests
+  (configurable).
+- Ranking weights stay configurable and explained per item (`context explain`).
+
+Acceptance: on `fixtures/eval/public-ts.json` with `scripts/benchmark.sh`,
+MRR and recall@10 at or above the grep baseline at an 8,000-token budget,
+packets still within budget, indexing time and database size reported;
+results published next to the baseline, including any metric that got worse.
+
 ## Track: Code map
 
-### Phase 11 — Python and call graphs
+### Phase 12 — Python and call graphs
 
 Goal: serve Python repositories natively and answer "who calls this?".
 
@@ -69,7 +97,7 @@ Goal: serve Python repositories natively and answer "who calls this?".
   (`CALLS`), parser-version bump so existing snapshots re-parse.
 - Python package resolution for the map (`pyproject.toml` / `setup.cfg` names).
 
-Out of scope: type inference, dynamic dispatch, language servers (Phase 18).
+Out of scope: type inference, dynamic dispatch, language servers (Phase 19).
 
 Acceptance: chainsight's Python services searchable and traceable; call
 edges carry provenance (`observed` for syntax, `inferred` for name-only
@@ -79,11 +107,13 @@ Decision: this reverses the frozen native-indexer scope in
 [TARGET_ARCHITECTURE.md](TARGET_ARCHITECTURE.md#native-indexer-scope-frozen)
 (TS/JS only, other languages and call graphs via external backends), and
 would be recorded in a new ADR. Alternative: install and validate
-codebase-memory-mcp for real (Phase 18) and keep native scope frozen.
+codebase-memory-mcp for real (Phase 19) and keep native scope frozen.
 
-### Phase 12 — Always-fresh index
+### Phase 13 — Always-fresh index
 
 Goal: agents never need to wait for a human to run `barnhouse index`.
+The baseline measured a re-index after a one-file edit at about 0.07 s on
+1,429 files, so re-indexing on every reported edit is affordable.
 
 - Single-file re-index API: re-parse given paths into a new snapshot reusing
   everything else (builds on content-hash reuse).
@@ -98,7 +128,7 @@ Acceptance: an edit reported by a hook is reflected in search and trace
 within a measured bound on the Phase 10 workspaces; no lost updates under
 concurrent hooks; index stays consistent if interrupted.
 
-### Phase 18 — More languages and external backends
+### Phase 19 — More languages and external backends
 
 - Next languages by demand (e.g. Go, then Java/Kotlin), same contract as
   Phase 11.
@@ -109,7 +139,7 @@ concurrent hooks; index stays consistent if interrupted.
 
 ## Track: Delivery
 
-### Phase 13 — Edit-time context
+### Phase 14 — Edit-time context
 
 Goal: push the right knowledge exactly when it matters, without reading
 prompts by default.
@@ -134,7 +164,7 @@ the prompt, which Barnhouse has never done).
 
 ## Track: Team
 
-### Phase 14 — Shareable memory
+### Phase 15 — Shareable memory
 
 Goal: approved knowledge travels with the code and is reviewed like code.
 
@@ -152,7 +182,7 @@ the rule "never modify source files". Options: (a) the workspace's
 own Git repository; (b) a path the user chooses, possibly inside a repository,
 written only by an explicit export command; (c) both.
 
-### Phase 15 — Knowledge capture
+### Phase 16 — Knowledge capture
 
 Goal: fewer memories lost because nobody wrote them down.
 
@@ -169,7 +199,7 @@ Goal: fewer memories lost because nobody wrote them down.
 Decision: which sources are acceptable (PR comments involve other people's
 words; docs import is local).
 
-### Phase 16 — Guardrails and CI
+### Phase 17 — Guardrails and CI
 
 Goal: catch changes that contradict what the team decided.
 
@@ -183,7 +213,7 @@ Goal: catch changes that contradict what the team decided.
 
 ## Track: Adoption
 
-### Phase 17 — Install and setup
+### Phase 18 — Install and setup
 
 Goal: from nothing to an agent using Barnhouse in two commands.
 
@@ -201,7 +231,7 @@ on explicit confirmation, with a dry run and an undo.
 
 ## Track: Polish
 
-### Phase 19 — Views and attribution
+### Phase 20 — Views and attribution
 
 - Graph view: repository and symbol neighbourhoods (terminal first; a local,
   read-only web viewer bound to localhost only if wanted).
@@ -218,7 +248,7 @@ network listener, localhost only, off by default).
 
 ## Track: Platform
 
-### Phase 20 — Hardening
+### Phase 21 — Hardening
 
 - Split `StoreProvider` into per-subsystem providers (open design debt).
 - Configurable activity retention and caps (`[activity]` in `config.toml`).
