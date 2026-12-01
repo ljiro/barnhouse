@@ -784,13 +784,16 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 .map_err(io_err)?;
             } else {
                 let color = std::io::stdout().is_terminal();
-                barnhouse_tui::shell::run_batch(
+                match barnhouse_tui::shell::run_batch(
                     &services,
                     std::io::stdin().lock(),
                     &mut std::io::stdout().lock(),
                     color,
-                )
-                .map_err(io_err)?;
+                ) {
+                    // The reader went away (e.g. `| head`): stop quietly.
+                    Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+                    other => other.map_err(io_err)?,
+                }
             }
             Ok(Exit::Success)
         }
