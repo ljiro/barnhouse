@@ -407,6 +407,24 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 fixture.display()
             );
         }
+        // Content terms (schema v9+): files indexed by their identifiers.
+        if from >= 9 {
+            let hits = barnhouse_domain::ports::SearchStore::search_content(
+                &store,
+                &barnhouse_domain::search::ContentQuery {
+                    terms: vec!["userservice".into()],
+                    repositories: vec![],
+                    limit: 5,
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                hits.first().map(|h| h.file.path.as_str()),
+                Some("src/index.ts"),
+                "{}",
+                fixture.display()
+            );
+        }
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,
