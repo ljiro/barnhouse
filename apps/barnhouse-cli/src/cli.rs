@@ -85,7 +85,18 @@ pub enum Command {
     Backends,
     /// Repositories and the links between them (package imports, HTTP calls; inferred).
     Map,
-    /// Full-screen dashboard: overview, repository map, explorer, memory approvals, tasks, context.
+    /// Agent activity: MCP tool calls, what agents read and edited, context they were given.
+    Activity {
+        /// Entries to show (newest; printed oldest first).
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Keep printing new entries as they are recorded (Ctrl-C to stop).
+        /// With --json, one JSON object per line.
+        #[arg(long, short = 'f')]
+        follow: bool,
+    },
+    /// Full-screen dashboard: overview, repository map, explorer, memory approvals, tasks, context,
+    /// live agent activity.
     Ui,
     /// Interactive prompt with slash commands (/help); reads commands from stdin when piped.
     Shell,

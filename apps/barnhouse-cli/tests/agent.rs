@@ -236,3 +236,87 @@ fn generic_events_and_settings() {
     // Printing settings writes nothing.
     assert!(!root.join(".claude").exists());
 }
+
+#[test]
+fn activity_combines_hooks_and_mcp_calls() {
+    let (_tmp, root) = workspace();
+    barnhouse(&root)
+        .args([
+            "task",
+            "create",
+            "Add",
+            "pagination",
+            "--repo",
+            "api",
+            "--start",
+            "-q",
+        ])
+        .assert()
+        .success();
+    let file = root.join("api/src/users.ts");
+    for input in [
+        json!({ "session_id": "s-act", "cwd": root.join("api"), "hook_event_name": "SessionStart", "source": "startup" }),
+        json!({ "session_id": "s-act", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+                "tool_name": "Read", "tool_input": { "file_path": file },
+                "tool_response": { "file": { "content": "TOP-SECRET-CONTENT" } } }),
+        json!({ "session_id": "s-act", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+                "tool_name": "Grep", "tool_input": { "pattern": "hunter2" } }),
+        json!({ "session_id": "s-act", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+                "tool_name": "Bash", "tool_input": { "command": "echo hunter2" } }),
+    ] {
+        assert_eq!(hook(&root, &input.to_string()).2, 0);
+    }
+    let session = [
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "claude-code", "version": "2" } } }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "barnhouse_context_compile", "arguments": { "task": "paginate users" } } }),
+    ]
+    .iter()
+    .map(Value::to_string)
+    .collect::<Vec<_>>()
+    .join("\n");
+    barnhouse(&root)
+        .args(["mcp", "serve"])
+        .write_stdin(format!("{session}\n"))
+        .assert()
+        .success();
+
+    let log = json_out(barnhouse(&root).args(["activity"]));
+    let rows: Vec<(String, String, String, String)> = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let s = |k: &str| e[k].as_str().unwrap_or("").to_owned();
+            (s("source"), s("kind"), s("tool"), s("target"))
+        })
+        .collect();
+    let r = |a: &str, b: &str, c: &str, d: &str| {
+        (a.to_owned(), b.to_owned(), c.to_owned(), d.to_owned())
+    };
+    assert_eq!(rows[0], r("hook", "session_started", "", ""), "{rows:?}");
+    assert_eq!(rows[1].1, "context_injected", "{rows:?}");
+    assert_eq!(rows[2], r("hook", "file_read", "Read", "api:src/users.ts"));
+    assert_eq!(rows[3], r("hook", "tool_used", "Grep", "api"));
+    assert_eq!(rows[4], r("hook", "tool_used", "Bash", ""));
+    assert_eq!(rows[5].0, "mcp");
+    assert_eq!(rows[5].2, "barnhouse_context_compile");
+    let compile = &log[5];
+    assert_eq!(compile["summary"], "paginate users");
+    assert!(compile["packet_id"].is_string());
+    assert_eq!(compile["actor"], "claude-code");
+    let text = log.to_string();
+    assert!(
+        !text.contains("hunter2") && !text.contains("TOP-SECRET"),
+        "{text}"
+    );
+
+    let human = barnhouse(&root)
+        .args(["activity", "--limit", "3"])
+        .assert()
+        .success();
+    let human = String::from_utf8(human.get_output().stdout.clone()).unwrap();
+    assert_eq!(human.lines().count(), 3, "{human}");
+    assert!(human.contains("context_compile"), "{human}");
+}

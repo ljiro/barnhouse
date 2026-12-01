@@ -1,5 +1,5 @@
 use std::fmt::Write as _;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write as _};
 use std::path::PathBuf;
 
 use barnhouse_application::{
@@ -761,6 +761,59 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let map = knowledge().map(&layout)?;
             out.success(&map, || map_text(&map));
             Ok(Exit::Success)
+        }
+
+        Command::Activity { limit, follow } => {
+            use barnhouse_application::{ActivityService, LocalActivityService};
+            let layout = locate(cli)?;
+            let svc = LocalActivityService::new(SqliteStoreProvider);
+            let color = !out.is_json() && std::io::stdout().is_terminal();
+            let render = |e: &barnhouse_domain::activity::ActivityEntry| {
+                let line = [barnhouse_tui::views::activity_line(e)];
+                if color {
+                    barnhouse_tui::views::to_ansi(&line)
+                } else {
+                    barnhouse_tui::views::to_plain(&line)
+                }
+            };
+            let mut entries = svc.recent(&layout, None, None, *limit)?;
+            entries.reverse();
+            if !*follow {
+                out.success(&entries, || {
+                    if entries.is_empty() {
+                        return "No agent activity recorded yet.".into();
+                    }
+                    entries.iter().map(render).collect::<Vec<_>>().join("\n")
+                });
+                return Ok(Exit::Success);
+            }
+            let print = |e: &barnhouse_domain::activity::ActivityEntry| -> AppResult<()> {
+                let text = if out.is_json() {
+                    serde_json::to_string(e).map_err(|x| AppError::Internal(x.to_string()))?
+                } else {
+                    render(e)
+                };
+                let mut stdout = std::io::stdout().lock();
+                match writeln!(stdout, "{text}").and_then(|()| stdout.flush()) {
+                    Err(x) if x.kind() == std::io::ErrorKind::BrokenPipe => std::process::exit(0),
+                    other => other.map_err(|x| AppError::Internal(x.to_string())),
+                }
+            };
+            let mut last = entries.last().map(|e| e.id);
+            for e in &entries {
+                print(e)?;
+            }
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let mut new = svc.recent(&layout, last, None, 1_000)?;
+                new.reverse();
+                for e in &new {
+                    print(e)?;
+                }
+                if let Some(e) = new.last() {
+                    last = Some(e.id);
+                }
+            }
         }
 
         Command::Ui | Command::Shell => {
