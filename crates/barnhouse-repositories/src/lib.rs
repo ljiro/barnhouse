@@ -274,6 +274,26 @@ impl GitInspector for GitCli {
         canonical(Path::new(top))
     }
 
+    fn working_state(
+        &self,
+        root: &Path,
+    ) -> Result<(Option<String>, barnhouse_domain::WorkingTreeChanges), GitError> {
+        let root = canonical(root)?;
+        let status = self.run_ok(
+            Some(&root),
+            [
+                "status",
+                "--porcelain=v2",
+                "--branch",
+                "-z",
+                "--untracked-files=normal",
+                "--ignore-submodules=dirty",
+            ],
+        )?;
+        let parsed = parse_status_v2(&status)?;
+        Ok((parsed.head_commit, parsed.changes))
+    }
+
     fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {
         let root = canonical(root)?;
         let out = self.run_ok(

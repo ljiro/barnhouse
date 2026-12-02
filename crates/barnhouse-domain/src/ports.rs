@@ -542,6 +542,15 @@ pub trait GitInspector {
     /// Snapshot of branch, commit, remotes and working-tree changes at `root`.
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError>;
 
+    /// HEAD commit and working-tree change counts only: a cheaper subset of
+    /// [`inspect`](Self::inspect) for frequent freshness checks.
+    fn working_state(
+        &self,
+        root: &Path,
+    ) -> Result<(Option<String>, crate::WorkingTreeChanges), GitError> {
+        self.inspect(root).map(|g| (g.head_commit, g.changes))
+    }
+
     /// Untracked, not ignored files under `root` (repository-relative, `/`
     /// separated), at most `limit + 1` so callers can tell the list was cut.
     /// Implementations without this ability report none.

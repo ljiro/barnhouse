@@ -556,8 +556,14 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
                 let versions = store.current_versions(&id)?;
                 if versions.len() <= SYNC_MAX_CHECKED {
                     let opts = options(&cfg, false);
-                    let (changed, complete) =
-                        detect_changes(&self.git, &root, &versions, g, &opts, &CancelToken::new());
+                    let (changed, complete) = detect_changes(
+                        &self.git,
+                        &root,
+                        &versions,
+                        &g.changes,
+                        &opts,
+                        &CancelToken::new(),
+                    );
                     changed_files = Some(changed.len() as u64);
                     if !changed.is_empty() {
                         freshness.state = FreshnessState::Dirty;
@@ -730,7 +736,7 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> 
             return Ok(());
         };
         let root = resolve_entry_path(layout, entry);
-        let Ok(live) = self.git.inspect(&root) else {
+        let Ok((head, changes)) = self.git.working_state(&root) else {
             skip(result, "repository could not be inspected");
             return Ok(());
         };
@@ -758,7 +764,7 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> 
             }
             Ok(())
         };
-        if current.commit_sha != live.head_commit || current.parser_version != PARSER_VERSION {
+        if current.commit_sha != head || current.parser_version != PARSER_VERSION {
             return walk(result);
         }
 
@@ -771,7 +777,8 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> 
             return Ok(());
         }
         result.checked = versions.len() as u64;
-        let (changed, complete) = detect_changes(&self.git, &root, &versions, &live, opts, cancel);
+        let (changed, complete) =
+            detect_changes(&self.git, &root, &versions, &changes, opts, cancel);
         if !complete {
             result.message = Some(format!(
                 "more than {SYNC_MAX_UNTRACKED} untracked files; new files are indexed by `barnhouse index`"
@@ -826,7 +833,7 @@ fn detect_changes<G: GitInspector + ?Sized>(
     git: &G,
     root: &std::path::Path,
     versions: &[barnhouse_domain::BaselineFile],
-    live: &barnhouse_domain::GitSnapshot,
+    changes: &barnhouse_domain::WorkingTreeChanges,
     opts: &IndexOptions,
     cancel: &CancelToken,
 ) -> (Vec<String>, bool) {
@@ -835,7 +842,7 @@ fn detect_changes<G: GitInspector + ?Sized>(
         .filter(|v| !matches_disk(root, v))
         .map(|v| v.path.clone())
         .collect();
-    if live.changes.untracked == 0 {
+    if changes.untracked == 0 {
         return (changed, true);
     }
     let untracked = git
