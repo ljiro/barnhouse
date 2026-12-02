@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use barnhouse_application::{
-    AppError, AppResult, LocalMemoryService, MemoryChanges, MemoryService, build_scope,
-    parse_source,
+    AppError, AppResult, ExportOptions, ImportOptions, ImportOutcome, LocalMemoryService,
+    MemoryChanges, MemoryService, MemoryShareService, build_scope, parse_source,
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_domain::RepositoryId;
@@ -330,6 +330,132 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                 s
             });
             Ok(Exit::Success)
+        }
+        MemoryCommand::Export { dir, check, prune } => {
+            let r = service().export(
+                layout,
+                &ExportOptions {
+                    directory: dir.clone(),
+                    check: *check,
+                    prune: *prune,
+                },
+            )?;
+            out.success(&r, || {
+                let verb = |done: &'static str, todo: &'static str| if r.check { todo } else { done };
+                let mut s = format!(
+                    "{} approved memories {} {}\n",
+                    r.memories,
+                    if r.check { "compared with" } else { "exported to" },
+                    r.directory.display()
+                );
+                for (names, label) in [
+                    (&r.created, verb("created", "to create")),
+                    (&r.updated, verb("updated", "to update")),
+                    (&r.removed, verb("removed", "to remove")),
+                ] {
+                    for n in names {
+                        let _ = writeln!(s, "  {label:<10} {n}");
+                    }
+                }
+                if r.unchanged > 0 {
+                    let _ = writeln!(s, "  {} unchanged", r.unchanged);
+                }
+                for n in &r.not_imported {
+                    let _ = writeln!(
+                        s,
+                        "warning: {n} has changes this workspace does not know; left as is (run `barnhouse memory import`)"
+                    );
+                }
+                for n in &r.pending_approval {
+                    let _ = writeln!(
+                        s,
+                        "note: {n} holds a proposal awaiting approval; left as is"
+                    );
+                }
+                for n in &r.no_longer_approved {
+                    let _ = writeln!(
+                        s,
+                        "note: {n} is no longer approved here; remove it with --prune"
+                    );
+                }
+                if r.skipped_session > 0 {
+                    let _ = writeln!(
+                        s,
+                        "note: {} session-scoped memories are not exported",
+                        r.skipped_session
+                    );
+                }
+                if r.check {
+                    s.push_str(if r.drift {
+                        "Out of date.\n"
+                    } else {
+                        "Up to date.\n"
+                    });
+                }
+                s
+            });
+            Ok(if r.check && r.drift {
+                Exit::Drift
+            } else {
+                Exit::Success
+            })
+        }
+        MemoryCommand::Import { dir, dry_run } => {
+            let r = service().import(
+                layout,
+                &ImportOptions {
+                    directory: dir.clone(),
+                    dry_run: *dry_run,
+                },
+            )?;
+            out.success(&r, || {
+                let mut s = String::new();
+                for i in &r.items {
+                    let label = match i.outcome {
+                        ImportOutcome::Proposed => "proposed",
+                        ImportOutcome::ProposedChange => "changed",
+                        ImportOutcome::Unchanged => "unchanged",
+                        ImportOutcome::AlreadyProposed => "pending",
+                        ImportOutcome::Outdated => "outdated",
+                        ImportOutcome::Duplicate => "duplicate",
+                        ImportOutcome::Invalid => "invalid",
+                    };
+                    let id = i.memory_id.as_ref().map(short).unwrap_or_default();
+                    let _ = write!(s, "  {label:<10} {id:<8}  {}", i.file);
+                    if let Some(d) = &i.detail {
+                        let _ = write!(s, ": {d}");
+                    }
+                    s.push('\n');
+                    for w in &i.warnings {
+                        let _ = writeln!(s, "             warning: {w}");
+                    }
+                }
+                let proposed =
+                    r.count(ImportOutcome::Proposed) + r.count(ImportOutcome::ProposedChange);
+                let _ = writeln!(
+                    s,
+                    "{} {} from {} files in {}{}",
+                    proposed,
+                    if r.dry_run {
+                        "would be proposed"
+                    } else {
+                        "proposed"
+                    },
+                    r.items.len(),
+                    r.directory.display(),
+                    if proposed > 0 && !r.dry_run {
+                        "; review with `barnhouse memory search --status proposed`"
+                    } else {
+                        ""
+                    }
+                );
+                s
+            });
+            Ok(if r.count(ImportOutcome::Invalid) > 0 {
+                Exit::InvalidInput
+            } else {
+                Exit::Success
+            })
         }
     }
 }

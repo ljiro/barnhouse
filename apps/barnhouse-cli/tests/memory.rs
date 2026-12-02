@@ -350,3 +350,76 @@ fn error_codes() {
         .assert()
         .code(4);
 }
+
+#[test]
+fn export_check_and_import_between_workspaces() {
+    let (_a_tmp, a) = workspace();
+    json(
+        barnhouse(&a).args([
+            "memory",
+            "propose",
+            "--type",
+            "technical_constraint",
+            "--title",
+            "Tokens are issued only by auth-service",
+            "--content",
+            "Call issueToken through the auth API.",
+            "--source",
+            "auth-service:src/tokens.ts#issueToken",
+            "--repo",
+            "auth-service",
+            "--approve",
+        ]),
+        0,
+    );
+    // Default directory: the workspace's .barnhouse-context/memories.
+    let v = json(barnhouse(&a).args(["memory", "export", "--check"]), 14);
+    assert_eq!(v["data"]["created"].as_array().unwrap().len(), 1);
+    let v = json(barnhouse(&a).args(["memory", "export"]), 0);
+    let name = v["data"]["created"][0].as_str().unwrap().to_owned();
+    let dir = a.join(".barnhouse-context/memories");
+    assert!(dir.join(&name).is_file());
+    barnhouse(&a)
+        .args(["memory", "export", "--check"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("Up to date."));
+
+    // Another workspace imports the files as proposals.
+    let (_b_tmp, b) = workspace();
+    let dir_arg = dir.to_str().unwrap();
+    barnhouse(&b)
+        .args(["memory", "import", "--dir", dir_arg, "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 would be proposed"));
+    let v = json(
+        barnhouse(&b).args(["memory", "import", "--dir", dir_arg]),
+        0,
+    );
+    assert_eq!(v["data"]["items"][0]["outcome"], "proposed");
+    let v = json(barnhouse(&b).args(["memory", "search", "tokens"]), 0);
+    assert!(
+        v["data"]["items"].as_array().unwrap().is_empty(),
+        "not approved"
+    );
+    let v = json(
+        barnhouse(&b).args(["memory", "search", "--status", "proposed"]),
+        0,
+    );
+    assert_eq!(v["data"]["items"][0]["author"]["kind"], "barnhouse");
+
+    // An invalid file is reported and fails the command; the rest still import.
+    fs::write(dir.join("broken.md"), "+++\ntype = 1\n+++\n").unwrap();
+    let v = json(
+        barnhouse(&b).args(["memory", "import", "--dir", dir_arg]),
+        2,
+    );
+    let outcomes: Vec<&str> = v["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["outcome"].as_str().unwrap())
+        .collect();
+    assert!(outcomes.contains(&"invalid") && outcomes.contains(&"already_proposed"));
+}

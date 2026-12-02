@@ -27,6 +27,8 @@ pub enum Exit {
     IndexIncomplete = 12,
     /// A knowledge backend failed or is unavailable.
     Backend = 13,
+    /// `memory export --check` found the directory out of date.
+    Drift = 14,
     /// Interrupted by the user (Ctrl-C).
     Cancelled = 130,
 }

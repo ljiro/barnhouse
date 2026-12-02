@@ -278,6 +278,27 @@ pub enum MemoryCommand {
     Search(MemorySearchArgs),
     /// Re-check cited files and symbols against the current index.
     Verify,
+    /// Write approved memories as Markdown files (default: .barnhouse-context/memories).
+    Export {
+        /// Target directory, e.g. inside a repository to share memories with its code.
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+        /// Report differences without writing; exits 14 if the directory is out of date.
+        #[arg(long)]
+        check: bool,
+        /// Remove files of memories that are no longer approved here.
+        #[arg(long)]
+        prune: bool,
+    },
+    /// Read memory files as proposals (never approved automatically).
+    Import {
+        /// Source directory (default: .barnhouse-context/memories).
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+        /// Report what would be proposed without storing anything.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Debug, Args)]
