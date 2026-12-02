@@ -115,6 +115,12 @@ fn extraction(tag: &str) -> Extraction {
         api_calls: Vec::new(),
         error_count: 0,
         terms: String::new(),
+        calls: vec![barnhouse_domain::ExtractedCall {
+            caller: Some(1),
+            name: "save".into(),
+            receiver: Some("this.repo".into()),
+            line: 2,
+        }],
     }
 }
 

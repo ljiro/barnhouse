@@ -88,6 +88,20 @@ pub struct ImportRow {
     pub kind: ImportKind,
     pub type_only: bool,
     pub line: u32,
+    /// Imported names and their local aliases.
+    #[serde(default)]
+    pub bindings: Vec<crate::index::ImportBinding>,
+}
+
+/// A call site in a repository's current snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallRow {
+    pub path: String,
+    pub line: u32,
+    /// Qualified name of the enclosing symbol; `None` at module level.
+    pub caller: Option<String>,
+    pub callee: String,
+    pub receiver: Option<String>,
 }
 
 /// Content search over the indexed terms of current files (BM25-ranked).

@@ -3,7 +3,8 @@
 /// Normalize a route or URL path to a comparable pattern.
 ///
 /// * Strips scheme/host, query string and fragment, and trailing slashes.
-/// * Parameter segments (`:id`, `{id}`, `[id]`, `*`, `{}`) become `{}`.
+/// * Parameter segments (`:id`, `{id}`, `[id]`, `<id>`, `<int:id>`, `*`, `{}`)
+///   become `{}`.
 ///
 /// Returns `None` if the input does not look like a path.
 pub fn normalize_route(raw: &str) -> Option<String> {
@@ -25,6 +26,7 @@ pub fn normalize_route(raw: &str) -> Option<String> {
             let param = s.starts_with(':')
                 || (s.starts_with('{') && s.ends_with('}'))
                 || (s.starts_with('[') && s.ends_with(']'))
+                || (s.starts_with('<') && s.ends_with('>'))
                 || s == "*";
             if param { "{}" } else { s }
         })
@@ -60,6 +62,10 @@ mod tests {
             Some("/v1/users")
         );
         assert_eq!(normalize_route("/").as_deref(), Some("/"));
+        assert_eq!(
+            normalize_route("/users/<int:user_id>").as_deref(),
+            Some("/users/{}")
+        );
         assert_eq!(normalize_route("users"), None);
     }
 

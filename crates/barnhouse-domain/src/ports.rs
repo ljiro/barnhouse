@@ -250,6 +250,18 @@ pub trait SearchStore {
         query: &crate::search::ContentQuery,
     ) -> Result<Vec<crate::search::ContentHit>, StoreError>;
 
+    /// Call sites in a repository's current snapshot.
+    fn current_calls(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<crate::search::CallRow>, StoreError>;
+
+    /// Every symbol in a repository's current snapshot.
+    fn current_symbols(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<crate::search::SymbolHit>, StoreError>;
+
     /// Route registrations (API endpoint symbols) in a repository's current snapshot.
     fn current_endpoints(
         &self,

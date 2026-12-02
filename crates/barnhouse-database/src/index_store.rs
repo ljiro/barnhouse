@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use barnhouse_domain::ports::{IndexStore, StoreError};
 use barnhouse_domain::{
-    BaselineFile, ExportKind, ExtractedApiCall, ExtractedExport, ExtractedImport, ExtractedSymbol,
-    Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind, IndexCounters,
-    IndexedFile, Language, LanguageCoverage, NewSnapshot, RepositoryId, SnapshotEntry,
-    SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
+    BaselineFile, ExportKind, ExtractedApiCall, ExtractedCall, ExtractedExport, ExtractedImport,
+    ExtractedSymbol, Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind,
+    IndexCounters, IndexedFile, Language, LanguageCoverage, NewSnapshot, RepositoryId,
+    SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
 };
 use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -251,6 +251,19 @@ fn insert_extraction(
                 i.confidence,
             ])
             .map_err(backend)?;
+        }
+    }
+    {
+        let mut stmt = tx
+            .prepare_cached(
+                "INSERT INTO symbol_calls (file_id, caller_symbol_id, callee, receiver, line)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )
+            .map_err(backend)?;
+        for c in &x.calls {
+            let caller = c.caller.and_then(|id| ids.get(&id).copied());
+            stmt.execute(params![file_id, caller, c.name, c.receiver, c.line])
+                .map_err(backend)?;
         }
     }
     {
@@ -757,6 +770,25 @@ impl IndexStore for SqliteStore {
                 line: r.get(3).map_err(backend)?,
                 method: parse_enum(&method, ExtractionMethod::parse, "extraction method")?,
                 confidence: r.get(5).map_err(backend)?,
+            });
+        }
+
+        drop(rows);
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT caller_symbol_id, callee, receiver, line
+                 FROM symbol_calls WHERE file_id = ?1 ORDER BY id",
+            )
+            .map_err(backend)?;
+        let mut rows = stmt.query([file_id]).map_err(backend)?;
+        while let Some(r) = rows.next().map_err(backend)? {
+            let caller: Option<i64> = r.get(0).map_err(backend)?;
+            extraction.calls.push(ExtractedCall {
+                caller: caller.and_then(|id| local.get(&id).copied()),
+                name: r.get(1).map_err(backend)?,
+                receiver: r.get(2).map_err(backend)?,
+                line: r.get(3).map_err(backend)?,
             });
         }
 

@@ -3,7 +3,7 @@
 
 use barnhouse_domain::ports::{SearchStore, StoreError};
 use barnhouse_domain::search::{
-    ApiCallRow, ContentHit, ContentQuery, EndpointRow, FileHit, ImportRow, SnapshotRef,
+    ApiCallRow, CallRow, ContentHit, ContentQuery, EndpointRow, FileHit, ImportRow, SnapshotRef,
     StoreSearch, SymbolHit,
 };
 use barnhouse_domain::{
@@ -33,6 +33,15 @@ fn parse<T>(value: &str, f: fn(&str) -> Option<T>, what: &str) -> Result<T, Stor
 /// Quote a term for an FTS5 MATCH expression (no operators leak through).
 fn fts_term(term: &str) -> String {
     format!("\"{}\"", term.replace('"', "\"\""))
+}
+
+/// Import bindings stored as `[[imported, local], …]`.
+fn parse_bindings(json: &str) -> Vec<barnhouse_domain::ImportBinding> {
+    serde_json::from_str::<Vec<(String, String)>>(json)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(imported, local)| barnhouse_domain::ImportBinding { imported, local })
+        .collect()
 }
 
 /// Shared WHERE fragments for scope filters. Appends parameters.
@@ -253,7 +262,7 @@ impl SearchStore for SqliteStore {
 
     fn current_imports(&self, repository: &RepositoryId) -> Result<Vec<ImportRow>, StoreError> {
         let sql = format!(
-            "SELECT f.path, i.specifier, i.kind, i.type_only, i.line
+            "SELECT f.path, i.specifier, i.kind, i.type_only, i.line, i.bindings_json
              FROM files f {CURRENT} JOIN file_imports i ON i.file_id = f.id
              WHERE r.id = ? ORDER BY f.path, i.line"
         );
@@ -268,6 +277,7 @@ impl SearchStore for SqliteStore {
                     kind: parse(&kind, ImportKind::parse, "import kind")?,
                     type_only: row.get(3).map_err(backend)?,
                     line: row.get(4).map_err(backend)?,
+                    bindings: parse_bindings(&row.get::<_, String>(5).map_err(backend)?),
                 })
             },
         )
@@ -312,6 +322,40 @@ impl SearchStore for SqliteStore {
                 score: row.get(8).map_err(backend)?,
             })
         })
+    }
+
+    fn current_calls(&self, repository: &RepositoryId) -> Result<Vec<CallRow>, StoreError> {
+        let sql = format!(
+            "SELECT f.path, c.line, y.qualified_name, c.callee, c.receiver
+             FROM files f {CURRENT} JOIN symbol_calls c ON c.file_id = f.id
+             LEFT JOIN symbols y ON y.id = c.caller_symbol_id
+             WHERE r.id = ? ORDER BY f.path, c.line, c.id"
+        );
+        self.collect(
+            &sql,
+            vec![Value::Text(repository.as_str().to_owned())],
+            |row| {
+                Ok(CallRow {
+                    path: row.get(0).map_err(backend)?,
+                    line: row.get(1).map_err(backend)?,
+                    caller: row.get(2).map_err(backend)?,
+                    callee: row.get(3).map_err(backend)?,
+                    receiver: row.get(4).map_err(backend)?,
+                })
+            },
+        )
+    }
+
+    fn current_symbols(&self, repository: &RepositoryId) -> Result<Vec<SymbolHit>, StoreError> {
+        let sql = format!(
+            "SELECT {SYMBOL_COLUMNS} FROM symbols y JOIN files f ON f.id = y.file_id {CURRENT}
+             WHERE r.id = ? ORDER BY f.path, y.start_line, y.id"
+        );
+        self.collect(
+            &sql,
+            vec![Value::Text(repository.as_str().to_owned())],
+            symbol_hit,
+        )
     }
 
     fn current_endpoints(&self, repository: &RepositoryId) -> Result<Vec<EndpointRow>, StoreError> {

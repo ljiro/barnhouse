@@ -77,6 +77,12 @@ fn sym(id: u32, parent: Option<u32>, name: &str, q: &str, kind: SymbolKind) -> E
 }
 
 fn file(path: &str, hash: &str, symbols: Vec<ExtractedSymbol>, imports: &[&str]) -> SnapshotEntry {
+    let first_call = symbols.first().map(|s| barnhouse_domain::ExtractedCall {
+        caller: Some(s.local_id),
+        name: "helper".into(),
+        receiver: None,
+        line: s.start_line,
+    });
     SnapshotEntry::New(IndexedFile {
         path: path.into(),
         language: Language::TypeScript,
@@ -111,6 +117,7 @@ fn file(path: &str, hash: &str, symbols: Vec<ExtractedSymbol>, imports: &[&str])
             }],
             error_count: 0,
             terms: format!("{} shared words", hash),
+            calls: first_call.into_iter().collect(),
         }),
     })
 }
@@ -483,4 +490,27 @@ fn content_search_ranks_files_by_their_terms() {
             .all(|h| h.file.snapshot.repository_id.as_str() == "backend")
     );
     assert!(store.search_content(&q(&[], &[])).unwrap().is_empty());
+}
+
+#[test]
+fn calls_symbols_and_import_bindings_of_the_current_snapshot() {
+    let (_d, store) = store();
+    let entry = file(
+        "src/a.ts",
+        "h-calls",
+        vec![sym(0, None, "run", "run", SymbolKind::Function)],
+        &["./b"],
+    );
+    index(&store, "backend", vec![entry]);
+    let backend = RepositoryId::new("backend").unwrap();
+    let calls = store.current_calls(&backend).unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].caller.as_deref(), Some("run"));
+    assert_eq!(calls[0].callee, "helper");
+    let symbols = store.current_symbols(&backend).unwrap();
+    assert_eq!(symbols.len(), 1);
+    assert_eq!(symbols[0].qualified_name, "run");
+    let imports = store.current_imports(&backend).unwrap();
+    assert_eq!(imports[0].specifier, "./b");
+    assert!(imports[0].bindings.is_empty());
 }

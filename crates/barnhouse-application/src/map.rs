@@ -285,6 +285,7 @@ mod tests {
             kind: ImportKind::Static,
             type_only: false,
             line: 1,
+            bindings: vec![],
         }
     }
 

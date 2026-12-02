@@ -214,6 +214,21 @@ pub struct ExtractedExport {
     pub confidence: f64,
 }
 
+/// A call site: `name(…)` or `receiver.name(…)`. Resolution to a symbol
+/// happens at query time (same file, imported names, `self`/`this`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractedCall {
+    /// Innermost enclosing function, method or class (`local_id`); `None` at
+    /// module level.
+    pub caller: Option<u32>,
+    /// The called name (last segment), e.g. `findPage`.
+    pub name: String,
+    /// What it was called on, e.g. `this.repo`, `self`, `utils`; `None` for
+    /// a plain call.
+    pub receiver: Option<String>,
+    pub line: u32,
+}
+
 /// An outgoing HTTP call found in client code (e.g. `fetch('/api/users')`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExtractedApiCall {
@@ -238,6 +253,9 @@ pub struct Extraction {
     pub api_calls: Vec<ExtractedApiCall>,
     /// Number of syntax-error nodes recovered by the parser.
     pub error_count: u32,
+    /// Call sites (syntactic; resolved to symbols at query time).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<ExtractedCall>,
     /// Search terms: identifier parts and comment words, space-separated
     /// (see [`crate::search::search_tokens`]). Indexed in a contentless
     /// full-text index for ranking; never stored as text or returned.

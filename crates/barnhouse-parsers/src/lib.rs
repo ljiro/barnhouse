@@ -9,6 +9,7 @@
 
 mod detect;
 mod ecma;
+mod python;
 
 use barnhouse_domain::{Extraction, Language};
 
@@ -17,11 +18,119 @@ pub use detect::detect_language;
 /// Identifies the extractor and grammar versions. Stored with every parsed
 /// file; when it changes, previously parsed files are re-parsed.
 /// Update when bumping a grammar crate or changing extraction output or what
-/// is persisted from it (ecma-4: HTTP client calls are now stored).
-pub const PARSER_VERSION: &str = "ecma-5+ts-0.23.2+js-0.25.0";
+/// is persisted from it (ecma-4: HTTP client calls are now stored; ecma-5:
+/// content terms; ecma-6/py-1: call sites and the Python extractor).
+pub const PARSER_VERSION: &str = "ecma-6+py-1+ts-0.23.2+js-0.25.0+python-0.25.0";
 
 /// Maximum characters kept for a symbol signature.
 pub const MAX_SIGNATURE_CHARS: usize = 200;
+/// Call sites kept per file.
+pub const MAX_CALLS_PER_FILE: usize = 5_000;
+/// Longest receiver expression kept for a call site.
+const MAX_RECEIVER_CHARS: usize = 80;
+
+/// Plain calls that can never resolve to repository code: test-framework
+/// functions and language built-ins.
+const IGNORED_CALLEES: &[&str] = &[
+    "expect",
+    "expectTypeOf",
+    "it",
+    "test",
+    "describe",
+    "beforeEach",
+    "afterEach",
+    "beforeAll",
+    "afterAll",
+    "require",
+    "print",
+    "len",
+    "isinstance",
+    "issubclass",
+    "str",
+    "int",
+    "float",
+    "bool",
+    "list",
+    "dict",
+    "set",
+    "tuple",
+    "range",
+    "super",
+    "getattr",
+    "setattr",
+    "hasattr",
+    "repr",
+    "sorted",
+    "enumerate",
+    "zip",
+    "min",
+    "max",
+    "sum",
+    "any",
+    "all",
+    "type",
+    "iter",
+    "next",
+    "callable",
+    "abs",
+    "round",
+];
+/// Receivers that are built-in or test-framework objects.
+const IGNORED_RECEIVERS: &[&str] = &[
+    "console", "Math", "JSON", "Object", "Array", "Promise", "Number", "String", "Symbol",
+    "Reflect", "vi", "jest", "pytest",
+];
+
+/// Record a call site (bounded per file). Callers are attributed later.
+/// Calls that cannot resolve to repository code are not kept: built-ins,
+/// test-framework calls, and calls on the result of another call
+/// (`expect(x).toBe(y)`).
+pub(crate) fn push_call(x: &mut Extraction, name: String, receiver: Option<String>, line: u32) {
+    if x.calls.len() >= MAX_CALLS_PER_FILE || name.is_empty() || name.len() > 100 {
+        return;
+    }
+    match receiver.as_deref() {
+        None if IGNORED_CALLEES.contains(&name.as_str()) => return,
+        Some(r) if r.contains('(') || IGNORED_RECEIVERS.contains(&r) => return,
+        _ => {}
+    }
+    let receiver = receiver
+        .filter(|r| !r.is_empty())
+        .map(|r| r.chars().take(MAX_RECEIVER_CHARS).collect());
+    x.calls.push(barnhouse_domain::ExtractedCall {
+        caller: None,
+        name,
+        receiver,
+        line,
+    });
+}
+
+/// Attribute each call site to the innermost function, method, constructor
+/// or class whose lines contain it (module level otherwise).
+pub(crate) fn attribute_callers(x: &mut Extraction) {
+    use barnhouse_domain::SymbolKind;
+    let scopes: Vec<(u32, u32, u32)> = x
+        .symbols
+        .iter()
+        .filter(|s| {
+            matches!(
+                s.kind,
+                SymbolKind::Function
+                    | SymbolKind::Method
+                    | SymbolKind::Constructor
+                    | SymbolKind::Class
+            )
+        })
+        .map(|s| (s.local_id, s.start_line, s.end_line))
+        .collect();
+    for c in &mut x.calls {
+        c.caller = scopes
+            .iter()
+            .filter(|(_, a, b)| *a <= c.line && c.line <= *b)
+            .min_by_key(|(id, a, b)| (b - a, *id))
+            .map(|(id, _, _)| *id);
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
@@ -62,7 +171,10 @@ impl Default for Parsers {
 impl Parsers {
     pub fn new() -> Self {
         Self {
-            adapters: vec![Box::new(ecma::EcmaAdapter::default())],
+            adapters: vec![
+                Box::new(ecma::EcmaAdapter::default()),
+                Box::new(python::PythonAdapter::default()),
+            ],
         }
     }
 
@@ -81,6 +193,11 @@ impl Parsers {
         self.adapters
             .iter_mut()
             .find(|a| a.supports(language))
-            .map(|a| a.extract(path, source))
+            .map(|a| {
+                a.extract(path, source).map(|mut x| {
+                    attribute_callers(&mut x);
+                    x
+                })
+            })
     }
 }

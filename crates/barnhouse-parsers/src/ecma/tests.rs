@@ -326,7 +326,7 @@ fn signatures_are_bounded() {
 fn unsupported_languages_return_none() {
     assert!(
         Parsers::new()
-            .extract(Language::Python, "a.py", b"x = 1")
+            .extract(Language::Go, "a.go", b"package a")
             .is_none()
     );
     assert!(Parsers::new().supports(Language::TypeScript));
@@ -438,4 +438,40 @@ fn search_terms_come_from_identifiers_and_comments_only() {
         "string literals are not indexed: {}",
         x.terms
     );
+}
+
+#[test]
+fn records_call_sites_with_callers() {
+    let src = "import { UserRepository } from './repository';\nexport class UserService {\n  constructor(private repo: UserRepository) {}\n  listUsers() {\n    return this.repo.findPage(0, 10);\n  }\n}\nexport function make() { return new UserService(new UserRepository()); }\nconsole.log(make());\n";
+    let x = Parsers::new()
+        .extract(Language::TypeScript, "a.ts", src.as_bytes())
+        .unwrap()
+        .unwrap();
+    let calls: Vec<(String, Option<String>, Option<String>)> = x
+        .calls
+        .iter()
+        .map(|c| {
+            (
+                c.name.clone(),
+                c.receiver.clone(),
+                c.caller
+                    .map(|id| x.symbols[id as usize].qualified_name.clone()),
+            )
+        })
+        .collect();
+    let has = |n: &str, r: Option<&str>, caller: Option<&str>| {
+        calls.contains(&(
+            n.to_owned(),
+            r.map(str::to_owned),
+            caller.map(str::to_owned),
+        ))
+    };
+    assert!(
+        has("findPage", Some("this.repo"), Some("UserService.listUsers")),
+        "{calls:?}"
+    );
+    assert!(has("UserService", None, Some("make")), "{calls:?}");
+    assert!(has("UserRepository", None, Some("make")), "{calls:?}");
+    // Built-ins and chained calls are not kept.
+    assert!(!calls.iter().any(|c| c.0 == "log"), "{calls:?}");
 }

@@ -24,10 +24,11 @@ pub mod workspace;
 pub use event::{Event, EventType};
 pub use git::{GitRemote, GitSnapshot, WorkingTreeChanges};
 pub use index::{
-    BaselineFile, ExportKind, ExtractedApiCall, ExtractedExport, ExtractedImport, ExtractedSymbol,
-    Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind, IndexCounters,
-    IndexFreshness, IndexedFile, Language, LanguageCoverage, NewSnapshot, SnapshotEntry,
-    SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind, classify_index_freshness,
+    BaselineFile, ExportKind, ExtractedApiCall, ExtractedCall, ExtractedExport, ExtractedImport,
+    ExtractedSymbol, Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind,
+    IndexCounters, IndexFreshness, IndexedFile, Language, LanguageCoverage, NewSnapshot,
+    SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
+    classify_index_freshness,
 };
 pub use repository::{Repository, RepositoryId, RepositoryStatus};
 pub use workspace::{Workspace, WorkspaceId, WorkspaceName, WorkspaceNameError};

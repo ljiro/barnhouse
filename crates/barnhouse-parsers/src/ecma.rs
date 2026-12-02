@@ -791,7 +791,13 @@ impl<'s> Ctx<'s> {
                 errors = errors.saturating_add(1);
             }
             if node.kind() == "call_expression" {
+                self.record_call(node);
                 self.call(node);
+            }
+            if node.kind() == "new_expression"
+                && let Some(ctor) = node.child_by_field_name("constructor")
+            {
+                self.push_call(ctor, line(node));
             }
             if cursor.goto_first_child() {
                 continue;
@@ -806,6 +812,30 @@ impl<'s> Ctx<'s> {
                 }
             }
         }
+    }
+
+    /// A call site for the call graph: `f()`, `a.b.f()`, `new F()`.
+    fn record_call(&mut self, call: Node<'_>) {
+        if let Some(callee) = call.child_by_field_name("function") {
+            self.push_call(callee, line(call));
+        }
+    }
+
+    fn push_call(&mut self, callee: Node<'_>, at: u32) {
+        let (name, receiver) = match callee.kind() {
+            "identifier" => (self.text(callee).to_owned(), None),
+            "member_expression" => {
+                let Some(prop) = callee.child_by_field_name("property") else {
+                    return;
+                };
+                let receiver = callee
+                    .child_by_field_name("object")
+                    .map(|o| collapse_ws(self.text(o)));
+                (self.text(prop).to_owned(), receiver)
+            }
+            _ => return,
+        };
+        crate::push_call(&mut self.out, name, receiver, at);
     }
 
     fn call(&mut self, call: Node<'_>) {
