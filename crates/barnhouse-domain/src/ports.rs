@@ -134,6 +134,9 @@ pub trait IndexStore {
     /// path the most recently observed version wins.
     fn baseline(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
 
+    /// Files of the repository's current snapshot only, sorted by path.
+    fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
+
     /// Add files to a running snapshot in one transaction.
     fn write_entries(
         &self,

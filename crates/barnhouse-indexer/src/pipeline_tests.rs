@@ -429,3 +429,127 @@ fn single_worker_produces_same_result() {
     );
     assert_eq!(completed(&run).file_count, 6);
 }
+
+fn refresh(f: &Fx, paths: &[&str]) -> RefreshRun {
+    let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
+    refresh_paths(
+        &f.store,
+        &f.root,
+        &snap(&f.repo),
+        &opts(),
+        &paths,
+        &CancelToken::new(),
+    )
+    .unwrap()
+}
+
+fn symbols_of(f: &Fx, path: &str) -> Vec<String> {
+    let cur = f.store.current_snapshot(&f.repo).unwrap().unwrap();
+    f.store
+        .snapshot_file(&cur.id, path)
+        .unwrap()
+        .map(|s| s.extraction.symbols.into_iter().map(|s| s.name).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn refresh_reparses_only_requested_paths() {
+    let f = fx();
+    write(&f.root, "a.ts", b"export function one() {}\n");
+    write(&f.root, "b.ts", b"export function two() {}\n");
+    write(&f.root, "gone.ts", b"export function gone() {}\n");
+    index(&f, &opts());
+    // An unrequested change is not picked up; requested ones are.
+    write(&f.root, "a.ts", b"export function uno() {}\n");
+    write(&f.root, "b.ts", b"export function dos() {}\n");
+    write(&f.root, "new.ts", b"export function nuevo() {}\n");
+    fs::remove_file(f.root.join("gone.ts")).unwrap();
+    let run = refresh(
+        &f,
+        &["b.ts", "new.ts", "gone.ts", "../escape.ts", "/abs.ts"],
+    );
+    assert!(matches!(run.outcome, RunOutcome::Completed(_)));
+    assert_eq!(run.refreshed, vec!["b.ts", "new.ts"]);
+    assert_eq!(run.removed, vec!["gone.ts"]);
+    assert_eq!(run.rejected, vec!["../escape.ts", "/abs.ts"]);
+    assert_eq!(
+        (
+            run.counters.parsed,
+            run.counters.reused,
+            run.counters.deleted
+        ),
+        (2, 1, 1)
+    );
+    assert_eq!(symbols_of(&f, "a.ts"), vec!["one"]);
+    assert_eq!(symbols_of(&f, "b.ts"), vec!["dos"]);
+    assert_eq!(symbols_of(&f, "new.ts"), vec!["nuevo"]);
+    let cur = f.store.current_snapshot(&f.repo).unwrap().unwrap();
+    assert_eq!(
+        f.store.snapshot_paths(&cur.id).unwrap(),
+        vec!["a.ts", "b.ts", "new.ts"]
+    );
+}
+
+#[test]
+fn refresh_applies_discovery_rules_to_requested_paths() {
+    let f = fx();
+    write(&f.root, ".gitignore", b"dist/\n");
+    write(&f.root, "a.ts", b"export const a = 1;\n");
+    index(&f, &opts());
+    write(&f.root, "dist/out.ts", b"export const o = 1;\n");
+    write(&f.root, "node_modules/p/i.ts", b"export const p = 1;\n");
+    write(&f.root, ".env", b"TOKEN=1\n");
+    let run = refresh(&f, &["dist/out.ts", "node_modules/p/i.ts", ".env"]);
+    assert!(run.refreshed.is_empty());
+    assert_eq!(run.counters.deleted, 0);
+    let cur = f.store.current_snapshot(&f.repo).unwrap().unwrap();
+    assert_eq!(
+        f.store.snapshot_paths(&cur.id).unwrap(),
+        vec![".gitignore", "a.ts"]
+    );
+}
+
+#[test]
+fn refresh_unchanged_file_reuses_its_version() {
+    let f = fx();
+    write(&f.root, "a.ts", b"export const a = 1;\n");
+    index(&f, &opts());
+    let run = refresh(&f, &["a.ts"]);
+    assert_eq!((run.counters.parsed, run.counters.reused), (0, 1));
+}
+
+#[test]
+fn refresh_without_a_snapshot_or_when_cancelled_keeps_current() {
+    let f = fx();
+    write(&f.root, "a.ts", b"export function one() {}\n");
+    let err = refresh_paths(
+        &f.store,
+        &f.root,
+        &snap(&f.repo),
+        &opts(),
+        &["a.ts".into()],
+        &CancelToken::new(),
+    )
+    .unwrap_err();
+    assert!(matches!(err, IndexError::NoCurrentSnapshot));
+    index(&f, &opts());
+    let before = f.store.current_snapshot(&f.repo).unwrap().unwrap();
+    write(&f.root, "a.ts", b"export function uno() {}\n");
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let run = refresh_paths(
+        &f.store,
+        &f.root,
+        &snap(&f.repo),
+        &opts(),
+        &["a.ts".into()],
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(run.outcome, RunOutcome::Cancelled);
+    assert_eq!(
+        f.store.current_snapshot(&f.repo).unwrap().unwrap().id,
+        before.id
+    );
+    assert_eq!(symbols_of(&f, "a.ts"), vec!["one"]);
+}

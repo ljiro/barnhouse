@@ -363,3 +363,83 @@ fn failed_consistency_check_never_completes() {
         SnapshotStatus::Running
     );
 }
+
+#[test]
+fn current_versions_excludes_newer_incomplete_work() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(&s1, &[file("b.ts", "b1", None), file("a.ts", "a1", None)])
+        .unwrap();
+    store.complete_snapshot(&s1, &counters(2)).unwrap();
+    let s2 = snapshot(&repo, "c2");
+    store.begin_snapshot(&s2).unwrap();
+    store
+        .write_entries(&s2, &[file("a.ts", "a2", None), file("c.ts", "c1", None)])
+        .unwrap();
+    let current: Vec<(String, String)> = store
+        .current_versions(&repo)
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.path, f.content_hash))
+        .collect();
+    assert_eq!(
+        current,
+        vec![("a.ts".into(), "a1".into()), ("b.ts".into(), "b1".into())]
+    );
+    assert_eq!(store.baseline(&repo).unwrap().len(), 3);
+}
+
+#[test]
+fn snapshot_history_is_bounded_without_breaking_provenance() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(&s1, &[file("keep.ts", "k", Some(extraction("k")))])
+        .unwrap();
+    store.complete_snapshot(&s1, &counters(1)).unwrap();
+    let keep = store.current_versions(&repo).unwrap()[0].file_id;
+    for i in 0..40 {
+        let s = snapshot(&repo, "c1");
+        store.begin_snapshot(&s).unwrap();
+        store
+            .write_entries(
+                &s,
+                &[
+                    SnapshotEntry::Reused {
+                        file_id: keep,
+                        size_bytes: 10,
+                        mtime_ns: Some(1),
+                    },
+                    file("edit.ts", &format!("e{i}"), None),
+                ],
+            )
+            .unwrap();
+        store.complete_snapshot(&s, &counters(2)).unwrap();
+    }
+    let snapshots = count(&store, "index_snapshots");
+    assert!(
+        snapshots <= crate::index_store::SNAPSHOT_HISTORY + 1,
+        "{snapshots}"
+    );
+    assert_eq!(count(&store, "index_jobs"), snapshots);
+    // s1 still names keep.ts (and its symbols) as their origin.
+    let s1_rows: i64 = store
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM index_snapshots WHERE id = ?1",
+            [s1.id.to_string()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(s1_rows, 1);
+    let fk: i64 = store
+        .conn
+        .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(fk, 0);
+}

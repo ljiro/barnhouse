@@ -114,6 +114,8 @@ pub enum IndexError {
     Store(#[from] StoreError),
     #[error("indexing worker failed: {0}")]
     Worker(String),
+    #[error("repository has no current snapshot to refresh; run a full index")]
+    NoCurrentSnapshot,
 }
 
 struct WorkItem {
@@ -228,6 +230,7 @@ fn run<S: IndexStore>(
         let discovery_handle = scope.spawn(move || {
             let opts = DiscoveryOptions {
                 ignore_names: options.ignore_names.clone(),
+                only: None,
             };
             let mut found = 0u64;
             let stats = discover(root, &opts, stop_ref, |candidate| {
@@ -321,6 +324,170 @@ fn run<S: IndexStore>(
     counters.excluded = discovery.excluded_secrets;
     counters.deleted = (baseline.len() as u64).saturating_sub(found_in_baseline);
     Ok((counters, discovery.into(), stop.is_cancelled()))
+}
+
+/// Result of [`refresh_paths`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct RefreshRun {
+    pub outcome: RunOutcome,
+    pub counters: IndexCounters,
+    /// Requested paths now in the snapshot (re-parsed or unchanged).
+    pub refreshed: Vec<String>,
+    /// Requested paths dropped from the snapshot: deleted, now ignored,
+    /// secret-like, symlinks or nested-repository files.
+    pub removed: Vec<String>,
+    /// Requested paths that were not valid repository-relative paths.
+    pub rejected: Vec<String>,
+}
+
+/// A repository-relative, `/`-separated path without `.`/`..` segments.
+pub fn is_valid_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && !path.contains('\0')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// Re-index only `paths` into a new snapshot that reuses every other file of
+/// the current snapshot unchanged (no directory walk). Each requested path is
+/// checked with exactly the discovery rules of a full run, so a path that is
+/// now missing, ignored, secret-like or a symlink is removed instead.
+///
+/// Requires a current snapshot; the caller should fall back to
+/// [`index_repository`] when the parser version changed. The current snapshot
+/// is replaced only if the new one completes its consistency checks.
+pub fn refresh_paths<S: IndexStore>(
+    store: &S,
+    root: &Path,
+    snapshot: &NewSnapshot,
+    options: &IndexOptions,
+    paths: &[String],
+    cancel: &CancelToken,
+) -> Result<RefreshRun, IndexError> {
+    if !root.is_dir() {
+        return Err(IndexError::RootMissing {
+            path: root.display().to_string(),
+        });
+    }
+    if store.current_snapshot(&snapshot.repository_id)?.is_none() {
+        return Err(IndexError::NoCurrentSnapshot);
+    }
+    let current = store.current_versions(&snapshot.repository_id)?;
+    let (mut targets, rejected): (Vec<String>, Vec<String>) = paths
+        .iter()
+        .cloned()
+        .partition(|p| is_valid_relative_path(p));
+    targets.sort();
+    targets.dedup();
+
+    let discovery = DiscoveryOptions {
+        ignore_names: options.ignore_names.clone(),
+        only: Some(targets.clone()),
+    };
+    let mut candidates = Vec::new();
+    discover(root, &discovery, cancel, |c| candidates.push(c));
+
+    let target_set: std::collections::HashSet<&str> = targets.iter().map(String::as_str).collect();
+    let by_path: HashMap<&str, &BaselineFile> =
+        current.iter().map(|b| (b.path.as_str(), b)).collect();
+    let mut counters = IndexCounters::default();
+    let mut entries: Vec<SnapshotEntry> = current
+        .iter()
+        .filter(|b| !target_set.contains(b.path.as_str()))
+        .map(|b| SnapshotEntry::Reused {
+            file_id: b.file_id,
+            size_bytes: b.size_bytes,
+            mtime_ns: b.mtime_ns,
+        })
+        .collect();
+    counters.reused = entries.len() as u64;
+
+    let mut parsers = Parsers::new();
+    let mut refreshed = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        if cancel.is_cancelled() {
+            break;
+        }
+        refreshed.push(candidate.path.clone());
+        let baseline = by_path.get(candidate.path.as_str()).map(|b| (*b).clone());
+        let entry = process(
+            &mut parsers,
+            WorkItem {
+                candidate,
+                baseline,
+            },
+            options.max_file_size_bytes,
+        );
+        match &entry {
+            SnapshotEntry::Reused { .. } => counters.reused += 1,
+            SnapshotEntry::New(f) if f.status.is_parsed() => counters.parsed += 1,
+            SnapshotEntry::New(_) => counters.skipped += 1,
+        }
+        entries.push(entry);
+    }
+    let removed: Vec<String> = targets
+        .iter()
+        .filter(|t| !refreshed.contains(t))
+        .cloned()
+        .collect();
+    counters.deleted = removed
+        .iter()
+        .filter(|p| by_path.contains_key(p.as_str()))
+        .count() as u64;
+    counters.seen = entries.len() as u64;
+
+    store.begin_snapshot(snapshot)?;
+    let written = (|| {
+        for chunk in entries.chunks(options.batch_size.max(1)) {
+            if cancel.is_cancelled() {
+                return Ok(false);
+            }
+            store.write_entries(snapshot, chunk)?;
+        }
+        Ok::<_, StoreError>(!cancel.is_cancelled())
+    })();
+    let outcome = match written {
+        Ok(true) => match store.complete_snapshot(snapshot, &counters) {
+            Ok(summary) => RunOutcome::Completed(summary),
+            Err(e) => {
+                let _ = store.abandon_snapshot(
+                    snapshot,
+                    SnapshotStatus::Failed,
+                    Some(&e.to_string()),
+                    &counters,
+                );
+                return Err(e.into());
+            }
+        },
+        Ok(false) => {
+            store.abandon_snapshot(
+                snapshot,
+                SnapshotStatus::Cancelled,
+                Some("cancelled"),
+                &counters,
+            )?;
+            RunOutcome::Cancelled
+        }
+        Err(e) => {
+            let _ = store.abandon_snapshot(
+                snapshot,
+                SnapshotStatus::Failed,
+                Some(&e.to_string()),
+                &counters,
+            );
+            return Err(e.into());
+        }
+    };
+    Ok(RefreshRun {
+        outcome,
+        counters,
+        refreshed,
+        removed,
+        rejected,
+    })
 }
 
 fn unix_nanos_now() -> i64 {

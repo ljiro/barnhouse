@@ -316,6 +316,80 @@ fn parse_enum<T>(value: &str, parse: fn(&str) -> Option<T>, what: &str) -> Resul
     parse(value).ok_or_else(|| corrupt(format!("{what} `{value}`")))
 }
 
+/// Rows of `(file id, path, hash, parser version, size, mtime, status)`;
+/// the first row per path wins.
+fn baseline_rows(
+    conn: &Connection,
+    sql: &str,
+    repository: &RepositoryId,
+) -> Result<Vec<BaselineFile>, StoreError> {
+    let mut stmt = conn.prepare_cached(sql).map_err(backend)?;
+    let rows = stmt
+        .query_map([repository.as_str()], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, Option<i64>>(5)?,
+                r.get::<_, String>(6)?,
+            ))
+        })
+        .map_err(backend)?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for row in rows {
+        let (file_id, path, hash, pv, size, mtime, status) = row.map_err(backend)?;
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        out.push(BaselineFile {
+            file_id,
+            path,
+            content_hash: hash,
+            parser_version: pv,
+            size_bytes: to_u64(size),
+            mtime_ns: mtime,
+            status: parse_enum(&status, FileStatus::parse, "file status")?,
+        });
+    }
+    Ok(out)
+}
+
+/// Finished snapshots kept per repository (with their jobs) for history.
+pub const SNAPSHOT_HISTORY: i64 = 20;
+
+/// Drop finished snapshots beyond the most recent [`SNAPSHOT_HISTORY`] that
+/// no stored file version or symbol names as its origin. Re-indexing after
+/// every edit would otherwise grow these tables without bound.
+fn prune_history(
+    tx: &Transaction<'_>,
+    repo: &str,
+    current: &str,
+    previous: Option<&str>,
+) -> Result<(), StoreError> {
+    let old = "SELECT s.id FROM index_snapshots s
+               WHERE s.repository_id = ?1 AND s.id <> ?2 AND s.id IS NOT ?3
+                 AND s.status <> 'running'
+                 AND s.id NOT IN (SELECT id FROM index_snapshots WHERE repository_id = ?1
+                                  ORDER BY started_at DESC, rowid DESC LIMIT ?4)
+                 AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)
+                 AND NOT EXISTS (SELECT 1 FROM symbols y WHERE y.snapshot_id = s.id)";
+    let args = params![repo, current, previous, SNAPSHOT_HISTORY];
+    tx.execute(
+        &format!("DELETE FROM index_jobs WHERE snapshot_id IN ({old})"),
+        args,
+    )
+    .map_err(backend)?;
+    tx.execute(
+        &format!("DELETE FROM index_snapshots WHERE id IN ({old})"),
+        args,
+    )
+    .map_err(backend)?;
+    Ok(())
+}
+
 impl IndexStore for SqliteStore {
     fn begin_snapshot(&self, s: &NewSnapshot) -> Result<(), StoreError> {
         let tx = self.conn.unchecked_transaction().map_err(backend)?;
@@ -366,56 +440,38 @@ impl IndexStore for SqliteStore {
     fn baseline(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
         // Current snapshot plus any snapshot started after it (interrupted or
         // abandoned work), newest first; first occurrence per path wins.
-        let mut stmt = self
-            .conn
-            .prepare_cached(
-                "WITH cur AS (
-                     SELECT s.started_at FROM repositories r
-                     JOIN index_snapshots s ON s.id = r.current_snapshot_id
-                     WHERE r.id = ?1
-                 )
-                 SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
-                        sf.mtime_ns, f.status
-                 FROM index_snapshots s
-                 JOIN snapshot_files sf ON sf.snapshot_id = s.id
-                 JOIN files f ON f.id = sf.file_id
-                 WHERE s.repository_id = ?1
-                   AND (s.id = (SELECT current_snapshot_id FROM repositories WHERE id = ?1)
-                        OR s.started_at > COALESCE((SELECT started_at FROM cur), ''))
-                 ORDER BY s.started_at DESC, s.rowid DESC",
-            )
-            .map_err(backend)?;
-        let rows = stmt
-            .query_map([repository.as_str()], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                    r.get::<_, i64>(4)?,
-                    r.get::<_, Option<i64>>(5)?,
-                    r.get::<_, String>(6)?,
-                ))
-            })
-            .map_err(backend)?;
-        let mut seen = std::collections::HashSet::new();
-        let mut out = Vec::new();
-        for row in rows {
-            let (file_id, path, hash, pv, size, mtime, status) = row.map_err(backend)?;
-            if !seen.insert(path.clone()) {
-                continue;
-            }
-            out.push(BaselineFile {
-                file_id,
-                path,
-                content_hash: hash,
-                parser_version: pv,
-                size_bytes: to_u64(size),
-                mtime_ns: mtime,
-                status: parse_enum(&status, FileStatus::parse, "file status")?,
-            });
-        }
-        Ok(out)
+        baseline_rows(
+            &self.conn,
+            "WITH cur AS (
+                 SELECT s.started_at FROM repositories r
+                 JOIN index_snapshots s ON s.id = r.current_snapshot_id
+                 WHERE r.id = ?1
+             )
+             SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
+                    sf.mtime_ns, f.status
+             FROM index_snapshots s
+             JOIN snapshot_files sf ON sf.snapshot_id = s.id
+             JOIN files f ON f.id = sf.file_id
+             WHERE s.repository_id = ?1
+               AND (s.id = (SELECT current_snapshot_id FROM repositories WHERE id = ?1)
+                    OR s.started_at > COALESCE((SELECT started_at FROM cur), ''))
+             ORDER BY s.started_at DESC, s.rowid DESC",
+            repository,
+        )
+    }
+
+    fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
+        baseline_rows(
+            &self.conn,
+            "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
+                    sf.mtime_ns, f.status
+             FROM repositories r
+             JOIN snapshot_files sf ON sf.snapshot_id = r.current_snapshot_id
+             JOIN files f ON f.id = sf.file_id
+             WHERE r.id = ?1
+             ORDER BY f.path",
+            repository,
+        )
     }
 
     fn write_entries(&self, s: &NewSnapshot, entries: &[SnapshotEntry]) -> Result<(), StoreError> {
@@ -539,6 +595,7 @@ impl IndexStore for SqliteStore {
             [repo],
         )
         .map_err(backend)?;
+        prune_history(&tx, repo, &snapshot_id, previous.as_deref())?;
         tx.commit().map_err(backend)?;
 
         query_snapshot(&self.conn, "id = ?1", &snapshot_id)?

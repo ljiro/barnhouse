@@ -12,10 +12,56 @@ use barnhouse_shared::CancelToken;
 use ignore::WalkBuilder;
 
 /// Options controlling which files are discovered.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct DiscoveryOptions {
     /// File or directory *names* to skip anywhere in the tree (e.g. `node_modules`).
     pub ignore_names: Vec<String>,
+    /// Restrict the walk to these repository-relative paths (`/`-separated):
+    /// only their ancestor directories are entered and only they are
+    /// reported, under exactly the same rules as a full walk. `None` walks
+    /// everything.
+    pub only: Option<Vec<String>>,
+}
+
+/// Directories to enter and files to report for a restricted walk.
+struct Restriction {
+    files: std::collections::HashSet<String>,
+    dirs: std::collections::HashSet<String>,
+}
+
+impl Restriction {
+    fn new(paths: &[String]) -> Self {
+        let mut files = std::collections::HashSet::new();
+        let mut dirs = std::collections::HashSet::new();
+        for p in paths {
+            let mut prefix = String::new();
+            let parts: Vec<&str> = p.split('/').collect();
+            for part in &parts[..parts.len().saturating_sub(1)] {
+                if !prefix.is_empty() {
+                    prefix.push('/');
+                }
+                prefix.push_str(part);
+                dirs.insert(prefix.clone());
+            }
+            files.insert(p.clone());
+        }
+        Self { files, dirs }
+    }
+
+    fn allows(&self, rel: &str, is_dir: bool) -> bool {
+        if is_dir {
+            self.dirs.contains(rel)
+        } else {
+            self.files.contains(rel)
+        }
+    }
+}
+
+/// `path` relative to `root` with `/` separators, if valid UTF-8.
+fn relative(root: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(root).ok()?;
+    let parts: Option<Vec<&str>> = rel.components().map(|c| c.as_os_str().to_str()).collect();
+    parts.map(|p| p.join("/"))
 }
 
 /// A discovered regular file.
@@ -105,6 +151,8 @@ pub fn discover(
     let nested_root = root_buf.clone();
     let nested = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let nested_counter = std::sync::Arc::clone(&nested);
+    let restriction = options.only.as_deref().map(Restriction::new);
+    let filter_root = root_buf.clone();
 
     let walker = WalkBuilder::new(root)
         .hidden(false)
@@ -123,6 +171,12 @@ pub fn discover(
             }
             // Nested repositories are separate registrations, not part of this one.
             let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
+            if let Some(r) = &restriction
+                && entry.path() != filter_root
+                && !relative(&filter_root, entry.path()).is_some_and(|rel| r.allows(&rel, is_dir))
+            {
+                return false;
+            }
             if is_dir && entry.path() != nested_root && entry.path().join(".git").exists() {
                 nested_counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 return false;
@@ -161,11 +215,10 @@ pub fn discover(
             stats.excluded_secrets += 1;
             continue;
         }
-        let Ok(rel) = entry.path().strip_prefix(&root_buf) else {
+        if entry.path().strip_prefix(&root_buf).is_err() {
             continue;
-        };
-        let parts: Option<Vec<&str>> = rel.components().map(|c| c.as_os_str().to_str()).collect();
-        let Some(parts) = parts else {
+        }
+        let Some(path) = relative(&root_buf, entry.path()) else {
             stats.skipped_non_utf8 += 1;
             continue;
         };
@@ -178,7 +231,7 @@ pub fn discover(
         };
         stats.files += 1;
         on_file(Candidate {
-            path: parts.join("/"),
+            path,
             abs_path: entry.path().to_path_buf(),
             size_bytes: meta.len(),
             mtime_ns: mtime_ns(&meta),
@@ -204,6 +257,7 @@ mod tests {
         let mut out = Vec::new();
         let opts = DiscoveryOptions {
             ignore_names: names.iter().map(|s| s.to_string()).collect(),
+            ..DiscoveryOptions::default()
         };
         let stats = discover(root, &opts, &CancelToken::new(), |c| out.push(c.path));
         (out, stats)
@@ -281,9 +335,7 @@ mod tests {
         let mut got = Vec::new();
         discover(
             tmp.path(),
-            &DiscoveryOptions {
-                ignore_names: vec![],
-            },
+            &DiscoveryOptions::default(),
             &CancelToken::new(),
             |c| got.push(c),
         );
@@ -299,20 +351,47 @@ mod tests {
         }
         let cancel = CancelToken::new();
         let mut n = 0;
-        discover(
-            tmp.path(),
-            &DiscoveryOptions {
-                ignore_names: vec![],
-            },
-            &cancel,
-            |_| {
-                n += 1;
-                if n == 3 {
-                    cancel.cancel();
-                }
-            },
-        );
+        discover(tmp.path(), &DiscoveryOptions::default(), &cancel, |_| {
+            n += 1;
+            if n == 3 {
+                cancel.cancel();
+            }
+        });
         assert_eq!(n, 3);
+    }
+
+    #[test]
+    fn restricted_walk_reports_only_requested_paths_under_the_same_rules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = tmp.path();
+        write(r, ".gitignore", "/generated/\n*.log\n");
+        write(r, "src/a.ts", "a");
+        write(r, "src/b.ts", "b");
+        write(r, "src/deep/c.ts", "c");
+        write(r, "src/x.log", "x");
+        write(r, "generated/g.ts", "g");
+        write(r, "node_modules/p/i.js", "n");
+        write(r, "config/.env", "S=1");
+        write(r, "vendor/lib/.git/HEAD", "ref");
+        write(r, "vendor/lib/v.ts", "v");
+        let only = [
+            "src/a.ts",
+            "src/deep/c.ts",
+            "src/x.log",
+            "generated/g.ts",
+            "node_modules/p/i.js",
+            "config/.env",
+            "vendor/lib/v.ts",
+            "src/missing.ts",
+        ];
+        let opts = DiscoveryOptions {
+            ignore_names: vec!["node_modules".into()],
+            only: Some(only.iter().map(|s| s.to_string()).collect()),
+        };
+        let mut found = Vec::new();
+        let stats = discover(r, &opts, &CancelToken::new(), |c| found.push(c.path));
+        assert_eq!(found, vec!["src/a.ts", "src/deep/c.ts"]);
+        assert_eq!(stats.excluded_secrets, 1);
     }
 
     #[test]
