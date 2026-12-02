@@ -29,7 +29,7 @@ fn repositories() -> LocalRepositoryService<SqliteStoreProvider, GitCli> {
     LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
 }
 
-fn indexer() -> LocalIndexService<SqliteStoreProvider, GitCli> {
+pub(crate) fn indexer() -> LocalIndexService<SqliteStoreProvider, GitCli> {
     LocalIndexService::new(SqliteStoreProvider, GitCli::new())
 }
 

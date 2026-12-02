@@ -81,6 +81,10 @@ pub struct IndexingConfig {
     pub max_file_size_bytes: u64,
     /// Directory or file names excluded from discovery, in addition to repository ignore files.
     pub ignore: Vec<String>,
+    /// Keep the index current without `barnhouse index`: re-index files that
+    /// agent hooks report as edited, and files whose size or modification
+    /// time changed before answering knowledge queries (both time-bounded).
+    pub auto_refresh: bool,
 }
 
 impl Default for IndexingConfig {
@@ -103,6 +107,7 @@ impl Default for IndexingConfig {
             .into_iter()
             .map(str::to_owned)
             .collect(),
+            auto_refresh: true,
         }
     }
 }

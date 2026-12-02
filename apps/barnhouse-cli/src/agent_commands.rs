@@ -249,7 +249,8 @@ pub fn ingest(layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
         .ok_or_else(|| AppError::InvalidInput(format!("event exceeds {MAX_EVENT_BYTES} bytes")))?;
     let event: AgentEvent = serde_json::from_slice(&bytes)
         .map_err(|e| AppError::InvalidInput(format!("invalid agent event: {e}")))?;
-    let outcome = service().ingest(layout, event)?;
+    let mut outcome = service().ingest(layout, event)?;
+    outcome.index_refresh = refresh_edited(layout, &outcome);
     out.success(&outcome, || {
         format!(
             "{} recorded for session {} ({} files, {} ignored)",
@@ -308,6 +309,38 @@ pub fn claude_code(
     }
 }
 
+/// How long re-indexing after a reported edit may hold up the agent. Paths
+/// not done in time stay queued for the next refresh or query.
+pub const EDIT_REFRESH_BUDGET: std::time::Duration = std::time::Duration::from_millis(1_500);
+
+/// Re-index the files a `FILES_MODIFIED` event recorded, if enabled.
+/// Problems are reported in the result, never raised: recording the event
+/// already succeeded.
+fn refresh_edited(
+    layout: &WorkspaceLayout,
+    outcome: &barnhouse_application::IngestOutcome,
+) -> Option<barnhouse_application::RefreshReport> {
+    if outcome.event_type != "FILES_MODIFIED" || outcome.recorded.is_empty() {
+        return None;
+    }
+    let cfg = barnhouse_config::load(&layout.config_path()).ok()?;
+    if !cfg.indexing.auto_refresh {
+        return None;
+    }
+    use barnhouse_application::IndexService as _;
+    crate::commands::indexer()
+        .refresh(
+            layout,
+            &barnhouse_application::RefreshRequest {
+                paths: outcome.recorded.clone(),
+                repositories: Vec::new(),
+                budget: Some(EDIT_REFRESH_BUDGET),
+            },
+            &barnhouse_shared::CancelToken::new(),
+        )
+        .ok()
+}
+
 fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
     let Some(bytes) = read_stdin(claude_code::MAX_HOOK_INPUT_BYTES).map_err(|e| e.to_string())?
     else {
@@ -330,6 +363,18 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
     let outcome = service()
         .ingest(&layout, event)
         .map_err(|e| e.to_string())?;
+    if let Some(report) = refresh_edited(&layout, &outcome)
+        && let Some(failed) = report
+            .repositories
+            .iter()
+            .find(|r| r.outcome == barnhouse_application::RefreshOutcome::Failed)
+    {
+        eprintln!(
+            "barnhouse hook: refresh {}: {}",
+            failed.repository_id,
+            failed.message.as_deref().unwrap_or_default()
+        );
+    }
     if let Some(brief) = outcome.brief {
         let context = render_recovery(&brief, claude_code::MAX_CONTEXT_CHARS);
         println!("{}", claude_code::session_start_output(&context));

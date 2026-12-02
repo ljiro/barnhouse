@@ -57,6 +57,11 @@
     "IndexingConfig": {
       "additionalProperties": false,
       "properties": {
+        "auto_refresh": {
+          "default": true,
+          "description": "Keep the index current without `barnhouse index`: re-index files that\nagent hooks report as edited, and files whose size or modification\ntime changed before answering knowledge queries (both time-bounded).",
+          "type": "boolean"
+        },
         "ignore": {
           "default": [
             "node_modules",
@@ -281,6 +286,7 @@
     "indexing": {
       "$ref": "#/$defs/IndexingConfig",
       "default": {
+        "auto_refresh": true,
         "ignore": [
           "node_modules",
           "vendor",

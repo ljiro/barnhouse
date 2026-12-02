@@ -320,3 +320,30 @@ fn activity_combines_hooks_and_mcp_calls() {
     assert_eq!(human.lines().count(), 3, "{human}");
     assert!(human.contains("context_compile"), "{human}");
 }
+
+#[test]
+fn edits_reported_by_hooks_are_searchable_immediately() {
+    let (_tmp, root) = workspace();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    let file = root.join("api/src/users.ts");
+    fs::write(&file, "export function paginateUsers(page: number) {}\n").unwrap();
+    let edit = json!({ "session_id": "s-edit", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+        "tool_name": "Edit", "tool_input": { "file_path": file } });
+    let (stdout, stderr, code) = hook(&root, &edit.to_string());
+    assert_eq!((stdout.as_str(), stderr.as_str(), code), ("", "", 0));
+    let found = json_out(barnhouse(&root).args(["search", "paginateUsers"]));
+    assert_eq!(found["items"][0]["path"], "src/users.ts");
+
+    // The generic event interface reports the refresh it did.
+    fs::write(root.join("api/src/orders.ts"), "export const orders = 1;\n").unwrap();
+    let event = json!({ "schema_version": 1, "event_type": "FILES_MODIFIED", "session_id": "run-8",
+        "client": { "kind": "script" }, "payload": { "paths": [root.join("api/src/orders.ts")] } });
+    let out = json_out(
+        barnhouse(&root)
+            .args(["events", "ingest"])
+            .write_stdin(event.to_string()),
+    );
+    let r = &out["index_refresh"]["repositories"][0];
+    assert_eq!(r["outcome"], "refreshed");
+    assert_eq!(r["refreshed"], json!(["src/orders.ts"]));
+}

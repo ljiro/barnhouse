@@ -82,6 +82,10 @@ pub struct IngestOutcome {
     pub ignored: u32,
     /// For `SESSION_STARTED` with a focused task: what to resume.
     pub brief: Option<RecoveryBrief>,
+    /// Re-indexing of the edited files (`FILES_MODIFIED` with
+    /// `indexing.auto_refresh`), filled in by the adapter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_refresh: Option<crate::index::RefreshReport>,
 }
 
 pub trait AgentService {
@@ -871,6 +875,7 @@ impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentServi
             recorded,
             ignored,
             brief,
+            index_refresh: None,
         })
     }
 
