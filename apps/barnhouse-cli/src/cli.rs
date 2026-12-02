@@ -436,6 +436,21 @@ pub enum IndexCommand {
         #[arg(value_name = "REPO")]
         repos: Vec<String>,
     },
+    /// Re-index only the given files (no directory walk), plus any paths
+    /// already queued. Deleted, ignored or secret-like paths are removed.
+    Refresh {
+        /// Files: paths inside registered repositories, or `repo:relative/path`.
+        #[arg(value_name = "PATH")]
+        paths: Vec<String>,
+        /// Only drain these repositories' queues (default: every repository
+        /// with queued paths).
+        #[arg(long = "repo", value_name = "REPO")]
+        repos: Vec<String>,
+        /// Stop starting new work after this many milliseconds; the rest
+        /// stays queued.
+        #[arg(long, value_name = "MS")]
+        budget_ms: Option<u64>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

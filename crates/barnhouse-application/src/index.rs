@@ -1,6 +1,6 @@
 //! Index service: run incremental indexing and report index status.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use barnhouse_config::{self as config, Config, RepositoryEntry};
 use barnhouse_domain::ports::{GitInspector, IndexStore, OpenMode, StoreProvider};
@@ -8,7 +8,8 @@ use barnhouse_domain::{
     IndexCounters, LanguageCoverage, NewSnapshot, RepositoryId, RepositoryStatus, SnapshotSummary,
 };
 use barnhouse_indexer::{
-    IndexOptions, IndexProgress, PARSER_VERSION, RunOutcome, index_repository,
+    IndexError, IndexOptions, IndexProgress, PARSER_VERSION, RunOutcome, index_repository,
+    refresh_paths,
 };
 use barnhouse_shared::{CancelToken, Timestamp, Uid};
 use barnhouse_workspace::WorkspaceLayout;
@@ -84,6 +85,64 @@ pub struct RepositoryIndexStatus {
     pub parser_version: &'static str,
 }
 
+/// Re-index reported paths without walking repositories.
+#[derive(Debug, Clone, Default)]
+pub struct RefreshRequest {
+    /// Paths to queue first: absolute paths inside a registered repository,
+    /// or `repo:relative/path`. Others are counted as ignored.
+    pub paths: Vec<String>,
+    /// Repositories whose queues to drain; empty means every repository
+    /// with queued paths.
+    pub repositories: Vec<String>,
+    /// Stop starting new work after this long. Unfinished paths stay queued
+    /// for the next refresh (or `barnhouse index`).
+    pub budget: Option<Duration>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefreshOutcome {
+    /// The queue was drained.
+    Refreshed,
+    /// Nothing was queued.
+    Idle,
+    /// Another index run holds the repository's lock; it drains the queue
+    /// before releasing it.
+    Deferred,
+    /// The budget ran out; the rest stays queued.
+    Pending,
+    /// HEAD or the parser version changed: an incremental full run was done.
+    FullIndex,
+    /// The repository is missing, not a Git repository, or never indexed.
+    Skipped,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RepositoryRefresh {
+    pub repository_id: String,
+    pub outcome: RefreshOutcome,
+    /// Paths re-indexed (parsed or confirmed unchanged).
+    pub refreshed: Vec<String>,
+    /// Paths dropped from the index (deleted, ignored or excluded).
+    pub removed: Vec<String>,
+    /// Paths still queued afterwards.
+    pub queued: u64,
+    pub duration_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RefreshReport {
+    pub repositories: Vec<RepositoryRefresh>,
+    /// Requested paths outside every registered repository.
+    pub ignored: u32,
+}
+
+/// Queued paths taken per refresh snapshot.
+const REFRESH_BATCH: u32 = 256;
+
 /// Indexing use cases shared by all adapters.
 pub trait IndexService {
     /// Index repositories sequentially. Per-repository failures are reported
@@ -95,6 +154,16 @@ pub trait IndexService {
         cancel: &CancelToken,
         progress: &(dyn Fn(&str, IndexProgress) + Sync),
     ) -> AppResult<IndexReport>;
+
+    /// Queue `request.paths` and re-index queued paths of the selected
+    /// repositories into new snapshots. Never waits for another index run:
+    /// whoever holds a repository's lock drains its queue before releasing.
+    fn refresh(
+        &self,
+        layout: &WorkspaceLayout,
+        request: &RefreshRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<RefreshReport>;
 
     /// Read-only index status with freshness against live Git state.
     fn status(
@@ -217,9 +286,17 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
                 started_at: Timestamp::now(),
             };
             let on_progress = |p: IndexProgress| progress(&entry.id, p);
+            // Paths queued before the walk starts are observed by it.
+            let queued_through = store
+                .queued_refresh(&snapshot.repository_id, u32::MAX)?
+                .last()
+                .map(|(id, _)| *id);
             tracing::info!(repository = %entry.id, "indexing");
             match index_repository(&store, &git.root, &snapshot, &opts, cancel, &on_progress) {
                 Ok(run) => {
+                    if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, queued_through) {
+                        store.dequeue_refresh_through(&snapshot.repository_id, max)?;
+                    }
                     let (outcome, snap, message) = match run.outcome {
                         RunOutcome::Completed(s) => (IndexOutcome::Completed, Some(s), None),
                         RunOutcome::Cancelled => (
@@ -253,6 +330,105 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
         Ok(IndexReport {
             cancelled: cancel.is_cancelled(),
             results,
+        })
+    }
+
+    fn refresh(
+        &self,
+        layout: &WorkspaceLayout,
+        request: &RefreshRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<RefreshReport> {
+        let start = Instant::now();
+        let cfg = config::load(&layout.config_path())?;
+        let ws = workspace_id(&cfg)?;
+        let store = self.repos.open(layout, &cfg, OpenMode::ExistingOnly)?;
+        let roots = crate::agent::repository_roots(layout, &cfg);
+        let mut ignored = 0u32;
+        let mut queued: std::collections::BTreeMap<RepositoryId, Vec<String>> =
+            std::collections::BTreeMap::new();
+        for raw in &request.paths {
+            match crate::agent::locate(raw, &roots) {
+                Some((repo, path)) if barnhouse_indexer::is_valid_relative_path(&path) => {
+                    queued.entry(repo).or_default().push(path);
+                }
+                _ => ignored += 1,
+            }
+        }
+        for (repo, paths) in &queued {
+            store.enqueue_refresh(repo, paths)?;
+        }
+        let selected: Vec<String> = if request.repositories.is_empty() {
+            store
+                .queued_refresh_counts()?
+                .into_iter()
+                .map(|(id, _)| id.to_string())
+                .collect()
+        } else {
+            request.repositories.clone()
+        };
+        let targets = if selected.is_empty() {
+            Vec::new() // `select` would mean "all"; nothing is queued.
+        } else {
+            select(&cfg, &selected)?
+        };
+
+        // The budget cancels a watchdog token; the caller's token is checked
+        // between batches as well.
+        let budget = CancelToken::new();
+        let (done, watchdog) = std::sync::mpsc::channel::<()>();
+        if let Some(limit) = request.budget {
+            let token = budget.clone();
+            std::thread::spawn(move || {
+                let remaining = limit.saturating_sub(start.elapsed());
+                if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                    watchdog.recv_timeout(remaining)
+                {
+                    token.cancel();
+                }
+            });
+        }
+        let stop = || cancel.is_cancelled() || budget.is_cancelled();
+
+        let mut repositories = Vec::with_capacity(targets.len());
+        for entry in targets {
+            let begun = Instant::now();
+            let id = RepositoryId::new(entry.id.clone())
+                .map_err(|e| AppError::Internal(e.to_string()))?;
+            let mut result = RepositoryRefresh {
+                repository_id: entry.id.clone(),
+                outcome: RefreshOutcome::Idle,
+                refreshed: Vec::new(),
+                removed: Vec::new(),
+                queued: 0,
+                duration_ms: 0,
+                message: None,
+            };
+            if let Err(e) = self.drain(
+                layout,
+                &cfg,
+                &ws,
+                &store,
+                entry,
+                &id,
+                &budget,
+                &stop,
+                &mut result,
+            ) {
+                result.outcome = RefreshOutcome::Failed;
+                result.message = Some(e.to_string());
+            }
+            result.queued = store.queued_refresh(&id, u32::MAX)?.len() as u64;
+            if result.queued > 0 && result.outcome == RefreshOutcome::Refreshed {
+                result.outcome = RefreshOutcome::Pending;
+            }
+            result.duration_ms = elapsed_ms(begun);
+            repositories.push(result);
+        }
+        drop(done);
+        Ok(RefreshReport {
+            repositories,
+            ignored,
         })
     }
 
@@ -291,6 +467,126 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
             });
         }
         Ok(out)
+    }
+}
+
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> {
+    /// Drain one repository's refresh queue. Holding the lock, take batches
+    /// until the queue is empty; after releasing it, look once more, because
+    /// a path queued while the lock was held was left for this holder.
+    #[allow(clippy::too_many_arguments)]
+    fn drain(
+        &self,
+        layout: &WorkspaceLayout,
+        cfg: &Config,
+        ws: &barnhouse_domain::WorkspaceId,
+        store: &P::Store,
+        entry: &RepositoryEntry,
+        id: &RepositoryId,
+        budget: &CancelToken,
+        stop: &dyn Fn() -> bool,
+        result: &mut RepositoryRefresh,
+    ) -> AppResult<()> {
+        let opts = options(cfg, false);
+        loop {
+            if store.queued_refresh(id, 1)?.is_empty() {
+                return Ok(());
+            }
+            if stop() {
+                result.outcome = RefreshOutcome::Pending;
+                return Ok(());
+            }
+            let Ok(lock) = layout.lock_index(&entry.id) else {
+                result.outcome = RefreshOutcome::Deferred;
+                result.message =
+                    Some("another index run holds the lock; it refreshes these".into());
+                return Ok(());
+            };
+            let view = self.repos.refresh_entry(layout, store, ws, entry)?;
+            let git = match (view.status, view.git) {
+                (RepositoryStatus::Active, Some(git)) => git,
+                _ => {
+                    result.outcome = RefreshOutcome::Skipped;
+                    result.message = Some(
+                        view.problem
+                            .unwrap_or_else(|| format!("repository is {}", view.status)),
+                    );
+                    return Ok(());
+                }
+            };
+            let current = store.current_snapshot(id)?;
+            let Some(current) = current else {
+                result.outcome = RefreshOutcome::Skipped;
+                result.message = Some("never indexed; run `barnhouse index`".into());
+                return Ok(());
+            };
+            let snapshot = |full: bool| NewSnapshot {
+                id: Uid::new(),
+                job_id: Uid::new(),
+                repository_id: id.clone(),
+                commit_sha: git.head_commit.clone(),
+                branch: git.branch.clone(),
+                dirty: !git.changes.is_clean(),
+                parser_version: PARSER_VERSION.to_owned(),
+                full_rebuild: full,
+                started_at: Timestamp::now(),
+            };
+            if current.commit_sha != git.head_commit || current.parser_version != PARSER_VERSION {
+                // Other files may have changed too: walk (with mtime reuse).
+                let through = store.queued_refresh(id, u32::MAX)?.last().map(|(i, _)| *i);
+                let run =
+                    index_repository(store, &git.root, &snapshot(false), &opts, budget, &|_| {})
+                        .map_err(|e| AppError::Internal(e.to_string()))?;
+                if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, through) {
+                    store.dequeue_refresh_through(id, max)?;
+                    result.outcome = RefreshOutcome::FullIndex;
+                } else {
+                    result.outcome = RefreshOutcome::Pending;
+                    return Ok(());
+                }
+            } else {
+                loop {
+                    let batch = store.queued_refresh(id, REFRESH_BATCH)?;
+                    if batch.is_empty() {
+                        break;
+                    }
+                    if stop() {
+                        result.outcome = RefreshOutcome::Pending;
+                        return Ok(());
+                    }
+                    let paths: Vec<String> = batch.iter().map(|(_, p)| p.clone()).collect();
+                    let run = match refresh_paths(
+                        store,
+                        &git.root,
+                        &snapshot(false),
+                        &opts,
+                        &paths,
+                        budget,
+                    ) {
+                        Ok(run) => run,
+                        Err(IndexError::Store(e)) => return Err(e.into()),
+                        Err(e) => return Err(AppError::Internal(e.to_string())),
+                    };
+                    if run.outcome == RunOutcome::Cancelled {
+                        result.outcome = RefreshOutcome::Pending;
+                        return Ok(());
+                    }
+                    let ids: Vec<i64> = batch.iter().map(|(i, _)| *i).collect();
+                    store.dequeue_refresh(&ids)?;
+                    for p in run.refreshed {
+                        if !result.refreshed.contains(&p) {
+                            result.refreshed.push(p);
+                        }
+                    }
+                    result.removed.extend(run.removed);
+                    result.removed.extend(run.rejected);
+                    if result.outcome != RefreshOutcome::FullIndex {
+                        result.outcome = RefreshOutcome::Refreshed;
+                    }
+                }
+            }
+            drop(lock);
+        }
     }
 }
 

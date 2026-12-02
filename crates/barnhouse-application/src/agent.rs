@@ -174,7 +174,10 @@ fn non_empty(s: Option<String>) -> Option<String> {
 }
 
 /// Canonical roots of registered repositories.
-fn repository_roots(layout: &WorkspaceLayout, cfg: &Config) -> Vec<(RepositoryId, PathBuf)> {
+pub(crate) fn repository_roots(
+    layout: &WorkspaceLayout,
+    cfg: &Config,
+) -> Vec<(RepositoryId, PathBuf)> {
     cfg.repositories
         .iter()
         .filter_map(|e| {
@@ -224,7 +227,10 @@ fn locate_dir(raw: &str, roots: &[(RepositoryId, PathBuf)]) -> Option<String> {
 }
 
 /// Map a reported path to a registered repository and a relative path.
-fn locate(raw: &str, roots: &[(RepositoryId, PathBuf)]) -> Option<(RepositoryId, String)> {
+pub(crate) fn locate(
+    raw: &str,
+    roots: &[(RepositoryId, PathBuf)],
+) -> Option<(RepositoryId, String)> {
     let relative_ok = |p: &str| {
         !p.is_empty()
             && !p.starts_with('/')

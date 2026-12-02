@@ -443,3 +443,29 @@ fn snapshot_history_is_bounded_without_breaking_provenance() {
         .unwrap();
     assert_eq!(fk, 0);
 }
+
+#[test]
+fn refresh_queue_never_drops_a_newer_request() {
+    let (_d, store, repo) = setup();
+    store
+        .enqueue_refresh(&repo, &["a.ts".into(), "b.ts".into()])
+        .unwrap();
+    let first = store.queued_refresh(&repo, 10).unwrap();
+    assert_eq!(first.len(), 2);
+    // a.ts is reported again while the first refresh is running.
+    store.enqueue_refresh(&repo, &["a.ts".into()]).unwrap();
+    store
+        .dequeue_refresh(&first.iter().map(|(id, _)| *id).collect::<Vec<_>>())
+        .unwrap();
+    let left = store.queued_refresh(&repo, 10).unwrap();
+    assert_eq!(
+        left.iter().map(|(_, p)| p.as_str()).collect::<Vec<_>>(),
+        vec!["a.ts"]
+    );
+    assert_eq!(
+        store.queued_refresh_counts().unwrap(),
+        vec![(repo.clone(), 1)]
+    );
+    assert_eq!(store.dequeue_refresh_through(&repo, left[0].0).unwrap(), 1);
+    assert!(store.queued_refresh_counts().unwrap().is_empty());
+}

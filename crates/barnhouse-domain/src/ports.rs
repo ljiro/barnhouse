@@ -134,6 +134,35 @@ pub trait IndexStore {
     /// path the most recently observed version wins.
     fn baseline(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
 
+    /// Queue repository paths for re-indexing. Re-queuing a path supersedes
+    /// its earlier entry (new id).
+    fn enqueue_refresh(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<(), StoreError>;
+
+    /// Oldest queued entries of a repository as `(id, path)`.
+    fn queued_refresh(
+        &self,
+        repository: &RepositoryId,
+        limit: u32,
+    ) -> Result<Vec<(i64, String)>, StoreError>;
+
+    /// Remove queue entries by id (entries re-queued since keep their place).
+    fn dequeue_refresh(&self, ids: &[i64]) -> Result<(), StoreError>;
+
+    /// Remove a repository's entries with ids up to `max_id` (a full run
+    /// observed every file). Returns the number removed.
+    fn dequeue_refresh_through(
+        &self,
+        repository: &RepositoryId,
+        max_id: i64,
+    ) -> Result<u64, StoreError>;
+
+    /// Number of queued paths per repository (only repositories with any).
+    fn queued_refresh_counts(&self) -> Result<Vec<(RepositoryId, u64)>, StoreError>;
+
     /// Files of the repository's current snapshot only, sorted by path.
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
 

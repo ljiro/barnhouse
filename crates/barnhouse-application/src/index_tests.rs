@@ -317,3 +317,100 @@ fn status_reports_cancelled_latest_run() {
         barnhouse_domain::SnapshotStatus::Cancelled
     );
 }
+
+fn refresh(f: &Fx, paths: &[String]) -> RefreshReport {
+    svc()
+        .refresh(
+            &f.layout,
+            &RefreshRequest {
+                paths: paths.to_vec(),
+                ..Default::default()
+            },
+            &CancelToken::new(),
+        )
+        .unwrap()
+}
+
+fn symbol_names(f: &Fx, repo: &str, path: &str) -> Vec<String> {
+    let s = store(f);
+    let id = RepositoryId::new(repo).unwrap();
+    let cur = s.current_snapshot(&id).unwrap().unwrap();
+    s.snapshot_file(&cur.id, path)
+        .unwrap()
+        .map(|f| f.extraction.symbols.into_iter().map(|s| s.name).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn refresh_reindexes_reported_paths_and_empties_the_queue() {
+    let f = fixture(&["api", "web"]);
+    run(&f, &[]);
+    let file = f.root.join("api/src/index.ts");
+    fs::write(&file, "export function apiRenamed() { return 2; }\n").unwrap();
+    fs::write(f.root.join("api/src/new.ts"), "export const fresh = 1;\n").unwrap();
+    let report = refresh(
+        &f,
+        &[
+            file.display().to_string(),
+            "api:src/new.ts".into(),
+            "/elsewhere/x.ts".into(),
+        ],
+    );
+    assert_eq!(report.ignored, 1);
+    assert_eq!(report.repositories.len(), 1, "only repositories with work");
+    let api = &report.repositories[0];
+    assert_eq!(api.outcome, RefreshOutcome::Refreshed);
+    assert_eq!(api.refreshed, vec!["src/index.ts", "src/new.ts"]);
+    assert_eq!(api.queued, 0);
+    assert_eq!(symbol_names(&f, "api", "src/index.ts"), vec!["apiRenamed"]);
+    assert_eq!(symbol_names(&f, "api", "src/new.ts"), vec!["fresh"]);
+    // Nothing queued: nothing to do.
+    let again = refresh(&f, &[]);
+    assert!(again.repositories.is_empty());
+}
+
+#[test]
+fn refresh_defers_to_the_lock_holder_and_keeps_the_queue() {
+    let f = fixture(&["api"]);
+    run(&f, &[]);
+    let lock = f.layout.lock_index("api").unwrap();
+    let report = refresh(&f, &["api:src/index.ts".into()]);
+    assert_eq!(report.repositories[0].outcome, RefreshOutcome::Deferred);
+    assert_eq!(report.repositories[0].queued, 1);
+    drop(lock);
+    // A full run observes every file and clears what was queued before it.
+    run(&f, &["api"]);
+    assert!(store(&f).queued_refresh_counts().unwrap().is_empty());
+}
+
+#[test]
+fn refresh_after_head_moved_runs_an_incremental_full_index() {
+    let f = fixture(&["api"]);
+    run(&f, &[]);
+    let dir = f.root.join("api");
+    fs::write(dir.join("src/other.ts"), "export const other = 1;\n").unwrap();
+    commit_all(&dir, "second");
+    let report = refresh(&f, &["api:src/index.ts".into()]);
+    assert_eq!(report.repositories[0].outcome, RefreshOutcome::FullIndex);
+    assert_eq!(symbol_names(&f, "api", "src/other.ts"), vec!["other"]);
+    assert_eq!(status(&f, "api").freshness.state, FreshnessState::Fresh);
+}
+
+#[test]
+fn refresh_with_an_exhausted_budget_leaves_paths_queued() {
+    let f = fixture(&["api"]);
+    run(&f, &[]);
+    let report = svc()
+        .refresh(
+            &f.layout,
+            &RefreshRequest {
+                paths: vec!["api:src/index.ts".into()],
+                budget: Some(Duration::ZERO),
+                ..Default::default()
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(report.repositories[0].outcome, RefreshOutcome::Pending);
+    assert_eq!(report.repositories[0].queued, 1);
+}

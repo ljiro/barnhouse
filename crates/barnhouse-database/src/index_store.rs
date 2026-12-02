@@ -460,6 +460,90 @@ impl IndexStore for SqliteStore {
         )
     }
 
+    fn enqueue_refresh(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let now = Timestamp::now().to_rfc3339();
+        for path in paths {
+            tx.prepare_cached(
+                "INSERT OR REPLACE INTO index_refresh_queue (repository_id, path, queued_at)
+                 VALUES (?1, ?2, ?3)",
+            )
+            .map_err(backend)?
+            .execute(params![repository.as_str(), path, now])
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn queued_refresh(
+        &self,
+        repository: &RepositoryId,
+        limit: u32,
+    ) -> Result<Vec<(i64, String)>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, path FROM index_refresh_queue WHERE repository_id = ?1
+                 ORDER BY id LIMIT ?2",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map(params![repository.as_str(), limit], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .map_err(backend)?;
+        rows.collect::<Result<_, _>>().map_err(backend)
+    }
+
+    fn dequeue_refresh(&self, ids: &[i64]) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        for id in ids {
+            tx.prepare_cached("DELETE FROM index_refresh_queue WHERE id = ?1")
+                .map_err(backend)?
+                .execute([id])
+                .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn dequeue_refresh_through(
+        &self,
+        repository: &RepositoryId,
+        max_id: i64,
+    ) -> Result<u64, StoreError> {
+        self.conn
+            .execute(
+                "DELETE FROM index_refresh_queue WHERE repository_id = ?1 AND id <= ?2",
+                params![repository.as_str(), max_id],
+            )
+            .map(|n| n as u64)
+            .map_err(backend)
+    }
+
+    fn queued_refresh_counts(&self) -> Result<Vec<(RepositoryId, u64)>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT repository_id, COUNT(*) FROM index_refresh_queue
+                 GROUP BY repository_id ORDER BY repository_id",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, n) = row.map_err(backend)?;
+            let id = RepositoryId::new(id).map_err(|e| corrupt(e.to_string()))?;
+            out.push((id, to_u64(n)));
+        }
+        Ok(out)
+    }
+
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
         baseline_rows(
             &self.conn,

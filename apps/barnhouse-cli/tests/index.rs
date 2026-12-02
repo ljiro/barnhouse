@@ -361,3 +361,36 @@ fn ctrl_c_cancels_and_preserves_previous_snapshot() {
     assert_eq!(r["snapshot"]["file_count"], 3001);
     assert!(r["counters"]["reused"].as_u64().unwrap() > 1, "{r:#}");
 }
+
+#[test]
+fn refresh_reindexes_given_files_only() {
+    let (_tmp, root) = workspace();
+    repo(
+        &root,
+        "api",
+        &[("src/a.ts", "export function alpha() {}\n")],
+    );
+    barnhouse(&root)
+        .args(["repo", "add", "api", "-q"])
+        .assert()
+        .success();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    fs::write(root.join("api/src/a.ts"), "export function omega() {}\n").unwrap();
+    // A relative path is resolved against the current directory.
+    let v = json(
+        barnhouse(&root.join("api")).args(["index", "refresh", "src/a.ts", "/nowhere/b.ts"]),
+        0,
+    );
+    let r = &v["data"]["repositories"][0];
+    assert_eq!(r["repository_id"], "api");
+    assert_eq!(r["outcome"], "refreshed");
+    assert_eq!(r["refreshed"], serde_json::json!(["src/a.ts"]));
+    assert_eq!(v["data"]["ignored"], 1);
+    let found = json(barnhouse(&root).args(["search", "omega"]), 0);
+    assert_eq!(found["data"]["items"][0]["path"], "src/a.ts");
+    barnhouse(&root)
+        .args(["index", "refresh"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Nothing to refresh."));
+}

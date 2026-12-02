@@ -154,6 +154,46 @@ fn index_report_text(report: &barnhouse_application::IndexReport) -> String {
     s
 }
 
+fn refresh_report_text(report: &barnhouse_application::RefreshReport) -> String {
+    use barnhouse_application::RefreshOutcome as O;
+    let mut s = String::new();
+    for r in &report.repositories {
+        let outcome = match r.outcome {
+            O::Refreshed => "refreshed",
+            O::Idle => "idle",
+            O::Deferred => "deferred",
+            O::Pending => "pending",
+            O::FullIndex => "full index",
+            O::Skipped => "skipped",
+            O::Failed => "FAILED",
+        };
+        let _ = writeln!(
+            s,
+            "{:<20} {:<10} {} refreshed, {} removed, {} queued in {}ms",
+            r.repository_id,
+            outcome,
+            r.refreshed.len(),
+            r.removed.len(),
+            r.queued,
+            r.duration_ms
+        );
+        if let Some(m) = &r.message {
+            let _ = writeln!(s, "    {m}");
+        }
+    }
+    if report.repositories.is_empty() {
+        s.push_str("Nothing to refresh.\n");
+    }
+    if report.ignored > 0 {
+        let _ = writeln!(
+            s,
+            "{} path(s) outside registered repositories ignored",
+            report.ignored
+        );
+    }
+    s
+}
+
 fn knowledge() -> LocalKnowledgeService<SqliteStoreProvider, GitCli> {
     LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new())
 }
@@ -569,6 +609,48 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 let statuses = indexer().status(&layout, repos)?;
                 out.success(&statuses, || index_status_text(&statuses));
                 Ok(Exit::Success)
+            }
+            Some(IndexCommand::Refresh {
+                paths,
+                repos,
+                budget_ms,
+            }) => {
+                let layout = locate(cli)?;
+                let cwd = std::env::current_dir()
+                    .map_err(|e| AppError::Internal(format!("no current directory: {e}")))?;
+                // Plain relative paths are relative to the current directory.
+                let paths = paths
+                    .iter()
+                    .map(|p| {
+                        let path = std::path::Path::new(p);
+                        if path.is_absolute() || p.contains(':') {
+                            p.clone()
+                        } else {
+                            cwd.join(path).display().to_string()
+                        }
+                    })
+                    .collect();
+                let report = indexer().refresh(
+                    &layout,
+                    &barnhouse_application::RefreshRequest {
+                        paths,
+                        repositories: repos.clone(),
+                        budget: budget_ms.map(std::time::Duration::from_millis),
+                    },
+                    &cancel_on_ctrl_c(),
+                )?;
+                out.success(&report, || refresh_report_text(&report));
+                Ok(
+                    if report
+                        .repositories
+                        .iter()
+                        .any(|r| r.outcome == barnhouse_application::RefreshOutcome::Failed)
+                    {
+                        Exit::IndexIncomplete
+                    } else {
+                        Exit::Success
+                    },
+                )
             }
             None => {
                 let layout = locate(cli)?;
