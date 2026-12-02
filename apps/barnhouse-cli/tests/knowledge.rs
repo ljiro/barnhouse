@@ -195,12 +195,30 @@ fn human_output_is_readable() {
 }
 
 #[test]
-fn stale_results_warn_after_new_commits() {
+fn queries_refresh_after_new_commits_unless_disabled() {
     let (_tmp, root) = workspace();
     let billing = root.join("billing");
-    fs::write(billing.join("src/tax.ts"), "export const rate = 0.2;\n").unwrap();
+    fs::write(billing.join("src/tax.ts"), "export const taxRate = 0.2;\n").unwrap();
     git(&billing, &["add", "-A"]);
     git(&billing, &["commit", "-q", "-m", "tax"]);
+    barnhouse(&root)
+        .args(["search", "taxRate"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("src/tax.ts"))
+        .stdout(predicate::str::contains("taxRate  [observed]\n"))
+        .stdout(predicate::str::contains("warning:").not());
+
+    let config = root.join(".barnhouse/config.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(
+        &config,
+        text.replace("auto_refresh = true", "auto_refresh = false"),
+    )
+    .unwrap();
+    fs::write(billing.join("src/fee.ts"), "export const fee = 1;\n").unwrap();
+    git(&billing, &["add", "-A"]);
+    git(&billing, &["commit", "-q", "-m", "fee"]);
     barnhouse(&root)
         .args(["search", "Invoice"])
         .assert()

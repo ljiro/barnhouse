@@ -204,21 +204,63 @@ fn parse_list<T>(values: &[String], parse: fn(&str) -> Option<T>, what: &str) ->
         .collect()
 }
 
-impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
+/// How long a knowledge query may spend bringing the index up to date first.
+pub const QUERY_SYNC_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalKnowledgeService<P, G> {
+    /// Run `f` over the configured backends. With `sync` (repository ids;
+    /// empty means all) and `indexing.auto_refresh`, changed files are
+    /// re-indexed first and verified repositories count as fresh.
     fn with_backends<T>(
         &self,
         layout: &WorkspaceLayout,
+        sync: Option<&[String]>,
         f: impl FnOnce(&Backends<'_, P::Store, G>) -> AppResult<T>,
     ) -> AppResult<T> {
         let cfg = config::load(&layout.config_path())?;
+        let verified = match sync {
+            Some(repos) if cfg.indexing.auto_refresh => {
+                sync_before_query(&self.stores, &self.git, layout, repos)
+            }
+            _ => Vec::new(),
+        };
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        let backends = Backends::assemble(&store, &self.git, &cfg, layout, None)?;
+        let backends =
+            Backends::assemble(&store, &self.git, &cfg, layout, None)?.verified(verified);
         f(&backends)
+    }
+}
+
+/// Bring the index of `repositories` (empty: all) up to date before a query.
+/// Never fails the query: problems leave the index as it was, and the
+/// evidence is then labelled by its usual freshness.
+pub(crate) fn sync_before_query<P: StoreProvider + Clone, G: GitInspector + Clone>(
+    stores: &P,
+    git: &G,
+    layout: &WorkspaceLayout,
+    repositories: &[String],
+) -> Vec<RepositoryId> {
+    use crate::index::{IndexService, LocalIndexService};
+    match LocalIndexService::new(stores.clone(), git.clone()).sync(
+        layout,
+        repositories,
+        QUERY_SYNC_BUDGET,
+        &CancelToken::new(),
+    ) {
+        Ok(results) => results
+            .into_iter()
+            .filter(|r| r.verified)
+            .filter_map(|r| RepositoryId::new(r.repository_id).ok())
+            .collect(),
+        Err(e) => {
+            tracing::warn!(error = %e, "index sync before query failed");
+            Vec::new()
+        }
     }
 }
 
@@ -306,7 +348,9 @@ pub(crate) fn resolve_node(
     }
 }
 
-impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeService<P, G> {
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> KnowledgeService
+    for LocalKnowledgeService<P, G>
+{
     fn search(
         &self,
         layout: &WorkspaceLayout,
@@ -328,51 +372,56 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
             cursor: request.cursor.clone(),
         };
         let language = languages.first().copied();
-        self.with_backends(layout, |backends| match request.target {
-            SearchTarget::Symbols => {
-                let routed = backends.search_symbols(
-                    &SymbolQuery {
-                        text: request.text.clone(),
-                        kinds,
-                        scope,
-                    },
-                    language,
-                    cancel,
-                )?;
-                Ok(EvidencePage {
-                    backend: routed.backends.join(","),
-                    items: routed.value.items,
-                    next_cursor: routed.value.next_cursor,
-                    total: routed.value.total,
-                    warnings: routed.warnings,
-                })
-            }
-            SearchTarget::Files => {
-                let list = backends.list();
-                let (backend, page) = first_answer(&list, Capability::FileSearch, language, |b| {
-                    attempt(
-                        b.file_search()
-                            .ok_or(BackendError::Unsupported(Capability::FileSearch))
-                            .and_then(|s| {
-                                s.search_files(
-                                    &FileQuery {
-                                        text: request.text.clone(),
-                                        scope: scope.clone(),
-                                    },
-                                    cancel,
-                                )
-                            }),
-                    )
-                })?;
-                Ok(EvidencePage {
-                    backend: backend.descriptor().id.to_string(),
-                    warnings: freshness_warnings(backend, page.items.iter()),
-                    items: page.items,
-                    next_cursor: page.next_cursor,
-                    total: page.total,
-                })
-            }
-        })
+        self.with_backends(
+            layout,
+            Some(&request.repositories),
+            |backends| match request.target {
+                SearchTarget::Symbols => {
+                    let routed = backends.search_symbols(
+                        &SymbolQuery {
+                            text: request.text.clone(),
+                            kinds,
+                            scope,
+                        },
+                        language,
+                        cancel,
+                    )?;
+                    Ok(EvidencePage {
+                        backend: routed.backends.join(","),
+                        items: routed.value.items,
+                        next_cursor: routed.value.next_cursor,
+                        total: routed.value.total,
+                        warnings: routed.warnings,
+                    })
+                }
+                SearchTarget::Files => {
+                    let list = backends.list();
+                    let (backend, page) =
+                        first_answer(&list, Capability::FileSearch, language, |b| {
+                            attempt(
+                                b.file_search()
+                                    .ok_or(BackendError::Unsupported(Capability::FileSearch))
+                                    .and_then(|s| {
+                                        s.search_files(
+                                            &FileQuery {
+                                                text: request.text.clone(),
+                                                scope: scope.clone(),
+                                            },
+                                            cancel,
+                                        )
+                                    }),
+                            )
+                        })?;
+                    Ok(EvidencePage {
+                        backend: backend.descriptor().id.to_string(),
+                        warnings: freshness_warnings(backend, page.items.iter()),
+                        items: page.items,
+                        next_cursor: page.next_cursor,
+                        total: page.total,
+                    })
+                }
+            },
+        )
     }
 
     fn lookup(
@@ -382,7 +431,8 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
         repository: Option<&str>,
     ) -> AppResult<EvidencePage> {
         let repository = repository.map(repo_id).transpose()?;
-        self.with_backends(layout, |backends| {
+        let scope: Vec<String> = repository.iter().map(|r| r.to_string()).collect();
+        self.with_backends(layout, Some(&scope), |backends| {
             let list = backends.list();
             let (backend, items) = first_answer(&list, Capability::SymbolLookup, None, |b| {
                 let r = b
@@ -422,7 +472,7 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
         limit: u32,
         cancel: &CancelToken,
     ) -> AppResult<TraceReport> {
-        self.with_backends(layout, |backends| {
+        self.with_backends(layout, Some(&[]), |backends| {
             let list = backends.list();
             let (backend, page) = first_answer(&list, Capability::DependencyTrace, None, |b| {
                 let start = match resolve_node(b, target, cancel) {
@@ -464,7 +514,7 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
                 "at least one target is required".into(),
             ));
         }
-        self.with_backends(layout, |backends| {
+        self.with_backends(layout, Some(&[]), |backends| {
             let list = backends.list();
             let (backend, page) = first_answer(&list, Capability::ImpactAnalysis, None, |b| {
                 let mut nodes = Vec::new();
@@ -499,7 +549,7 @@ impl<P: StoreProvider, G: GitInspector> KnowledgeService for LocalKnowledgeServi
     }
 
     fn backends(&self, layout: &WorkspaceLayout) -> AppResult<Vec<BackendStatus>> {
-        self.with_backends(layout, |backends| {
+        self.with_backends(layout, None, |backends| {
             Ok(backends
                 .list()
                 .iter()

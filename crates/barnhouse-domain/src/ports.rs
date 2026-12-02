@@ -541,4 +541,12 @@ pub trait GitInspector {
 
     /// Snapshot of branch, commit, remotes and working-tree changes at `root`.
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError>;
+
+    /// Untracked, not ignored files under `root` (repository-relative, `/`
+    /// separated), at most `limit + 1` so callers can tell the list was cut.
+    /// Implementations without this ability report none.
+    fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {
+        let _ = (root, limit);
+        Ok(Vec::new())
+    }
 }

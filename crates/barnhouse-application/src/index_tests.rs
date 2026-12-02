@@ -414,3 +414,75 @@ fn refresh_with_an_exhausted_budget_leaves_paths_queued() {
     assert_eq!(report.repositories[0].outcome, RefreshOutcome::Pending);
     assert_eq!(report.repositories[0].queued, 1);
 }
+
+fn sync(f: &Fx) -> Vec<RepositorySync> {
+    svc()
+        .sync(&f.layout, &[], Duration::from_secs(5), &CancelToken::new())
+        .unwrap()
+}
+
+#[test]
+fn sync_picks_up_edits_new_files_and_deletions_made_without_hooks() {
+    let f = fixture(&["api"]);
+    run(&f, &[]);
+    let first = sync(&f);
+    assert_eq!(first[0].outcome, SyncOutcome::Current);
+    assert!(first[0].verified);
+    assert_eq!(first[0].checked, 2);
+
+    let dir = f.root.join("api");
+    fs::write(dir.join(".gitignore"), "*.gen.ts\n").unwrap();
+    fs::write(dir.join("src/index.ts"), "export function edited() {}\n").unwrap();
+    fs::write(dir.join("src/added.ts"), "export function added() {}\n").unwrap();
+    fs::write(
+        dir.join("src/skip.gen.ts"),
+        "export function skipped() {}\n",
+    )
+    .unwrap();
+    fs::write(dir.join(".env"), "TOKEN=1\n").unwrap();
+    fs::remove_file(dir.join("README.md")).unwrap();
+    let r = &sync(&f)[0];
+    assert_eq!(r.outcome, SyncOutcome::Refreshed, "{r:?}");
+    assert!(r.verified);
+    // index.ts, README.md (deleted), .gitignore and added.ts.
+    assert_eq!(r.changed, 4);
+    assert_eq!(symbol_names(&f, "api", "src/index.ts"), vec!["edited"]);
+    assert_eq!(symbol_names(&f, "api", "src/added.ts"), vec!["added"]);
+    let s = store(&f);
+    let cur = s
+        .current_snapshot(&RepositoryId::new("api").unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        s.snapshot_paths(&cur.id).unwrap(),
+        vec![".gitignore", "src/added.ts", "src/index.ts"]
+    );
+    // Nothing changed since: no new snapshot.
+    let again = &sync(&f)[0];
+    assert_eq!(
+        (again.outcome, again.verified),
+        (SyncOutcome::Current, true)
+    );
+    assert_eq!(
+        s.current_snapshot(&RepositoryId::new("api").unwrap())
+            .unwrap()
+            .unwrap()
+            .id,
+        cur.id
+    );
+}
+
+#[test]
+fn sync_walks_after_head_moved_and_skips_unindexed_repositories() {
+    let f = fixture(&["api", "web"]);
+    run(&f, &["api"]);
+    let dir = f.root.join("api");
+    fs::write(dir.join("src/next.ts"), "export const next = 1;\n").unwrap();
+    commit_all(&dir, "next");
+    let results = sync(&f);
+    assert_eq!(results[0].outcome, SyncOutcome::FullIndex);
+    assert!(results[0].verified);
+    assert_eq!(symbol_names(&f, "api", "src/next.ts"), vec!["next"]);
+    assert_eq!(results[1].outcome, SyncOutcome::Skipped);
+    assert!(!results[1].verified);
+}

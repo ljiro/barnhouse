@@ -113,7 +113,7 @@ pub struct LocalContextService<P, G> {
     git: G,
 }
 
-impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G> {
     pub fn new(stores: P, git: G) -> Self {
         Self { stores, git }
     }
@@ -246,7 +246,7 @@ fn memory_applies(
     }
 }
 
-impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G> {
     fn resolve_packet(store: &P::Store, reference: &str) -> AppResult<ContextPacket> {
         let ids = store
             .find_packet_ids(reference)
@@ -309,13 +309,20 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
             request.repositories.iter().cloned().collect()
         };
 
+        let verified = if cfg.indexing.auto_refresh {
+            let scope: Vec<String> = repos.iter().map(|r| r.to_string()).collect();
+            crate::knowledge::sync_before_query(&self.stores, &self.git, layout, &scope)
+        } else {
+            Vec::new()
+        };
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        let set = Backends::assemble(&store, &self.git, &cfg, layout, backend_order)?;
+        let set =
+            Backends::assemble(&store, &self.git, &cfg, layout, backend_order)?.verified(verified);
         let backends = set.list();
         let terms = extract_terms(&request.task);
         let n_terms = terms.words.len().max(1) as f64;
@@ -984,7 +991,7 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
     }
 }
 
-impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G> {
     /// Compile without persisting (used by evaluation). `backend_order`
     /// overrides `knowledge.backends`.
     pub(crate) fn compile_transient(
@@ -998,7 +1005,9 @@ impl<P: StoreProvider, G: GitInspector> LocalContextService<P, G> {
     }
 }
 
-impl<P: StoreProvider, G: GitInspector> ContextService for LocalContextService<P, G> {
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> ContextService
+    for LocalContextService<P, G>
+{
     fn compile(
         &self,
         layout: &WorkspaceLayout,

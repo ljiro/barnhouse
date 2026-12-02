@@ -164,6 +164,12 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> Backends<'a, S, G> {
         })
     }
 
+    /// See [`NativeBackend::with_verified`].
+    pub(crate) fn verified(mut self, repositories: Vec<RepositoryId>) -> Self {
+        self.native = self.native.with_verified(repositories);
+        self
+    }
+
     /// Backends in priority order.
     pub(crate) fn list(&self) -> Vec<&dyn KnowledgeBackend> {
         self.order

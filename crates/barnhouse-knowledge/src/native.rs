@@ -105,6 +105,8 @@ pub struct NativeBackend<'a, S, G> {
     freshness_cache: RefCell<HashMap<RepositoryId, BackendFreshness>>,
     graph_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<ImportGraph>>>,
     call_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<CallIndex>>>,
+    /// Repositories whose index was just checked against the working tree.
+    verified: std::collections::HashSet<RepositoryId>,
 }
 
 impl<S, G> std::fmt::Debug for NativeBackend<'_, S, G> {
@@ -122,6 +124,13 @@ fn ecma() -> CapabilityInfo {
 }
 
 impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+    /// Mark repositories whose index was verified against the working tree
+    /// just before this query: uncommitted changes then count as fresh.
+    pub fn with_verified(mut self, repositories: impl IntoIterator<Item = RepositoryId>) -> Self {
+        self.verified = repositories.into_iter().collect();
+        self
+    }
+
     /// `repositories` are the workspace's registered repositories;
     /// `parser_version` is the running parser's version (for freshness).
     pub fn new(
@@ -183,6 +192,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             freshness_cache: RefCell::new(HashMap::new()),
             graph_cache: RefCell::new(HashMap::new()),
             call_cache: RefCell::new(HashMap::new()),
+            verified: std::collections::HashSet::new(),
         }
     }
 
@@ -813,8 +823,12 @@ impl<S: IndexStore + SearchStore, G: GitInspector> KnowledgeBackend for NativeBa
             .current_snapshot(&repository.id)
             .map_err(store_err)?;
         let live = self.git.inspect(&repository.root).ok();
-        let (state, detail) =
+        let (mut state, mut detail) =
             classify_index_freshness(current.as_ref(), live.as_ref(), &self.parser_version);
+        if state == IndexFreshness::Dirty && self.verified.contains(&repository.id) {
+            state = IndexFreshness::Fresh;
+            detail = "indexed with uncommitted changes; matches the working tree";
+        }
         let freshness = match state {
             IndexFreshness::Fresh => EvidenceFreshness::Fresh,
             IndexFreshness::Stale => EvidenceFreshness::Stale,

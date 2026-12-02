@@ -221,9 +221,38 @@ fn search_spans_repositories_with_provenance() {
     assert_eq!(files.items[0].path.as_deref(), Some("src/model.ts"));
 }
 
+fn disable_auto_refresh(f: &Fx) {
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("auto_refresh = true"), "{text}");
+    fs::write(
+        &path,
+        text.replace("auto_refresh = true", "auto_refresh = false"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn queries_refresh_changed_files_and_count_verified_edits_as_fresh() {
+    let f = fixture(true);
+    let backend = f.root.join("backend");
+    // Uncommitted edit, made without any hook.
+    fs::write(
+        backend.join("src/users/service.ts"),
+        "export class AccountService { find(id: string) { return id; } }\n",
+    )
+    .unwrap();
+    let page = search(&f, "AccountService");
+    assert_eq!(page.items[0].path.as_deref(), Some("src/users/service.ts"));
+    assert_eq!(page.items[0].freshness, EvidenceFreshness::Fresh);
+    assert!(page.warnings.is_empty(), "{:?}", page.warnings);
+    assert!(search(&f, "UserService").items.is_empty());
+}
+
 #[test]
 fn stale_evidence_is_flagged() {
     let f = fixture(true);
+    disable_auto_refresh(&f);
     let backend = f.root.join("backend");
     fs::write(backend.join("src/new.ts"), "export const x = 1;\n").unwrap();
     git(&backend, &["add", "-A"]);

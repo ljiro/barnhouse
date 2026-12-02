@@ -142,6 +142,46 @@ pub struct RefreshReport {
 
 /// Queued paths taken per refresh snapshot.
 const REFRESH_BATCH: u32 = 256;
+/// More changed files than this are handled by an incremental walk instead
+/// of a targeted refresh.
+const SYNC_MAX_TARGETED: usize = 256;
+/// Repositories with more indexed files are not stat-checked per query.
+const SYNC_MAX_CHECKED: usize = 200_000;
+/// More untracked files than this are left to `barnhouse index` / `watch`.
+const SYNC_MAX_UNTRACKED: usize = 1_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncOutcome {
+    /// The index already matched the working tree.
+    Current,
+    /// Changed files were re-indexed.
+    Refreshed,
+    /// HEAD, the parser version or many files changed: incremental walk.
+    FullIndex,
+    /// Another index run holds the lock, or the budget ran out.
+    Pending,
+    /// Never indexed, missing, or too large to check per query.
+    Skipped,
+    Failed,
+}
+
+/// Result of checking one repository's index against its working tree.
+#[derive(Debug, Clone, Serialize)]
+pub struct RepositorySync {
+    pub repository_id: String,
+    pub outcome: SyncOutcome,
+    /// Indexed files whose size or modification time was compared.
+    pub checked: u64,
+    /// Indexed files that changed or disappeared, plus new indexable files.
+    pub changed: u64,
+    /// The index matches the working tree (including uncommitted changes)
+    /// as of this check.
+    pub verified: bool,
+    pub duration_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
 
 /// Indexing use cases shared by all adapters.
 pub trait IndexService {
@@ -164,6 +204,17 @@ pub trait IndexService {
         request: &RefreshRequest,
         cancel: &CancelToken,
     ) -> AppResult<RefreshReport>;
+
+    /// Compare each selected repository's index with its working tree (file
+    /// size and modification time, untracked files, HEAD) and re-index what
+    /// changed, within `budget`. Empty `repositories` means all.
+    fn sync(
+        &self,
+        layout: &WorkspaceLayout,
+        repositories: &[String],
+        budget: Duration,
+        cancel: &CancelToken,
+    ) -> AppResult<Vec<RepositorySync>>;
 
     /// Read-only index status with freshness against live Git state.
     fn status(
@@ -373,22 +424,13 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
             select(&cfg, &selected)?
         };
 
-        // The budget cancels a watchdog token; the caller's token is checked
-        // between batches as well.
-        let budget = CancelToken::new();
-        let (done, watchdog) = std::sync::mpsc::channel::<()>();
-        if let Some(limit) = request.budget {
-            let token = budget.clone();
-            std::thread::spawn(move || {
-                let remaining = limit.saturating_sub(start.elapsed());
-                if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
-                    watchdog.recv_timeout(remaining)
-                {
-                    token.cancel();
-                }
-            });
-        }
-        let stop = || cancel.is_cancelled() || budget.is_cancelled();
+        // Cancelled by the caller's token or when the budget runs out.
+        let deadline = Deadline::new(
+            request.budget.map(|b| b.saturating_sub(start.elapsed())),
+            cancel,
+        );
+        let budget = &deadline.token;
+        let stop = || budget.is_cancelled();
 
         let mut repositories = Vec::with_capacity(targets.len());
         for entry in targets {
@@ -411,7 +453,7 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
                 &store,
                 entry,
                 &id,
-                &budget,
+                budget,
                 &stop,
                 &mut result,
             ) {
@@ -425,11 +467,49 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
             result.duration_ms = elapsed_ms(begun);
             repositories.push(result);
         }
-        drop(done);
+        drop(deadline);
         Ok(RefreshReport {
             repositories,
             ignored,
         })
+    }
+
+    fn sync(
+        &self,
+        layout: &WorkspaceLayout,
+        repositories: &[String],
+        budget: Duration,
+        cancel: &CancelToken,
+    ) -> AppResult<Vec<RepositorySync>> {
+        let start = Instant::now();
+        let cfg = config::load(&layout.config_path())?;
+        let targets = select(&cfg, repositories)?;
+        let store = self.repos.open(layout, &cfg, OpenMode::ExistingOnly)?;
+        let opts = options(&cfg, false);
+        let mut out = Vec::with_capacity(targets.len());
+        for entry in targets {
+            let begun = Instant::now();
+            let mut result = RepositorySync {
+                repository_id: entry.id.clone(),
+                outcome: SyncOutcome::Current,
+                checked: 0,
+                changed: 0,
+                verified: false,
+                duration_ms: 0,
+                message: None,
+            };
+            let remaining = budget.saturating_sub(start.elapsed());
+            if let Err(e) =
+                self.sync_one(layout, &store, entry, &opts, remaining, cancel, &mut result)
+            {
+                result.outcome = SyncOutcome::Failed;
+                result.verified = false;
+                result.message = Some(e.to_string());
+            }
+            result.duration_ms = elapsed_ms(begun);
+            out.push(result);
+        }
+        Ok(out)
     }
 
     fn status(
@@ -587,6 +667,197 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> 
             }
             drop(lock);
         }
+    }
+
+    /// See [`IndexService::sync`].
+    #[allow(clippy::too_many_arguments)]
+    fn sync_one(
+        &self,
+        layout: &WorkspaceLayout,
+        store: &P::Store,
+        entry: &RepositoryEntry,
+        opts: &IndexOptions,
+        budget: Duration,
+        cancel: &CancelToken,
+        result: &mut RepositorySync,
+    ) -> AppResult<()> {
+        let id =
+            RepositoryId::new(entry.id.clone()).map_err(|e| AppError::Internal(e.to_string()))?;
+        let skip = |result: &mut RepositorySync, why: &str| {
+            result.outcome = SyncOutcome::Skipped;
+            result.message = Some(why.to_owned());
+        };
+        let Some(current) = store.current_snapshot(&id)? else {
+            skip(result, "never indexed");
+            return Ok(());
+        };
+        let root = resolve_entry_path(layout, entry);
+        let Ok(live) = self.git.inspect(&root) else {
+            skip(result, "repository could not be inspected");
+            return Ok(());
+        };
+        let walk = |result: &mut RepositorySync| -> AppResult<()> {
+            let report = self.index(
+                layout,
+                &IndexRequest {
+                    repositories: vec![entry.id.clone()],
+                    full_rebuild: false,
+                },
+                &Deadline::new(Some(budget), cancel).token,
+                &|_, _| {},
+            )?;
+            let r = &report.results[0];
+            match r.outcome {
+                IndexOutcome::Completed => {
+                    result.outcome = SyncOutcome::FullIndex;
+                    result.changed = r.counters.parsed + r.counters.deleted;
+                    result.verified = true;
+                }
+                _ => {
+                    result.outcome = SyncOutcome::Pending;
+                    result.message = r.message.clone();
+                }
+            }
+            Ok(())
+        };
+        if current.commit_sha != live.head_commit || current.parser_version != PARSER_VERSION {
+            return walk(result);
+        }
+
+        let versions = store.current_versions(&id)?;
+        if versions.len() > SYNC_MAX_CHECKED {
+            skip(
+                result,
+                "too many files to check per query; use `barnhouse watch`",
+            );
+            return Ok(());
+        }
+        result.checked = versions.len() as u64;
+        let mut changed: Vec<String> = versions
+            .iter()
+            .filter(|v| !matches_disk(&root, v))
+            .map(|v| v.path.clone())
+            .collect();
+        let mut complete = true;
+        if live.changes.untracked > 0 {
+            let untracked = self
+                .git
+                .untracked_paths(&root, SYNC_MAX_UNTRACKED)
+                .unwrap_or_default();
+            if untracked.len() > SYNC_MAX_UNTRACKED {
+                complete = false;
+                result.message = Some(format!(
+                    "more than {SYNC_MAX_UNTRACKED} untracked files; new files are indexed by `barnhouse index`"
+                ));
+            } else {
+                let known: std::collections::HashSet<&str> =
+                    versions.iter().map(|v| v.path.as_str()).collect();
+                let new: Vec<String> = untracked
+                    .into_iter()
+                    .filter(|p| !known.contains(p.as_str()))
+                    .filter(|p| barnhouse_indexer::is_valid_relative_path(p))
+                    .collect();
+                if !new.is_empty() {
+                    // Only files a full run would index (ignore rules,
+                    // secrets, symlinks) count as missing from the index.
+                    let only = barnhouse_indexer::DiscoveryOptions {
+                        ignore_names: opts.ignore_names.clone(),
+                        only: Some(new),
+                    };
+                    barnhouse_indexer::discover(&root, &only, cancel, |c| changed.push(c.path));
+                }
+            }
+        }
+        result.changed = changed.len() as u64;
+        if changed.is_empty() {
+            result.verified = complete;
+            return Ok(());
+        }
+        if changed.len() > SYNC_MAX_TARGETED {
+            return walk(result);
+        }
+        let report = self.refresh(
+            layout,
+            &RefreshRequest {
+                paths: changed
+                    .iter()
+                    .map(|p| format!("{}:{p}", entry.id))
+                    .collect(),
+                repositories: vec![entry.id.clone()],
+                budget: Some(budget),
+            },
+            cancel,
+        )?;
+        let r = &report.repositories[0];
+        match r.outcome {
+            RefreshOutcome::Refreshed | RefreshOutcome::FullIndex => {
+                result.outcome = SyncOutcome::Refreshed;
+                result.verified = complete && r.queued == 0;
+            }
+            RefreshOutcome::Failed => {
+                result.outcome = SyncOutcome::Failed;
+                result.message = r.message.clone();
+            }
+            _ => {
+                result.outcome = SyncOutcome::Pending;
+                result.message = r
+                    .message
+                    .clone()
+                    .or(Some(format!("{} file(s) still queued", r.queued)));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether an indexed file version still matches the file on disk by size and
+/// modification time (a symlink or non-file no longer matches).
+fn matches_disk(root: &std::path::Path, v: &barnhouse_domain::BaselineFile) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(root.join(&v.path)) else {
+        return false;
+    };
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_nanos()).ok());
+    meta.is_file() && meta.len() == v.size_bytes && v.mtime_ns.is_some() && mtime == v.mtime_ns
+}
+
+/// A token cancelled when `cancel` is, or once `budget` has elapsed. The
+/// watchdog thread ends when the guard is dropped.
+struct Deadline {
+    token: CancelToken,
+    _done: std::sync::mpsc::Sender<()>,
+}
+
+impl Deadline {
+    fn new(budget: Option<Duration>, cancel: &CancelToken) -> Self {
+        let token = CancelToken::new();
+        let (done, watchdog) = std::sync::mpsc::channel::<()>();
+        let (t, outer) = (token.clone(), cancel.clone());
+        let deadline = budget.map(|b| Instant::now() + b);
+        std::thread::spawn(move || {
+            loop {
+                if outer.is_cancelled() || deadline.is_some_and(|d| Instant::now() >= d) {
+                    t.cancel();
+                    return;
+                }
+                let tick = deadline
+                    .map_or(Duration::from_millis(20), |d| {
+                        d.saturating_duration_since(Instant::now())
+                    })
+                    .min(Duration::from_millis(20));
+                match watchdog.recv_timeout(tick) {
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    _ => return, // guard dropped
+                }
+            }
+        });
+        if cancel.is_cancelled() || budget.is_some_and(|b| b.is_zero()) {
+            token.cancel();
+        }
+        Self { token, _done: done }
     }
 }
 

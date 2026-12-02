@@ -274,6 +274,28 @@ impl GitInspector for GitCli {
         canonical(Path::new(top))
     }
 
+    fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {
+        let root = canonical(root)?;
+        let out = self.run_ok(
+            Some(&root),
+            [
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ".",
+            ],
+        )?;
+        Ok(out
+            .split(|b| *b == 0)
+            .filter(|p| !p.is_empty())
+            .filter_map(|p| std::str::from_utf8(p).ok())
+            .take(limit.saturating_add(1))
+            .map(str::to_owned)
+            .collect())
+    }
+
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
         let root = canonical(root)?;
         let status = self.run_ok(

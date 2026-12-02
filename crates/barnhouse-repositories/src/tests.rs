@@ -166,3 +166,20 @@ fn repository_fsmonitor_config_is_not_executed() {
         "repository-controlled fsmonitor must not run"
     );
 }
+
+#[test]
+fn lists_untracked_files_excluding_ignored_ones() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    fs::write(repo.join(".gitignore"), "*.log\n").unwrap();
+    fs::create_dir_all(repo.join("src/new")).unwrap();
+    fs::write(repo.join("src/new/x.ts"), "x").unwrap();
+    fs::write(repo.join("debug.log"), "l").unwrap();
+    fs::write(repo.join("a.txt"), "modified, tracked").unwrap();
+    let mut got = GitCli::new().untracked_paths(&repo, 10).unwrap();
+    got.sort();
+    assert_eq!(got, vec![".gitignore", "src/new/x.ts"]);
+    // At most limit + 1 entries.
+    assert_eq!(GitCli::new().untracked_paths(&repo, 0).unwrap().len(), 1);
+}
