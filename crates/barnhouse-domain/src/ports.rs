@@ -163,6 +163,13 @@ pub trait IndexStore {
     /// Number of queued paths per repository (only repositories with any).
     fn queued_refresh_counts(&self) -> Result<Vec<(RepositoryId, u64)>, StoreError>;
 
+    /// The complete snapshot that was current before the current one (its
+    /// file versions are retained), if any.
+    fn previous_snapshot(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Option<SnapshotSummary>, StoreError>;
+
     /// Files of the repository's current snapshot only, sorted by path.
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
 
@@ -357,6 +364,17 @@ pub trait MemoryStore {
         verification: crate::memory::MemoryVerification,
         at: barnhouse_shared::Timestamp,
     ) -> Result<(), StoreError>;
+
+    /// Approved memories with a source citing `path` in `repository`, or
+    /// naming one of `symbols` there without a path. Most recently updated first.
+    fn memories_citing(
+        &self,
+        workspace_id: &WorkspaceId,
+        repository: &RepositoryId,
+        path: &str,
+        symbols: &[String],
+        limit: u32,
+    ) -> Result<Vec<crate::memory::MemoryRecord>, StoreError>;
 }
 
 /// Persistence for compiled context packets (without snippets) and feedback.
@@ -499,6 +517,20 @@ pub trait AgentStore {
         &self,
         filter: &FileChangeFilter,
     ) -> Result<Vec<crate::agent::FileChange>, StoreError>;
+
+    /// Fingerprints of items already given to a session, by item key.
+    fn delivered(
+        &self,
+        session: &barnhouse_shared::Uid,
+        item_keys: &[String],
+    ) -> Result<std::collections::HashMap<String, String>, StoreError>;
+    /// Record `(item key, fingerprint)` pairs as given (replacing older ones).
+    fn record_delivered(
+        &self,
+        session: &barnhouse_shared::Uid,
+        items: &[(String, String)],
+        at: barnhouse_shared::Timestamp,
+    ) -> Result<(), StoreError>;
 }
 
 /// Opens stores. Implemented by infrastructure; injected into services.

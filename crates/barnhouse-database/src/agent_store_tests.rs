@@ -321,3 +321,22 @@ fn activity_is_listed_newest_first_and_pruned() {
     let kinds: Vec<_> = left.iter().map(|e| e.entry.kind).collect();
     assert_eq!(kinds, vec![ActivityKind::ToolCall, ActivityKind::FileEdit]);
 }
+
+#[test]
+fn deliveries_are_per_session_and_replaced() {
+    let (_d, s) = store();
+    let a = session("ext-a");
+    let b = session("ext-b");
+    s.save_session(&a, None).unwrap();
+    s.save_session(&b, None).unwrap();
+    let keys = vec!["memory:1".to_owned(), "dependents:api:x.ts".to_owned()];
+    assert!(s.delivered(&a.id, &keys).unwrap().is_empty());
+    s.record_delivered(&a.id, &[("memory:1".into(), "v1".into())], Timestamp::now())
+        .unwrap();
+    s.record_delivered(&a.id, &[("memory:1".into(), "v2".into())], Timestamp::now())
+        .unwrap();
+    let got = s.delivered(&a.id, &keys).unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got["memory:1"], "v2");
+    assert!(s.delivered(&b.id, &keys).unwrap().is_empty());
+}

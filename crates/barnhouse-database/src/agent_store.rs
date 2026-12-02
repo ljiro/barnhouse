@@ -593,6 +593,56 @@ impl AgentStore for SqliteStore {
         tx.commit().map_err(backend)
     }
 
+    fn delivered(
+        &self,
+        session: &Uid,
+        item_keys: &[String],
+    ) -> Result<std::collections::HashMap<String, String>, StoreError> {
+        let mut out = std::collections::HashMap::new();
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT fingerprint FROM context_deliveries WHERE session_id = ?1 AND item_key = ?2",
+            )
+            .map_err(backend)?;
+        for key in item_keys {
+            if let Some(fp) = stmt
+                .query_row(params![session.to_string(), key], |r| r.get::<_, String>(0))
+                .optional()
+                .map_err(backend)?
+            {
+                out.insert(key.clone(), fp);
+            }
+        }
+        Ok(out)
+    }
+
+    fn record_delivered(
+        &self,
+        session: &Uid,
+        items: &[(String, String)],
+        at: Timestamp,
+    ) -> Result<(), StoreError> {
+        let tx = self.write_tx()?;
+        for (key, fingerprint) in items {
+            tx.prepare_cached(
+                "INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (session_id, item_key) DO UPDATE SET
+                     fingerprint = excluded.fingerprint, delivered_at = excluded.delivered_at",
+            )
+            .map_err(backend)?
+            .execute(params![
+                session.to_string(),
+                key,
+                fingerprint,
+                at.to_rfc3339()
+            ])
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
     fn list_file_changes(&self, f: &FileChangeFilter) -> Result<Vec<FileChange>, StoreError> {
         let mut stmt = self
             .conn

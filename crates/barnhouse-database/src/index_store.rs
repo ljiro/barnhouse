@@ -544,6 +544,19 @@ impl IndexStore for SqliteStore {
         Ok(out)
     }
 
+    fn previous_snapshot(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Option<SnapshotSummary>, StoreError> {
+        query_snapshot(
+            &self.conn,
+            "repository_id = ?1 AND status = 'complete'
+               AND id IS NOT (SELECT current_snapshot_id FROM repositories WHERE id = ?1)
+             ORDER BY completed_at DESC, rowid DESC LIMIT 1",
+            repository.as_str(),
+        )
+    }
+
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
         baseline_rows(
             &self.conn,

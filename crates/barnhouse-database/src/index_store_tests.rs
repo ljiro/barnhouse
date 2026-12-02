@@ -469,3 +469,26 @@ fn refresh_queue_never_drops_a_newer_request() {
     assert_eq!(store.dequeue_refresh_through(&repo, left[0].0).unwrap(), 1);
     assert!(store.queued_refresh_counts().unwrap().is_empty());
 }
+
+#[test]
+fn previous_snapshot_keeps_the_prior_file_version() {
+    let (_d, store, repo) = setup();
+    assert!(store.previous_snapshot(&repo).unwrap().is_none());
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(&s1, &[file("a.ts", "a1", Some(extraction("a1")))])
+        .unwrap();
+    store.complete_snapshot(&s1, &counters(1)).unwrap();
+    assert!(store.previous_snapshot(&repo).unwrap().is_none());
+    let s2 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s2).unwrap();
+    store
+        .write_entries(&s2, &[file("a.ts", "a2", Some(extraction("a2")))])
+        .unwrap();
+    store.complete_snapshot(&s2, &counters(1)).unwrap();
+    let prev = store.previous_snapshot(&repo).unwrap().unwrap();
+    assert_eq!(prev.id, s1.id);
+    let old = store.snapshot_file(&prev.id, "a.ts").unwrap().unwrap();
+    assert_eq!(old.extraction, extraction("a1"));
+}

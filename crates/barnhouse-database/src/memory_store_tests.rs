@@ -370,3 +370,52 @@ fn unknown_repository_scope_is_rejected() {
         "{err}"
     );
 }
+
+#[test]
+fn memories_citing_a_file_or_its_symbols() {
+    let (_d, store) = store();
+    let backend = RepositoryId::new("backend").unwrap();
+    let insert = |r: &MemoryRecord| {
+        store
+            .insert_memory(r, &event(EventType::MemoryProposed))
+            .unwrap();
+    };
+    // Cites src/users/model.ts by path; approved.
+    let by_path = version(None, None, "User model owns ids", "ids are UUIDs");
+    insert(&by_path);
+    approve(&store, &by_path).unwrap();
+    // Cites the symbol `UserService.find` without a path; approved.
+    let mut by_symbol = version(None, None, "find never throws", "returns undefined");
+    by_symbol.sources = vec![MemorySource {
+        kind: Some(SourceKind::Symbol),
+        repository_id: Some(backend.clone()),
+        symbol: Some("UserService.find".into()),
+        ..MemorySource::default()
+    }];
+    insert(&by_symbol);
+    approve(&store, &by_symbol).unwrap();
+    // Cites the path but is only proposed.
+    let proposed = version(None, None, "unreviewed", "maybe");
+    insert(&proposed);
+
+    let titles = |path: &str, symbols: &[&str]| -> Vec<String> {
+        let symbols: Vec<String> = symbols.iter().map(|s| s.to_string()).collect();
+        let mut t: Vec<String> = store
+            .memories_citing(&ws(), &backend, path, &symbols, 10)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.title)
+            .collect();
+        t.sort();
+        t
+    };
+    assert_eq!(
+        titles("src/users/model.ts", &[]),
+        vec!["User model owns ids"]
+    );
+    assert_eq!(
+        titles("src/users/service.ts", &["UserService", "UserService.find"]),
+        vec!["find never throws"]
+    );
+    assert!(titles("src/other.ts", &["Other"]).is_empty());
+}

@@ -472,6 +472,40 @@ impl MemoryStore for SqliteStore {
         query_records(&self.conn, &sql, params)
     }
 
+    fn memories_citing(
+        &self,
+        workspace: &WorkspaceId,
+        repository: &RepositoryId,
+        path: &str,
+        symbols: &[String],
+        limit: u32,
+    ) -> Result<Vec<MemoryRecord>, StoreError> {
+        let mut params = vec![
+            Value::Text(workspace.as_str().to_owned()),
+            Value::Text(repository.as_str().to_owned()),
+            Value::Text(path.to_owned()),
+        ];
+        let symbol_clause = if symbols.is_empty() {
+            String::new()
+        } else {
+            params.extend(symbols.iter().map(|s| Value::Text(s.clone())));
+            format!(
+                " OR (s.path IS NULL AND s.symbol IN ({}))",
+                vec!["?"; symbols.len()].join(", ")
+            )
+        };
+        params.push(Value::Integer(i64::from(limit.max(1))));
+        let sql = format!(
+            "SELECT {COLUMNS} FROM memories m
+             WHERE m.workspace_id = ? AND m.status = 'approved'
+               AND EXISTS (SELECT 1 FROM memory_sources s
+                           WHERE s.memory_id = m.id AND s.repository_id = ?
+                             AND (s.path = ?{symbol_clause}))
+             ORDER BY m.updated_at DESC, m.id LIMIT ?"
+        );
+        query_records(&self.conn, &sql, params)
+    }
+
     fn set_memory_verification(
         &self,
         id: &Uid,
