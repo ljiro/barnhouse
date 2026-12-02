@@ -197,3 +197,148 @@ fn shell_reads_piped_commands_and_ui_needs_a_terminal() {
     assert!(!out.contains('\x1b'), "no colours when piped");
     barnhouse(&root).arg("ui").write_stdin("").assert().code(2);
 }
+
+#[test]
+fn python_repositories_are_indexed_traced_and_mapped() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir(&root).unwrap();
+    barnhouse(&root)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    repo(
+        &root,
+        "shared",
+        &[
+            ("src/acme_shared/__init__.py", ""),
+            (
+                "src/acme_shared/models.py",
+                "class Invoice:\n    \"\"\"A customer invoice.\"\"\"\n",
+            ),
+        ],
+    );
+    repo(
+        &root,
+        "api",
+        &[
+            ("app/__init__.py", ""),
+            (
+                "app/store.py",
+                "def find_invoice(invoice_id):\n    return None\n",
+            ),
+            (
+                "app/service.py",
+                "from .store import find_invoice\n\n\nclass InvoiceService:\n    def get(self, invoice_id):\n        return find_invoice(invoice_id)\n",
+            ),
+            (
+                "app/routes.py",
+                "from .service import InvoiceService\n\n\n@router.get(\"/api/invoices/{invoice_id}\")\ndef read_invoice(invoice_id: int):\n    return InvoiceService().get(invoice_id)\n",
+            ),
+        ],
+    );
+    repo(
+        &root,
+        "worker",
+        &[
+            ("jobs/__init__.py", ""),
+            (
+                "jobs/billing.py",
+                "from acme_shared.models import Invoice\n\n\ndef run():\n    return Invoice()\n",
+            ),
+        ],
+    );
+    repo(
+        &root,
+        "web",
+        &[(
+            "src/invoices.ts",
+            "export async function loadInvoice(id: string) {\n  return fetch(`/api/invoices/${id}`);\n}\n",
+        )],
+    );
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+
+    let out = barnhouse(&root)
+        .args(["search", "InvoiceService", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["data"]["items"][0]["path"], "app/service.py", "{v}");
+
+    // Who calls find_invoice? The service method, and the route through it.
+    let out = barnhouse(&root)
+        .args([
+            "trace",
+            "api:app/store.py#find_invoice",
+            "--direction",
+            "incoming",
+            "--json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    let froms: Vec<String> = v["data"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            format!(
+                "{}#{}",
+                s["from"]["path"].as_str().unwrap_or_default(),
+                s["from"]["qualified_name"].as_str().unwrap_or_default()
+            )
+        })
+        .collect();
+    assert!(
+        froms.contains(&"app/service.py#InvoiceService.get".to_owned()),
+        "{v}"
+    );
+    assert!(
+        froms.contains(&"app/routes.py#read_invoice".to_owned()),
+        "{v}"
+    );
+    assert!(
+        v["data"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["relationship"] == "CALLS")
+    );
+
+    let out = barnhouse(&root)
+        .args(["map", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let map: Value = serde_json::from_slice::<Value>(&out).unwrap()["data"].clone();
+    let links: Vec<String> = map["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "{}->{} {} {}",
+                l["from"].as_str().unwrap(),
+                l["to"].as_str().unwrap(),
+                l["kind"].as_str().unwrap(),
+                l["label"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert!(
+        links.contains(&"web->api http_call GET /api/invoices/{}".to_owned()),
+        "{links:?}"
+    );
+    assert!(
+        links.contains(&"worker->shared package_import acme_shared".to_owned()),
+        "{links:?}"
+    );
+}

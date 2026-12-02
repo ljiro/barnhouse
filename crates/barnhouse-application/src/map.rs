@@ -20,6 +20,8 @@ use barnhouse_domain::search::{ApiCallRow, EndpointRow, ImportRow};
 use barnhouse_shared::Timestamp;
 use barnhouse_workspace::{PathScope, WorkspaceLayout};
 
+use barnhouse_knowledge::resolve::is_python;
+
 use crate::error::{AppError, AppResult};
 use crate::repository::resolve_entry_path;
 
@@ -40,6 +42,29 @@ pub struct RepositoryFacts {
     pub imports: Vec<ImportRow>,
     pub endpoints: Vec<EndpointRow>,
     pub calls: Vec<ApiCallRow>,
+    /// Top-level Python packages the repository provides, with their
+    /// `__init__.py`.
+    pub python_packages: Vec<(String, String)>,
+}
+
+/// Directory names that are never treated as importable packages.
+const GENERIC_PACKAGES: &[&str] = &["tests", "test", "docs", "doc", "scripts", "examples", "src"];
+
+/// Top-level Python packages provided by a repository: `pkg/__init__.py` at
+/// the root or under `src/`.
+pub fn python_packages(paths: &[String]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = paths
+        .iter()
+        .filter_map(|p| {
+            let rest = p.strip_prefix("src/").unwrap_or(p);
+            let (pkg, file) = rest.split_once('/')?;
+            (file == "__init__.py" && !GENERIC_PACKAGES.contains(&pkg))
+                .then(|| (pkg.to_owned(), p.clone()))
+        })
+        .collect();
+    out.sort();
+    out.dedup_by(|a, b| a.0 == b.0);
+    out
 }
 
 /// The package an import specifier refers to: `@scope/name` or `name`.
@@ -93,7 +118,42 @@ pub fn link_repositories(repos: &[RepositoryFacts]) -> Vec<RepositoryLink> {
     let mut links = BTreeMap::new();
     for from in repos {
         let Some(from_id) = &from.id else { continue };
-        for import in &from.imports {
+        for import in from.imports.iter().filter(|i| is_python(&i.path)) {
+            if import.specifier.starts_with('.') {
+                continue;
+            }
+            let top = import.specifier.split('.').next().unwrap_or_default();
+            // A repository importing its own package is not a link.
+            if from.python_packages.iter().any(|(n, _)| n == top) {
+                continue;
+            }
+            for to in repos {
+                let Some(to_id) = &to.id else { continue };
+                if to_id == from_id {
+                    continue;
+                }
+                if let Some((_, init)) = to.python_packages.iter().find(|(n, _)| n == top) {
+                    add(
+                        &mut links,
+                        (
+                            from_id.clone(),
+                            to_id.clone(),
+                            LinkKind::PackageImport,
+                            top.to_owned(),
+                        ),
+                        PACKAGE_LINK_CONFIDENCE,
+                        LinkEvidence {
+                            path: import.path.clone(),
+                            line: import.line,
+                            detail: import.specifier.clone(),
+                            target_path: Some(init.clone()),
+                            target_line: None,
+                        },
+                    );
+                }
+            }
+        }
+        for import in from.imports.iter().filter(|i| !is_python(&i.path)) {
             let Some(package) = package_of(&import.specifier) else {
                 continue;
             };
@@ -223,17 +283,22 @@ pub fn workspace_map<P: StoreProvider>(
             });
             continue;
         };
-        let manifests: Vec<String> = store
+        let files: Vec<String> = store
             .current_files(&id)
             .map_err(err)?
             .into_iter()
             .map(|f| f.path)
+            .collect();
+        let python = python_packages(&files);
+        let manifests: Vec<String> = files
+            .into_iter()
             .filter(|p| p == "package.json" || p.ends_with("/package.json"))
             .filter(|p| !p.split('/').any(|s| s == "node_modules"))
             .collect();
         let packages = declared_packages(&resolve_entry_path(layout, entry), &manifests);
         let f = RepositoryFacts {
             id: Some(id.clone()),
+            python_packages: python,
             packages,
             imports: store.current_imports(&id).map_err(err)?,
             endpoints: store.current_endpoints(&id).map_err(err)?,
@@ -252,9 +317,9 @@ pub fn workspace_map<P: StoreProvider>(
         facts.push(f);
     }
     notes.push(
-        "links are inferred from the native (TypeScript/JavaScript) index: package names from \
-         package.json, HTTP calls by method and normalized path (hosts and mount prefixes are \
-         not resolved)"
+        "links are inferred from the native (TypeScript/JavaScript, Python) index: package names \
+         from package.json, Python packages by `pkg/__init__.py`, HTTP calls by method and \
+         normalized path (hosts and mount prefixes are not resolved)"
             .into(),
     );
     Ok(WorkspaceMap {
@@ -403,6 +468,42 @@ mod tests {
         assert_eq!(
             links[0].evidence[0].target_path.as_deref(),
             Some("package.json")
+        );
+    }
+
+    #[test]
+    fn links_python_packages_across_repositories() {
+        let mut shared = repo("shared");
+        shared.python_packages = python_packages(&[
+            "src/acme_shared/__init__.py".into(),
+            "src/acme_shared/models.py".into(),
+            "tests/__init__.py".into(),
+        ]);
+        assert_eq!(
+            shared.python_packages,
+            vec![("acme_shared".into(), "src/acme_shared/__init__.py".into())]
+        );
+        let mut api = repo("api");
+        api.python_packages = python_packages(&["app/__init__.py".into()]);
+        api.imports = vec![
+            import("app/main.py", "acme_shared.models"),
+            import("app/main.py", "app.routes"),
+            import("app/main.py", ".local"),
+            import("app/main.py", "requests"),
+        ];
+        let links = link_repositories(&[shared, api]);
+        assert_eq!(links.len(), 1, "{links:?}");
+        assert_eq!(
+            (
+                links[0].from.as_str(),
+                links[0].to.as_str(),
+                links[0].label.as_str()
+            ),
+            ("api", "shared", "acme_shared")
+        );
+        assert_eq!(
+            links[0].evidence[0].target_path.as_deref(),
+            Some("src/acme_shared/__init__.py")
         );
     }
 
