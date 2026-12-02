@@ -52,6 +52,7 @@ barnhouse repo list
 barnhouse repo status frontend
 barnhouse index
 barnhouse index status
+barnhouse watch                # optional: keep the index current while you edit
 barnhouse search user service
 barnhouse trace frontend:src/api/users.ts --depth 2
 barnhouse impact backend#UserRecord

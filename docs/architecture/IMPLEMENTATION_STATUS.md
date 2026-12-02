@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-02 · 399 tests passing.
+Last updated: 2026-12-02 · 419 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python)
 
@@ -16,11 +16,12 @@ Last updated: 2026-12-02 · 399 tests passing.
 | BLAKE3 hashing; incremental, cancellable, resumable snapshots; atomic switch | Implemented | `index [--full]`, Ctrl-C |
 | TS/TSX/JS/JSX symbols, imports, exports; heuristic endpoints | Implemented | `index` |
 | Class/interface heritage, HTTP client calls | Extracted and stored (heritage in symbol metadata; calls in `file_api_calls`) | `index` |
-| Coverage, parse errors, freshness (fresh/stale/dirty/never) | Implemented | `index status` |
+| Coverage, parse errors, freshness (fresh/stale/dirty/never), changed and queued file counts | Implemented | `index status` |
 | Python: symbols, imports (relative and absolute), FastAPI/Flask routes, `requests`/`httpx` calls, call sites, docstring terms | Implemented (ADR 0014) | `index` |
 | Call sites for TS/JS and Python (resolved at query time) | Implemented (migration 0010) | `trace`, `impact` |
 | Go, Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
-| File watching | Not started (`watch_files` warns) | — |
+| Always-fresh index: targeted re-index of given files, refresh queue (no lost updates), hook-triggered refresh, size/mtime/untracked/HEAD check before queries, working-tree freshness | Implemented (ADR 0015, migration 0011) | `index refresh`, `watch`, `index status` |
+| Background file-watching daemon | Not implemented (`watch_files` warns; `watch` polls in the foreground) | — |
 
 ## B. Knowledge Engine — interface implemented
 
@@ -87,8 +88,8 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
-| Migrations tested against committed real databases (schemas v3–v8, with memories, packets, tasks and activity) | Implemented | `fixtures/databases/` |
-| Benchmarks | Baseline published (indexing time, database size, retrieval) | `scripts/benchmark.sh` |
+| Migrations tested against committed real databases (schemas v3–v11, with memories, packets, tasks, activity, call sites and a queued refresh) | Implemented | `fixtures/databases/` |
+| Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py` |
 
 ## Roadmap (approved phases)
 
@@ -106,8 +107,9 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | 10 | Measurement baseline | **Done** |
 | 11 | Retrieval quality | **Done** |
 | 12 | Python and call graphs | **Done** |
+| 13 | Always-fresh index | **Done** |
 
-Proposed next phases (13–21, none approved yet): [ROADMAP.md](ROADMAP.md).
+Proposed next phases (14–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 
 ## Interfaces
 

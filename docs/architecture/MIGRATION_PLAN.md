@@ -18,6 +18,7 @@ How existing workspaces move to the target architecture without data loss.
 | 0008 activity | `activity` (agent activity timeline; pruned after 14 days and beyond 50,000 entries) |
 | 0009 content terms | `file_terms_fts` (contentless FTS5; filled by the next index run after the parser-version bump) |
 | 0010 calls | `symbol_calls` (call sites; filled by the next index run after the parser-version bump) |
+| 0011 refresh_queue | `index_refresh_queue` (paths reported changed and not yet re-indexed; ADR 0015) |
 
 Every migration was additive. The schema as of version 3 is assessed in
 [ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).
@@ -88,7 +89,8 @@ Configuration is never rewritten automatically.
 | `[orchestration]` (`max_parallel_agents`, `require_plan_approval`, `require_merge_approval`) | **Deprecated** — Barnhouse no longer orchestrates agents or merges | Parsed and ignored with a warning; omitted from new configs; removed in config version 2 |
 | `[context]` | **Used** since the context engine (Phase 4) | `default_token_budget`, `max_token_budget`, `[context.ranking]` weights. `include_provenance = false` warns (provenance is always included). Omitted from new configs; defaults apply |
 | `[knowledge]` (`backends`, `[knowledge.codebase_memory]` `command`, `timeout_seconds`) | **New** in Phase 5, additive to version 1 | Backend priority order (native always appended) and the user's codebase-memory-mcp executable. Settings without `codebase-memory` in `backends` warn. Omitted from new configs |
-| `indexing.watch_files = true` | Not implemented yet | Warning; default changed to `false` |
+| `indexing.watch_files = true` | Not implemented (no background daemon) | Warning; use `barnhouse watch` or `indexing.auto_refresh` |
+| `indexing.auto_refresh` (new, default `true`) | Re-index edited and changed files on hooks and before queries | Absent key means `true`; set `false` to keep queries read-only |
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 
 Warnings appear in `barnhouse workspace status`, `barnhouse config show`

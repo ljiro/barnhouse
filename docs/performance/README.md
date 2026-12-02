@@ -15,7 +15,12 @@ Published measurements:
   (click, httpx, flask) before and after native Python parsing; TypeScript
   regression check.
 
-Reproduce with `scripts/benchmark.sh` (raw results in `results/`). No other
+- [Always-fresh index, Phase 13](freshness-2026-12-02.md): time for a
+  hook-reported edit to reach search and trace, query cost of the freshness
+  check, concurrent hooks and interrupted refreshes.
+
+Reproduce with `scripts/benchmark.sh` and `scripts/freshness-benchmark.py`
+(raw results in `results/`). No other
 performance claims are made.
 
 ## Memory and throughput controls in place (indexing)

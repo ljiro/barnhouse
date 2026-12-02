@@ -14,7 +14,7 @@ tests before claims.
 | 10 | Measurement baseline | Evidence | S | — | — (**done**: [baseline](../performance/baseline-2026-12-01.md)) |
 | 11 | Retrieval quality | Evidence | M | 10 | — (**done**: [report](../performance/retrieval-2026-12-01.md)) |
 | 12 | Python and call graphs | Code map | L | — | — (**done**: [report](../performance/python-2026-12-02.md), ADR 0014) |
-| 13 | Always-fresh index | Code map | M | — | — |
+| 13 | Always-fresh index | Code map | M | — | — (**done**: [report](../performance/freshness-2026-12-02.md), ADR 0015) |
 | 14 | Edit-time context | Delivery | M | 11, 12, 13 | Opt-in prompt-time context |
 | 15 | Shareable memory | Team | M | — | Where exported files live |
 | 16 | Knowledge capture | Team | M | 15 | Sources allowed (PR comments, docs) |
@@ -121,7 +121,16 @@ Decision: this reverses the frozen native-indexer scope in
 would be recorded in a new ADR. Alternative: install and validate
 codebase-memory-mcp for real (Phase 19) and keep native scope frozen.
 
-### Phase 13 — Always-fresh index
+### Phase 13 — Always-fresh index (done)
+
+Results: [freshness-2026-12-02.md](../performance/freshness-2026-12-02.md),
+design: [ADR 0015](../decisions/0015-always-fresh-index.md). A hook-reported
+edit is searchable and traceable when the hook returns (44 ms median on the
+Phase 10 workspace); 24 concurrent hooks lost no updates; a killed refresh
+left the index consistent. Each query costs about 23 ms more for the check.
+Deviation: `barnhouse watch` polls instead of using file-system events, and
+hooks refresh within their own process (time-bounded) instead of in the
+background.
 
 Goal: agents never need to wait for a human to run `barnhouse index`.
 The baseline measured a re-index after a one-file edit at about 0.07 s on

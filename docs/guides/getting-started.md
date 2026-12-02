@@ -39,7 +39,11 @@ barnhouse index status   # snapshot, language coverage, freshness
 ```
 
 The native indexer parses TypeScript, JavaScript and Python, including who
-calls what (other files are tracked by hash only). Secret-looking files such
+calls what (other files are tracked by hash only). After the first run you
+rarely need to run it again: files agents report editing are re-indexed
+right away, and every query first re-indexes files that changed on disk
+(`indexing.auto_refresh`). `barnhouse watch` keeps the index current in the
+foreground while you edit without an agent. Secret-looking files such
 as `.env` are never read. For other languages, see the optional
 [codebase-memory-mcp backend](../integrations/codebase-memory.md).
 

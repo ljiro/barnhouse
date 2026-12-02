@@ -19,8 +19,8 @@ Rules for every contract:
 |---|---|---|---|
 | `WorkspaceStore` | Stable | `SqliteStore` | Create (with event, atomic), get, list, count events, schema status, health |
 | `RepositoryStore` | Stable | `SqliteStore` | Upsert record (+ optional event, atomic); rows are never deleted (status `unregistered`) |
-| `IndexStore` | Stable | `SqliteStore` | begin → write_entries* → complete \| abandon. Current snapshot switches atomically only after consistency checks; baseline includes interrupted work |
-| `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect. Never modifies repositories; credentials redacted |
+| `IndexStore` | Stable | `SqliteStore` | begin → write_entries* → complete \| abandon. Current snapshot switches atomically only after consistency checks; baseline includes interrupted work; `current_versions` is the current snapshot only. Refresh queue: enqueue (re-queue gets a new id) → queued → dequeue by id / through id. Finished snapshot history bounded to 20 per repository |
+| `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect, working_state (HEAD and change counts), untracked_paths (bounded). Never modifies repositories; credentials redacted |
 | `StoreProvider` | Stable (split outstanding) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
 | `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files, imports, endpoints and HTTP calls, BM25 content search over contentless file terms, call sites, all symbols — always restricted to current snapshots |
 | `MemoryStore` | Stable | `SqliteStore` | Immutable versions; atomic approve/reject with base-version conflict detection and supersession; filtered FTS search; short-id (suffix) resolution; verification updates |

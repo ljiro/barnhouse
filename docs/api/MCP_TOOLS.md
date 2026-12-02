@@ -22,6 +22,12 @@ otherwise the client's reported `clientInfo.name` is used (lowercased,
 limited to `[a-z0-9._-]`, 64 characters; default `mcp-client`). Names are
 labels for attribution, not authentication.
 
+Search, symbol, trace, impact and context tools first re-index files that
+changed on disk (`indexing.auto_refresh`, within 2 s; see
+[ADR 0015](../decisions/0015-always-fresh-index.md)), so results reflect the
+working tree; each item's `freshness` says whether that was verified. With
+`auto_refresh = false` these tools never write.
+
 ## Protocol
 
 | Mode | Versions | Notes |

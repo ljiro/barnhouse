@@ -47,5 +47,6 @@ barnhouse db restore ~/backups/barnhouse-2026-11-28.db --yes
 | `another Barnhouse process is modifying ...config.toml` (exit 8) | Wait for the other command; the lock is released automatically when a process exits. |
 | `records out of date` in doctor | Run `barnhouse repo list` to re-inspect and reconcile. |
 | `repository ... is already being indexed` (busy) | Another `barnhouse index` is running for that repository; the lock is released when it exits. |
-| Index shows `dirty` | Uncommitted changes exist; re-run `barnhouse index` after committing, or accept that the index reflects the working tree at index time. |
+| Index shows `dirty` | Files changed since indexing (`changed_files` in `index status --json`). Any query re-indexes them when `indexing.auto_refresh` is on; otherwise run `barnhouse index refresh <files>` or `barnhouse index`. |
+| `index status` shows `queued` paths | Reported edits not yet re-indexed (a refresh ran out of time or another index run held the lock). The next query, `barnhouse index refresh` or `barnhouse index` applies them. |
 | Repository `missing` | The path moved. `barnhouse repo remove <id>` then `barnhouse repo add <new path>`, or fix `path` in config.toml. |

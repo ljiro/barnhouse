@@ -22,7 +22,9 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse repo status <ID>` | Detailed status: branch, head, upstream ahead/behind, default branch, remotes (credentials redacted), changes. |
 | `barnhouse repo remove <ID>` | Unregister. Never touches repository files; history is kept with status `unregistered`. |
 | `barnhouse index [REPO...] [--full]` | Incrementally index all (or the named) repositories. Progress goes to stderr on a terminal. Ctrl-C cancels at a consistent point (press twice to exit immediately); the previous snapshot stays current and the next run reuses finished work. `--full` re-reads and re-parses everything. |
-| `barnhouse index status [REPO...]` | Read-only: current snapshot (commit, branch, files, symbols), per-language coverage, parse errors, last run if not current, and freshness: `fresh`, `stale` (HEAD or parser changed), `dirty` (uncommitted changes), `never_indexed`, `unavailable`. |
+| `barnhouse index status [REPO...]` | Read-only: current snapshot (commit, branch, files, symbols), per-language coverage, parse errors, last run if not current, and freshness: `fresh` (at HEAD and matching the working tree, including indexed uncommitted changes), `stale` (HEAD or parser changed), `dirty` (files changed since indexing; `changed_files` counts them), `never_indexed`, `unavailable`. `queued` counts paths waiting to be re-indexed. |
+| `barnhouse index refresh [PATH...] [--repo R] [--budget-ms N]` | Re-index only the given files (absolute, relative to the current directory, or `repo:path`) plus paths already queued, without walking repositories. Deleted, ignored or secret-like paths are removed from the index. Never waits for a running index (`deferred`: the holder picks the paths up); HEAD or parser changes trigger an incremental walk (`full index`). Unfinished paths stay queued. |
+| `barnhouse watch [REPO...] [--interval-ms N]` | Foreground: every interval (default 1000 ms), compare indexed files' size and mtime, untracked files and HEAD with the working tree and re-index what changed; prints one line per refresh. Polls; does not use file-system events. Ctrl-C stops. |
 | `barnhouse config show` | Effective configuration (defaults applied), TOML or `--json`. |
 | `barnhouse config schema` | JSON Schema for `config.toml`. |
 | `barnhouse search <QUERY>... [--files] [--kind K] [--repo R] [--language L] [--path P] [--limit N] [--cursor C]` | Search symbols (default) or file paths across all indexed repositories. All words must match as case-insensitive substrings; exact names rank first. Each result shows location, evidence class and freshness |
@@ -105,7 +107,7 @@ at `--limit`), `data.notes` (backend caveats), `data.warnings`.
 ## Configuration warnings
 
 Deprecated or not-yet-implemented settings (`[orchestration]`, `context.include_provenance = false`,
-`indexing.watch_files = true`, `indexing.incremental = false`,
+`indexing.watch_files = true` (use `barnhouse watch`), `indexing.incremental = false`,
 `[knowledge.codebase_memory]` settings without `codebase-memory` in
 `knowledge.backends`) never fail a
 command. They appear in `workspace status` (`warnings`), as the
@@ -121,6 +123,21 @@ never rewritten automatically.
 
 Error `kind` values: `invalid_input`, `invalid_config`, `not_a_workspace`,
 `not_found`, `already_exists`, `git`, `busy`, `backend`, `storage`, `io`, `internal`.
+
+## Keeping the index current
+
+With `indexing.auto_refresh = true` (the default):
+
+- `FILES_MODIFIED` events (`barnhouse events ingest`, the Claude Code
+  `PostToolUse` hook) re-index the recorded files within 1.5 s; the JSON
+  result of `events ingest` includes `index_refresh`.
+- `search`, `symbol`, `trace`, `impact` and `context compile` first re-index
+  files whose size or mtime changed, new untracked files and HEAD changes
+  (within 2 s). Evidence from a repository verified this way is `fresh` even
+  with uncommitted changes. `map` and `backends` never write.
+
+Set `auto_refresh = false` to keep queries read-only and re-index only with
+`barnhouse index`, `index refresh` or `watch`.
 
 ## Index report (`barnhouse index --json`)
 

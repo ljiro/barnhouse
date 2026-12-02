@@ -1,0 +1,77 @@
+{
+  "barnhouse_commit": "a862d23",
+  "machine": {
+    "os": "macOS-27.2.1-arm64-arm-64bit",
+    "cpu": "Apple M5",
+    "memory_bytes": "25769803776"
+  },
+  "corpus": {
+    "hono": "717dc17c",
+    "zod": "d40c3299",
+    "ky": "3541888"
+  },
+  "barnhouse": "barnhouse 0.1.0",
+  "files": {
+    "hono": 576,
+    "zod": 739,
+    "ky": 114
+  },
+  "query_overhead": {
+    "auto_refresh_off": {
+      "runs": 15,
+      "median_ms": 21.0,
+      "max_ms": 21.2
+    },
+    "auto_refresh_on": {
+      "runs": 15,
+      "median_ms": 44.3,
+      "max_ms": 46.9
+    }
+  },
+  "hook_edit": {
+    "runs": 10,
+    "median_ms": 48.0,
+    "max_ms": 65.6,
+    "visible_to_search_and_trace": 10,
+    "edits": 10
+  },
+  "unhooked_edit": {
+    "runs": 10,
+    "median_ms": 73.0,
+    "max_ms": 101.4,
+    "visible": 10
+  },
+  "concurrent": [
+    {
+      "hooks": 24,
+      "wall_ms": 999.4,
+      "lost": 0,
+      "queued_after": 0,
+      "hook_errors": []
+    },
+    {
+      "hooks": 24,
+      "wall_ms": 1387.9,
+      "lost": 0,
+      "queued_after": 0,
+      "hook_errors": []
+    },
+    {
+      "hooks": 24,
+      "wall_ms": 1495.6,
+      "lost": 0,
+      "queued_after": 0,
+      "hook_errors": []
+    }
+  ],
+  "interrupted": {
+    "paths": 200,
+    "snapshot_switched_before_kill": false,
+    "queued_after_kill": 200,
+    "doctor_ok": true,
+    "resumed_outcome": [
+      "refreshed"
+    ],
+    "all_visible_after_resume": true
+  }
+}
