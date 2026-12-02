@@ -437,6 +437,16 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 fixture.display()
             );
         }
+        // Queued refreshes (schema v11+).
+        if from >= 11 {
+            let queued = store.queued_refresh(&backend, 10).unwrap();
+            assert_eq!(
+                queued.iter().map(|(_, p)| p.as_str()).collect::<Vec<_>>(),
+                vec!["README.md"],
+                "{}",
+                fixture.display()
+            );
+        }
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,

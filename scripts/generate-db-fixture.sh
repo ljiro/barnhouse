@@ -52,6 +52,11 @@ if "$bin" task --help >/dev/null 2>&1; then
       "$work/ws/backend" "$work/ws/backend/src/index.ts" | "$bin" hooks claude-code run)
 fi
 
+# A path left in the refresh queue (schema v11+): a zero budget queues only.
+if "$bin" index refresh --help >/dev/null 2>&1; then
+  (cd "$work/ws" && "$bin" index refresh -q backend:README.md --budget-ms 0)
+fi
+
 db="$work/ws/.barnhouse/state/barnhouse.db"
 root="$(cd "$work/ws" && pwd -P)"
 # Neutral paths so the fixture carries no machine-specific locations.
