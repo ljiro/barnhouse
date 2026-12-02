@@ -132,6 +132,98 @@ pub fn resolve_relative(
     None
 }
 
+/// Python sources (`.py`, `.pyi`).
+pub fn is_python(path: &str) -> bool {
+    path.ends_with(".py") || path.ends_with(".pyi")
+}
+
+/// Dotted module name of a Python file from the repository root:
+/// `app/models.py` → `app.models`, `app/__init__.py` → `app`.
+pub fn python_module(path: &str) -> Option<String> {
+    let stem = path
+        .strip_suffix(".py")
+        .or_else(|| path.strip_suffix(".pyi"))?;
+    let stem = stem.strip_suffix("/__init__").unwrap_or(stem);
+    if stem == "__init__" || stem.is_empty() {
+        return None;
+    }
+    Some(stem.replace('/', "."))
+}
+
+/// What a Python import refers to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PyTarget {
+    /// A module file in the repository.
+    File(String),
+    /// Not in the repository (standard library or a package); carries the
+    /// top-level module name.
+    Package(String),
+}
+
+/// Resolve a Python import specifier (`.models`, `..`, `app.models`) from
+/// file `from` against the repository's files. Relative imports climb from
+/// the importing file's package; absolute imports match a module whose dotted
+/// path from the repository root equals the specifier or ends with it (so
+/// `src/` and nested project layouts work), preferring the shortest path.
+pub fn resolve_python(from: &str, specifier: &str, files: &BTreeSet<String>) -> Option<PyTarget> {
+    let spec = specifier.trim();
+    let dots = spec.chars().take_while(|c| *c == '.').count();
+    let rest = &spec[dots..];
+    let probe = |base: &str| -> Option<String> {
+        ["", "i"].iter().find_map(|i| {
+            let module = format!("{base}.py{i}");
+            let package = format!("{base}/__init__.py{i}");
+            [module, package]
+                .into_iter()
+                .find(|p| files.contains(p.trim_start_matches('/')))
+                .map(|p| p.trim_start_matches('/').to_owned())
+        })
+    };
+    if dots > 0 {
+        let mut dir: Vec<&str> = from.split('/').collect();
+        dir.pop(); // the file itself
+        for _ in 1..dots {
+            dir.pop()?;
+        }
+        let base = dir.join("/");
+        let target = if rest.is_empty() {
+            let init = if base.is_empty() {
+                "__init__".to_owned()
+            } else {
+                format!("{base}/__init__")
+            };
+            probe(&init)
+        } else {
+            let sub = rest.replace('.', "/");
+            let joined = if base.is_empty() {
+                sub
+            } else {
+                format!("{base}/{sub}")
+            };
+            probe(&joined)
+        };
+        return target.map(PyTarget::File);
+    }
+    if rest.is_empty() {
+        return None;
+    }
+    // Absolute: the specifier, then its parent module (`a.b.Name` → `a.b`).
+    let parts: Vec<&str> = rest.split('.').collect();
+    for take in (1..=parts.len()).rev().take(2) {
+        let wanted = parts[..take].join(".");
+        let suffix = format!(".{wanted}");
+        let mut matches: Vec<&String> = files
+            .iter()
+            .filter(|f| python_module(f).is_some_and(|m| m == wanted || m.ends_with(&suffix)))
+            .collect();
+        matches.sort_by_key(|f| (f.len(), (*f).clone()));
+        if let Some(best) = matches.first() {
+            return Some(PyTarget::File((*best).clone()));
+        }
+    }
+    Some(PyTarget::Package(parts[0].to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,6 +336,61 @@ mod tests {
         assert_eq!(r("./b.jsx").as_deref(), Some("src/b.tsx"));
         assert_eq!(r("./c.mjs").as_deref(), Some("src/c.mts"));
         assert_eq!(r("./d.cjs").as_deref(), Some("src/d.cts"));
+    }
+
+    #[test]
+    fn resolves_python_imports() {
+        let f = files(&[
+            "app/__init__.py",
+            "app/api/routes.py",
+            "app/api/__init__.py",
+            "app/models.py",
+            "app/utils/__init__.py",
+            "src/billing/core.py",
+            "stubs/thing.pyi",
+        ]);
+        let r = |from: &str, spec: &str| resolve_python(from, spec, &f);
+        assert_eq!(
+            r("app/api/routes.py", ".."),
+            Some(PyTarget::File("app/__init__.py".into()))
+        );
+        assert_eq!(
+            r("app/api/routes.py", "..models"),
+            Some(PyTarget::File("app/models.py".into()))
+        );
+        assert_eq!(
+            r("app/api/routes.py", "..utils"),
+            Some(PyTarget::File("app/utils/__init__.py".into()))
+        );
+        assert_eq!(
+            r("app/api/routes.py", "."),
+            Some(PyTarget::File("app/api/__init__.py".into()))
+        );
+        assert_eq!(
+            r("app/api/routes.py", "...."),
+            None,
+            "above the repository root"
+        );
+        assert_eq!(
+            r("app/api/routes.py", "app.models"),
+            Some(PyTarget::File("app/models.py".into()))
+        );
+        assert_eq!(
+            r("x.py", "billing.core"),
+            Some(PyTarget::File("src/billing/core.py".into()))
+        );
+        assert_eq!(
+            r("x.py", "app.models.User"),
+            Some(PyTarget::File("app/models.py".into()))
+        );
+        assert_eq!(
+            r("x.py", "stubs.thing"),
+            Some(PyTarget::File("stubs/thing.pyi".into()))
+        );
+        assert_eq!(r("x.py", "os.path"), Some(PyTarget::Package("os".into())));
+        assert_eq!(python_module("app/__init__.py").as_deref(), Some("app"));
+        assert_eq!(python_module("a/b.py").as_deref(), Some("a.b"));
+        assert!(is_python("a.pyi") && !is_python("a.ts"));
     }
 
     #[test]

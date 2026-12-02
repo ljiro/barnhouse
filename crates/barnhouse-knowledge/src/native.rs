@@ -27,20 +27,27 @@ use barnhouse_domain::{
 };
 use barnhouse_shared::CancelToken;
 
-use crate::resolve::{SpecifierKind, classify, resolve_relative};
+use crate::calls::{Binding, CallIndex, Strength, SymbolKey};
+use crate::resolve::{
+    PyTarget, SpecifierKind, classify, is_python, resolve_python, resolve_relative,
+};
 
 /// Backend identifier of the native index.
 pub const NATIVE_BACKEND_ID: &str = "native";
 /// Relationship name produced by import tracing.
 pub const IMPORTS: &str = "IMPORTS";
+/// Relationship name produced by call tracing.
+pub const CALLS: &str = "CALLS";
 
 /// Largest file the backend will read for a snippet.
 pub const MAX_SNIPPET_FILE_BYTES: u64 = 2_000_000;
 /// Upper bound on lines in one snippet.
 pub const MAX_SNIPPET_LINES: u32 = 200;
 
-const TRACE_NOTE: &str = "file-level relative imports within one repository; package imports \
-     appear as external nodes and are not followed; path aliases are not resolved";
+const TRACE_NOTE: &str = "files: imports within one repository (TS/JS relative imports; Python \
+     relative and absolute imports), packages as external nodes, path aliases not resolved; \
+     symbols: calls resolved through same-file definitions, imports and self/this (derived) or \
+     a unique name in the repository (inferred)";
 
 fn store_err(e: StoreError) -> BackendError {
     BackendError::Backend(e.to_string())
@@ -97,6 +104,7 @@ pub struct NativeBackend<'a, S, G> {
     descriptor: BackendDescriptor,
     freshness_cache: RefCell<HashMap<RepositoryId, BackendFreshness>>,
     graph_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<ImportGraph>>>,
+    call_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<CallIndex>>>,
 }
 
 impl<S, G> std::fmt::Debug for NativeBackend<'_, S, G> {
@@ -108,8 +116,9 @@ impl<S, G> std::fmt::Debug for NativeBackend<'_, S, G> {
     }
 }
 
+/// Languages with a native structural parser.
 fn ecma() -> CapabilityInfo {
-    CapabilityInfo::languages([Language::TypeScript, Language::JavaScript])
+    CapabilityInfo::languages([Language::TypeScript, Language::JavaScript, Language::Python])
 }
 
 impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
@@ -130,7 +139,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             Capability::TextSearch,
             CapabilityInfo {
                 notes: vec![
-                    "BM25 over path segments, symbol names, identifier parts and comment words (TS/JS; paths only for other files); string literals are not indexed".to_owned(),
+                    "BM25 over path segments, symbol names, identifier parts and comment words (TS/JS, Python incl. docstrings; paths only for other files); other string literals are not indexed".to_owned(),
                 ],
                 ..CapabilityInfo::all_languages()
             },
@@ -173,6 +182,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             descriptor,
             freshness_cache: RefCell::new(HashMap::new()),
             graph_cache: RefCell::new(HashMap::new()),
+            call_cache: RefCell::new(HashMap::new()),
         }
     }
 
@@ -303,16 +313,64 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             outgoing: BTreeMap::new(),
             incoming: BTreeMap::new(),
         };
-        for row in self.store.current_imports(repository).map_err(store_err)? {
-            let target = match classify(&row.specifier) {
-                SpecifierKind::Relative => {
-                    match resolve_relative(&row.path, &row.specifier, &paths) {
-                        Some(path) => Target::File(path),
-                        None => continue,
-                    }
+        let mut rows = self.store.current_imports(repository).map_err(store_err)?;
+        // Python `from pkg import name`: a name that is a submodule
+        // (`pkg/name.py`) gets its own import of that module.
+        let mut split = Vec::new();
+        for row in &mut rows {
+            if !is_python(&row.path) || row.specifier.chars().all(|c| c == '.') {
+                continue;
+            }
+            let template = ImportRow {
+                bindings: Vec::new(),
+                ..row.clone()
+            };
+            row.bindings.retain(|b| {
+                if b.imported == "*" {
+                    return true;
                 }
-                SpecifierKind::Package(name) => Target::Package(name),
-                SpecifierKind::Builtin(_) | SpecifierKind::Other => continue,
+                let sub = format!("{}.{}", template.specifier, b.imported);
+                match resolve_python(&template.path, &sub, &paths) {
+                    Some(PyTarget::File(f))
+                        if crate::resolve::python_module(&f)
+                            .is_some_and(|m| m.ends_with(&b.imported)) =>
+                    {
+                        split.push(ImportRow {
+                            specifier: sub,
+                            bindings: vec![b.clone()],
+                            ..template.clone()
+                        });
+                        false
+                    }
+                    _ => true,
+                }
+            });
+        }
+        // Rows whose names were all submodules are replaced by them.
+        rows.retain(|r| {
+            !(is_python(&r.path)
+                && r.bindings.is_empty()
+                && split.iter().any(|s| s.path == r.path && s.line == r.line))
+        });
+        rows.extend(split);
+        for row in rows {
+            let target = if is_python(&row.path) {
+                match resolve_python(&row.path, &row.specifier, &paths) {
+                    Some(PyTarget::File(path)) => Target::File(path),
+                    Some(PyTarget::Package(name)) => Target::Package(name),
+                    None => continue,
+                }
+            } else {
+                match classify(&row.specifier) {
+                    SpecifierKind::Relative => {
+                        match resolve_relative(&row.path, &row.specifier, &paths) {
+                            Some(path) => Target::File(path),
+                            None => continue,
+                        }
+                    }
+                    SpecifierKind::Package(name) => Target::Package(name),
+                    SpecifierKind::Builtin(_) | SpecifierKind::Other => continue,
+                }
             };
             if let Target::File(path) = &target {
                 graph
@@ -332,6 +390,210 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             .borrow_mut()
             .insert(repository.clone(), std::rc::Rc::clone(&graph));
         Ok(graph)
+    }
+
+    /// Call sites and definitions of a repository, with import bindings.
+    fn call_index(&self, repository: &RepositoryId) -> BackendResult<std::rc::Rc<CallIndex>> {
+        if let Some(i) = self.call_cache.borrow().get(repository) {
+            return Ok(std::rc::Rc::clone(i));
+        }
+        let graph = self.graph(repository)?;
+        let mut bindings: BTreeMap<String, BTreeMap<String, Binding>> = BTreeMap::new();
+        let mut stars: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (from, targets) in &graph.outgoing {
+            let py = is_python(from);
+            for (target, row) in targets {
+                let Target::File(file) = target else { continue };
+                for b in &row.bindings {
+                    if b.imported == "*" {
+                        if py || b.local == "*" {
+                            stars.entry(from.clone()).or_default().push(file.clone());
+                        } else {
+                            // `import * as m from './x'`
+                            bindings
+                                .entry(from.clone())
+                                .or_default()
+                                .insert(b.local.clone(), Binding::Module { file: file.clone() });
+                        }
+                        continue;
+                    }
+                    // Python: `import a.b as m` and `from . import m` bind modules.
+                    let module = py
+                        && (row.specifier == b.imported
+                            || row.specifier.ends_with(&format!(".{}", b.imported)));
+                    let binding = if module {
+                        Binding::Module { file: file.clone() }
+                    } else {
+                        Binding::Symbol {
+                            file: file.clone(),
+                            // A default import is assumed to keep its name.
+                            name: if b.imported == "default" {
+                                b.local.clone()
+                            } else {
+                                b.imported.clone()
+                            },
+                        }
+                    };
+                    bindings
+                        .entry(from.clone())
+                        .or_default()
+                        .insert(b.local.clone(), binding);
+                }
+            }
+        }
+        let symbols = self.store.current_symbols(repository).map_err(store_err)?;
+        let calls = self.store.current_calls(repository).map_err(store_err)?;
+        let index = std::rc::Rc::new(CallIndex::new(&symbols, calls, bindings, stars));
+        self.call_cache
+            .borrow_mut()
+            .insert(repository.clone(), std::rc::Rc::clone(&index));
+        Ok(index)
+    }
+
+    /// A symbol start node as a call-graph key.
+    fn symbol_key(&self, node: &NodeRef) -> BackendResult<(RepositoryId, SymbolKey)> {
+        let NodeRef::Symbol { qualified_name, .. } = node else {
+            return Err(BackendError::InvalidRequest("expected a symbol".into()));
+        };
+        let (repo, path) = self.node_file(node)?;
+        let index = self.call_index(&repo)?;
+        if !index.defines(&path, qualified_name) {
+            return Err(BackendError::InvalidRequest(format!(
+                "symbol `{qualified_name}` is not defined in {repo}:{path}"
+            )));
+        }
+        Ok((
+            repo,
+            SymbolKey {
+                path,
+                qualified: qualified_name.clone(),
+            },
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn call_step(
+        &self,
+        snapshot: &SnapshotRef,
+        repository: &RepositoryId,
+        call: &barnhouse_domain::search::CallRow,
+        from: Option<&SymbolKey>,
+        to: &SymbolKey,
+        strength: Strength,
+        depth: u8,
+    ) -> TraceStep {
+        let node = |k: &SymbolKey| NodeRef::Symbol {
+            repository_id: repository.clone(),
+            qualified_name: k.qualified.clone(),
+            path: Some(k.path.clone()),
+        };
+        let callee = match &call.receiver {
+            Some(r) => format!("{r}.{}", call.callee),
+            None => call.callee.clone(),
+        };
+        let caller = call.caller.as_deref().unwrap_or("module level");
+        let evidence = EvidenceItem {
+            native_ref: Some(symbol_ref(repository, &to.path, &to.qualified)),
+            path: Some(call.path.clone()),
+            lines: Some((call.line, call.line)),
+            evidence: match strength {
+                Strength::Derived => EvidenceClass::Derived,
+                Strength::Inferred => EvidenceClass::Inferred,
+            },
+            method: match strength {
+                Strength::Derived => "call-resolution",
+                Strength::Inferred => "call-name-match",
+            }
+            .to_owned(),
+            confidence: Some(match strength {
+                Strength::Derived => 0.9,
+                Strength::Inferred => 0.5,
+            }),
+            summary: truncate(format!("{caller} calls `{callee}` → {}", to.qualified)),
+            ..self.base_evidence(snapshot)
+        };
+        TraceStep {
+            from: from.map_or_else(
+                || NodeRef::File {
+                    repository_id: repository.clone(),
+                    path: call.path.clone(),
+                },
+                node,
+            ),
+            to: node(to),
+            relationship: CALLS.to_owned(),
+            depth,
+            evidence,
+        }
+    }
+
+    /// Breadth-first call traversal from symbols.
+    fn call_trace(
+        &self,
+        repository: &RepositoryId,
+        starts: &[SymbolKey],
+        direction: Direction,
+        max_depth: u8,
+        limit: u32,
+        cancel: &CancelToken,
+    ) -> BackendResult<Page<TraceStep>> {
+        let index = self.call_index(repository)?;
+        let graph = self.graph(repository)?;
+        let Some(snapshot) = graph.snapshot.clone() else {
+            return Ok(Page::empty());
+        };
+        let mut steps = Vec::new();
+        let mut seen_calls: HashSet<(usize, String)> = HashSet::new();
+        let mut visited: HashSet<SymbolKey> = starts.iter().cloned().collect();
+        let mut queue: VecDeque<(SymbolKey, u8)> = starts.iter().map(|s| (s.clone(), 0)).collect();
+        let mut truncated = false;
+        'bfs: while let Some((node, depth)) = queue.pop_front() {
+            check(cancel)?;
+            if depth >= max_depth {
+                continue;
+            }
+            let mut next: Vec<(usize, Option<SymbolKey>, SymbolKey, Strength)> = Vec::new();
+            if matches!(direction, Direction::Outgoing | Direction::Both) {
+                for (i, target, s) in index.outgoing(&node) {
+                    next.push((i, Some(node.clone()), target, s));
+                }
+            }
+            if matches!(direction, Direction::Incoming | Direction::Both) {
+                for (i, s) in index.incoming(&node) {
+                    next.push((i, index.caller(&index.calls[i]), node.clone(), s));
+                }
+            }
+            for (i, from, to, strength) in next {
+                if !seen_calls.insert((i, to.qualified.clone())) {
+                    continue;
+                }
+                if steps.len() >= limit as usize {
+                    truncated = true;
+                    break 'bfs;
+                }
+                steps.push(self.call_step(
+                    &snapshot,
+                    repository,
+                    &index.calls[i],
+                    from.as_ref(),
+                    &to,
+                    strength,
+                    depth + 1,
+                ));
+                let frontier = if to == node { from } else { Some(to) };
+                if let Some(f) = frontier
+                    && visited.insert(f.clone())
+                {
+                    queue.push_back((f, depth + 1));
+                }
+            }
+        }
+        let total = (!truncated).then_some(steps.len() as u64);
+        Ok(Page {
+            items: steps,
+            next_cursor: None,
+            total,
+        })
     }
 
     /// Resolve a start node to (repository, file path).
@@ -786,8 +1048,37 @@ impl<S: IndexStore + SearchStore, G: GitInspector> DependencyTrace for NativeBac
         if !problems.is_empty() {
             return Err(BackendError::InvalidRequest(problems.join("; ")));
         }
-        if !request.relationships.is_empty() && !request.relationships.iter().any(|r| r == IMPORTS)
+        let wants = |r: &str| request.relationships.iter().any(|x| x == r);
+        // Callable symbols trace calls by default; types, constants and
+        // files trace imports.
+        if matches!(request.start, NodeRef::Symbol { .. })
+            && (request.relationships.is_empty() || wants(CALLS))
         {
+            let (repo, key) = self.symbol_key(&request.start)?;
+            if request.relationships.is_empty()
+                && !self
+                    .call_index(&repo)?
+                    .is_callable(&key.path, &key.qualified)
+            {
+                return self.traverse(
+                    &repo,
+                    &[key.path],
+                    request.direction,
+                    request.depth,
+                    request.limit,
+                    cancel,
+                );
+            }
+            return self.call_trace(
+                &repo,
+                &[key],
+                request.direction,
+                request.depth,
+                request.limit,
+                cancel,
+            );
+        }
+        if !request.relationships.is_empty() && !wants(IMPORTS) {
             return Ok(Page::empty());
         }
         let (repo, path) = self.node_file(&request.start)?;
@@ -823,12 +1114,39 @@ impl<S: IndexStore + SearchStore, G: GitInspector> ImpactAnalysis for NativeBack
                 "limit must be between 1 and {MAX_PAGE_SIZE}"
             )));
         }
+        // Symbols: their callers, and the importers of their file (types and
+        // constants are depended on through imports); files: their importers.
         let mut by_repo: BTreeMap<RepositoryId, Vec<String>> = BTreeMap::new();
+        let mut symbols: BTreeMap<RepositoryId, Vec<SymbolKey>> = BTreeMap::new();
         for t in &request.targets {
-            let (repo, path) = self.node_file(t)?;
-            by_repo.entry(repo).or_default().push(path);
+            if matches!(t, NodeRef::Symbol { .. }) {
+                let (repo, key) = self.symbol_key(t)?;
+                let files = by_repo.entry(repo.clone()).or_default();
+                if !files.contains(&key.path) {
+                    files.push(key.path.clone());
+                }
+                symbols.entry(repo).or_default().push(key);
+            } else {
+                let (repo, path) = self.node_file(t)?;
+                by_repo.entry(repo).or_default().push(path);
+            }
         }
         let mut items = Vec::new();
+        for (repo, keys) in symbols {
+            let remaining = request.limit.saturating_sub(items.len() as u32);
+            if remaining == 0 {
+                break;
+            }
+            let page = self.call_trace(
+                &repo,
+                &keys,
+                Direction::Incoming,
+                request.depth,
+                remaining,
+                cancel,
+            )?;
+            items.extend(page.items);
+        }
         for (repo, paths) in by_repo {
             let remaining = request.limit.saturating_sub(items.len() as u32);
             if remaining == 0 {

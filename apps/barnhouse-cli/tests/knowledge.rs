@@ -186,7 +186,7 @@ fn human_output_is_readable() {
         .stdout(predicate::str::contains(
             "backend:src/server.ts -> backend:src/users/service.ts  IMPORTS",
         ))
-        .stdout(predicate::str::contains("note: file-level"));
+        .stdout(predicate::str::contains("note: files: imports"));
     barnhouse(&root)
         .args(["search", "nothing-matches-this"])
         .assert()

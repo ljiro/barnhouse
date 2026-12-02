@@ -74,9 +74,13 @@ fn repo_id() -> RepositoryId {
 }
 
 fn fixture(index: bool) -> Fx {
+    fixture_files(FILES, index)
+}
+
+fn fixture_files(files: &[(&str, &str)], index: bool) -> Fx {
     let tmp = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap().join("backend");
-    for (path, content) in FILES {
+    for (path, content) in files {
         let p = root.join(path);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, content).unwrap();
@@ -231,9 +235,13 @@ fn descriptor_matches_implementation() {
         Capability::SymbolSearch,
         Some(barnhouse_domain::Language::TypeScript)
     ));
-    assert!(!b.descriptor().supports(
+    assert!(b.descriptor().supports(
         Capability::SymbolSearch,
         Some(barnhouse_domain::Language::Python)
+    ));
+    assert!(!b.descriptor().supports(
+        Capability::SymbolSearch,
+        Some(barnhouse_domain::Language::Go)
     ));
     assert!(b.descriptor().version.contains(PARSER_VERSION));
 }
@@ -687,4 +695,190 @@ fn snippets_never_follow_symlinks_out_of_the_repository() {
         .unwrap()
         .snippet(&file("src/index.ts"), 10, &CancelToken::new());
     assert!(matches!(r, Err(BackendError::InvalidRequest(_))), "{r:?}");
+}
+
+const PY_FILES: &[(&str, &str)] = &[
+    ("app/__init__.py", ""),
+    (
+        "app/models.py",
+        "class User:\n    def __init__(self, name):\n        self.name = name\n",
+    ),
+    (
+        "app/repository.py",
+        "from .models import User\n\n\ndef load(name):\n    return User(name)\n",
+    ),
+    ("app/util.py", "def slug(s):\n    return s.lower()\n"),
+    (
+        "app/service.py",
+        "from app.repository import load\nfrom app import util\n\n\nclass UserService:\n    def get(self, name):\n        return self.decorate(load(util.slug(name)))\n\n    def decorate(self, user):\n        return user\n",
+    ),
+    (
+        "app/api.py",
+        "from .service import UserService\n\n\n@router.get(\"/users/{name}\")\ndef get_user(name: str):\n    return UserService().get(name)\n",
+    ),
+];
+
+fn sym_node(path: &str, q: &str) -> NodeRef {
+    NodeRef::Symbol {
+        repository_id: repo_id(),
+        qualified_name: q.into(),
+        path: Some(path.into()),
+    }
+}
+
+fn edges(page: &Page<TraceStep>) -> Vec<String> {
+    let name = |n: &NodeRef| match n {
+        NodeRef::Symbol {
+            qualified_name,
+            path,
+            ..
+        } => {
+            format!("{}#{qualified_name}", path.as_deref().unwrap_or_default())
+        }
+        NodeRef::File { path, .. } => path.clone(),
+        NodeRef::External { native_ref, .. } => native_ref.clone(),
+    };
+    let mut out: Vec<String> = page
+        .items
+        .iter()
+        .map(|s| {
+            format!(
+                "{}->{} [{}]",
+                name(&s.from),
+                name(&s.to),
+                s.evidence.evidence
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn python_imports_symbols_and_calls() {
+    let f = fixture_files(PY_FILES, true);
+    let b = backend(&f, &CLEAN);
+    // Imports: relative and absolute, files and packages.
+    let page = b
+        .dependency_trace()
+        .unwrap()
+        .trace(
+            &TraceRequest {
+                start: file("app/service.py"),
+                direction: Direction::Outgoing,
+                depth: 1,
+                relationships: vec![],
+                limit: 50,
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(
+        targets(&page),
+        vec![
+            "app/service.py->app/repository.py",
+            "app/service.py->app/util.py"
+        ]
+    );
+    // Symbols are searchable.
+    let found = b
+        .symbol_search()
+        .unwrap()
+        .search_symbols(
+            &SymbolQuery {
+                text: "UserService".into(),
+                kinds: vec![],
+                scope: scope(10),
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(found.items[0].path.as_deref(), Some("app/service.py"));
+    // Calls: self method, imported function, module alias.
+    let out = b
+        .dependency_trace()
+        .unwrap()
+        .trace(
+            &TraceRequest {
+                start: sym_node("app/service.py", "UserService.get"),
+                direction: Direction::Outgoing,
+                depth: 2,
+                relationships: vec![],
+                limit: 50,
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(
+        edges(&out),
+        vec![
+            "app/repository.py#load->app/models.py#User [derived]",
+            "app/service.py#UserService.get->app/repository.py#load [derived]",
+            "app/service.py#UserService.get->app/service.py#UserService.decorate [derived]",
+            "app/service.py#UserService.get->app/util.py#slug [derived]",
+        ]
+    );
+    assert!(out.items.iter().all(|s| s.relationship == "CALLS"));
+    // Incoming: who calls `load`, transitively.
+    let callers = b
+        .dependency_trace()
+        .unwrap()
+        .trace(
+            &TraceRequest {
+                start: sym_node("app/repository.py", "load"),
+                direction: Direction::Incoming,
+                depth: 3,
+                relationships: vec![],
+                limit: 50,
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    let callers = edges(&callers);
+    assert!(
+        callers.contains(
+            &"app/service.py#UserService.get->app/repository.py#load [derived]".to_owned()
+        ),
+        "{callers:?}"
+    );
+    assert!(
+        callers
+            .iter()
+            .any(|e| e.starts_with("app/api.py#get_user->app/service.py#UserService.get")),
+        "{callers:?}"
+    );
+    // Impact of a function includes its callers.
+    let impact = b
+        .impact_analysis()
+        .unwrap()
+        .impact(
+            &ImpactRequest {
+                targets: vec![sym_node("app/util.py", "slug")],
+                depth: 2,
+                limit: 50,
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert!(
+        edges(&impact)
+            .iter()
+            .any(|e| e.contains("UserService.get->app/util.py#slug"))
+    );
+    // Unknown symbols are reported, not guessed.
+    assert!(
+        b.dependency_trace()
+            .unwrap()
+            .trace(
+                &TraceRequest {
+                    start: sym_node("app/util.py", "nope"),
+                    direction: Direction::Outgoing,
+                    depth: 1,
+                    relationships: vec![],
+                    limit: 5,
+                },
+                &CancelToken::new(),
+            )
+            .is_err()
+    );
 }

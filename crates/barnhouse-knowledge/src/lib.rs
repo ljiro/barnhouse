@@ -5,6 +5,7 @@
 //! - [`native`]: the native Barnhouse index as a `KnowledgeBackend`.
 //! - [`cbm`]: optional read-only adapter for the user's own codebase-memory-mcp.
 
+pub mod calls;
 pub mod cbm;
 mod excerpt;
 pub mod native;
