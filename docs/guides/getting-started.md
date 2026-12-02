@@ -38,9 +38,9 @@ barnhouse index          # incremental; Ctrl-C stops at a consistent point
 barnhouse index status   # snapshot, language coverage, freshness
 ```
 
-The native indexer parses TypeScript and JavaScript (other files are tracked
-by hash only). Secret-looking files such as `.env` are never read. For other
-languages and call graphs, see the optional
+The native indexer parses TypeScript, JavaScript and Python, including who
+calls what (other files are tracked by hash only). Secret-looking files such
+as `.env` are never read. For other languages, see the optional
 [codebase-memory-mcp backend](../integrations/codebase-memory.md).
 
 ## 4. Explore

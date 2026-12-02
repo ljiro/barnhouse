@@ -4,9 +4,9 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-01 · 379 tests passing.
+Last updated: 2026-12-02 · 399 tests passing.
 
-## A. Repository Intelligence — implemented (TypeScript/JavaScript)
+## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python)
 
 | Capability | Status | Commands |
 |---|---|---|
@@ -17,7 +17,9 @@ Last updated: 2026-12-01 · 379 tests passing.
 | TS/TSX/JS/JSX symbols, imports, exports; heuristic endpoints | Implemented | `index` |
 | Class/interface heritage, HTTP client calls | Extracted and stored (heritage in symbol metadata; calls in `file_api_calls`) | `index` |
 | Coverage, parse errors, freshness (fresh/stale/dirty/never) | Implemented | `index status` |
-| Python, Go, Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
+| Python: symbols, imports (relative and absolute), FastAPI/Flask routes, `requests`/`httpx` calls, call sites, docstring terms | Implemented (ADR 0014) | `index` |
+| Call sites for TS/JS and Python (resolved at query time) | Implemented (migration 0010) | `trace`, `impact` |
+| Go, Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
 | File watching | Not started (`watch_files` warns) | — |
 
 ## B. Knowledge Engine — interface implemented
@@ -25,14 +27,14 @@ Last updated: 2026-12-01 · 379 tests passing.
 | Capability | Status |
 |---|---|
 | `KnowledgeBackend` interface, capabilities as data, normalized evidence, contract check, backend selection | Implemented |
-| Native backend: TS/JS symbol search and lookup, file search, file-level relative-import trace and impact, coverage gaps | Implemented (`search`, `symbol`, `trace`, `impact`) |
+| Native backend: TS/JS and Python symbol search and lookup, file search, import trace and impact, symbol-level call trace and impact (`CALLS`), coverage gaps | Implemented (`search`, `symbol`, `trace`, `impact`) |
 | Persisted HTTP client calls; trigram FTS5 for symbols and paths | Implemented (migration 0004) |
 | Content search: contentless BM25 index of path, symbol and identifier/comment terms (no text, no string literals) | Implemented (migration 0009, native `text_search`, ADR 0013) |
 | Endpoint ↔ client-call matching | Implemented across repositories (workspace map); calls to routes in the same repository are not linked |
 | codebase-memory-mcp adapter (optional, read-only): symbol search and lookup, working-tree snippets, call-graph trace and impact, freshness; root-directory bindings; version gate | Implemented against fixtures constructed from CBM 0.12.1 source and fake executables; **not yet run against a real installation** (`docs/integrations/codebase-memory.md`) |
 | Per-repository routing across backends with fall-through to native; `backends` command; `eval --backends` | Implemented |
 | Workspace map: inferred links between repositories (package imports via `package.json` names, HTTP calls to routes) with evidence (`map`, MCP) | Implemented (TypeScript/JavaScript, native index) |
-| Native call graphs, extra languages, type resolution, semantic search | **Not planned** — obtained from external backends |
+| Type resolution, semantic search | **Not planned** — obtained from external backends |
 
 ## C. Engineering Memory — implemented
 
@@ -103,8 +105,9 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | 9 | Agent activity timeline (live) | **Done** |
 | 10 | Measurement baseline | **Done** |
 | 11 | Retrieval quality | **Done** |
+| 12 | Python and call graphs | **Done** |
 
-Proposed next phases (12–21, none approved yet): [ROADMAP.md](ROADMAP.md).
+Proposed next phases (13–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 
 ## Interfaces
 

@@ -11,6 +11,10 @@ Published measurements:
   on the same tasks plus a held-out set; now above the grep baseline on MRR
   and recall@10 at an 8,000-token budget, still below it on recall at 2,000.
 
+- [Python and call graphs, Phase 12](python-2026-12-02.md): Python corpus
+  (click, httpx, flask) before and after native Python parsing; TypeScript
+  regression check.
+
 Reproduce with `scripts/benchmark.sh` (raw results in `results/`). No other
 performance claims are made.
 

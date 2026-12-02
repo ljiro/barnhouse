@@ -1,0 +1,504 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "click-ce57b87a",
+      "task": "Add FAQ entry about `edit()` returning immediately",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/termui.py"
+      ]
+    },
+    {
+      "id": "click-a1d87858",
+      "task": "Add support of `pathlib.Path` to `edit`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py",
+        "click:src/click/termui.py"
+      ]
+    },
+    {
+      "id": "click-a6256bfb",
+      "task": "Forwards all user's parameters set in `PAGER`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py"
+      ]
+    },
+    {
+      "id": "click-9835b0f7",
+      "task": "Resolve the pager command once, in `_pager_contextmanager`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py"
+      ]
+    },
+    {
+      "id": "click-bc32a92c",
+      "task": "Refactor pager stream handling; drop text/binary branching",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_compat.py",
+        "click:src/click/_termui_impl.py"
+      ]
+    },
+    {
+      "id": "click-1f9cd54f",
+      "task": "Close the pager temp file before unlinking it",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py"
+      ]
+    },
+    {
+      "id": "click-f316d5cb",
+      "task": "Land the progress bar on its final position",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py"
+      ]
+    },
+    {
+      "id": "click-a2ac5839",
+      "task": "Open the pager temp file in text mode",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py"
+      ]
+    },
+    {
+      "id": "click-047adef2",
+      "task": "Preserve declaration order of help option names",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-3b16957c",
+      "task": "Make `prompt`/`ParamType` typing work without runtime `typing_extensions`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/termui.py",
+        "click:src/click/types.py"
+      ]
+    },
+    {
+      "id": "click-0585f456",
+      "task": "`click.prompt` typing clarifications / improvements",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/termui.py",
+        "click:src/click/types.py"
+      ]
+    },
+    {
+      "id": "click-c2ed4149",
+      "task": "Deprecate `isolated_filesystem` and document its limits",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/testing.py"
+      ]
+    },
+    {
+      "id": "click-fbdd4340",
+      "task": "Deprecate `isolated_filesystem` and document its limits",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/testing.py"
+      ]
+    },
+    {
+      "id": "click-051725fa",
+      "task": "Add tests to deprecations. Better deprecate streams.",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/__init__.py",
+        "click:src/click/utils.py"
+      ]
+    },
+    {
+      "id": "click-8f300853",
+      "task": "Streamline option flag management",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-71f2bafa",
+      "task": "Strip all ANSI sequences",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_compat.py"
+      ]
+    },
+    {
+      "id": "click-3495fba1",
+      "task": "Warn when an argument name collide with other parameters",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-07c909f2",
+      "task": "Validate style() color arguments, fix explicit black color argument",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/termui.py"
+      ]
+    },
+    {
+      "id": "click-13f075c4",
+      "task": "Update documentation following Colorama removal",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/termui.py",
+        "click:src/click/utils.py"
+      ]
+    },
+    {
+      "id": "click-9f9b149e",
+      "task": "Add `@custom_version_option`, freeze `@version_option`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/__init__.py",
+        "click:src/click/decorators.py"
+      ]
+    },
+    {
+      "id": "httpx-49d74a2e",
+      "task": "Clarified error when header value is None",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-7c0cda15",
+      "task": "Improve InvalidURL error message.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-db9072f9",
+      "task": "Add URL parsing tests from WHATWG",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-37593c19",
+      "task": "Fast path returns for normalize_path cases",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-88a81c5d",
+      "task": "[fix] Use proxy ssl context consistently",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_transports/default.py"
+      ]
+    },
+    {
+      "id": "httpx-f3eb3c90",
+      "task": "Keep clients in sync",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-6045186f",
+      "task": "Update /advanced/#<anchor> links -> /advanced/clients/#<anchor>",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-6d852d31",
+      "task": "Fix client.send() timeout new Request instance",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-4de13707",
+      "task": "Use more permissible types in ASGIApp",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_transports/asgi.py"
+      ]
+    },
+    {
+      "id": "httpx-cabd1c09",
+      "task": "Deprecate `app=...` in favor of explicit `WSGITransport`/`ASGITransport`.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-99cba6ac",
+      "task": "Fix RFC 2069 mode digest authentication",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_auth.py"
+      ]
+    },
+    {
+      "id": "httpx-ca51b453",
+      "task": "Keep clients in sync",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-c6907c22",
+      "task": "Remove unused type: ignore",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_config.py",
+        "httpx:httpx/_multipart.py"
+      ]
+    },
+    {
+      "id": "httpx-b4b27ff6",
+      "task": "Remove unused curio check",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-a11fc384",
+      "task": "Cleanup URL percent-encoding behavior.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-1e110964",
+      "task": "Fixed `iter_text` adding an empty string",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_decoders.py",
+        "httpx:httpx/_models.py"
+      ]
+    },
+    {
+      "id": "httpx-90538a3b",
+      "task": "Ensure that ASGI 'raw_path' does not include query component of URL.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_transports/asgi.py"
+      ]
+    },
+    {
+      "id": "httpx-b471f01d",
+      "task": "Allow URLs where username or password contains unescaped '@'.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-ad06741d",
+      "task": "Lazily import 'netrc' module",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_auth.py"
+      ]
+    },
+    {
+      "id": "httpx-9751f761",
+      "task": "Drop unneccessary `binascii` import",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_multipart.py"
+      ]
+    },
+    {
+      "id": "flask-d44f1c65",
+      "task": "relax type hint for bytes io",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/helpers.py"
+      ]
+    },
+    {
+      "id": "flask-53b8f082",
+      "task": "push preserved contexts in correct order",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/testing.py"
+      ]
+    },
+    {
+      "id": "flask-52df9eed",
+      "task": "drop end of life python versions",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py",
+        "flask:src/flask/json/provider.py",
+        "flask:src/flask/sansio/app.py",
+        "flask:src/flask/typing.py"
+      ]
+    },
+    {
+      "id": "flask-fb541598",
+      "task": "secret key rotation: fix key list ordering",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-410e5ab7",
+      "task": "Accept `AsyncIterable` for responses",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/typing.py"
+      ]
+    },
+    {
+      "id": "flask-7d5d1874",
+      "task": "better type checking during deprecation",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/__init__.py"
+      ]
+    },
+    {
+      "id": "flask-da600394",
+      "task": "Handle help arg by itself the same as no args",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py"
+      ]
+    },
+    {
+      "id": "flask-54c3f87a",
+      "task": "fix type hint for `cli_runner.invoke`",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/testing.py"
+      ]
+    },
+    {
+      "id": "flask-d22bfcd4",
+      "task": "remove previously deprecated code",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/__init__.py"
+      ]
+    },
+    {
+      "id": "flask-f49dbfd3",
+      "task": "use generic bases for session",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-4f7156f2",
+      "task": "configure and check trusted_hosts",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py"
+      ]
+    },
+    {
+      "id": "flask-e13373f8",
+      "task": "enable secret key rotation",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-2c316030",
+      "task": "update env file precedence",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py"
+      ]
+    },
+    {
+      "id": "flask-c7a53888",
+      "task": "add config and docs for limits",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/wrappers.py"
+      ]
+    },
+    {
+      "id": "flask-28d5a4d7",
+      "task": "add encoding parameter to open_resource",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/blueprints.py"
+      ]
+    },
+    {
+      "id": "flask-d718ecf6",
+      "task": "Provide a configuration option to control automatic option responses",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/sansio/app.py"
+      ]
+    },
+    {
+      "id": "flask-c7da8c2a",
+      "task": "Added python type annotation and return type.",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/app.py"
+      ]
+    },
+    {
+      "id": "flask-a363642a",
+      "task": "fix mypy finding with new werkzeug endpoint type",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/wrappers.py"
+      ]
+    },
+    {
+      "id": "flask-5fdce4c3",
+      "task": "Don't set the cli attribute in the sansio scaffold",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/blueprints.py",
+        "flask:src/flask/sansio/app.py",
+        "flask:src/flask/sansio/scaffold.py"
+      ]
+    },
+    {
+      "id": "flask-1af8f957",
+      "task": "fix super call in list comprehension",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py"
+      ]
+    }
+  ]
+}

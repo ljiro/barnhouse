@@ -13,7 +13,7 @@ tests before claims.
 |---|---|---|---|---|---|
 | 10 | Measurement baseline | Evidence | S | — | — (**done**: [baseline](../performance/baseline-2026-12-01.md)) |
 | 11 | Retrieval quality | Evidence | M | 10 | — (**done**: [report](../performance/retrieval-2026-12-01.md)) |
-| 12 | Python and call graphs | Code map | L | — | Reverse the "native scope frozen" decision |
+| 12 | Python and call graphs | Code map | L | — | — (**done**: [report](../performance/python-2026-12-02.md), ADR 0014) |
 | 13 | Always-fresh index | Code map | M | — | — |
 | 14 | Edit-time context | Delivery | M | 11, 12, 13 | Opt-in prompt-time context |
 | 15 | Shareable memory | Team | M | — | Where exported files live |
@@ -86,7 +86,14 @@ results published next to the baseline, including any metric that got worse.
 
 ## Track: Code map
 
-### Phase 12 — Python and call graphs
+### Phase 12 — Python and call graphs (done)
+
+Results: [python-2026-12-02.md](../performance/python-2026-12-02.md), design:
+[ADR 0014](../decisions/0014-python-and-call-graphs.md). Held-out Python MRR
+0.086 → 0.431 and recall@10 0.17 → 0.73 (grep 0.333 / 0.696); TypeScript
+retrieval unchanged. Not done from the original scope: Django URL
+configuration, `pyproject.toml` names for the map (packages are found by
+directory), call-graph accuracy measurement.
 
 Goal: serve Python repositories natively and answer "who calls this?".
 

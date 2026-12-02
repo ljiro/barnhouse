@@ -1,0 +1,2827 @@
+{
+  "data": {
+    "backend_order": [
+      "native"
+    ],
+    "backends_used": [
+      "native"
+    ],
+    "barnhouse": {
+      "duplicate_rate": 0.0,
+      "mean_estimated_tokens": 5258.5,
+      "mean_latency_ms": 48.74695848333334,
+      "mrr": 0.5618554439387772,
+      "precision_at_5": 0.1966666666666667,
+      "recall_at_10": 0.7791666666666667
+    },
+    "baseline": {
+      "duplicate_rate": 0.0,
+      "mean_estimated_tokens": 75340.55,
+      "mean_latency_ms": 21.872698583333335,
+      "mrr": 0.32800274118291944,
+      "precision_at_5": 0.13666666666666671,
+      "recall_at_10": 0.6194444444444444
+    },
+    "cases": [
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6224,
+          "latency_ms": 57.431459,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:tests/test_options.py",
+            "click:examples/repo/repo.py",
+            "click:src/click/_utils.py",
+            "click:tests/typing/typing_confirmation_option.py",
+            "click:src/click/core.py",
+            "click:tests/test_basic.py",
+            "flask:tests/test_reqctx.py",
+            "click:src/click/_winconsole.py",
+            "click:src/click/testing.py",
+            "flask:src/flask/config.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 88369,
+          "latency_ms": 25.544833,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:tests/test_utils/test_sentinel.py",
+            "click:tests/test_options.py",
+            "click:tests/test_termui.py",
+            "flask:CHANGES.rst",
+            "click:src/click/core.py",
+            "flask:docs/config.rst",
+            "flask:src/flask/sansio/blueprints.py",
+            "httpx:CHANGELOG.md",
+            "click:src/click/shell_completion.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.022727272727272728
+        },
+        "id": "click-34e513b4",
+        "relevant": [
+          "click:src/click/_utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6810,
+          "latency_ms": 50.01075,
+          "precision_at_5": 0.6,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/utils.py",
+            "click:src/click/testing.py",
+            "click:src/click/_compat.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/ctx.py",
+            "click:src/click/_termui_impl.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "click:tests/test_chain.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 83837,
+          "latency_ms": 25.268375,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/app.py",
+            "click:src/click/utils.py",
+            "click:tests/test_options.py",
+            "click:tests/test_arguments.py",
+            "flask:CHANGES.rst",
+            "click:tests/test_testing.py",
+            "click:tests/test_shell_completion.py",
+            "flask:tests/test_reqctx.py",
+            "click:src/click/core.py",
+            "click:src/click/testing.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.5
+        },
+        "id": "click-88477208",
+        "relevant": [
+          "click:src/click/_compat.py",
+          "click:src/click/_termui_impl.py",
+          "click:src/click/core.py",
+          "click:src/click/utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 1654,
+          "latency_ms": 45.654667,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:src/flask/json/tag.py",
+            "click:src/click/_textwrap.py",
+            "flask:src/flask/config.py",
+            "flask:tests/test_basic.py",
+            "click:tests/typing/typing_confirmation_option.py",
+            "httpx:httpx/_decoders.py",
+            "click:tests/test_utils/test_style.py",
+            "click:src/click/__init__.py",
+            "click:src/click/utils.py",
+            "flask:src/flask/cli.py"
+          ],
+          "recall_at_10": 0.25,
+          "reciprocal_rank": 0.1111111111111111
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 60283,
+          "latency_ms": 18.22325,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "click:CHANGES.md",
+            "flask:CHANGES.rst",
+            "flask:docs/cli.rst",
+            "click:tests/test_formatting.py",
+            "httpx:pyproject.toml",
+            "click:src/click/core.py",
+            "click:docs/quickstart.md",
+            "flask:docs/config.rst",
+            "flask:docs/tutorial/database.rst"
+          ],
+          "recall_at_10": 0.25,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "id": "click-a2b9b2f2",
+        "relevant": [
+          "click:src/click/core.py",
+          "click:src/click/decorators.py",
+          "click:src/click/types.py",
+          "click:src/click/utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5331,
+          "latency_ms": 47.450582999999995,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/_termui_impl.py",
+            "click:src/click/utils.py",
+            "click:src/click/decorators.py",
+            "click:docs/command-line-reference.md",
+            "click:src/click/_winconsole.py",
+            "click:src/click/formatting.py",
+            "click:tests/test_shell_completion.py",
+            "httpx:httpx/_decoders.py",
+            "httpx:httpx/_urls.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 68782,
+          "latency_ms": 26.191,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:docs/documentation.md",
+            "click:src/click/formatting.py",
+            "click:src/click/core.py",
+            "click:tests/test_formatting.py",
+            "httpx:CHANGELOG.md",
+            "flask:CHANGES.rst",
+            "flask:src/flask/cli.py",
+            "click:src/click/utils.py",
+            "click:docs/options.md"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "click-7996a89c",
+        "relevant": [
+          "click:src/click/_textwrap.py",
+          "click:src/click/formatting.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7985,
+          "latency_ms": 56.741125000000004,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:examples/complex/complex/cli.py",
+            "click:src/click/core.py",
+            "click:src/click/testing.py",
+            "click:examples/colors/colors.py",
+            "click:examples/completion/completion.py",
+            "click:src/click/exceptions.py",
+            "click:examples/aliases/aliases.py",
+            "click:examples/naval/naval.py",
+            "click:src/click/globals.py",
+            "click:examples/termui/termui.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 52870,
+          "latency_ms": 24.915375,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:tests/test_testing.py",
+            "click:tests/test_termui.py",
+            "click:CHANGES.md",
+            "click:docs/testing.md",
+            "click:src/click/testing.py",
+            "click:tests/test_basic.py",
+            "click:tests/test_context.py",
+            "click:tests/test_commands.py",
+            "click:tests/test_defaults.py",
+            "click:tests/test_shell_completion.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "id": "click-90a2973f",
+        "relevant": [
+          "click:src/click/testing.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7403,
+          "latency_ms": 51.35525,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/testing.py",
+            "click:src/click/__init__.py",
+            "click:src/click/_textwrap.py",
+            "click:src/click/decorators.py",
+            "click:tests/test_termui.py",
+            "click:tests/test_commands.py",
+            "click:docs/commands.md",
+            "click:src/click/formatting.py",
+            "click:tests/test_compat.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 113666,
+          "latency_ms": 24.361458,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:src/click/core.py",
+            "click:tests/test_options.py",
+            "click:tests/test_commands.py",
+            "flask:src/flask/app.py",
+            "click:src/click/termui.py",
+            "click:src/click/types.py",
+            "click:src/click/parser.py",
+            "flask:CHANGES.rst",
+            "click:docs/commands.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "click-c4dd0cd9",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7139,
+          "latency_ms": 49.45125,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/exceptions.py",
+            "click:src/click/testing.py",
+            "click:src/click/types.py",
+            "click:examples/completion/completion.py",
+            "click:src/click/parser.py",
+            "click:tests/test_options.py",
+            "click:tests/test_types/test_Path.py",
+            "click:src/click/_compat.py",
+            "click:tests/test_compat.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 105304,
+          "latency_ms": 21.609916,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:tests/test_options.py",
+            "click:src/click/core.py",
+            "click:CHANGES.md",
+            "click:docs/documentation.md",
+            "click:src/click/types.py",
+            "click:tests/test_arguments.py",
+            "click:src/click/termui.py",
+            "click:tests/test_formatting.py",
+            "click:src/click/testing.py",
+            "click:src/click/_termui_impl.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "click-c53d3732",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7169,
+          "latency_ms": 53.36425,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/testing.py",
+            "click:examples/colors/colors.py",
+            "click:src/click/_winconsole.py",
+            "click:src/click/core.py",
+            "click:examples/completion/completion.py",
+            "click:examples/aliases/aliases.py",
+            "click:src/click/types.py",
+            "click:examples/naval/naval.py",
+            "click:src/click/termui.py",
+            "click:examples/termui/termui.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 52870,
+          "latency_ms": 25.246333,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:tests/test_testing.py",
+            "click:CHANGES.md",
+            "click:src/click/testing.py",
+            "click:docs/testing.md",
+            "click:tests/test_termui.py",
+            "click:src/click/termui.py",
+            "httpx:tests/test_main.py",
+            "click:tests/test_options.py",
+            "click:tests/test_arguments.py",
+            "click:tests/test_stream_lifecycle.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "click-f8c5a8ef",
+        "relevant": [
+          "click:src/click/testing.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7473,
+          "latency_ms": 53.606542,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:tests/test_deprecations.py",
+            "click:src/click/types.py",
+            "click:src/click/exceptions.py",
+            "click:examples/validation/validation.py",
+            "click:src/click/_compat.py",
+            "click:tests/test_arguments.py",
+            "click:tests/test_options.py",
+            "click:src/click/_winconsole.py",
+            "click:tests/test_info_dict.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 65730,
+          "latency_ms": 25.341334,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:docs/upgrade-guides.md",
+            "click:src/click/core.py",
+            "click:tests/test_deprecations.py",
+            "flask:docs/errorhandling.rst",
+            "click:tests/test_options.py",
+            "flask:CHANGES.rst",
+            "click:tests/test_arguments.py",
+            "click:src/click/types.py",
+            "flask:src/flask/app.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "click-9f0bcdf0",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7814,
+          "latency_ms": 52.64125,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/exceptions.py",
+            "click:src/click/types.py",
+            "click:examples/validation/validation.py",
+            "click:docs/conf.py",
+            "click:src/click/utils.py",
+            "click:tests/test_deprecations.py",
+            "click:docs/parameters.md",
+            "click:docs/standalone-apps-briefcase.md",
+            "httpx:httpx/__version__.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 103089,
+          "latency_ms": 25.496167,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:tests/test_options.py",
+            "click:src/click/core.py",
+            "click:tests/test_arguments.py",
+            "click:CHANGES.md",
+            "click:tests/test_deprecations.py",
+            "click:src/click/utils.py",
+            "click:docs/upgrade-guides.md",
+            "flask:CHANGES.rst",
+            "flask:src/flask/sansio/app.py",
+            "httpx:CHANGELOG.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "click-b90faad1",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7723,
+          "latency_ms": 50.521958,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/types.py",
+            "click:src/click/exceptions.py",
+            "click:examples/validation/validation.py",
+            "click:src/click/__init__.py",
+            "click:src/click/utils.py",
+            "click:src/click/parser.py",
+            "flask:src/flask/json/tag.py",
+            "click:tests/test_options.py",
+            "click:docs/parameters.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 103089,
+          "latency_ms": 21.66525,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:CHANGES.md",
+            "click:tests/test_options.py",
+            "click:tests/test_arguments.py",
+            "click:tests/test_deprecations.py",
+            "click:docs/upgrade-guides.md",
+            "flask:CHANGES.rst",
+            "flask:src/flask/app.py",
+            "flask:src/flask/sansio/app.py",
+            "click:src/click/utils.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "click-e2bddbc8",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5350,
+          "latency_ms": 43.908792000000005,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:examples/complex/complex/commands/cmd_status.py",
+            "click:src/click/parser.py",
+            "click:examples/complex/complex/commands/cmd_init.py",
+            "click:src/click/utils.py",
+            "click:examples/repo/repo.py",
+            "click:src/click/formatting.py",
+            "click:tests/test_commands.py",
+            "click:tests/test_arguments.py",
+            "click:tests/test_utils/test_make_default_short_help.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 96950,
+          "latency_ms": 18.79475,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:src/click/utils.py",
+            "click:tests/test_utils/test_make_default_short_help.py",
+            "click:src/click/core.py",
+            "click:tests/test_options.py",
+            "click:tests/test_commands.py",
+            "click:tests/test_formatting.py",
+            "click:docs/documentation.md",
+            "click:tests/test_info_dict.py",
+            "flask:src/flask/cli.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "click-f67c2bb6",
+        "relevant": [
+          "click:src/click/utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7120,
+          "latency_ms": 50.004833,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/testing.py",
+            "click:src/click/decorators.py",
+            "click:src/click/parser.py",
+            "click:examples/completion/completion.py",
+            "click:src/click/shell_completion.py",
+            "click:docs/arguments.md",
+            "click:src/click/exceptions.py",
+            "click:src/click/formatting.py",
+            "flask:src/flask/sansio/blueprints.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 110616,
+          "latency_ms": 21.186625,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:tests/test_arguments.py",
+            "click:CHANGES.md",
+            "click:tests/test_options.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/helpers.py",
+            "flask:docs/quickstart.rst",
+            "click:tests/test_termui.py",
+            "flask:docs/signals.rst",
+            "flask:docs/api.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "click-05f6fd0d",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7982,
+          "latency_ms": 52.77825,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:examples/naval/naval.py",
+            "click:src/click/core.py",
+            "click:src/click/decorators.py",
+            "click:src/click/exceptions.py",
+            "click:src/click/parser.py",
+            "click:docs/arguments.md",
+            "click:src/click/formatting.py",
+            "click:src/click/types.py",
+            "flask:src/flask/app.py",
+            "click:tests/test_shell_completion.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 52816,
+          "latency_ms": 23.013833,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:docs/options.md",
+            "flask:CHANGES.rst",
+            "click:src/click/decorators.py",
+            "flask:src/flask/cli.py",
+            "httpx:CHANGELOG.md",
+            "flask:src/flask/app.py",
+            "click:src/click/types.py",
+            "click:docs/arguments.md",
+            "flask:docs/quickstart.rst",
+            "click:docs/handling-files.md"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.09090909090909091
+        },
+        "id": "click-405a5481",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7549,
+          "latency_ms": 51.142374999999994,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/formatting.py",
+            "click:src/click/decorators.py",
+            "click:src/click/parser.py",
+            "click:examples/completion/completion.py",
+            "click:docs/arguments.md",
+            "click:tests/test_arguments.py",
+            "click:tests/test_chain.py",
+            "click:src/click/exceptions.py",
+            "flask:src/flask/json/tag.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 71258,
+          "latency_ms": 25.083209,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:tests/test_arguments.py",
+            "click:CHANGES.md",
+            "click:docs/documentation.md",
+            "click:docs/arguments.md",
+            "click:docs/options.md",
+            "click:tests/test_defaults.py",
+            "click:src/click/decorators.py",
+            "click:src/click/parser.py",
+            "flask:src/flask/cli.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "click-f25f697a",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5335,
+          "latency_ms": 51.758875,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/types.py",
+            "click:src/click/decorators.py",
+            "click:src/click/termui.py",
+            "click:src/click/shell_completion.py",
+            "click:tests/test_shell_completion.py",
+            "click:tests/test_termui.py",
+            "click:tests/test_types/test_Path.py",
+            "click:docs/prompts.md",
+            "click:tests/typing/typing_path.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 103056,
+          "latency_ms": 26.258083000000003,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:tests/typing/typing_path.py",
+            "click:src/click/types.py",
+            "click:tests/test_options.py",
+            "click:src/click/core.py",
+            "click:src/click/termui.py",
+            "click:docs/options.md",
+            "click:docs/parameter-types.md",
+            "click:tests/test_types/test_Path.py",
+            "click:src/click/decorators.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "click-22177f85",
+        "relevant": [
+          "click:src/click/types.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7708,
+          "latency_ms": 54.601542,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:examples/imagepipe/imagepipe.py",
+            "click:src/click/testing.py",
+            "click:src/click/decorators.py",
+            "click:tests/test_basic.py",
+            "click:tests/test_arguments.py",
+            "click:tests/test_shell_completion.py",
+            "click:src/click/parser.py",
+            "click:tests/test_options.py",
+            "click:src/click/exceptions.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 112399,
+          "latency_ms": 27.237667000000002,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:src/click/core.py",
+            "click:tests/test_options.py",
+            "click:tests/test_arguments.py",
+            "click:src/click/types.py",
+            "click:tests/test_termui.py",
+            "click:src/click/parser.py",
+            "flask:CHANGES.rst",
+            "click:src/click/decorators.py",
+            "httpx:httpx/_main.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "click-271effb3",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6079,
+          "latency_ms": 49.550999999999995,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/decorators.py",
+            "click:tests/test_utils/test_echo_via_pager.py",
+            "click:docs/commands.md",
+            "click:tests/test_abort_interrupt.py",
+            "httpx:httpx/__init__.py",
+            "httpx:httpx/_main.py",
+            "httpx:httpx/_status_codes.py",
+            "flask:src/flask/cli.py",
+            "httpx:httpx/_client.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 78775,
+          "latency_ms": 26.468458000000002,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:CHANGES.md",
+            "click:src/click/core.py",
+            "click:docs/exceptions.md",
+            "click:tests/test_abort_interrupt.py",
+            "flask:CHANGES.rst",
+            "click:src/click/_termui_impl.py",
+            "flask:tests/test_basic.py",
+            "click:tests/test_termui.py",
+            "click:src/click/termui.py",
+            "click:tests/test_commands.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "click-fc518e41",
+        "relevant": [
+          "click:src/click/core.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2174,
+          "latency_ms": 46.91775,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:examples/naval/naval.py",
+            "httpx:httpx/_urls.py",
+            "flask:src/flask/app.py",
+            "httpx:httpx/_decoders.py",
+            "click:src/click/_winconsole.py",
+            "httpx:tests/models/test_queryparams.py",
+            "flask:examples/celery/src/task_app/tasks.py",
+            "httpx:tests/client/test_headers.py",
+            "flask:tests/test_views.py",
+            "flask:src/flask/json/tag.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 55618,
+          "latency_ms": 20.69775,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:CHANGES.md",
+            "flask:CHANGES.rst",
+            "httpx:httpx/_decoders.py",
+            "click:docs/contrib.md",
+            "httpx:CHANGELOG.md",
+            "click:src/click/core.py",
+            "flask:src/flask/json/__init__.py",
+            "httpx:tests/test_main.py",
+            "click:src/click/__init__.py",
+            "click:src/click/termui.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "id": "click-94f17e27",
+        "relevant": [
+          "click:src/click/_winconsole.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2671,
+          "latency_ms": 46.499959,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_models.py",
+            "click:examples/repo/repo.py",
+            "click:src/click/_utils.py",
+            "flask:src/flask/sessions.py",
+            "flask:src/flask/ctx.py",
+            "click:src/click/testing.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "click:docs/conf.py",
+            "flask:docs/conf.py",
+            "click:tests/test_options.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 96949,
+          "latency_ms": 20.399041999999998,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:tests/test_utils/test_sentinel.py",
+            "click:CHANGES.md",
+            "flask:docs/api.rst",
+            "click:tests/test_options.py",
+            "click:src/click/core.py",
+            "flask:src/flask/ctx.py",
+            "click:tests/test_arguments.py",
+            "httpx:CHANGELOG.md",
+            "flask:CHANGES.rst",
+            "flask:src/flask/sansio/blueprints.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.047619047619047616
+        },
+        "id": "click-f58ca3e8",
+        "relevant": [
+          "click:src/click/_utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5577,
+          "latency_ms": 46.223334,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_auth.py",
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_api.py",
+            "httpx:httpx/_main.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "click:src/click/core.py",
+            "flask:src/flask/cli.py",
+            "httpx:docs/advanced/authentication.md",
+            "flask:examples/tutorial/tests/conftest.py",
+            "click:tests/test_basic.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 51734,
+          "latency_ms": 19.287499999999998,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_auth.py",
+            "flask:CHANGES.rst",
+            "httpx:httpx/__init__.py",
+            "flask:docs/design.rst",
+            "httpx:docs/compatibility.md",
+            "httpx:docs/advanced/authentication.md",
+            "flask:docs/tutorial/tests.rst",
+            "flask:docs/api.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "httpx-ae1b9f66",
+        "relevant": [
+          "httpx:httpx/__init__.py",
+          "httpx:httpx/_auth.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3578,
+          "latency_ms": 47.6015,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/formatting.py",
+            "click:src/click/core.py",
+            "flask:src/flask/json/tag.py",
+            "click:docs/upgrade-guides.md",
+            "click:src/click/__init__.py",
+            "httpx:httpx/_status_codes.py",
+            "flask:tests/test_basic.py",
+            "click:tests/test_custom_classes.py",
+            "click:tests/test_formatting.py",
+            "click:src/click/parser.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 163474,
+          "latency_ms": 19.1825,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:pyproject.toml",
+            "click:pyproject.toml",
+            "flask:uv.lock",
+            "click:uv.lock",
+            "click:src/click/core.py",
+            "click:CHANGES.md",
+            "httpx:CHANGELOG.md",
+            "click:tests/test_formatting.py",
+            "flask:docs/logging.rst",
+            "httpx:pyproject.toml"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "id": "httpx-364697ef",
+        "relevant": [
+          "httpx:httpx/_exceptions.py",
+          "httpx:httpx/_urls.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4453,
+          "latency_ms": 46.954750000000004,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_transports/default.py",
+            "httpx:httpx/_config.py",
+            "httpx:httpx/_exceptions.py",
+            "httpx:httpx/_urlparse.py",
+            "httpx:httpx/_status_codes.py",
+            "httpx:httpx/_urls.py",
+            "httpx:httpx/_types.py",
+            "httpx:httpx/_utils.py",
+            "click:examples/imagepipe/imagepipe.py",
+            "flask:src/flask/globals.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 63798,
+          "latency_ms": 20.416957999999997,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "httpx:httpx/_transports/default.py",
+            "flask:src/flask/app.py",
+            "flask:tests/test_basic.py",
+            "httpx:httpx/_client.py",
+            "httpx:docs/advanced/transports.md",
+            "httpx:httpx/_main.py",
+            "httpx:httpx/_config.py",
+            "httpx:tests/models/whatwg.json",
+            "httpx:tests/client/test_proxies.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "httpx-336204f0",
+        "relevant": [
+          "httpx:httpx/_transports/default.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7815,
+          "latency_ms": 44.504000000000005,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_main.py",
+            "httpx:httpx/_config.py",
+            "httpx:httpx/_client.py",
+            "click:src/click/types.py",
+            "httpx:tests/conftest.py",
+            "httpx:tests/models/test_whatwg.py",
+            "httpx:tests/test_config.py",
+            "httpx:tests/test_content.py",
+            "click:src/click/termui.py",
+            "httpx:httpx/_transports/default.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 52267,
+          "latency_ms": 20.801582999999997,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:docs/advanced/ssl.md",
+            "httpx:CHANGELOG.md",
+            "httpx:httpx/_config.py",
+            "httpx:docs/compatibility.md",
+            "click:tests/test_options.py",
+            "click:tests/test_termui.py",
+            "click:src/click/core.py",
+            "httpx:httpx/_client.py",
+            "httpx:tests/test_config.py",
+            "click:src/click/types.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "httpx-89599a95",
+        "relevant": [
+          "httpx:httpx/_config.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5804,
+          "latency_ms": 52.836042,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "flask:src/flask/app.py",
+            "click:src/click/core.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/testing.py",
+            "flask:examples/javascript/tests/conftest.py",
+            "httpx:httpx/_config.py",
+            "flask:examples/tutorial/tests/conftest.py",
+            "click:tests/test_formatting.py",
+            "click:tests/test_options.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 83672,
+          "latency_ms": 21.978334,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "httpx:httpx/_client.py",
+            "flask:CHANGES.rst",
+            "flask:src/flask/app.py",
+            "click:CHANGES.md",
+            "httpx:docs/advanced/transports.md",
+            "flask:src/flask/sansio/app.py",
+            "flask:docs/api.rst",
+            "httpx:tests/client/test_proxies.py",
+            "httpx:httpx/_config.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "httpx-15e21e9e",
+        "relevant": [
+          "httpx:httpx/_client.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2706,
+          "latency_ms": 48.948833,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_types.py",
+            "httpx:httpx/_config.py",
+            "flask:docs/conf.py",
+            "httpx:httpx/_status_codes.py",
+            "httpx:httpx/_client.py",
+            "click:src/click/core.py",
+            "click:docs/conf.py",
+            "click:src/click/decorators.py",
+            "httpx:httpx/py.typed",
+            "httpx:httpx/_transports/default.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 74774,
+          "latency_ms": 18.716584,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "click:src/click/types.py",
+            "click:CHANGES.md",
+            "httpx:httpx/_models.py",
+            "flask:src/flask/app.py",
+            "flask:CHANGES.rst",
+            "click:src/click/shell_completion.py",
+            "httpx:httpx/_transports/default.py",
+            "click:src/click/_winconsole.py",
+            "httpx:CHANGELOG.md"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.25
+        },
+        "id": "httpx-a33c8785",
+        "relevant": [
+          "httpx:httpx/_models.py",
+          "httpx:httpx/_types.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5309,
+          "latency_ms": 49.276125,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_exceptions.py",
+            "httpx:httpx/_utils.py",
+            "httpx:httpx/_config.py",
+            "httpx:httpx/_urls.py",
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_status_codes.py",
+            "click:src/click/_compat.py",
+            "httpx:tests/test_config.py",
+            "httpx:httpx/_main.py",
+            "httpx:httpx/_api.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 94127,
+          "latency_ms": 18.624084,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:tests/test_options.py",
+            "httpx:httpx/_client.py",
+            "click:tests/test_termui.py",
+            "flask:tests/test_basic.py",
+            "httpx:CHANGELOG.md",
+            "httpx:httpx/_transports/default.py",
+            "httpx:httpx/_main.py",
+            "httpx:httpx/_config.py",
+            "httpx:tests/test_config.py",
+            "httpx:docs/advanced/extensions.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.125
+        },
+        "id": "httpx-ce7e14da",
+        "relevant": [
+          "httpx:httpx/_config.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3803,
+          "latency_ms": 49.41525,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_transports/default.py",
+            "httpx:httpx/_transports/asgi.py",
+            "httpx:httpx/_transports/wsgi.py",
+            "httpx:httpx/_decoders.py",
+            "httpx:tests/test_decoders.py",
+            "httpx:httpx/_transports/mock.py",
+            "httpx:tests/models/test_responses.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "click:src/click/_winconsole.py",
+            "flask:src/flask/sansio/scaffold.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.25
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 58985,
+          "latency_ms": 19.807875,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "flask:CHANGES.rst",
+            "flask:src/flask/app.py",
+            "httpx:httpx/_decoders.py",
+            "flask:docs/config.rst",
+            "httpx:docs/quickstart.md",
+            "httpx:httpx/_models.py",
+            "flask:src/flask/helpers.py",
+            "flask:docs/errorhandling.rst",
+            "flask:tests/test_basic.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.25
+        },
+        "id": "httpx-47f4a96f",
+        "relevant": [
+          "httpx:httpx/__version__.py",
+          "httpx:httpx/_decoders.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5149,
+          "latency_ms": 50.233792,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:examples/naval/naval.py",
+            "click:src/click/utils.py",
+            "click:docs/utils.md",
+            "httpx:httpx/_client.py",
+            "flask:src/flask/cli.py",
+            "click:src/click/_utils.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/helpers.py",
+            "httpx:httpx/_status_codes.py",
+            "httpx:httpx/_urls.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.25
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 50954,
+          "latency_ms": 24.620875,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:CHANGES.rst",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/helpers.py",
+            "click:src/click/termui.py",
+            "flask:docs/quickstart.rst",
+            "flask:src/flask/cli.py",
+            "httpx:httpx/_client.py",
+            "httpx:CHANGELOG.md",
+            "flask:docs/tutorial/tests.rst",
+            "flask:src/flask/app.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "id": "httpx-7b19cd5f",
+        "relevant": [
+          "httpx:httpx/_client.py",
+          "httpx:httpx/_utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4019,
+          "latency_ms": 43.4805,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/json/tag.py",
+            "httpx:httpx/_config.py",
+            "httpx:httpx/_transports/default.py",
+            "flask:src/flask/cli.py",
+            "httpx:httpx/_api.py",
+            "httpx:docs/advanced/ssl.md",
+            "flask:tests/test_helpers.py",
+            "httpx:tests/test_config.py",
+            "flask:tests/test_cli.py",
+            "click:tests/test_imports.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 73305,
+          "latency_ms": 18.650917,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:src/flask/cli.py",
+            "click:src/click/core.py",
+            "flask:tests/test_cli.py",
+            "httpx:httpx/_transports/default.py",
+            "httpx:httpx/_client.py",
+            "httpx:docs/advanced/ssl.md",
+            "httpx:tests/test_config.py",
+            "httpx:httpx/_config.py",
+            "flask:CHANGES.rst",
+            "httpx:httpx/_api.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.125
+        },
+        "id": "httpx-2ea2286d",
+        "relevant": [
+          "httpx:httpx/_config.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2331,
+          "latency_ms": 46.940666,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:examples/naval/naval.py",
+            "click:src/click/utils.py",
+            "click:docs/utils.md",
+            "flask:src/flask/cli.py",
+            "click:src/click/_utils.py",
+            "flask:src/flask/app.py",
+            "click:src/click/parser.py",
+            "httpx:httpx/_status_codes.py",
+            "flask:src/flask/helpers.py",
+            "click:tests/test_deprecations.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07142857142857142
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 92536,
+          "latency_ms": 25.642667,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/termui.py",
+            "flask:CHANGES.rst",
+            "click:CHANGES.md",
+            "click:src/click/core.py",
+            "flask:docs/quickstart.rst",
+            "flask:src/flask/cli.py",
+            "httpx:docs/quickstart.md",
+            "httpx:CHANGELOG.md",
+            "flask:src/flask/sansio/scaffold.py",
+            "flask:src/flask/app.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.03225806451612903
+        },
+        "id": "httpx-41597adf",
+        "relevant": [
+          "httpx:httpx/_models.py",
+          "httpx:httpx/_utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5022,
+          "latency_ms": 49.994249999999994,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:examples/naval/naval.py",
+            "click:src/click/utils.py",
+            "click:docs/utils.md",
+            "click:src/click/_utils.py",
+            "httpx:httpx/_multipart.py",
+            "httpx:httpx/_content.py",
+            "flask:src/flask/cli.py",
+            "httpx:httpx/_status_codes.py",
+            "flask:src/flask/app.py",
+            "httpx:httpx/_urls.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.2
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 57454,
+          "latency_ms": 24.009708,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/termui.py",
+            "flask:docs/quickstart.rst",
+            "flask:src/flask/cli.py",
+            "flask:CHANGES.rst",
+            "httpx:CHANGELOG.md",
+            "click:CHANGES.md",
+            "click:src/click/core.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/helpers.py",
+            "flask:docs/config.rst"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.041666666666666664
+        },
+        "id": "httpx-6212e8fa",
+        "relevant": [
+          "httpx:httpx/_multipart.py",
+          "httpx:httpx/_utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4375,
+          "latency_ms": 51.835834,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_urlparse.py",
+            "httpx:httpx/_auth.py",
+            "httpx:httpx/_models.py",
+            "httpx:httpx/_status_codes.py",
+            "httpx:httpx/_urls.py",
+            "httpx:httpx/_utils.py",
+            "click:examples/naval/naval.py",
+            "flask:src/flask/app.py",
+            "httpx:tests/models/test_url.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.25
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 52156,
+          "latency_ms": 26.622583,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "httpx:docs/quickstart.md",
+            "flask:docs/quickstart.rst",
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_models.py",
+            "flask:CHANGES.rst",
+            "click:src/click/core.py",
+            "flask:src/flask/helpers.py",
+            "httpx:httpx/_urls.py",
+            "flask:src/flask/cli.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 0.2
+        },
+        "id": "httpx-83a85189",
+        "relevant": [
+          "httpx:httpx/_models.py",
+          "httpx:httpx/_utils.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7870,
+          "latency_ms": 50.685666999999995,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/wrappers.py",
+            "flask:src/flask/views.py",
+            "httpx:httpx/_models.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "httpx:httpx/_exceptions.py",
+            "httpx:httpx/_api.py",
+            "flask:src/flask/ctx.py",
+            "flask:src/flask/app.py",
+            "httpx:httpx/_client.py",
+            "flask:docs/patterns/methodoverrides.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 76977,
+          "latency_ms": 20.158709,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/core.py",
+            "httpx:CHANGELOG.md",
+            "flask:src/flask/ctx.py",
+            "click:docs/advanced.md",
+            "httpx:httpx/_client.py",
+            "flask:src/flask/app.py",
+            "flask:CHANGES.rst",
+            "httpx:httpx/_models.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "click:CHANGES.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.125
+        },
+        "id": "httpx-66225539",
+        "relevant": [
+          "httpx:httpx/_models.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 1953,
+          "latency_ms": 38.837417,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "httpx:httpx/_config.py",
+            "httpx:httpx/_status_codes.py",
+            "httpx:httpx/_transports/default.py",
+            "httpx:httpx/_types.py",
+            "flask:src/flask/globals.py",
+            "httpx:httpx/_exceptions.py",
+            "httpx:httpx/_api.py",
+            "httpx:docs/advanced/proxies.md",
+            "httpx:tests/client/test_proxies.py",
+            "flask:docs/deploying/proxy_fix.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 37838,
+          "latency_ms": 15.987082999999998,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "httpx:tests/client/test_proxies.py",
+            "httpx:httpx/_transports/default.py",
+            "httpx:CHANGELOG.md",
+            "httpx:httpx/_config.py",
+            "httpx:httpx/_client.py",
+            "httpx:docs/advanced/transports.md",
+            "httpx:httpx/_api.py",
+            "httpx:docs/advanced/proxies.md",
+            "flask:src/flask/globals.py",
+            "httpx:docs/environment_variables.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "httpx-12be5c44",
+        "relevant": [
+          "httpx:httpx/_config.py",
+          "httpx:httpx/_transports/default.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5320,
+          "latency_ms": 49.342083,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "httpx:httpx/_main.py",
+            "httpx:httpx/_transports/default.py",
+            "flask:src/flask/json/__init__.py",
+            "flask:src/flask/json/provider.py",
+            "httpx:httpx/_status_codes.py",
+            "flask:src/flask/debughelpers.py",
+            "flask:examples/tutorial/flaskr/auth.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "httpx:tests/test_api.py",
+            "click:src/click/core.py"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 105700,
+          "latency_ms": 22.029916,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:CHANGES.rst",
+            "httpx:CHANGELOG.md",
+            "httpx:.github/CONTRIBUTING.md",
+            "httpx:docs/contributing.md",
+            "flask:uv.lock",
+            "click:uv.lock",
+            "httpx:README.md",
+            "httpx:docs/index.md",
+            "httpx:pyproject.toml",
+            "flask:src/flask/cli.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07692307692307693
+        },
+        "id": "httpx-e9cabc8e",
+        "relevant": [
+          "httpx:httpx/__version__.py",
+          "httpx:httpx/_config.py",
+          "httpx:httpx/_main.py",
+          "httpx:httpx/_transports/default.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3732,
+          "latency_ms": 48.569167,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/types.py",
+            "click:src/click/utils.py",
+            "click:src/click/core.py",
+            "httpx:httpx/_urlparse.py",
+            "click:src/click/formatting.py",
+            "flask:src/flask/json/provider.py",
+            "click:tests/test_shell_completion.py",
+            "click:src/click/termui.py",
+            "click:docs/conf.py",
+            "click:tests/test_testing.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 61084,
+          "latency_ms": 21.489708,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:CHANGES.md",
+            "flask:CHANGES.rst",
+            "httpx:CHANGELOG.md",
+            "flask:docs/quickstart.rst",
+            "flask:docs/web-security.rst",
+            "click:src/click/core.py",
+            "click:tests/test_termui.py",
+            "click:tests/test_arguments.py",
+            "httpx:httpx/_urlparse.py",
+            "click:src/click/types.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.008771929824561403
+        },
+        "id": "httpx-5dda2aa3",
+        "relevant": [
+          "httpx:httpx/_urls.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6850,
+          "latency_ms": 49.694,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/utils.py",
+            "click:src/click/formatting.py",
+            "click:src/click/core.py",
+            "click:src/click/types.py",
+            "httpx:httpx/_multipart.py",
+            "httpx:httpx/_urlparse.py",
+            "httpx:httpx/_urls.py",
+            "click:src/click/termui.py",
+            "httpx:httpx/_models.py",
+            "click:src/click/_utils.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.16666666666666666
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 70952,
+          "latency_ms": 26.80625,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "flask:docs/web-security.rst",
+            "flask:CHANGES.rst",
+            "click:tests/test_termui.py",
+            "click:CHANGES.md",
+            "click:src/click/types.py",
+            "click:src/click/termui.py",
+            "httpx:tests/models/test_url.py",
+            "click:src/click/_termui_impl.py",
+            "click:src/click/utils.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07142857142857142
+        },
+        "id": "httpx-ba2e5121",
+        "relevant": [
+          "httpx:httpx/_urlparse.py",
+          "httpx:httpx/_urls.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4720,
+          "latency_ms": 46.295708999999995,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_models.py",
+            "httpx:httpx/_urlparse.py",
+            "httpx:httpx/_urls.py",
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_types.py",
+            "click:examples/validation/validation.py",
+            "httpx:tests/client/test_auth.py",
+            "httpx:tests/conftest.py",
+            "httpx:tests/models/test_url.py",
+            "flask:tests/test_templating.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 95225,
+          "latency_ms": 22.760790999999998,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "httpx:tests/models/whatwg.json",
+            "httpx:httpx/_urlparse.py",
+            "flask:CHANGES.rst",
+            "httpx:tests/models/test_url.py",
+            "httpx:httpx/_urls.py",
+            "click:src/click/termui.py",
+            "httpx:tests/models/test_whatwg.py",
+            "flask:docs/web-security.rst",
+            "click:CHANGES.md"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "httpx-d293374b",
+        "relevant": [
+          "httpx:httpx/_urlparse.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3548,
+          "latency_ms": 46.218083,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:src/flask/json/provider.py",
+            "httpx:httpx/_models.py",
+            "flask:docs/conf.py",
+            "flask:src/flask/json/tag.py",
+            "flask:src/flask/wrappers.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/cli.py",
+            "httpx:tests/test_content.py",
+            "httpx:httpx/_urls.py",
+            "click:src/click/core.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.06666666666666667
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 40340,
+          "latency_ms": 20.194917,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:src/flask/json/provider.py",
+            "httpx:CHANGELOG.md",
+            "httpx:tests/test_content.py",
+            "flask:CHANGES.rst",
+            "flask:src/flask/json/tag.py",
+            "httpx:httpx/_urls.py",
+            "flask:tests/test_json.py",
+            "flask:docs/patterns/javascript.rst",
+            "httpx:httpx/_client.py",
+            "httpx:tests/client/test_auth.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.0625
+        },
+        "id": "httpx-9fd6f0ca",
+        "relevant": [
+          "httpx:httpx/_content.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2075,
+          "latency_ms": 44.835083999999995,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/exceptions.py",
+            "click:src/click/core.py",
+            "flask:src/flask/app.py",
+            "click:src/click/decorators.py",
+            "flask:src/flask/cli.py",
+            "flask:src/flask/ctx.py",
+            "click:src/click/types.py",
+            "flask:src/flask/helpers.py",
+            "flask:src/flask/globals.py",
+            "flask:tests/conftest.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 83432,
+          "latency_ms": 18.918292,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "flask:src/flask/app.py",
+            "click:src/click/types.py",
+            "flask:src/flask/cli.py",
+            "click:src/click/shell_completion.py",
+            "flask:src/flask/helpers.py",
+            "click:src/click/decorators.py",
+            "flask:src/flask/ctx.py",
+            "click:docs/advanced.md",
+            "flask:src/flask/sansio/app.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "flask-bfc8f983",
+        "relevant": [
+          "flask:src/flask/app.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 1654,
+          "latency_ms": 44.642958,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:src/flask/json/tag.py",
+            "click:src/click/_textwrap.py",
+            "flask:src/flask/config.py",
+            "flask:tests/test_basic.py",
+            "click:tests/typing/typing_confirmation_option.py",
+            "httpx:httpx/_decoders.py",
+            "click:tests/test_utils/test_style.py",
+            "click:src/click/__init__.py",
+            "click:src/click/utils.py",
+            "flask:src/flask/cli.py"
+          ],
+          "recall_at_10": 0.3333333333333333,
+          "reciprocal_rank": 0.1
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 60283,
+          "latency_ms": 18.14275,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "click:CHANGES.md",
+            "flask:CHANGES.rst",
+            "flask:docs/cli.rst",
+            "click:tests/test_formatting.py",
+            "httpx:pyproject.toml",
+            "click:src/click/core.py",
+            "click:docs/quickstart.md",
+            "flask:docs/config.rst",
+            "flask:docs/tutorial/database.rst"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.030303030303030304
+        },
+        "id": "flask-7689f984",
+        "relevant": [
+          "flask:src/flask/cli.py",
+          "flask:src/flask/helpers.py",
+          "flask:src/flask/sessions.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3405,
+          "latency_ms": 31.154334,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_urls.py",
+            "httpx:httpx/_urlparse.py",
+            "flask:src/flask/views.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "flask:docs/patterns/jquery.rst",
+            "flask:tests/test_async.py",
+            "httpx:tests/models/test_queryparams.py",
+            "flask:examples/javascript/js_example/templates/jquery.html",
+            "httpx:httpx/_api.py",
+            "httpx:httpx/_client.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 27176,
+          "latency_ms": 16.400000000000002,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:docs/views.rst",
+            "flask:CHANGES.rst",
+            "flask:src/flask/views.py",
+            "flask:docs/async-await.rst",
+            "flask:docs/extensiondev.rst",
+            "httpx:httpx/_urls.py",
+            "httpx:tests/models/test_queryparams.py",
+            "httpx:httpx/_client.py",
+            "httpx:tests/models/test_url.py",
+            "httpx:httpx/_urlparse.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "flask-2a8a38b0",
+        "relevant": [
+          "flask:src/flask/views.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7020,
+          "latency_ms": 48.608,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/sansio/scaffold.py",
+            "flask:src/flask/views.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:examples/javascript/js_example/__init__.py",
+            "flask:tests/test_views.py",
+            "flask:docs/patterns/jquery.rst",
+            "flask:src/flask/app.py",
+            "flask:examples/tutorial/tests/conftest.py",
+            "flask:tests/conftest.py",
+            "flask:tests/test_blueprints.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 57079,
+          "latency_ms": 21.301000000000002,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:CHANGES.rst",
+            "flask:tests/test_basic.py",
+            "flask:docs/quickstart.rst",
+            "flask:src/flask/sansio/scaffold.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/helpers.py",
+            "flask:docs/patterns/celery.rst",
+            "flask:docs/errorhandling.rst",
+            "flask:docs/views.rst",
+            "flask:docs/tutorial/views.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.25
+        },
+        "id": "flask-89992954",
+        "relevant": [
+          "flask:src/flask/sansio/scaffold.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5170,
+          "latency_ms": 48.133792,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:httpx/_utils.py",
+            "httpx:httpx/_urlparse.py",
+            "httpx:httpx/_status_codes.py",
+            "httpx:tests/models/test_url.py",
+            "httpx:httpx/_models.py",
+            "httpx:tests/conftest.py",
+            "click:src/click/parser.py",
+            "click:src/click/types.py",
+            "httpx:httpx/_main.py",
+            "httpx:docs/CNAME"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.037037037037037035
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 91242,
+          "latency_ms": 20.367125,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:tests/models/whatwg.json",
+            "flask:CHANGES.rst",
+            "httpx:httpx/_urlparse.py",
+            "httpx:CHANGELOG.md",
+            "flask:tests/test_testing.py",
+            "httpx:tests/models/test_whatwg.py",
+            "flask:src/flask/cli.py",
+            "flask:tests/test_cli.py",
+            "httpx:tests/models/test_url.py",
+            "flask:docs/config.rst"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.06666666666666667
+        },
+        "id": "flask-7203feab",
+        "relevant": [
+          "flask:src/flask/app.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3710,
+          "latency_ms": 44.929584,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/ctx.py",
+            "flask:src/flask/globals.py",
+            "flask:src/flask/sessions.py",
+            "httpx:httpx/_utils.py",
+            "flask:src/flask/testing.py",
+            "httpx:httpx/_urlparse.py",
+            "flask:tests/test_testing.py",
+            "httpx:tests/models/test_url.py",
+            "flask:tests/test_basic.py",
+            "flask:src/flask/__init__.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.2
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 84542,
+          "latency_ms": 18.34125,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:tests/test_testing.py",
+            "flask:CHANGES.rst",
+            "httpx:httpx/_urlparse.py",
+            "httpx:tests/models/test_url.py",
+            "httpx:tests/models/whatwg.json",
+            "httpx:httpx/_utils.py",
+            "httpx:CHANGELOG.md",
+            "httpx:tests/models/test_whatwg.py",
+            "flask:src/flask/sessions.py",
+            "flask:tests/test_basic.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.05555555555555555
+        },
+        "id": "flask-de8429ff",
+        "relevant": [
+          "flask:src/flask/testing.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3520,
+          "latency_ms": 50.793834000000004,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:src/click/core.py",
+            "click:src/click/exceptions.py",
+            "click:src/click/decorators.py",
+            "httpx:httpx/_main.py",
+            "httpx:httpx/_urls.py",
+            "click:src/click/types.py",
+            "httpx:httpx/_config.py",
+            "flask:src/flask/cli.py",
+            "httpx:httpx/_types.py",
+            "httpx:httpx/_client.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.125
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 94919,
+          "latency_ms": 20.306458,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/cli.py",
+            "click:src/click/core.py",
+            "click:src/click/types.py",
+            "httpx:httpx/_client.py",
+            "click:CHANGES.md",
+            "flask:src/flask/app.py",
+            "click:src/click/termui.py",
+            "httpx:CHANGELOG.md",
+            "flask:CHANGES.rst",
+            "flask:src/flask/sansio/app.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "id": "flask-36e4a824",
+        "relevant": [
+          "flask:src/flask/cli.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 4570,
+          "latency_ms": 50.192958000000004,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "click:examples/repo/repo.py",
+            "click:src/click/decorators.py",
+            "click:src/click/_textwrap.py",
+            "click:src/click/utils.py",
+            "click:src/click/_termui_impl.py",
+            "httpx:httpx/_models.py",
+            "click:src/click/core.py",
+            "click:src/click/types.py",
+            "click:src/click/testing.py",
+            "httpx:httpx/_exceptions.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.06666666666666667
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 72344,
+          "latency_ms": 20.195583,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:src/flask/app.py",
+            "flask:CHANGES.rst",
+            "click:CHANGES.md",
+            "httpx:httpx/_models.py",
+            "flask:docs/config.rst",
+            "click:src/click/shell_completion.py",
+            "click:tests/test_arguments.py",
+            "click:docs/handling-files.md",
+            "click:docs/shell-completion.md",
+            "click:tests/test_options.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.045454545454545456
+        },
+        "id": "flask-06ea505c",
+        "relevant": [
+          "flask:src/flask/ctx.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5391,
+          "latency_ms": 46.854791999999996,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_urls.py",
+            "httpx:httpx/_models.py",
+            "httpx:httpx/_transports/asgi.py",
+            "httpx:httpx/_config.py",
+            "httpx:tests/models/test_responses.py",
+            "httpx:tests/test_decoders.py",
+            "httpx:httpx/_transports/wsgi.py",
+            "flask:docs/conf.py",
+            "click:docs/conf.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.030303030303030304
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 27210,
+          "latency_ms": 21.659916000000003,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:CHANGELOG.md",
+            "httpx:docs/advanced/clients.md",
+            "flask:docs/quickstart.rst",
+            "flask:docs/templating.rst",
+            "httpx:README.md",
+            "httpx:docs/index.md",
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_models.py",
+            "httpx:tests/models/test_responses.py",
+            "httpx:tests/client/test_redirects.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.05
+        },
+        "id": "flask-a29f88ce",
+        "relevant": [
+          "flask:src/flask/ctx.py",
+          "flask:src/flask/helpers.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5082,
+          "latency_ms": 47.873542,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "flask:src/flask/app.py",
+            "flask:src/flask/cli.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/helpers.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "flask:src/flask/logging.py",
+            "click:src/click/core.py",
+            "click:src/click/types.py",
+            "click:src/click/utils.py"
+          ],
+          "recall_at_10": 0.6666666666666666,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 102880,
+          "latency_ms": 20.897084,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/app.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:CHANGES.rst",
+            "click:CHANGES.md",
+            "click:src/click/core.py",
+            "flask:docs/appcontext.rst",
+            "flask:tests/test_basic.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "flask:docs/lifecycle.rst"
+          ],
+          "recall_at_10": 0.3333333333333333,
+          "reciprocal_rank": 1.0
+        },
+        "id": "flask-fbb6f0bc",
+        "relevant": [
+          "flask:src/flask/app.py",
+          "flask:src/flask/ctx.py",
+          "flask:src/flask/helpers.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 6556,
+          "latency_ms": 47.175166999999995,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/ctx.py",
+            "flask:src/flask/testing.py",
+            "flask:src/flask/globals.py",
+            "flask:src/flask/sessions.py",
+            "flask:src/flask/signals.py",
+            "flask:src/flask/app.py",
+            "click:examples/aliases/aliases.py",
+            "click:src/click/core.py",
+            "click:src/click/globals.py",
+            "flask:docs/appcontext.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 49010,
+          "latency_ms": 20.686291,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/app.py",
+            "flask:CHANGES.rst",
+            "flask:src/flask/ctx.py",
+            "flask:src/flask/sessions.py",
+            "flask:docs/api.rst",
+            "click:CHANGES.md",
+            "flask:docs/appcontext.rst",
+            "flask:src/flask/testing.py",
+            "flask:tests/test_reqctx.py",
+            "flask:tests/test_testing.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "flask-a411a243",
+        "relevant": [
+          "flask:src/flask/ctx.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7125,
+          "latency_ms": 50.192042,
+          "precision_at_5": 0.6,
+          "ranked": [
+            "flask:src/flask/ctx.py",
+            "flask:src/flask/sessions.py",
+            "flask:src/flask/wrappers.py",
+            "flask:src/flask/globals.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/templating.py",
+            "flask:docs/appcontext.rst",
+            "httpx:httpx/_models.py",
+            "click:src/click/core.py",
+            "flask:docs/reqcontext.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 55155,
+          "latency_ms": 21.090459,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "flask:docs/api.rst",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/ctx.py",
+            "flask:CHANGES.rst",
+            "click:src/click/core.py",
+            "flask:tests/test_basic.py",
+            "flask:src/flask/sessions.py",
+            "flask:docs/appcontext.rst",
+            "flask:docs/quickstart.rst"
+          ],
+          "recall_at_10": 0.75,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "flask-c17f3793",
+        "relevant": [
+          "flask:src/flask/app.py",
+          "flask:src/flask/ctx.py",
+          "flask:src/flask/sessions.py",
+          "flask:src/flask/templating.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2769,
+          "latency_ms": 44.917125,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "httpx:docs/advanced/event-hooks.md",
+            "click:src/click/_winconsole.py",
+            "httpx:tests/client/test_event_hooks.py",
+            "httpx:tests/client/test_properties.py",
+            "httpx:httpx/_types.py",
+            "flask:src/flask/cli.py",
+            "httpx:httpx/__init__.py",
+            "httpx:httpx/_transports/default.py",
+            "flask:tests/test_json.py"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.07692307692307693
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 27052,
+          "latency_ms": 17.371958,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "httpx:pyproject.toml",
+            "click:.pre-commit-config.yaml",
+            "flask:.pre-commit-config.yaml",
+            "flask:src/flask/cli.py",
+            "click:pyproject.toml",
+            "flask:pyproject.toml",
+            "flask:tests/test_json.py",
+            "httpx:tests/client/test_event_hooks.py",
+            "click:uv.lock"
+          ],
+          "recall_at_10": 0.0,
+          "reciprocal_rank": 0.023809523809523808
+        },
+        "id": "flask-3709c4a9",
+        "relevant": [
+          "flask:src/flask/app.py",
+          "flask:src/flask/sessions.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 3494,
+          "latency_ms": 44.14,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "httpx:httpx/_api.py",
+            "flask:src/flask/helpers.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "httpx:httpx/_config.py",
+            "httpx:tests/test_main.py",
+            "flask:docs/conf.py",
+            "httpx:tests/client/test_redirects.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 75139,
+          "latency_ms": 17.206167,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "httpx:httpx/_client.py",
+            "httpx:CHANGELOG.md",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/app.py",
+            "click:CHANGES.md",
+            "flask:src/flask/helpers.py",
+            "flask:docs/api.rst",
+            "flask:tests/test_basic.py",
+            "httpx:docs/compatibility.md",
+            "flask:CHANGES.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "flask-eca5fd1d",
+        "relevant": [
+          "flask:src/flask/helpers.py",
+          "flask:src/flask/sansio/app.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7373,
+          "latency_ms": 51.003834,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "flask:src/flask/json/tag.py",
+            "flask:src/flask/templating.py",
+            "flask:src/flask/views.py",
+            "flask:src/flask/ctx.py",
+            "flask:src/flask/sansio/app.py",
+            "click:src/click/core.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/testing.py",
+            "click:examples/repo/repo.py",
+            "flask:tests/test_async.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 85590,
+          "latency_ms": 21.127666,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "click:src/click/core.py",
+            "flask:src/flask/app.py",
+            "flask:CHANGES.rst",
+            "flask:src/flask/cli.py",
+            "flask:docs/appcontext.rst",
+            "flask:src/flask/sansio/app.py",
+            "flask:tests/test_basic.py",
+            "httpx:CHANGELOG.md",
+            "flask:docs/testing.rst",
+            "httpx:docs/advanced/clients.md"
+          ],
+          "recall_at_10": 0.3333333333333333,
+          "reciprocal_rank": 0.5
+        },
+        "id": "flask-6a649690",
+        "relevant": [
+          "flask:src/flask/app.py",
+          "flask:src/flask/ctx.py",
+          "flask:src/flask/templating.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7981,
+          "latency_ms": 56.624792,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/blueprints.py",
+            "flask:docs/conf.py",
+            "flask:src/flask/globals.py",
+            "flask:examples/celery/make_celery.py",
+            "flask:src/flask/cli.py",
+            "flask:src/flask/views.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "flask:src/flask/testing.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 71318,
+          "latency_ms": 31.427667,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/app.py",
+            "flask:CHANGES.rst",
+            "flask:src/flask/sansio/app.py",
+            "flask:docs/quickstart.rst",
+            "click:CHANGES.md",
+            "flask:src/flask/sansio/blueprints.py",
+            "flask:src/flask/helpers.py",
+            "flask:docs/web-security.rst",
+            "flask:src/flask/json/provider.py",
+            "flask:docs/tutorial/templates.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "id": "flask-dbd4c288",
+        "relevant": [
+          "flask:src/flask/sansio/app.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5002,
+          "latency_ms": 52.054958,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "flask:src/flask/views.py",
+            "flask:docs/conf.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "click:docs/conf.py",
+            "click:src/click/core.py",
+            "flask:tests/test_appctx.py",
+            "flask:tests/test_blueprints.py",
+            "flask:tests/test_views.py",
+            "flask:src/flask/sansio/scaffold.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.3333333333333333
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 95502,
+          "latency_ms": 22.643250000000002,
+          "precision_at_5": 0.0,
+          "ranked": [
+            "flask:CHANGES.rst",
+            "click:src/click/core.py",
+            "click:CHANGES.md",
+            "flask:src/flask/helpers.py",
+            "httpx:CHANGELOG.md",
+            "click:src/click/_termui_impl.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/app.py",
+            "flask:docs/api.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.14285714285714285
+        },
+        "id": "flask-edebd370",
+        "relevant": [
+          "flask:src/flask/sansio/app.py",
+          "flask:src/flask/sansio/blueprints.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 5008,
+          "latency_ms": 50.383708999999996,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/app.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "click:src/click/core.py",
+            "flask:tests/test_blueprints.py",
+            "flask:tests/test_templating.py",
+            "flask:tests/test_appctx.py",
+            "flask:tests/templates/template_filter.html",
+            "flask:tests/type_check/typing_route.py",
+            "flask:src/flask/typing.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 41181,
+          "latency_ms": 21.670790999999998,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "flask:tests/test_templating.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "flask:src/flask/sansio/app.py",
+            "flask:CHANGES.rst",
+            "flask:docs/templating.rst",
+            "flask:src/flask/app.py",
+            "flask:tests/test_blueprints.py",
+            "flask:docs/quickstart.rst",
+            "flask:docs/blueprints.rst",
+            "flask:docs/api.rst"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "flask-daf1510a",
+        "relevant": [
+          "flask:src/flask/sansio/app.py",
+          "flask:src/flask/sansio/blueprints.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 2848,
+          "latency_ms": 46.42475,
+          "precision_at_5": 0.4,
+          "ranked": [
+            "flask:src/flask/sansio/app.py",
+            "click:src/click/types.py",
+            "flask:src/flask/sansio/scaffold.py",
+            "click:examples/validation/validation.py",
+            "flask:src/flask/templating.py",
+            "click:src/click/utils.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "flask:docs/_static/flask-name.svg",
+            "click:src/click/core.py",
+            "flask:tests/test_templating.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 140347,
+          "latency_ms": 18.618208,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/sansio/app.py",
+            "flask:src/flask/sansio/blueprints.py",
+            "flask:docs/lifecycle.rst",
+            "click:uv.lock",
+            "flask:uv.lock",
+            "flask:tests/test_blueprints.py",
+            "flask:CHANGES.rst",
+            "flask:tests/test_templating.py",
+            "flask:src/flask/app.py",
+            "click:CHANGES.md"
+          ],
+          "recall_at_10": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "id": "flask-d8259eb1",
+        "relevant": [
+          "flask:src/flask/sansio/app.py",
+          "flask:src/flask/templating.py"
+        ]
+      },
+      {
+        "barnhouse": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 7130,
+          "latency_ms": 50.602792,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:src/flask/helpers.py",
+            "flask:src/flask/templating.py",
+            "httpx:httpx/_api.py",
+            "flask:src/flask/ctx.py",
+            "httpx:httpx/_client.py",
+            "flask:src/flask/app.py",
+            "httpx:httpx/_content.py",
+            "flask:src/flask/__init__.py",
+            "httpx:httpx/_exceptions.py",
+            "flask:tests/test_basic.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "baseline": {
+          "duplicate_rate": 0.0,
+          "estimated_tokens": 45354,
+          "latency_ms": 23.19775,
+          "precision_at_5": 0.2,
+          "ranked": [
+            "flask:CHANGES.rst",
+            "flask:src/flask/helpers.py",
+            "flask:tests/test_helpers.py",
+            "flask:docs/gevent.rst",
+            "flask:src/flask/app.py",
+            "flask:docs/api.rst",
+            "flask:src/flask/templating.py",
+            "click:src/click/core.py",
+            "httpx:httpx/_client.py",
+            "httpx:httpx/_models.py"
+          ],
+          "recall_at_10": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "id": "flask-9822a035",
+        "relevant": [
+          "flask:src/flask/helpers.py"
+        ]
+      }
+    ],
+    "method": "Barnhouse: files of packet items (symbols and files) in rank order; memories are not scored. Baseline: grep-style ranking of indexed text files by distinct task terms matched, then total occurrences (case-insensitive), ties by path. Duplicate rate counts items with identical locations. Token costs are estimates (ceil(chars/4) + 8).",
+    "token_budget": 8000
+  },
+  "ok": true,
+  "schema_version": 1
+}

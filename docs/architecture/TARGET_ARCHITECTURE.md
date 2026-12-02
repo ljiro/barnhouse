@@ -81,15 +81,16 @@ Git adapter; `barnhouse-application` hosts the services). A subsystem may start
 as a module inside `barnhouse-application` and be extracted once its port
 surface stabilizes.
 
-### Native indexer scope (frozen)
+### Native indexer scope
 
-The native index remains the zero-dependency baseline and is not removed. Its
-scope is limited to what offline context compilation needs: TS/JS extraction
-(existing), persistence of already-extracted heritage and HTTP calls, minimal
-FTS5 symbol/path search, a contentless content-terms index used for ranking
-(ADR 0013) and relative-import resolution. Additional languages,
-call graphs, type resolution, infrastructure graphs, semantic search and visual
-exploration are obtained from external backends rather than rebuilt.
+The native index is the zero-dependency baseline. It covers what offline
+context compilation needs: TS/JS and Python extraction, HTTP endpoints and
+client calls, FTS5 symbol/path search, a contentless content-terms index for
+ranking (ADR 0013), import resolution, and syntactic call sites resolved at
+query time (ADR 0014, which lifted the earlier TS/JS-only freeze). Languages
+are added one at a time by demand (roadmap Phase 19). Type resolution,
+infrastructure graphs, semantic search and visual exploration are still
+obtained from external backends rather than rebuilt.
 
 ## Generic agent event model
 

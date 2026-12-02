@@ -1,0 +1,520 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "click-34e513b4",
+      "task": "Drop `Sentinel.__copy__` and `__deepcopy__`, test its `object()` values",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_utils.py"
+      ]
+    },
+    {
+      "id": "click-88477208",
+      "task": "Use `t.Self` and `catch_warnings()` filter arguments",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_compat.py",
+        "click:src/click/_termui_impl.py",
+        "click:src/click/core.py",
+        "click:src/click/utils.py"
+      ]
+    },
+    {
+      "id": "click-a2b9b2f2",
+      "task": "Drop support for Python 3.10",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py",
+        "click:src/click/decorators.py",
+        "click:src/click/types.py",
+        "click:src/click/utils.py"
+      ]
+    },
+    {
+      "id": "click-7996a89c",
+      "task": "Help pages no longer break a line within a hyphenated word",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_textwrap.py",
+        "click:src/click/formatting.py"
+      ]
+    },
+    {
+      "id": "click-90a2973f",
+      "task": "Add `context_settings` parameter to `CliRunner.invoke`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/testing.py"
+      ]
+    },
+    {
+      "id": "click-c4dd0cd9",
+      "task": "Stop passing a deprecated command's help text through `gettext`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-c53d3732",
+      "task": "Fix `show_envvar` output for a sequence or an empty `envvar`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-f8c5a8ef",
+      "task": "Print `\\x04` and `\\x1a` input bytes as `^D` and `^Z` in `CliRunner`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/testing.py"
+      ]
+    },
+    {
+      "id": "click-9f0bcdf0",
+      "task": "Add `Parameter.spec` and deprecate `human_readable_name`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-b90faad1",
+      "task": "Deprecate a parameter name that Click 9.0 will refuse or lower case",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-e2bddbc8",
+      "task": "Deprecate a parameter name that is not a Python identifier",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-f67c2bb6",
+      "task": "Fix short help abbreviation",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/utils.py"
+      ]
+    },
+    {
+      "id": "click-05f6fd0d",
+      "task": "Always return a help record for an `Argument`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-405a5481",
+      "task": "Move common `help` argument from `Option` and `Argument` to `Parameter`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-f25f697a",
+      "task": "List every argument in the `Positional arguments` help section",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-22177f85",
+      "task": "`path_type` narrows the converted value's type for `convert` and `prompt`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/types.py"
+      ]
+    },
+    {
+      "id": "click-271effb3",
+      "task": "Add `Option.get_help_spec` to return the option's help left part",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-fc518e41",
+      "task": "Fix race condition on `KeyboardInterrupt` arriving in `Command.main()`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-94f17e27",
+      "task": "Remove unused bindings and constants from `_winconsole`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_winconsole.py"
+      ]
+    },
+    {
+      "id": "click-f58ca3e8",
+      "task": "Fix `copy`, `deepcopy` and `pickle` of `Sentinel` members",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-ae1b9f66",
+      "task": "Expose `FunctionAuth` in `__all__`",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/__init__.py",
+        "httpx:httpx/_auth.py"
+      ]
+    },
+    {
+      "id": "httpx-364697ef",
+      "task": "Upgrade Python formatter ruff",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_exceptions.py",
+        "httpx:httpx/_urls.py"
+      ]
+    },
+    {
+      "id": "httpx-336204f0",
+      "task": "Display proxy protocol scheme on error",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_transports/default.py"
+      ]
+    },
+    {
+      "id": "httpx-89599a95",
+      "task": "Fix `verify=False`, `cert=...` case.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_config.py"
+      ]
+    },
+    {
+      "id": "httpx-15e21e9e",
+      "task": "Updating deprecated docstring Client() class",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-a33c8785",
+      "task": "Fix `extensions` type annotation.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_models.py",
+        "httpx:httpx/_types.py"
+      ]
+    },
+    {
+      "id": "httpx-ce7e14da",
+      "task": "Error on verify as str.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_config.py"
+      ]
+    },
+    {
+      "id": "httpx-47f4a96f",
+      "task": "Handle empty zstd responses",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/__version__.py",
+        "httpx:httpx/_decoders.py"
+      ]
+    },
+    {
+      "id": "httpx-7b19cd5f",
+      "task": "Move utility functions from _utils.py to _client.py",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py",
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-2ea2286d",
+      "task": "Import ssl on demand",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_config.py"
+      ]
+    },
+    {
+      "id": "httpx-41597adf",
+      "task": "Move remaining utility functions from _utils.py to _models.py",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_models.py",
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-6212e8fa",
+      "task": "Move utility functions from _utils.py to _multipart.py",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_multipart.py",
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-83a85189",
+      "task": "Move normalize header functions from _utils.py to _models.py",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_models.py",
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-66225539",
+      "task": "Cleanup `Request` method parameter.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_models.py"
+      ]
+    },
+    {
+      "id": "httpx-12be5c44",
+      "task": "add socks5h proxy support",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_config.py",
+        "httpx:httpx/_transports/default.py"
+      ]
+    },
+    {
+      "id": "httpx-e9cabc8e",
+      "task": "made dependencies on certifi and httpcore only load when required",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/__version__.py",
+        "httpx:httpx/_config.py",
+        "httpx:httpx/_main.py",
+        "httpx:httpx/_transports/default.py"
+      ]
+    },
+    {
+      "id": "httpx-5dda2aa3",
+      "task": "Just use default `safe=...` characters for `urlescape`",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urls.py"
+      ]
+    },
+    {
+      "id": "httpx-ba2e5121",
+      "task": "Review urlescape percent-safe set, and use + behavior for form spaces.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py",
+        "httpx:httpx/_urls.py"
+      ]
+    },
+    {
+      "id": "httpx-d293374b",
+      "task": "Review URL percent escaping sets, from whatwg.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-9fd6f0ca",
+      "task": "Ensure JSON representation is compact. #3363",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_content.py"
+      ]
+    },
+    {
+      "id": "flask-bfc8f983",
+      "task": "add `versionchanged` for ctx signature change",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py"
+      ]
+    },
+    {
+      "id": "flask-7689f984",
+      "task": "drop support for Python 3.10",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py",
+        "flask:src/flask/helpers.py",
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-2a8a38b0",
+      "task": "support query in methodview",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/views.py"
+      ]
+    },
+    {
+      "id": "flask-89992954",
+      "task": "add app.query route decorator",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/scaffold.py"
+      ]
+    },
+    {
+      "id": "flask-7203feab",
+      "task": "Fix IPv6 server name parsing",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py"
+      ]
+    },
+    {
+      "id": "flask-de8429ff",
+      "task": "Fix IPv6 session transactions",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/testing.py"
+      ]
+    },
+    {
+      "id": "flask-36e4a824",
+      "task": "Any for  CertParamType type",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py"
+      ]
+    },
+    {
+      "id": "flask-06ea505c",
+      "task": "separate copy per call",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/ctx.py"
+      ]
+    },
+    {
+      "id": "flask-a29f88ce",
+      "task": "document that headers must be set before streaming",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/ctx.py",
+        "flask:src/flask/helpers.py"
+      ]
+    },
+    {
+      "id": "flask-fbb6f0bc",
+      "task": "all teardown callbacks are called despite errors",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/ctx.py",
+        "flask:src/flask/helpers.py"
+      ]
+    },
+    {
+      "id": "flask-a411a243",
+      "task": "add back opening session on context push",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/ctx.py"
+      ]
+    },
+    {
+      "id": "flask-c17f3793",
+      "task": "request context tracks session access",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/ctx.py",
+        "flask:src/flask/sessions.py",
+        "flask:src/flask/templating.py"
+      ]
+    },
+    {
+      "id": "flask-3709c4a9",
+      "task": "update ruff hook and noqa",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-eca5fd1d",
+      "task": "redirect defaults to 303",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/helpers.py",
+        "flask:src/flask/sansio/app.py"
+      ]
+    },
+    {
+      "id": "flask-6a649690",
+      "task": "pass context through dispatch methods",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/ctx.py",
+        "flask:src/flask/templating.py"
+      ]
+    },
+    {
+      "id": "flask-dbd4c288",
+      "task": "Changed the static annotated type of select_jinja_autoescape method in src/flask/sansio/app.py",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/app.py"
+      ]
+    },
+    {
+      "id": "flask-edebd370",
+      "task": "rewrite docs, clean up typing for template decorators",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/app.py",
+        "flask:src/flask/sansio/blueprints.py"
+      ]
+    },
+    {
+      "id": "flask-daf1510a",
+      "task": "use template_filter without parens",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/app.py",
+        "flask:src/flask/sansio/blueprints.py"
+      ]
+    },
+    {
+      "id": "flask-d8259eb1",
+      "task": "use Jinja name consistently",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/app.py",
+        "flask:src/flask/templating.py"
+      ]
+    },
+    {
+      "id": "flask-9822a035",
+      "task": "refactor stream_with_context for async views",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/helpers.py"
+      ]
+    }
+  ]
+}

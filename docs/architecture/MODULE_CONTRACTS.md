@@ -22,7 +22,7 @@ Rules for every contract:
 | `IndexStore` | Stable | `SqliteStore` | begin → write_entries* → complete \| abandon. Current snapshot switches atomically only after consistency checks; baseline includes interrupted work |
 | `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect. Never modifies repositories; credentials redacted |
 | `StoreProvider` | Stable (split outstanding) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
-| `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files, imports, endpoints and HTTP calls, BM25 content search over contentless file terms — always restricted to current snapshots |
+| `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files, imports, endpoints and HTTP calls, BM25 content search over contentless file terms, call sites, all symbols — always restricted to current snapshots |
 | `MemoryStore` | Stable | `SqliteStore` | Immutable versions; atomic approve/reject with base-version conflict detection and supersession; filtered FTS search; short-id (suffix) resolution; verification updates |
 | `ContextStore` | Stable | `SqliteStore` | Packets without snippets (refused otherwise), parent links, suffix short ids, feedback with events, recent-packet listing |
 | `AgentStore` | Stable | `SqliteStore` | Tasks and their repositories, one focused task per workspace, checkpoints (newest first), agent sessions keyed by client and external id, file changes aggregated per session/task/path; activity entries (insert, prune by age and count, list newest first or after an id) |

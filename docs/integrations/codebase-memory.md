@@ -3,7 +3,7 @@
 Barnhouse can use your own installation of
 [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT) as
 an additional, **read-only** knowledge backend. It is optional: without it
-Barnhouse uses its native TypeScript/JavaScript index. Barnhouse never bundles,
+Barnhouse uses its native TypeScript/JavaScript and Python index. Barnhouse never bundles,
 installs, updates or configures codebase-memory-mcp. Design: ADR 0008.
 
 The workspace map (`barnhouse map`) is built from the native index only;
