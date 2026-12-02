@@ -4,6 +4,9 @@ use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
 
+use barnhouse_application::edit_context::{
+    DeliveryRequest, EditContextService, LocalEditContextService, Moment,
+};
 use barnhouse_application::{
     AgentService, AppError, AppResult, LocalAgentService, NewTask, TaskChanges,
 };
@@ -23,6 +26,10 @@ use crate::output::Output;
 const MAX_EVENT_BYTES: usize = 1024 * 1024;
 /// Recovery briefs printed by the CLI.
 const CLI_BRIEF_CHARS: usize = 20_000;
+
+fn edit_context() -> LocalEditContextService<SqliteStoreProvider, GitCli> {
+    LocalEditContextService::new(SqliteStoreProvider, GitCli::new())
+}
 
 fn service() -> LocalAgentService<SqliteStoreProvider, GitCli> {
     LocalAgentService::new(SqliteStoreProvider, GitCli::new())
@@ -291,9 +298,15 @@ pub fn claude_code(
                     .ok()
                     .and_then(|d| WorkspaceLayout::discover(&d).ok()),
             };
+            // The prompt hook is only offered when the workspace enables it.
+            let prompt_context = ws
+                .as_ref()
+                .and_then(|l| barnhouse_config::load(&l.config_path()).ok())
+                .is_some_and(|c| c.context.unwrap_or_default().prompt_time);
             let settings = claude_code::settings(
                 &program.display().to_string(),
                 ws.as_ref().map(|l| l.root_str()),
+                prompt_context,
             );
             if out.is_json() {
                 out.success(&settings, String::new);
@@ -346,8 +359,11 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
     else {
         return Ok(()); // Oversized input (e.g. a huge Write): nothing to record.
     };
-    let (event, cwd) = match claude_code::translate(&bytes)? {
-        Translation::Event { event, cwd } => (event, cwd),
+    let translation = claude_code::translate(&bytes)?;
+    let cwd = match &translation {
+        Translation::Event { cwd, .. }
+        | Translation::BeforeEdit { cwd, .. }
+        | Translation::Prompt { cwd, .. } => cwd.clone(),
         Translation::Ignore(_) => return Ok(()),
     };
     // The configured workspace, else the one containing the session directory.
@@ -360,24 +376,71 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         None => WorkspaceLayout::discover(&start),
     }
     .map_err(|e| e.to_string())?;
-    let outcome = service()
-        .ingest(&layout, event)
-        .map_err(|e| e.to_string())?;
-    if let Some(report) = refresh_edited(&layout, &outcome)
-        && let Some(failed) = report
-            .repositories
-            .iter()
-            .find(|r| r.outcome == barnhouse_application::RefreshOutcome::Failed)
-    {
-        eprintln!(
-            "barnhouse hook: refresh {}: {}",
-            failed.repository_id,
-            failed.message.as_deref().unwrap_or_default()
-        );
+    let client = barnhouse_domain::agent::ClientInfo {
+        kind: claude_code::CLIENT_KIND.into(),
+        version: None,
+    };
+    let give = |session_id: String, moment: Moment, hook_event: &str| -> Result<(), String> {
+        let delivery = edit_context()
+            .deliver(
+                &layout,
+                DeliveryRequest {
+                    client: client.clone(),
+                    session_id,
+                    moment,
+                },
+                &barnhouse_shared::CancelToken::new(),
+            )
+            .map_err(|e| e.to_string())?;
+        if let Some(text) = delivery.text {
+            println!("{}", claude_code::context_output(hook_event, &text));
+        }
+        Ok(())
+    };
+    match translation {
+        Translation::BeforeEdit {
+            session_id, path, ..
+        } => give(session_id, Moment::BeforeEdit(vec![path]), "PreToolUse"),
+        Translation::Prompt { session_id, .. } => {
+            // Read the prompt only when prompt-time context is enabled.
+            let enabled = barnhouse_config::load(&layout.config_path())
+                .map(|c| c.context.unwrap_or_default().prompt_time)
+                .unwrap_or(false);
+            if !enabled {
+                return Ok(());
+            }
+            let prompt = claude_code::prompt_text(&bytes)?;
+            give(session_id, Moment::Prompt(prompt), "UserPromptSubmit")
+        }
+        Translation::Event { event, .. } => {
+            let session_id = event.session_id.clone();
+            let outcome = service()
+                .ingest(&layout, event)
+                .map_err(|e| e.to_string())?;
+            if let Some(report) = refresh_edited(&layout, &outcome)
+                && let Some(failed) = report
+                    .repositories
+                    .iter()
+                    .find(|r| r.outcome == barnhouse_application::RefreshOutcome::Failed)
+            {
+                eprintln!(
+                    "barnhouse hook: refresh {}: {}",
+                    failed.repository_id,
+                    failed.message.as_deref().unwrap_or_default()
+                );
+            }
+            if let Some(brief) = outcome.brief {
+                let context = render_recovery(&brief, claude_code::MAX_CONTEXT_CHARS);
+                println!("{}", claude_code::session_start_output(&context));
+            } else if outcome.event_type == "FILES_MODIFIED" && !outcome.recorded.is_empty() {
+                give(
+                    session_id,
+                    Moment::AfterEdit(outcome.recorded.clone()),
+                    "PostToolUse",
+                )?;
+            }
+            Ok(())
+        }
+        Translation::Ignore(_) => Ok(()),
     }
-    if let Some(brief) = outcome.brief {
-        let context = render_recovery(&brief, claude_code::MAX_CONTEXT_CHARS);
-        println!("{}", claude_code::session_start_output(&context));
-    }
-    Ok(())
 }

@@ -59,6 +59,51 @@ pub fn run(
             out.success(&packet, || render_markdown(&packet));
             Ok(Exit::Success)
         }
+        ContextCommand::File {
+            path,
+            no_dependents,
+        } => {
+            use barnhouse_application::edit_context::{
+                EditContextService, LocalEditContextService, render_after_edit, render_before_edit,
+            };
+            // Plain relative paths are relative to the current directory.
+            let target = if Path::new(path).is_absolute() || path.contains(':') {
+                path.clone()
+            } else {
+                std::env::current_dir()
+                    .map_err(|e| AppError::Internal(format!("no current directory: {e}")))?
+                    .join(path)
+                    .display()
+                    .to_string()
+            };
+            let ctx = LocalEditContextService::new(SqliteStoreProvider, GitCli::new())
+                .file_context(layout, &target, !no_dependents, &CancelToken::new())?;
+            out.success(&ctx, || {
+                let file = format!("{}:{}", ctx.repository_id, ctx.path);
+                let mut s = String::new();
+                if ctx.memories.is_empty() {
+                    let _ = writeln!(s, "No approved memories cite {file}.");
+                } else {
+                    let _ = writeln!(
+                        s,
+                        "{}",
+                        render_before_edit(&file, &ctx.memories, usize::MAX).0
+                    );
+                }
+                if !no_dependents {
+                    if ctx.dependents.is_empty() {
+                        let _ = writeln!(s, "Nothing in the index depends on {file}.");
+                    } else {
+                        let _ = writeln!(s, "{}", render_after_edit(&file, &ctx, usize::MAX));
+                    }
+                }
+                for w in &ctx.warnings {
+                    let _ = writeln!(s, "warning: {w}");
+                }
+                s
+            });
+            Ok(Exit::Success)
+        }
         ContextCommand::Explain { id } => {
             let ex = service().explain(layout, id)?;
             out.success(&ex, || {

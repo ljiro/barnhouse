@@ -347,3 +347,89 @@ fn edits_reported_by_hooks_are_searchable_immediately() {
     assert_eq!(r["outcome"], "refreshed");
     assert_eq!(r["refreshed"], json!(["src/orders.ts"]));
 }
+
+#[test]
+fn hooks_give_context_around_edits_once() {
+    let (_tmp, root) = workspace();
+    let repo = root.join("api");
+    fs::write(
+        repo.join("src/routes.ts"),
+        "import { users } from './users';\nexport const all = () => users;\n",
+    )
+    .unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "routes"]);
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    barnhouse(&root)
+        .args([
+            "memory",
+            "propose",
+            "-q",
+            "--type",
+            "technical_constraint",
+            "--title",
+            "users is read-only",
+            "--content",
+            "Never mutate users at runtime.",
+            "--source",
+            "api:src/users.ts",
+            "--approve",
+        ])
+        .assert()
+        .success();
+    let file = repo.join("src/users.ts");
+    let pre = json!({ "session_id": "s-ctx", "cwd": repo, "hook_event_name": "PreToolUse",
+        "tool_name": "Edit", "tool_input": { "file_path": file, "old_string": "1", "new_string": "2" } });
+    let (stdout, stderr, code) = hook(&root, &pre.to_string());
+    assert_eq!((stderr.as_str(), code), ("", 0));
+    let out: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PreToolUse");
+    let ctx = out["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    assert!(ctx.contains("users is read-only"), "{ctx}");
+    assert!(
+        out["hookSpecificOutput"]
+            .get("permissionDecision")
+            .is_none()
+    );
+    // Given once per session.
+    assert_eq!(hook(&root, &pre.to_string()).0, "");
+
+    fs::write(&file, "export const users = 2;\n").unwrap();
+    let post = json!({ "session_id": "s-ctx", "cwd": repo, "hook_event_name": "PostToolUse",
+        "tool_name": "Edit", "tool_input": { "file_path": file } });
+    let (stdout, _, code) = hook(&root, &post.to_string());
+    assert_eq!(code, 0);
+    let out: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+    let ctx = out["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    assert!(
+        ctx.contains("api:src/routes.ts:1 imports src/users.ts"),
+        "{ctx}"
+    );
+
+    // Prompt-time context is off unless configured: no output.
+    let prompt = json!({ "session_id": "s-ctx", "cwd": repo, "hook_event_name": "UserPromptSubmit",
+        "prompt": "change users" });
+    assert_eq!(hook(&root, &prompt.to_string()).0, "");
+
+    // The same facts without hooks, and both deliveries on the timeline.
+    let v = json_out(barnhouse(&root).args(["context", "file", "api:src/users.ts"]));
+    assert_eq!(v["memories"][0]["title"], "users is read-only");
+    assert_eq!(v["dependents"][0]["path"], "src/routes.ts");
+    let activity = json_out(barnhouse(&root).args(["activity", "--limit", "20"]));
+    let tools: Vec<&str> = activity
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "context_injected")
+        .filter_map(|e| e["tool"].as_str())
+        .collect();
+    assert!(
+        tools.contains(&"before edit") && tools.contains(&"after edit"),
+        "{tools:?}"
+    );
+}

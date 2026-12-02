@@ -200,6 +200,15 @@ pub enum ContextCommand {
         #[arg(long)]
         tokens: Option<u32>,
     },
+    /// Approved memories citing a file and what depends on it (importers,
+    /// callers of changed symbols, HTTP clients of its routes).
+    File {
+        /// Absolute path, path relative to the current directory, or `repo:path`.
+        path: String,
+        /// Memories only; skip the dependency lookup.
+        #[arg(long)]
+        no_dependents: bool,
+    },
     /// Record whether an item helped (useful, irrelevant) or what was missing (missing).
     Feedback {
         id: String,

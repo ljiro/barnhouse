@@ -196,6 +196,21 @@ pub struct ImpactArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct FileContextArgs {
+    /// The file: `repo:path` or an absolute path inside a registered repository.
+    pub path: String,
+    /// Also list what depends on the file (importers, callers of changed
+    /// symbols, HTTP clients of its routes). Default true.
+    #[serde(default = "default_true")]
+    pub dependents: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MemorySearchArgs {
     /// Words to match in title and content (stemmed); omit to list.
     #[serde(default)]

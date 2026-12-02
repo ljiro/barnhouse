@@ -10,6 +10,13 @@
 //! - `SessionEnd.reason`: `clear`, `resume`, `logout`, `prompt_input_exit`, `other`.
 //! - `PostToolUse`: `tool_name`, `tool_input` (`file_path` for Write/Edit/
 //!   MultiEdit, `notebook_path` for NotebookEdit).
+//! - `PreToolUse`: `tool_name`, `tool_input`, `tool_use_id`; context via
+//!   `hookSpecificOutput.additionalContext` (no `permissionDecision` is set,
+//!   so the permission flow is unchanged).
+//! - `UserPromptSubmit`: `prompt`; context via `additionalContext`.
+//! - `additionalContext` is capped at 10,000 characters per string (longer
+//!   text is moved to a file with a 2,000-character preview); checked
+//!   2026-12-02.
 //! - SessionStart output: `hookSpecificOutput.additionalContext`, capped by
 //!   Claude Code at 10,000 characters.
 //! - Hook failures are non-blocking; matching hooks run in parallel.
@@ -86,15 +93,70 @@ pub enum Translation {
         /// The session's working directory, for workspace discovery.
         cwd: Option<String>,
     },
+    /// A file tool is about to run (`PreToolUse`): context before the edit.
+    BeforeEdit {
+        session_id: String,
+        /// Absolute path of the file to be written.
+        path: String,
+        cwd: Option<String>,
+    },
+    /// A prompt was submitted. The prompt itself is not read here; use
+    /// [`prompt_text`] only when prompt-time context is enabled.
+    Prompt {
+        session_id: String,
+        cwd: Option<String>,
+    },
     /// Nothing to record (another event or tool).
     Ignore(String),
+}
+
+/// The submitted prompt of a `UserPromptSubmit` input. Call only when
+/// prompt-time context is enabled; the text must stay in memory.
+pub fn prompt_text(input: &[u8]) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct PromptInput {
+        prompt: String,
+    }
+    serde_json::from_slice::<PromptInput>(input)
+        .map(|p| p.prompt)
+        .map_err(|e| format!("invalid prompt input: {e}"))
 }
 
 /// Translate one hook input document.
 pub fn translate(input: &[u8]) -> Result<Translation, String> {
     let h: HookInput =
         serde_json::from_slice(input).map_err(|e| format!("invalid hook input: {e}"))?;
+    let absolute_in = |cwd: &Option<String>, raw: String| match cwd {
+        Some(c) if !Path::new(&raw).is_absolute() && Path::new(c).is_absolute() => {
+            Path::new(c).join(&raw).display().to_string()
+        }
+        _ => raw,
+    };
     let body = match h.hook_event_name.as_str() {
+        "UserPromptSubmit" => {
+            return Ok(Translation::Prompt {
+                session_id: h.session_id,
+                cwd: h.cwd,
+            });
+        }
+        "PreToolUse" => {
+            let tool = h.tool_name.unwrap_or_default();
+            if !FILE_TOOLS.contains(&tool.as_str()) {
+                return Ok(Translation::Ignore(format!("tool `{tool}` is not an edit")));
+            }
+            let Some(raw) = h
+                .tool_input
+                .and_then(|t| t.file_path.or(t.notebook_path))
+                .filter(|p| !p.is_empty())
+            else {
+                return Ok(Translation::Ignore("no file path in tool input".into()));
+            };
+            return Ok(Translation::BeforeEdit {
+                session_id: h.session_id,
+                path: absolute_in(&h.cwd, raw),
+                cwd: h.cwd,
+            });
+        }
         "SessionStart" => AgentEventBody::SessionStarted { source: h.source },
         "SessionEnd" => AgentEventBody::SessionEnded { reason: h.reason },
         "PostToolUse" => {
@@ -164,9 +226,16 @@ pub fn translate(input: &[u8]) -> Result<Translation, String> {
 
 /// SessionStart hook output adding `context` to the session.
 pub fn session_start_output(context: &str) -> String {
+    context_output("SessionStart", context)
+}
+
+/// Hook output adding `context` for Claude at `hook_event` (`SessionStart`,
+/// `PreToolUse`, `PostToolUse`, `UserPromptSubmit`). Never sets a permission
+/// decision or blocks.
+pub fn context_output(hook_event: &str, context: &str) -> String {
     json!({
         "hookSpecificOutput": {
-            "hookEventName": "SessionStart",
+            "hookEventName": hook_event,
             "additionalContext": context,
         }
     })
@@ -175,20 +244,24 @@ pub fn session_start_output(context: &str) -> String {
 
 /// Hook configuration for Claude Code settings (`~/.claude/settings.json`,
 /// `.claude/settings.json` or `.claude/settings.local.json`). Uses the exec
-/// form (`command` plus `args`): no shell is involved.
-pub fn settings(program: &str, workspace: Option<&str>) -> Value {
+/// form (`command` plus `args`): no shell is involved. `prompt_context` adds
+/// the `UserPromptSubmit` hook (which passes every prompt to Barnhouse).
+pub fn settings(program: &str, workspace: Option<&str>, prompt_context: bool) -> Value {
     let mut args = vec!["hooks", "claude-code", "run"];
     if let Some(w) = workspace {
         args.extend(["--workspace", w]);
     }
     let handler = |timeout: u32| json!({ "type": "command", "command": program, "args": args, "timeout": timeout });
-    json!({
-        "hooks": {
-            "SessionStart": [{ "hooks": [handler(15)] }],
-            "PostToolUse": [{ "matcher": tool_matcher(), "hooks": [handler(10)] }],
-            "SessionEnd": [{ "hooks": [handler(5)] }],
-        }
-    })
+    let mut hooks = json!({
+        "SessionStart": [{ "hooks": [handler(15)] }],
+        "PreToolUse": [{ "matcher": FILE_TOOLS.join("|"), "hooks": [handler(10)] }],
+        "PostToolUse": [{ "matcher": tool_matcher(), "hooks": [handler(10)] }],
+        "SessionEnd": [{ "hooks": [handler(5)] }],
+    });
+    if prompt_context {
+        hooks["UserPromptSubmit"] = json!([{ "hooks": [handler(10)] }]);
+    }
+    json!({ "hooks": hooks })
 }
 
 #[cfg(test)]
@@ -204,7 +277,7 @@ mod tests {
     fn event(t: Translation) -> AgentEvent {
         match t {
             Translation::Event { event, .. } => event,
-            Translation::Ignore(why) => panic!("ignored: {why}"),
+            other => panic!("not an event: {other:?}"),
         }
     }
 
@@ -327,7 +400,7 @@ mod tests {
     #[test]
     fn other_events_and_tools_are_ignored() {
         for v in [
-            json!({ "session_id": "a", "hook_event_name": "UserPromptSubmit", "prompt": "my password is hunter2" }),
+            json!({ "session_id": "a", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": { "command": "ls" } }),
             json!({ "session_id": "a", "hook_event_name": "PostToolUse", "tool_name": "WebFetch", "tool_input": { "url": "https://x" } }),
             json!({ "session_id": "a", "hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_input": {} }),
             json!({ "session_id": "a", "hook_event_name": "Stop", "stop_hook_active": false }),
@@ -339,11 +412,57 @@ mod tests {
     }
 
     #[test]
+    fn edits_and_prompts_request_context_without_reading_the_prompt() {
+        let t = tr(json!({
+            "session_id": "a", "cwd": "/w/api", "hook_event_name": "PreToolUse",
+            "tool_name": "Edit", "tool_use_id": "t1",
+            "tool_input": { "file_path": "src/a.ts", "old_string": "x", "new_string": "y" }
+        }));
+        assert_eq!(
+            t,
+            Translation::BeforeEdit {
+                session_id: "a".into(),
+                path: "/w/api/src/a.ts".into(),
+                cwd: Some("/w/api".into())
+            }
+        );
+        let input = json!({ "session_id": "a", "cwd": "/w", "hook_event_name": "UserPromptSubmit",
+                            "prompt": "my password is hunter2" });
+        let t = tr(input.clone());
+        assert_eq!(
+            t,
+            Translation::Prompt {
+                session_id: "a".into(),
+                cwd: Some("/w".into())
+            }
+        );
+        assert!(!format!("{t:?}").contains("hunter2"));
+        assert_eq!(
+            prompt_text(input.to_string().as_bytes()).unwrap(),
+            "my password is hunter2"
+        );
+    }
+
+    #[test]
     fn outputs() {
         let out: Value = serde_json::from_str(&session_start_output("# Task")).unwrap();
         assert_eq!(out["hookSpecificOutput"]["hookEventName"], "SessionStart");
         assert_eq!(out["hookSpecificOutput"]["additionalContext"], "# Task");
-        let s = settings("/usr/local/bin/barnhouse", Some("/w"));
+        let out: Value = serde_json::from_str(&context_output("PreToolUse", "x")).unwrap();
+        assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PreToolUse");
+        assert!(
+            out["hookSpecificOutput"]
+                .get("permissionDecision")
+                .is_none()
+        );
+        let s = settings("/usr/local/bin/barnhouse", Some("/w"), false);
+        assert_eq!(
+            s["hooks"]["PreToolUse"][0]["matcher"],
+            "Write|Edit|MultiEdit|NotebookEdit"
+        );
+        assert!(s["hooks"].get("UserPromptSubmit").is_none());
+        let with_prompt = settings("/usr/local/bin/barnhouse", Some("/w"), true);
+        assert!(with_prompt["hooks"]["UserPromptSubmit"].is_array());
         let start = &s["hooks"]["SessionStart"][0]["hooks"][0];
         assert_eq!(start["command"], "/usr/local/bin/barnhouse");
         assert_eq!(

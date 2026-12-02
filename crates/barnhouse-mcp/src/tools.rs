@@ -163,6 +163,13 @@ pub static TOOLS: &[ToolDef] = &[
         "What depends on the given files or symbols, transitively, up to a depth."
     ),
     tool!(
+        "barnhouse_file_context",
+        "Context for a file",
+        Read,
+        FileContextArgs,
+        "Before editing a file: approved memories (decisions, constraints, known bugs) citing it or its symbols. After editing: what depends on it — importers, callers of symbols whose definition changed since the previous index, and HTTP clients of routes it defines in other repositories."
+    ),
+    tool!(
         "barnhouse_memory_search",
         "Search engineering memory",
         Read,
@@ -337,6 +344,7 @@ pub struct Tools<P, G> {
     context: LocalContextService<P, G>,
     agent: LocalAgentService<P, G>,
     activity: LocalActivityService<P>,
+    edit_context: barnhouse_application::edit_context::LocalEditContextService<P, G>,
 }
 
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, Output> {
@@ -406,6 +414,10 @@ where
             memory: LocalMemoryService::new(stores.clone()),
             context: LocalContextService::new(stores.clone(), git.clone()),
             activity: LocalActivityService::new(stores.clone()),
+            edit_context: barnhouse_application::edit_context::LocalEditContextService::new(
+                stores.clone(),
+                git.clone(),
+            ),
             agent: LocalAgentService::new(stores, git),
         }
     }
@@ -517,6 +529,13 @@ where
                 let a: ImpactArgs = parse(a)?;
                 self.knowledge
                     .impact(l, &a.targets, a.depth, a.limit, cancel)
+                    .map(|v| Output::data(&v))
+            }
+            "barnhouse_file_context" => {
+                use barnhouse_application::edit_context::EditContextService;
+                let a: FileContextArgs = parse(a)?;
+                self.edit_context
+                    .file_context(l, &a.path, a.dependents, cancel)
                     .map(|v| Output::data(&v))
             }
             "barnhouse_memory_search" => {
