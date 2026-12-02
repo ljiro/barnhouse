@@ -196,7 +196,7 @@ fn in_list(column: &str, values: Vec<String>, sql: &mut String, params: &mut Vec
 
 impl MemoryStore for SqliteStore {
     fn insert_memory(&self, r: &MemoryRecord, event: &Event) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let workspace = event.workspace_id.as_str();
         let (repository, package_path, scope_ref) = match &r.scope {
             MemoryScope::Workspace => (None, None, None),
@@ -321,7 +321,7 @@ impl MemoryStore for SqliteStore {
         d: &MemoryDecisionRecord,
         event: &Event,
     ) -> Result<MemoryRecord, StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let target = get_in(&tx, id)?.ok_or_else(|| StoreError::NotFound {
             path: format!("memory {id}"),
         })?;

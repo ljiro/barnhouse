@@ -140,7 +140,7 @@ fn fk_not_found(what: String) -> impl Fn(rusqlite::Error) -> StoreError {
 
 impl AgentStore for SqliteStore {
     fn insert_task(&self, t: &Task, event: &Event) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         tx.execute(
             &format!("INSERT INTO tasks ({TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"),
             params![
@@ -164,7 +164,7 @@ impl AgentStore for SqliteStore {
     }
 
     fn update_task(&self, t: &Task, event: &Event) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let n = tx
             .execute(
                 "UPDATE tasks SET title = ?2, description = ?3, status = ?4, outcome = ?5,
@@ -287,7 +287,7 @@ impl AgentStore for SqliteStore {
     }
 
     fn insert_checkpoint(&self, c: &Checkpoint, event: &Event) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         tx.execute(
             "INSERT INTO checkpoints (id, task_id, session_id, summary, next_steps_json,
                  repositories_json, created_by_kind, created_by_id, created_at)
@@ -373,7 +373,7 @@ impl AgentStore for SqliteStore {
     }
 
     fn save_session(&self, s: &AgentSession, event: Option<&Event>) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         tx.execute(
             &format!(
                 "INSERT INTO agent_sessions ({SESSION_COLUMNS})
@@ -442,7 +442,7 @@ impl AgentStore for SqliteStore {
     }
 
     fn insert_activity(&self, entries: &[NewActivity]) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         for e in entries {
             tx.execute(
                 "INSERT INTO activity (workspace_id, occurred_at, source, kind, actor, session_id,
@@ -551,7 +551,7 @@ impl AgentStore for SqliteStore {
     }
 
     fn record_file_changes(&self, changes: &[FileChange]) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         for c in changes {
             // `task_id` may be NULL, which UNIQUE treats as distinct: match
             // existing rows explicitly.

@@ -39,6 +39,16 @@ pub struct SqliteStore {
 }
 
 impl SqliteStore {
+    /// Begin a write transaction. `IMMEDIATE` takes the write lock up front,
+    /// so concurrent writers wait under `busy_timeout`; a deferred one that
+    /// reads first fails at once in WAL mode (`SQLITE_BUSY_SNAPSHOT`) when
+    /// another process committed in between. `new_unchecked` keeps `&self`;
+    /// the connection is not shared across threads (SqliteStore is !Sync).
+    pub(crate) fn write_tx(&self) -> Result<rusqlite::Transaction<'_>, StoreError> {
+        rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)
+            .map_err(backend)
+    }
+
     /// Open a database.
     ///
     /// * `CreateIfMissing` / `ExistingOnly`: read-write; pending migrations are applied.
@@ -251,9 +261,7 @@ impl WorkspaceStore for SqliteStore {
         let payload = serde_json::to_string(&event.payload)
             .map_err(|e| StoreError::Backend(e.to_string()))?;
 
-        // `unchecked_transaction` lets us keep `&self`; the connection is not
-        // shared across threads (SqliteStore is !Sync).
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let inserted = tx.execute(
             "INSERT INTO workspaces (id, name, root_path, config_json, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -396,7 +404,7 @@ impl RepositoryStore for SqliteStore {
         event: Option<&Event>,
     ) -> Result<(), StoreError> {
         let path = utf8_path(&repository.path)?;
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         // `created_at` is preserved on update.
         let result = tx
             .prepare_cached(

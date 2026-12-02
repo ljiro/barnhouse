@@ -25,7 +25,7 @@ impl ContextStore for SqliteStore {
                 "refusing to persist source snippets; strip them first".into(),
             ));
         }
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         tx.execute(
             "INSERT INTO context_packets (id, workspace_id, parent_id, task_ref, session_ref,
                  request_json, packet_json, item_count, estimated_tokens, token_budget, created_at)
@@ -85,7 +85,7 @@ impl ContextStore for SqliteStore {
     }
 
     fn add_feedback(&self, f: &ContextFeedback, event: &Event) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         tx.execute(
             "INSERT INTO context_feedback (packet_id, item_key, rating, note, actor_kind, actor_id,
                  created_at)

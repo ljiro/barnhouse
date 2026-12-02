@@ -392,7 +392,7 @@ fn prune_history(
 
 impl IndexStore for SqliteStore {
     fn begin_snapshot(&self, s: &NewSnapshot) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let repo = s.repository_id.as_str();
         tx.execute(
             "UPDATE index_snapshots SET status = 'interrupted', completed_at = ?2,
@@ -465,7 +465,7 @@ impl IndexStore for SqliteStore {
         repository: &RepositoryId,
         paths: &[String],
     ) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let now = Timestamp::now().to_rfc3339();
         for path in paths {
             tx.prepare_cached(
@@ -500,7 +500,7 @@ impl IndexStore for SqliteStore {
     }
 
     fn dequeue_refresh(&self, ids: &[i64]) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         for id in ids {
             tx.prepare_cached("DELETE FROM index_refresh_queue WHERE id = ?1")
                 .map_err(backend)?
@@ -559,7 +559,7 @@ impl IndexStore for SqliteStore {
     }
 
     fn write_entries(&self, s: &NewSnapshot, entries: &[SnapshotEntry]) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let now = Timestamp::now().to_rfc3339();
         let snapshot_id = s.id.to_string();
         for entry in entries {
@@ -593,7 +593,7 @@ impl IndexStore for SqliteStore {
         s: &NewSnapshot,
         counters: &IndexCounters,
     ) -> Result<SnapshotSummary, StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let snapshot_id = s.id.to_string();
         let repo = s.repository_id.as_str();
 
@@ -693,7 +693,7 @@ impl IndexStore for SqliteStore {
         error: Option<&str>,
         counters: &IndexCounters,
     ) -> Result<(), StoreError> {
-        let tx = self.conn.unchecked_transaction().map_err(backend)?;
+        let tx = self.write_tx()?;
         let now = Timestamp::now().to_rfc3339();
         tx.execute(
             "UPDATE index_snapshots SET status = ?2, completed_at = ?3, error = ?4
