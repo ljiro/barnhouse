@@ -100,7 +100,14 @@ Warnings appear in `barnhouse workspace status`, `barnhouse config show`
 come with an explicit `barnhouse config migrate` command that rewrites the file
 only on request, keeping a `.bak` copy.
 
-## 3. Documentation
+## 3. Memory files (`.barnhouse-context/memories/`)
+
+Format defined by [ADR 0017](../decisions/0017-shareable-memory.md): TOML
+front matter (unknown keys rejected) and Markdown. Future fields are added as
+optional keys; older Barnhouse versions reject files that use them rather
+than drop them. No database migration was needed.
+
+## 4. Documentation
 
 `docs/milestones.md` (original M1–M12 roadmap) is replaced by
 [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md). The original

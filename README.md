@@ -14,7 +14,7 @@ your source code.
 > **Status: early development.** Workspace and repository management, native
 > incremental indexing of TypeScript/JavaScript and Python, cross-repository symbol and
 > file search, import and call tracing and impact, versioned engineering memory with
-> provenance and approval, bounded task-context compilation with a retrieval
+> provenance and approval (shareable as reviewed Markdown files), bounded task-context compilation with a retrieval
 > evaluation harness, diagnostics, and database backup/restore work today.
 > An optional, read-only adapter can use your own
 > [codebase-memory-mcp](docs/integrations/codebase-memory.md) installation for
@@ -59,6 +59,7 @@ barnhouse impact backend#UserRecord
 barnhouse memory propose --type architecture_decision --title "Auth owns tokens" \
   --content "Only auth-service issues tokens." --source auth-service:src/tokens.ts --approve
 barnhouse memory search tokens
+barnhouse memory export        # share approved memories as Markdown
 barnhouse context compile "Add pagination to the users API" --budget 4000
 barnhouse backends
 barnhouse map                  # how repositories depend on each other

@@ -193,7 +193,13 @@ the prompt, which Barnhouse has never done).
 
 ## Track: Team
 
-### Phase 15 — Shareable memory
+### Phase 15 — Shareable memory (done)
+
+Design: [ADR 0017](../decisions/0017-shareable-memory.md). Decision taken:
+both — `.barnhouse-context/memories/` by default, any directory with `--dir`,
+written only by the explicit export command. Round-trip, identity across
+workspaces, conflict, duplicate, secret and symlink cases are covered by
+tests.
 
 Goal: approved knowledge travels with the code and is reviewed like code.
 

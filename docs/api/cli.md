@@ -37,6 +37,8 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse memory show <ID>` | Content, sources, decision and version history |
 | `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search; approved memories by default |
 | `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
+| `barnhouse memory export [--dir DIR] [--check] [--prune]` | Write approved memories as Markdown files (default `.barnhouse-context/memories`); never overwrites files with changes not imported; `--check` exits 14 when out of date |
+| `barnhouse memory import [--dir DIR] [--dry-run]` | Read memory files as proposals (never approved); recognises unchanged, pending, outdated and duplicate memories; exits 2 if a file is invalid |
 | `barnhouse context compile <TASK>... [--repo R]... [--budget N] [--seed T]... [--no-memories] [--no-code] [--no-dependencies] [--task-ref ID] [--session ID] [--role R]` | Compile a bounded context packet: Markdown for agents, `--json` for the full packet with scores, reasons, provenance and exclusions |
 | `barnhouse context explain <PACKET>` | Score breakdown, reasons, exclusions and feedback of a stored packet |
 | `barnhouse context expand <PACKET> [--tokens N]` | Recompile with more budget (default: double), linked to the original; lists added items |
@@ -134,6 +136,16 @@ and after each edit, once per session ([ADR 0016](../decisions/0016-edit-time-co
 `[context] edit_time = false` turns that off, `prompt_time = true` adds
 prompt-matched context (the prompt is never stored).
 
+## Sharing memory
+
+`barnhouse memory export` writes one `<lineage-id>.md` per approved memory:
+TOML front matter between `+++` lines, then `# <title>` and the content
+([ADR 0017](../decisions/0017-shareable-memory.md)). Commit the directory and
+review changes like code. `barnhouse memory import` turns files into
+proposals; approve them with `barnhouse memory approve`. Export leaves alone
+any file holding changes this workspace has not imported, or an open
+proposal.
+
 ## Keeping the index current
 
 With `indexing.auto_refresh = true` (the default):
@@ -180,4 +192,5 @@ after Ctrl-C. A skipped repository (missing, not Git) does not fail the run.
 | 11 | Busy: another Barnhouse process holds a required lock |
 | 12 | Indexing finished but at least one repository failed |
 | 13 | A knowledge backend failed or is unavailable |
+| 14 | `memory export --check`: the directory differs from the approved memories |
 | 130 | Cancelled with Ctrl-C |

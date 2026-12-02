@@ -81,6 +81,17 @@ barnhouse memory search --status proposed   # proposals waiting for you
 barnhouse memory approve <id>
 ```
 
+To share approved memories with your team, export them as Markdown and commit
+the directory (`.barnhouse-context/memories/` by default, or `--dir` for a
+directory inside a repository). Teammates import the files as proposals and
+approve them:
+
+```sh
+barnhouse memory export            # or: --dir ../shared/memories
+barnhouse memory import            # files become proposals, never approved
+barnhouse memory export --check    # exits 14 if the files are out of date
+```
+
 ## 6. Get context for a task
 
 ```sh
