@@ -39,8 +39,9 @@ pub use knowledge::{
     NodeTarget, SearchRequest, SearchTarget, TraceReport, parse_target,
 };
 pub use memory::{
+    ExportOptions, ExportReport, ImportItem, ImportOptions, ImportOutcome, ImportReport,
     LocalMemoryService, MemoryChanges, MemoryDetail, MemoryList, MemoryOutcome, MemoryService,
-    StaleMemory, VerificationReport, build_scope, parse_source,
+    MemoryShareService, StaleMemory, VerificationReport, build_scope, parse_source,
 };
 pub use repository::{
     LocalRepositoryService, RegisterRepository, RegisteredRepository, RepositoryService,

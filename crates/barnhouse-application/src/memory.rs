@@ -847,6 +847,10 @@ pub fn build_scope(
     })
 }
 
+#[path = "memory_share.rs"]
+mod share;
+pub use share::*;
+
 #[cfg(test)]
 #[path = "memory_tests.rs"]
 mod tests;

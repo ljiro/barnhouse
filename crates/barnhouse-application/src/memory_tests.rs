@@ -34,13 +34,13 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
-struct Fx {
+pub(super) struct Fx {
     _tmp: tempfile::TempDir,
-    root: PathBuf,
-    layout: WorkspaceLayout,
+    pub(super) root: PathBuf,
+    pub(super) layout: WorkspaceLayout,
 }
 
-fn reindex(f: &Fx) {
+pub(super) fn reindex(f: &Fx) {
     LocalIndexService::new(SqliteStoreProvider, GitCli::new())
         .index(
             &f.layout,
@@ -51,7 +51,7 @@ fn reindex(f: &Fx) {
         .unwrap();
 }
 
-fn fixture() -> Fx {
+pub(super) fn fixture() -> Fx {
     let tmp = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
     fs::create_dir_all(&root).unwrap();
@@ -92,7 +92,7 @@ fn fixture() -> Fx {
     f
 }
 
-fn svc() -> LocalMemoryService<SqliteStoreProvider> {
+pub(super) fn svc() -> LocalMemoryService<SqliteStoreProvider> {
     LocalMemoryService::new(SqliteStoreProvider)
 }
 
@@ -104,7 +104,7 @@ fn agent() -> Actor {
     }
 }
 
-fn human() -> Actor {
+pub(super) fn human() -> Actor {
     Actor::human("lead")
 }
 
