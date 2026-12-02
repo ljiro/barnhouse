@@ -425,6 +425,18 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 fixture.display()
             );
         }
+        // Call sites (schema v10+), including Python.
+        if from >= 10 {
+            let calls =
+                barnhouse_domain::ports::SearchStore::current_calls(&store, &backend).unwrap();
+            assert!(
+                calls.iter().any(|c| c.path == "report.py"
+                    && c.callee == "add"
+                    && c.caller.as_deref() == Some("total")),
+                "{}: {calls:?}",
+                fixture.display()
+            );
+        }
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,

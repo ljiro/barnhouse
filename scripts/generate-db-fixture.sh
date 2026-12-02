@@ -28,6 +28,9 @@ mkrepo backend "import { User } from '@fixture/shared';
 export class UserService { find(id: string): User | undefined { return undefined; } }
 app.get('/api/users/:id', (req, res) => res.json({}));"
 mkrepo shared "export interface User { id: string; name: string }"
+# A Python module with a call (schema v10+ stores call sites).
+printf 'def total(xs):\n    return add(xs)\n\n\ndef add(xs):\n    return xs\n' > "$work/ws/backend/report.py"
+g "$work/ws/backend" add -A && g "$work/ws/backend" commit -q -m "add report"
 (cd "$work/ws" && "$bin" repo add backend -q && "$bin" repo add shared -q && "$bin" index -q)
 # Engineering memory (schema v5+): an approved observed memory and a proposal.
 if "$bin" memory --help >/dev/null 2>&1; then
