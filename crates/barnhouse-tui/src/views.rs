@@ -173,6 +173,19 @@ pub fn overview(
                     },
                     dim(counts),
                 ]));
+                // Why the index is not fresh, and what is waiting.
+                if let Some(s) = st {
+                    let mut notes = Vec::new();
+                    if let Some(n) = s.changed_files.filter(|n| *n > 0) {
+                        notes.push(format!("{n} changed since indexing"));
+                    }
+                    if s.queued > 0 {
+                        notes.push(format!("{} queued for refresh", s.queued));
+                    }
+                    if !notes.is_empty() {
+                        out.push(Line::from(accent(format!("      {}", notes.join(", ")))));
+                    }
+                }
                 if let Some(p) = &r.problem {
                     out.push(Line::from(bad(format!("      ! {p}"))));
                 }

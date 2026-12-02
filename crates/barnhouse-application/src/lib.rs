@@ -31,7 +31,7 @@ pub use eval::{
 pub use index::{
     Freshness, FreshnessState, IndexOutcome, IndexReport, IndexRequest, IndexService,
     LocalIndexService, RefreshOutcome, RefreshReport, RefreshRequest, RepositoryIndexResult,
-    RepositoryIndexStatus, RepositoryRefresh,
+    RepositoryIndexStatus, RepositoryRefresh, RepositorySync, SyncOutcome,
 };
 pub use knowledge::{
     BackendStatus, BoundRepository, EvidencePage, KnowledgeService, LocalKnowledgeService,

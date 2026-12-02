@@ -49,6 +49,17 @@ pub enum Command {
     Repo(RepoCommand),
     /// Index repositories (incremental). `barnhouse index status` shows index state.
     Index(IndexArgs),
+    /// Keep the index current in the foreground: every interval, compare
+    /// indexed files with the working tree and re-index what changed
+    /// (polling, not file-system events). Stop with Ctrl-C.
+    Watch {
+        /// Repository IDs. Defaults to all registered repositories.
+        #[arg(value_name = "REPO")]
+        repos: Vec<String>,
+        /// Milliseconds between checks (minimum 200).
+        #[arg(long, default_value_t = 1000, value_name = "MS")]
+        interval_ms: u64,
+    },
     /// Search symbols (default) or file paths across repositories.
     Search(SearchArgs),
     /// Look up a symbol by exact qualified name.

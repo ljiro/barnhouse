@@ -100,7 +100,7 @@
         },
         "watch_files": {
           "default": false,
-          "description": "File watching (daemon). **Not implemented yet**; `true` produces a warning.",
+          "description": "Background file-watching daemon. **Not implemented**; `true` produces a\nwarning. Use `barnhouse watch` (foreground) or `auto_refresh`.",
           "type": "boolean"
         }
       },

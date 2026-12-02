@@ -285,7 +285,7 @@ impl Config {
         if self.indexing.watch_files {
             out.push(Diagnostic::new(
                 "indexing.watch_files",
-                "not implemented yet: indexing runs on demand (`barnhouse index`); setting ignored",
+                "no background daemon: use `barnhouse watch` (foreground) or `indexing.auto_refresh`; setting ignored",
             ));
         }
         if !self.indexing.incremental {

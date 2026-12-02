@@ -83,6 +83,12 @@ pub struct RepositoryIndexStatus {
     pub coverage: Vec<LanguageCoverage>,
     pub freshness: Freshness,
     pub parser_version: &'static str,
+    /// Indexed files that differ from the working tree, plus new files not
+    /// yet indexed (`None` when not checked).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_files: Option<u64>,
+    /// Paths reported changed and waiting to be re-indexed.
+    pub queued: u64,
 }
 
 /// Re-index reported paths without walking repositories.
@@ -535,8 +541,38 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
                 Some(c) => store.coverage(&c.id)?,
                 None => Vec::new(),
             };
-            let live = self.git.inspect(&resolve_entry_path(layout, entry));
-            let freshness = freshness(current.as_ref(), live.as_ref().ok());
+            let root = resolve_entry_path(layout, entry);
+            let live = self.git.inspect(&root);
+            let mut freshness = freshness(current.as_ref(), live.as_ref().ok());
+            // At the indexed HEAD, compare files with the working tree
+            // (read-only) instead of assuming uncommitted changes differ.
+            let mut changed_files = None;
+            if let (Some(c), Ok(g)) = (&current, &live)
+                && matches!(
+                    freshness.state,
+                    FreshnessState::Fresh | FreshnessState::Dirty
+                )
+            {
+                let versions = store.current_versions(&id)?;
+                if versions.len() <= SYNC_MAX_CHECKED {
+                    let opts = options(&cfg, false);
+                    let (changed, complete) =
+                        detect_changes(&self.git, &root, &versions, g, &opts, &CancelToken::new());
+                    changed_files = Some(changed.len() as u64);
+                    if !changed.is_empty() {
+                        freshness.state = FreshnessState::Dirty;
+                        freshness.detail = format!(
+                            "{} file(s) changed since indexing; queries and `barnhouse index refresh` pick them up",
+                            changed.len()
+                        );
+                    } else if complete && (c.dirty || !g.changes.is_clean()) {
+                        freshness.state = FreshnessState::Fresh;
+                        freshness.detail =
+                            "indexed with uncommitted changes; matches the working tree".into();
+                    }
+                }
+            }
+            let queued = store.queued_refresh(&id, u32::MAX)?.len() as u64;
             out.push(RepositoryIndexStatus {
                 repository_id: entry.id.clone(),
                 current,
@@ -544,6 +580,8 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
                 coverage,
                 freshness,
                 parser_version: PARSER_VERSION,
+                changed_files,
+                queued,
             });
         }
         Ok(out)
@@ -733,40 +771,11 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> 
             return Ok(());
         }
         result.checked = versions.len() as u64;
-        let mut changed: Vec<String> = versions
-            .iter()
-            .filter(|v| !matches_disk(&root, v))
-            .map(|v| v.path.clone())
-            .collect();
-        let mut complete = true;
-        if live.changes.untracked > 0 {
-            let untracked = self
-                .git
-                .untracked_paths(&root, SYNC_MAX_UNTRACKED)
-                .unwrap_or_default();
-            if untracked.len() > SYNC_MAX_UNTRACKED {
-                complete = false;
-                result.message = Some(format!(
-                    "more than {SYNC_MAX_UNTRACKED} untracked files; new files are indexed by `barnhouse index`"
-                ));
-            } else {
-                let known: std::collections::HashSet<&str> =
-                    versions.iter().map(|v| v.path.as_str()).collect();
-                let new: Vec<String> = untracked
-                    .into_iter()
-                    .filter(|p| !known.contains(p.as_str()))
-                    .filter(|p| barnhouse_indexer::is_valid_relative_path(p))
-                    .collect();
-                if !new.is_empty() {
-                    // Only files a full run would index (ignore rules,
-                    // secrets, symlinks) count as missing from the index.
-                    let only = barnhouse_indexer::DiscoveryOptions {
-                        ignore_names: opts.ignore_names.clone(),
-                        only: Some(new),
-                    };
-                    barnhouse_indexer::discover(&root, &only, cancel, |c| changed.push(c.path));
-                }
-            }
+        let (changed, complete) = detect_changes(&self.git, &root, &versions, &live, opts, cancel);
+        if !complete {
+            result.message = Some(format!(
+                "more than {SYNC_MAX_UNTRACKED} untracked files; new files are indexed by `barnhouse index`"
+            ));
         }
         result.changed = changed.len() as u64;
         if changed.is_empty() {
@@ -808,6 +817,49 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> 
         }
         Ok(())
     }
+}
+
+/// Indexed files whose size or modification time changed (or that are gone)
+/// and new untracked files a full run would index. `false` when the
+/// untracked list was too long to check.
+fn detect_changes<G: GitInspector + ?Sized>(
+    git: &G,
+    root: &std::path::Path,
+    versions: &[barnhouse_domain::BaselineFile],
+    live: &barnhouse_domain::GitSnapshot,
+    opts: &IndexOptions,
+    cancel: &CancelToken,
+) -> (Vec<String>, bool) {
+    let mut changed: Vec<String> = versions
+        .iter()
+        .filter(|v| !matches_disk(root, v))
+        .map(|v| v.path.clone())
+        .collect();
+    if live.changes.untracked == 0 {
+        return (changed, true);
+    }
+    let untracked = git
+        .untracked_paths(root, SYNC_MAX_UNTRACKED)
+        .unwrap_or_default();
+    if untracked.len() > SYNC_MAX_UNTRACKED {
+        return (changed, false);
+    }
+    let known: std::collections::HashSet<&str> = versions.iter().map(|v| v.path.as_str()).collect();
+    let new: Vec<String> = untracked
+        .into_iter()
+        .filter(|p| !known.contains(p.as_str()))
+        .filter(|p| barnhouse_indexer::is_valid_relative_path(p))
+        .collect();
+    if !new.is_empty() {
+        // Only files a full run would index (ignore rules, secrets,
+        // symlinks) count as missing from the index.
+        let only = barnhouse_indexer::DiscoveryOptions {
+            ignore_names: opts.ignore_names.clone(),
+            only: Some(new),
+        };
+        barnhouse_indexer::discover(root, &only, cancel, |c| changed.push(c.path));
+    }
+    (changed, true)
 }
 
 /// Whether an indexed file version still matches the file on disk by size and

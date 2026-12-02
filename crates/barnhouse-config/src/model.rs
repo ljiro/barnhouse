@@ -73,7 +73,8 @@ impl Default for StorageConfig {
 pub struct IndexingConfig {
     /// Indexing is always incremental; `false` is not supported (use `barnhouse index --full`).
     pub incremental: bool,
-    /// File watching (daemon). **Not implemented yet**; `true` produces a warning.
+    /// Background file-watching daemon. **Not implemented**; `true` produces a
+    /// warning. Use `barnhouse watch` (foreground) or `auto_refresh`.
     pub watch_files: bool,
     /// Upper bound on concurrent parser workers (1–64).
     pub max_parallel_parsers: u32,

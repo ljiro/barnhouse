@@ -373,7 +373,7 @@ fn refresh_reindexes_reported_paths_and_empties_the_queue() {
 fn refresh_defers_to_the_lock_holder_and_keeps_the_queue() {
     let f = fixture(&["api"]);
     run(&f, &[]);
-    let lock = f.layout.lock_index("api").unwrap();
+    let lock = hold_lock(&f, "api");
     let report = refresh(&f, &["api:src/index.ts".into()]);
     assert_eq!(report.repositories[0].outcome, RefreshOutcome::Deferred);
     assert_eq!(report.repositories[0].queued, 1);
@@ -485,4 +485,41 @@ fn sync_walks_after_head_moved_and_skips_unindexed_repositories() {
     assert_eq!(symbol_names(&f, "api", "src/next.ts"), vec!["next"]);
     assert_eq!(results[1].outcome, SyncOutcome::Skipped);
     assert!(!results[1].verified);
+}
+
+#[test]
+fn status_compares_the_index_with_the_working_tree() {
+    let f = fixture(&["api"]);
+    run(&f, &[]);
+    fs::write(
+        f.root.join("api/src/index.ts"),
+        "export function edited() {}\n",
+    )
+    .unwrap();
+    let st = status(&f, "api");
+    assert_eq!(st.freshness.state, FreshnessState::Dirty);
+    assert_eq!(st.changed_files, Some(1));
+    assert!(st.freshness.detail.contains("1 file(s) changed"));
+    let lock = hold_lock(&f, "api");
+    refresh(&f, &["api:src/index.ts".into()]);
+    assert_eq!(status(&f, "api").queued, 1);
+    drop(lock);
+    refresh(&f, &[]);
+    let st = status(&f, "api");
+    assert_eq!((st.queued, st.changed_files), (0, Some(0)));
+    assert_eq!(st.freshness.state, FreshnessState::Fresh);
+    assert!(st.freshness.detail.contains("matches the working tree"));
+}
+
+/// Take a repository's index lock. Retries briefly: a `git` child forked by a
+/// parallel test can hold a copy of a just-released lock until it execs.
+fn hold_lock(f: &Fx, repo: &str) -> barnhouse_workspace::IndexLock {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match f.layout.lock_index(repo) {
+            Ok(lock) => return lock,
+            Err(e) if std::time::Instant::now() > deadline => panic!("{e}"),
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
 }

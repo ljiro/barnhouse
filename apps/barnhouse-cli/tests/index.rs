@@ -394,3 +394,51 @@ fn refresh_reindexes_given_files_only() {
         .success()
         .stdout(predicate::str::contains("Nothing to refresh."));
 }
+
+#[test]
+fn watch_reindexes_changes_until_stopped() {
+    use std::io::{BufRead, BufReader};
+    let (_tmp, root) = workspace();
+    repo(
+        &root,
+        "api",
+        &[("src/a.ts", "export function alpha() {}\n")],
+    );
+    barnhouse(&root)
+        .args(["repo", "add", "api", "-q"])
+        .assert()
+        .success();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    let mut child = StdCommand::new(bin())
+        .current_dir(&root)
+        .env_remove("BARNHOUSE_WORKSPACE")
+        .args(["watch", "--interval-ms", "200"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let _ = tx.send(line);
+        }
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    fs::write(root.join("api/src/b.ts"), "export function beta() {}\n").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut seen = None;
+    while Instant::now() < deadline {
+        if let Ok(line) = rx.recv_timeout(Duration::from_millis(100))
+            && line.contains("api: 1 changed file(s) re-indexed")
+        {
+            seen = Some(line);
+            break;
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(seen.is_some(), "watch did not report the change");
+    let v = json(barnhouse(&root).args(["search", "beta"]), 0);
+    assert_eq!(v["data"]["items"][0]["path"], "src/b.ts");
+}

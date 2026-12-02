@@ -92,8 +92,13 @@ fn index_status_text(statuses: &[barnhouse_application::RepositoryIndexStatus]) 
                 let _ = writeln!(s, "{:<20} {:<13} -", st.repository_id, state);
             }
         }
-        if f.state != barnhouse_application::FreshnessState::Fresh {
+        if f.state != barnhouse_application::FreshnessState::Fresh
+            || f.detail.contains("uncommitted")
+        {
             let _ = writeln!(s, "    {}", f.detail);
+        }
+        if st.queued > 0 {
+            let _ = writeln!(s, "    {} path(s) queued for refresh", st.queued);
         }
         if let Some(l) = &st.latest_run {
             let _ = writeln!(
@@ -600,6 +605,69 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                     view.path.display()
                 )
             });
+            Ok(Exit::Success)
+        }
+
+        Command::Watch { repos, interval_ms } => {
+            let layout = locate(cli)?;
+            let cancel = cancel_on_ctrl_c();
+            let interval = std::time::Duration::from_millis((*interval_ms).max(200));
+            if !cli.global.quiet && !cli.global.json {
+                eprintln!(
+                    "watching {} (every {}ms; Ctrl-C to stop)",
+                    if repos.is_empty() {
+                        "all repositories".to_owned()
+                    } else {
+                        repos.join(", ")
+                    },
+                    interval.as_millis()
+                );
+            }
+            let mut last_problem: Option<String> = None;
+            while !cancel.is_cancelled() {
+                let results =
+                    indexer().sync(&layout, repos, std::time::Duration::from_secs(30), &cancel)?;
+                for r in &results {
+                    use barnhouse_application::SyncOutcome as O;
+                    let line = match r.outcome {
+                        O::Current => None,
+                        O::Refreshed | O::FullIndex => Some(format!(
+                            "{} {}: {} changed file(s) re-indexed in {}ms",
+                            barnhouse_shared::Timestamp::now().to_rfc3339(),
+                            r.repository_id,
+                            r.changed,
+                            r.duration_ms
+                        )),
+                        _ => {
+                            let problem = format!(
+                                "{}: {}",
+                                r.repository_id,
+                                r.message.as_deref().unwrap_or("not refreshed")
+                            );
+                            // Report a persisting problem once.
+                            (last_problem.as_deref() != Some(problem.as_str())).then(|| {
+                                last_problem = Some(problem.clone());
+                                problem
+                            })
+                        }
+                    };
+                    if let Some(line) = line {
+                        if cli.global.json {
+                            out.raw(&format!(
+                                "{}\n",
+                                serde_json::to_string(r)
+                                    .map_err(|e| AppError::Internal(e.to_string()))?
+                            ));
+                        } else if !cli.global.quiet {
+                            println!("{line}");
+                        }
+                    }
+                }
+                let wake = std::time::Instant::now() + interval;
+                while !cancel.is_cancelled() && std::time::Instant::now() < wake {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
             Ok(Exit::Success)
         }
 
