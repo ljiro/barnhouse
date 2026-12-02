@@ -19,6 +19,7 @@ How existing workspaces move to the target architecture without data loss.
 | 0009 content terms | `file_terms_fts` (contentless FTS5; filled by the next index run after the parser-version bump) |
 | 0010 calls | `symbol_calls` (call sites; filled by the next index run after the parser-version bump) |
 | 0011 refresh_queue | `index_refresh_queue` (paths reported changed and not yet re-indexed; ADR 0015) |
+| 0012 context_deliveries | `context_deliveries` (item key and fingerprint given per agent session; ADR 0016) |
 
 Every migration was additive. The schema as of version 3 is assessed in
 [ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).
@@ -90,6 +91,7 @@ Configuration is never rewritten automatically.
 | `[context]` | **Used** since the context engine (Phase 4) | `default_token_budget`, `max_token_budget`, `[context.ranking]` weights. `include_provenance = false` warns (provenance is always included). Omitted from new configs; defaults apply |
 | `[knowledge]` (`backends`, `[knowledge.codebase_memory]` `command`, `timeout_seconds`) | **New** in Phase 5, additive to version 1 | Backend priority order (native always appended) and the user's codebase-memory-mcp executable. Settings without `codebase-memory` in `backends` warn. Omitted from new configs |
 | `indexing.watch_files = true` | Not implemented (no background daemon) | Warning; use `barnhouse watch` or `indexing.auto_refresh` |
+| `context.edit_time` (new, default `true`), `context.prompt_time` (new, default `false`) | Context around edits; prompt-matched context | Absent keys use the defaults; prompt context stays off unless set |
 | `indexing.auto_refresh` (new, default `true`) | Re-index edited and changed files on hooks and before queries | Absent key means `true`; set `false` to keep queries read-only |
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 

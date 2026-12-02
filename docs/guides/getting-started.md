@@ -102,9 +102,12 @@ barnhouse task recover   # latest checkpoint, files changed since, Git drift
 
 - **MCP** — any MCP client can run `barnhouse mcp serve --workspace ~/work` and
   use the search, memory, context and task tools ([MCP_TOOLS.md](../api/MCP_TOOLS.md)).
-- **Claude Code hooks** — record sessions and edited files, and give the agent
-  the task's recovery brief at session start, including after compaction
-  ([guide](../integrations/claude-code.md)). `barnhouse hooks claude-code settings`
+- **Claude Code hooks** — record sessions and edited files, give the agent
+  the task's recovery brief at session start (including after compaction),
+  approved memories about a file before it edits it, and what depends on the
+  file after ([guide](../integrations/claude-code.md)). Prompt-matched context
+  is available but off unless you enable it.
+  `barnhouse context file <path>` shows the same without hooks. `barnhouse hooks claude-code settings`
   prints the configuration; Barnhouse never edits agent settings itself.
 
 To watch what agents ask for, read, edit and are given while they work, open

@@ -19,7 +19,12 @@ Published measurements:
   hook-reported edit to reach search and trace, query cost of the freshness
   check, concurrent hooks and interrupted refreshes.
 
-Reproduce with `scripts/benchmark.sh` and `scripts/freshness-benchmark.py`
+- [Edit-time context, Phase 14](edit-context-2026-12-02.md): how often the
+  after-edit dependents name the other files a real commit changed, text
+  size, hook latency (offline; agent outcomes not measured).
+
+Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py` and
+`scripts/edit-context-benchmark.py`
 (raw results in `results/`). No other
 performance claims are made.
 

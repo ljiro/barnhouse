@@ -1,0 +1,82 @@
+{
+  "barnhouse_commit": "85d748f",
+  "machine": {
+    "os": "macOS-27.2.1-arm64-arm-64bit",
+    "cpu": "Apple M5",
+    "memory_bytes": "25769803776"
+  },
+  "corpus": {
+    "hono": "717dc17c",
+    "zod": "d40c3299",
+    "ky": "3541888",
+    "click": "08b803c",
+    "httpx": "e347fb5",
+    "flask": "49943b5a"
+  },
+  "miss_sample_ts": "12 of the TypeScript misses checked by hand: none of the missed co-changed files imports the edited file (they are its dependencies or parallel siblings)",
+  "barnhouse": "barnhouse 0.1.0",
+  "ts": {
+    "co_change": {
+      "tasks": 49,
+      "co_changed_files": 79,
+      "co_changed_files_named": 12,
+      "recall": 0.152,
+      "tasks_with_a_hit": 10,
+      "dependents_per_task_median": 4,
+      "after_edit_chars_median": 427,
+      "after_edit_chars_max": 3000,
+      "context_file_latency": {
+        "runs": 49,
+        "median_ms": 45.8,
+        "max_ms": 53.1
+      }
+    },
+    "hooks": {
+      "edit_time_off": {
+        "pre_tool_use": {
+          "runs": 10,
+          "median_ms": 3.7,
+          "max_ms": 3.8
+        },
+        "post_tool_use": {
+          "runs": 10,
+          "median_ms": 31.4,
+          "max_ms": 32.2
+        },
+        "post_edit_deliveries": 0
+      },
+      "edit_time_on": {
+        "pre_tool_use": {
+          "runs": 10,
+          "median_ms": 4.8,
+          "max_ms": 5.0
+        },
+        "post_tool_use": {
+          "runs": 10,
+          "median_ms": 91.2,
+          "max_ms": 95.6
+        },
+        "post_edit_deliveries": 10
+      },
+      "repeated_deliveries": 0,
+      "activity_after_edit_entries": 10
+    }
+  },
+  "py": {
+    "co_change": {
+      "tasks": 39,
+      "co_changed_files": 54,
+      "co_changed_files_named": 20,
+      "recall": 0.37,
+      "tasks_with_a_hit": 17,
+      "dependents_per_task_median": 7,
+      "after_edit_chars_median": 587,
+      "after_edit_chars_max": 2885,
+      "context_file_latency": {
+        "runs": 39,
+        "median_ms": 38.2,
+        "max_ms": 41.5
+      }
+    }
+  }
+}

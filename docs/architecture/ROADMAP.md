@@ -15,7 +15,7 @@ tests before claims.
 | 11 | Retrieval quality | Evidence | M | 10 | — (**done**: [report](../performance/retrieval-2026-12-01.md)) |
 | 12 | Python and call graphs | Code map | L | — | — (**done**: [report](../performance/python-2026-12-02.md), ADR 0014) |
 | 13 | Always-fresh index | Code map | M | — | — (**done**: [report](../performance/freshness-2026-12-02.md), ADR 0015) |
-| 14 | Edit-time context | Delivery | M | 11, 12, 13 | Opt-in prompt-time context |
+| 14 | Edit-time context | Delivery | M | 11, 12, 13 | — (**done**: [report](../performance/edit-context-2026-12-02.md), ADR 0016; prompt context offered, off by default) |
 | 15 | Shareable memory | Team | M | — | Where exported files live |
 | 16 | Knowledge capture | Team | M | 15 | Sources allowed (PR comments, docs) |
 | 17 | Guardrails and CI | Team | M | 12, 15 | — |
@@ -160,7 +160,15 @@ concurrent hooks; index stays consistent if interrupted.
 
 ## Track: Delivery
 
-### Phase 14 — Edit-time context
+### Phase 14 — Edit-time context (done)
+
+Results: [edit-context-2026-12-02.md](../performance/edit-context-2026-12-02.md),
+design: [ADR 0016](../decisions/0016-edit-time-context.md). Decision taken:
+prompt-time context is offered, off by default. Offline on the Phase 10
+tasks, after-edit dependents name 15% (TypeScript) / 37% (Python) of the
+other files changed in the same commit; nothing was given twice; every
+delivery is on the timeline. Not measured: agent tool calls, tokens and
+correctness (needs live A/B sessions).
 
 Goal: push the right knowledge exactly when it matters, without reading
 prompts by default.

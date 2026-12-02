@@ -124,6 +124,16 @@ never rewritten automatically.
 Error `kind` values: `invalid_input`, `invalid_config`, `not_a_workspace`,
 `not_found`, `already_exists`, `git`, `busy`, `backend`, `storage`, `io`, `internal`.
 
+## Context around edits
+
+`barnhouse context file <PATH> [--no-dependents]` lists approved memories that
+cite a file (or one of its symbols) and what depends on it: importers,
+callers of symbols whose definition changed since the previous index, and
+HTTP clients of routes it defines. The Claude Code hooks give the same before
+and after each edit, once per session ([ADR 0016](../decisions/0016-edit-time-context.md));
+`[context] edit_time = false` turns that off, `prompt_time = true` adds
+prompt-matched context (the prompt is never stored).
+
 ## Keeping the index current
 
 With `indexing.auto_refresh = true` (the default):

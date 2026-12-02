@@ -89,6 +89,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_lookup_symbol` | read | **qualified_name**, repository | evidence page |
 | `barnhouse_dependency_trace` | read | **target**, direction (`outgoing`), depth (3), limit (50) | trace report |
 | `barnhouse_impact_analysis` | read | **targets**, depth (3), limit (50) | trace report |
+| `barnhouse_file_context` | read | **path** (`repo:path` or absolute), dependents (true) | approved memories citing the file or its symbols; importers, callers of symbols changed since the previous index, HTTP clients of its routes |
 | `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (20), cursor | memory page |
 | `barnhouse_memory_get` | read | **id** | memory with sources and history |
 | `barnhouse_memory_propose` | record | **memory_type**, **title**, **content**, category (`learned`), scope, repository, package_path, task, session, sources, note, confidence, supersedes | the new **proposed** memory, authored by the agent |

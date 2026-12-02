@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-02 · 419 tests passing.
+Last updated: 2026-12-02 · 429 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python)
 
@@ -73,10 +73,11 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 
 | Capability | Status |
 |---|---|
-| MCP server over stdio (`mcp serve`): handshake versions 2024-11-05 to 2025-11-25 and per-request 2026-07-28; 18 tools over workspace, knowledge, memory and context ([MCP_TOOLS.md](../api/MCP_TOOLS.md)) | Implemented; checked by hand with the official TypeScript (1.32.2) and Python (2.3.0) SDK clients and Claude Code 2.1.331 (headless); per-request mode covered by Barnhouse's own tests only |
+| MCP server over stdio (`mcp serve`): handshake versions 2024-11-05 to 2025-11-25 and per-request 2026-07-28; 27 tools over workspace, knowledge, memory, context and tasks ([MCP_TOOLS.md](../api/MCP_TOOLS.md)) | Implemented; checked by hand with the official TypeScript (1.32.2) and Python (2.3.0) SDK clients and Claude Code 2.1.331 (headless); per-request mode covered by Barnhouse's own tests only |
 | Tasks, focus, checkpoints with Git state, recovery briefs (`task`, MCP task tools) | Implemented |
 | Agent-agnostic events (`SESSION_STARTED`, `FILES_MODIFIED`, `SESSION_ENDED`; `events ingest`), agent sessions, reported file changes | Implemented ([agent-events.md](../api/agent-events.md)) |
 | Claude Code hooks adapter (SessionStart context, PostToolUse file writes, SessionEnd; fail-open; printed settings) | Implemented against the documented hook format (read 2026-11-30); run live with Claude Code 2.1.331 in headless mode (interactive sessions not yet tested) ([guide](../integrations/claude-code.md)) |
+| Edit-time context: approved memories citing a file before an edit (`PreToolUse`), dependents after (`PostToolUse`), prompt-matched context only with `context.prompt_time`; once per session; `context file`, `barnhouse_file_context` | Implemented (ADR 0016, migration 0012); offline measurement only, **not yet run in a live Claude Code session** |
 | Agent activity timeline: MCP tool calls, reads, edits, searches and commands reported by hooks, context given at session start; 14-day retention (`activity`, dashboard view 7, shell `/activity`) | Implemented (ADR 0012); live view exercised in a pseudo-terminal |
 | Task dependencies, per-session focus, other agents' adapters | Not started |
 
@@ -88,8 +89,8 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
-| Migrations tested against committed real databases (schemas v3–v11, with memories, packets, tasks, activity, call sites and a queued refresh) | Implemented | `fixtures/databases/` |
-| Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py` |
+| Migrations tested against committed real databases (schemas v3–v12, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py` |
 
 ## Roadmap (approved phases)
 
@@ -108,8 +109,9 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | 11 | Retrieval quality | **Done** |
 | 12 | Python and call graphs | **Done** |
 | 13 | Always-fresh index | **Done** |
+| 14 | Edit-time context | **Done** |
 
-Proposed next phases (14–21, none approved yet): [ROADMAP.md](ROADMAP.md).
+Proposed next phases (15–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 
 ## Interfaces
 

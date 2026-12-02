@@ -9,15 +9,24 @@ independent of the [MCP server](../api/MCP_TOOLS.md); use either or both.
 
 | Hook | Barnhouse |
 |---|---|
+| `PreToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Adds **approved memories that cite the file** or its symbols (decisions, constraints, known bugs) before the edit; at most 2,500 characters. Never allows, denies or asks: the permission flow is unchanged ([ADR 0016](../decisions/0016-edit-time-context.md)) |
 | `SessionStart` (startup, resume, clear, compact, fork) | Records the session. If a task is focused, adds its **recovery brief** to the session context: latest checkpoint and next steps, files changed since, how the repositories moved, task memories. At most 9,000 characters (Claude Code caps hook context at 10,000) |
-| `PostToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Records the file path, attributed to the focused task. Paths outside registered repositories are ignored |
+| `PostToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Records the file path, attributed to the focused task, re-indexes the file, and adds **what depends on it**: importers, callers of the symbols whose definition changed, HTTP clients of its routes; at most 3,000 characters. Paths outside registered repositories are ignored |
 | `PostToolUse` for `Read` | Adds the file path to the [activity timeline](../decisions/0012-agent-activity.md) (never its contents) |
 | `PostToolUse` for `Grep`, `Glob` | Adds the directory searched to the timeline (never the pattern) |
 | `PostToolUse` for `Bash` | Records that a command ran (never the command text) |
 | `SessionEnd` | Marks the session ended |
+| `UserPromptSubmit` (**only with `context.prompt_time = true`**) | Adds approved memories and code matching the prompt; at most 4,000 characters. The prompt is used in memory only and never stored or logged |
 
-It never reads prompts, transcripts (`transcript_path`), tool output, file
-contents, search patterns or command text, and stores none of them. Watch
+Each piece of context is given once per session unless it changed, and every
+delivery appears on the activity timeline. Turn the edit context off with
+`edit_time = false` under `[context]` in `.barnhouse/config.toml`; turn prompt
+context on with `prompt_time = true` there, then re-run `barnhouse hooks
+claude-code settings` (it adds the `UserPromptSubmit` hook only then).
+
+Unless prompt context is on, it never reads prompts. It never reads
+transcripts (`transcript_path`), tool output, file contents, search patterns
+or command text, and stores none of them. Watch
 the timeline live in `barnhouse ui` (view `7`) or with
 `barnhouse activity --follow`. It never blocks Claude Code: the command
 always exits 0 and reports problems on stderr.
@@ -44,6 +53,7 @@ always exits 0 and reports problems on stderr.
      "hooks": {
        "SessionStart": [{ "hooks": [{ "type": "command", "command": "/usr/local/bin/barnhouse",
          "args": ["hooks", "claude-code", "run", "--workspace", "/path/to/workspace"], "timeout": 15 }] }],
+       "PreToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
        "PostToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
        "SessionEnd": [{ "hooks": [{ "…": "same handler", "timeout": 5 }] }]
      }
@@ -70,7 +80,8 @@ If your Claude Code version does not support exec-form `args`, use a single
 `Write|Edit|MultiEdit|NotebookEdit`. They keep working, but to see reads and
 searches on the activity timeline, re-run `barnhouse hooks claude-code
 settings` and replace the `PostToolUse` matcher with
-`Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash`.
+`Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash`. For context before
+edits, add the `PreToolUse` entry as printed.
 
 ## Working with it
 
