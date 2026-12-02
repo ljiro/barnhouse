@@ -125,6 +125,13 @@ pub struct ContextConfig {
     /// Ranking weights. These are tunable hypotheses, not established values;
     /// evaluate changes with `barnhouse eval`.
     pub ranking: RankingWeights,
+    /// Agent hooks add context around file edits: approved memories citing the
+    /// file before an edit, and what depends on it after.
+    pub edit_time: bool,
+    /// The prompt hook (`UserPromptSubmit`) adds memories and code matching
+    /// each prompt. Reads the prompt, in memory only; it is never stored or
+    /// logged. Off unless set.
+    pub prompt_time: bool,
 }
 
 impl Default for ContextConfig {
@@ -134,6 +141,8 @@ impl Default for ContextConfig {
             max_token_budget: 20_000,
             include_provenance: true,
             ranking: RankingWeights::default(),
+            edit_time: true,
+            prompt_time: false,
         }
     }
 }

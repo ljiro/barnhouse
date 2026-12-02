@@ -266,7 +266,7 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G
     }
 
     #[allow(clippy::too_many_lines)]
-    fn compile_with(
+    pub(crate) fn compile_with(
         &self,
         layout: &WorkspaceLayout,
         request: ContextRequest,

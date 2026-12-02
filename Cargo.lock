@@ -131,6 +131,7 @@ dependencies = [
  "barnhouse-repositories",
  "barnhouse-shared",
  "barnhouse-workspace",
+ "blake3",
  "serde",
  "serde_json",
  "tempfile",

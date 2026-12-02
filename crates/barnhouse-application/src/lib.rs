@@ -7,6 +7,7 @@ pub mod backends;
 pub mod context;
 pub mod database;
 pub mod doctor;
+pub mod edit_context;
 pub mod error;
 pub mod eval;
 pub mod index;

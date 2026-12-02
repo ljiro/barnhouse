@@ -28,6 +28,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "edit_time": {
+          "default": true,
+          "description": "Agent hooks add context around file edits: approved memories citing the\nfile before an edit, and what depends on it after.",
+          "type": "boolean"
+        },
         "include_provenance": {
           "default": true,
           "description": "Provenance is always included; `false` is not supported (warning).",
@@ -39,6 +44,11 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "prompt_time": {
+          "default": false,
+          "description": "The prompt hook (`UserPromptSubmit`) adds memories and code matching\neach prompt. Reads the prompt, in memory only; it is never stored or\nlogged. Off unless set.",
+          "type": "boolean"
         },
         "ranking": {
           "$ref": "#/$defs/RankingWeights",

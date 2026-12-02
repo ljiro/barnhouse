@@ -1,0 +1,777 @@
+//! Edit-time and prompt-time context (ADR 0016).
+//!
+//! * Before an agent edits a file: approved memories that cite the file or
+//!   one of its symbols.
+//! * After the edit: what depends on it — importers of the file, callers of
+//!   the symbols whose definition changed, and HTTP clients of routes it
+//!   defines (from the workspace map).
+//! * Optionally, for each prompt: memories and code matching it. The prompt
+//!   is used in memory only and never stored or logged.
+//!
+//! Deliveries are recorded per agent session (item key and fingerprint) so
+//! nothing is given twice unless it changed, and each one appears on the
+//! activity timeline.
+
+use std::collections::{BTreeSet, HashMap};
+
+use barnhouse_config as config;
+use barnhouse_domain::activity::{ActivityKind, ActivitySource};
+use barnhouse_domain::agent::{AgentSession, ClientInfo, SessionStatus};
+use barnhouse_domain::context::ContextRequest;
+use barnhouse_domain::knowledge::NodeRef;
+use barnhouse_domain::map::LinkKind;
+use barnhouse_domain::memory::MemoryRecord;
+use barnhouse_domain::ports::{
+    AgentStore, GitInspector, IndexStore, MemoryStore, OpenMode, StoreProvider,
+};
+use barnhouse_domain::{RepositoryId, SymbolKind, WorkspaceId};
+use barnhouse_shared::{CancelToken, Timestamp, Uid};
+use barnhouse_workspace::WorkspaceLayout;
+use serde::Serialize;
+
+use crate::activity::ActivityInput;
+use crate::context::LocalContextService;
+use crate::error::{AppError, AppResult};
+use crate::knowledge::{KnowledgeService, LocalKnowledgeService};
+
+/// Character caps per injection (Claude Code moves anything above 10,000
+/// characters to a file; stay well below).
+pub const BEFORE_EDIT_CHARS: usize = 2_500;
+pub const AFTER_EDIT_CHARS: usize = 3_000;
+pub const PROMPT_CHARS: usize = 4_000;
+/// Token budget of the packet compiled for a prompt.
+const PROMPT_TOKENS: u32 = 1_500;
+const MAX_MEMORIES: u32 = 8;
+const MAX_DEPENDENTS: u32 = 40;
+/// Changed symbols whose callers are looked up.
+const MAX_CHANGED_SYMBOLS: usize = 8;
+/// Memory text shown per memory.
+const MEMORY_TEXT_CHARS: usize = 400;
+
+/// An approved memory citing the file.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CitedMemory {
+    pub id: Uid,
+    pub lineage_id: Uid,
+    pub memory_type: String,
+    pub title: String,
+    pub content: String,
+    pub verification: String,
+}
+
+/// Something that depends on the file.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Dependent {
+    pub repository_id: String,
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    /// The calling symbol, for `calls`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caller: Option<String>,
+    /// `imports`, `calls` or `http`.
+    pub relationship: String,
+    /// What it uses: the file, a symbol, or `METHOD /route`.
+    pub target: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FileContext {
+    pub repository_id: String,
+    pub path: String,
+    pub memories: Vec<CitedMemory>,
+    /// Symbols whose definition differs from the previous index of the file.
+    pub changed_symbols: Vec<String>,
+    pub dependents: Vec<Dependent>,
+    /// More dependents exist than were returned.
+    pub truncated: bool,
+    pub warnings: Vec<String>,
+}
+
+/// When context is requested.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Moment {
+    /// About to edit these files (absolute paths or `repo:path`).
+    BeforeEdit(Vec<String>),
+    /// Just edited these files.
+    AfterEdit(Vec<String>),
+    /// A prompt, used in memory only.
+    Prompt(String),
+}
+
+impl Moment {
+    fn label(&self) -> &'static str {
+        match self {
+            Moment::BeforeEdit(_) => "before edit",
+            Moment::AfterEdit(_) => "after edit",
+            Moment::Prompt(_) => "prompt",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DeliveryRequest {
+    pub client: ClientInfo,
+    /// The client's own session id.
+    pub session_id: String,
+    pub moment: Moment,
+}
+
+/// Context to add to the agent's conversation, if anything is new.
+#[derive(Debug, Clone, Serialize)]
+pub struct Delivery {
+    pub text: Option<String>,
+    /// Item keys given now.
+    pub given: Vec<String>,
+    /// Items left out because the session already has them unchanged.
+    pub already_given: u32,
+}
+
+impl Delivery {
+    fn empty(already_given: u32) -> Self {
+        Self {
+            text: None,
+            given: Vec::new(),
+            already_given,
+        }
+    }
+}
+
+pub trait EditContextService {
+    /// Approved memories citing a file and, with `dependents`, what depends
+    /// on it. Stateless (no session, no deduplication).
+    fn file_context(
+        &self,
+        layout: &WorkspaceLayout,
+        target: &str,
+        dependents: bool,
+        cancel: &CancelToken,
+    ) -> AppResult<FileContext>;
+
+    /// Context for an agent session at `moment`, minus what the session was
+    /// already given unchanged. Recorded on the activity timeline.
+    fn deliver(
+        &self,
+        layout: &WorkspaceLayout,
+        request: DeliveryRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<Delivery>;
+}
+
+#[derive(Debug, Clone)]
+pub struct LocalEditContextService<P, G> {
+    stores: P,
+    knowledge: LocalKnowledgeService<P, G>,
+    context: LocalContextService<P, G>,
+}
+
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalEditContextService<P, G> {
+    pub fn new(stores: P, git: G) -> Self {
+        Self {
+            knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
+            context: LocalContextService::new(stores.clone(), git),
+            stores,
+        }
+    }
+}
+
+fn store_error(what: &str, e: barnhouse_domain::ports::StoreError) -> AppError {
+    AppError::store(what, e)
+}
+
+fn cited(m: MemoryRecord) -> CitedMemory {
+    CitedMemory {
+        id: m.id,
+        lineage_id: m.lineage_id,
+        memory_type: m.memory_type.as_str().to_owned(),
+        title: m.title,
+        content: m.content,
+        verification: m.verification.as_str().to_owned(),
+    }
+}
+
+/// Qualified names of symbols defined in a stored file version, with the
+/// hash of each definition.
+fn definitions(x: &barnhouse_domain::Extraction) -> HashMap<String, String> {
+    x.symbols
+        .iter()
+        .filter(|s| s.kind != SymbolKind::ApiEndpoint)
+        .map(|s| (s.qualified_name.clone(), s.content_hash.clone()))
+        .collect()
+}
+
+fn shorten(text: &str, max: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        return flat;
+    }
+    let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
+    format!("{cut}…")
+}
+
+fn short_id(id: &Uid) -> String {
+    let s = id.to_string();
+    s[s.len().saturating_sub(8)..].to_owned()
+}
+
+/// Append lines while they fit in `max` characters; say how many did not.
+/// Returns the text and the number of lines shown.
+fn fit(header: String, lines: Vec<String>, max: usize, more_hint: &str) -> (String, usize) {
+    let mut out = header;
+    let total = lines.len();
+    let mut shown = 0;
+    for line in lines {
+        // Leave room for the "more" line.
+        if out.chars().count() + line.chars().count() + 1 > max.saturating_sub(120) {
+            break;
+        }
+        out.push('\n');
+        out.push_str(&line);
+        shown += 1;
+    }
+    if shown < total {
+        out.push_str(&format!("\n… {} more ({more_hint})", total - shown));
+    }
+    (out, shown)
+}
+
+fn memory_line(m: &CitedMemory) -> String {
+    let unverified = if m.verification == "verified" {
+        String::new()
+    } else {
+        format!(", {}", m.verification)
+    };
+    format!(
+        "- {} ({}{unverified}, memory {}): {}",
+        m.title,
+        m.memory_type.replace('_', " "),
+        short_id(&m.lineage_id),
+        shorten(&m.content, MEMORY_TEXT_CHARS)
+    )
+}
+
+fn dependent_line(d: &Dependent) -> String {
+    let at = match d.line {
+        Some(l) => format!("{}:{}:{l}", d.repository_id, d.path),
+        None => format!("{}:{}", d.repository_id, d.path),
+    };
+    match d.relationship.as_str() {
+        "calls" => match &d.caller {
+            Some(c) => format!("- {at} {c} calls {}", d.target),
+            None => format!("- {at} calls {}", d.target),
+        },
+        "http" => format!("- {at} sends {}", d.target),
+        _ => format!("- {at} imports {}", d.target),
+    }
+}
+
+/// Text given before editing `file` (memories only), and how many of the
+/// memories fit.
+pub fn render_before_edit(file: &str, memories: &[CitedMemory], max: usize) -> (String, usize) {
+    fit(
+        format!("Barnhouse: approved team knowledge that cites {file}:"),
+        memories.iter().map(memory_line).collect(),
+        max,
+        &format!("barnhouse context file {file}"),
+    )
+}
+
+/// Text given after editing `file`.
+pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> String {
+    let changed = if ctx.changed_symbols.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " (definitions changed since the previous index: {})",
+            ctx.changed_symbols.join(", ")
+        )
+    };
+    let (mut text, _) = fit(
+        format!("Barnhouse: code that depends on {file}{changed}:"),
+        ctx.dependents.iter().map(dependent_line).collect(),
+        max,
+        &format!("barnhouse impact {file}"),
+    );
+    if ctx.truncated && !text.contains("… ") {
+        text.push_str(&format!(
+            "\n… more dependents exist (barnhouse impact {file})"
+        ));
+    }
+    text
+}
+
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalEditContextService<P, G> {
+    fn locate(&self, layout: &WorkspaceLayout, target: &str) -> AppResult<(RepositoryId, String)> {
+        let cfg = config::load(&layout.config_path())?;
+        let roots = crate::agent::repository_roots(layout, &cfg);
+        crate::agent::locate(target, &roots).ok_or_else(|| {
+            AppError::InvalidInput(format!(
+                "`{target}` is not a file in a registered repository (use an absolute path or repo:path)"
+            ))
+        })
+    }
+
+    /// Symbols whose definition differs between the previous and the current
+    /// index of `path` (new or changed; removed ones have no definition left
+    /// to look up callers for).
+    fn changed_symbols(
+        store: &P::Store,
+        repo: &RepositoryId,
+        path: &str,
+        current: &HashMap<String, String>,
+    ) -> AppResult<Vec<String>> {
+        let Some(prev) = store
+            .previous_snapshot(repo)
+            .map_err(|e| store_error("snapshot lookup failed", e))?
+        else {
+            return Ok(Vec::new());
+        };
+        let Some(old) = store
+            .snapshot_file(&prev.id, path)
+            .map_err(|e| store_error("snapshot lookup failed", e))?
+        else {
+            // New file: everything in it is new.
+            let mut all: Vec<String> = current.keys().cloned().collect();
+            all.sort();
+            return Ok(all);
+        };
+        let old = definitions(&old.extraction);
+        let changed: Vec<String> = current
+            .iter()
+            .filter(|(name, hash)| old.get(*name) != Some(*hash))
+            .map(|(name, _)| name.clone())
+            .collect();
+        // A class changes whenever a member does: name the member only.
+        let mut innermost: Vec<String> = changed
+            .iter()
+            .filter(|name| {
+                let prefix = format!("{name}.");
+                !changed.iter().any(|other| other.starts_with(&prefix))
+            })
+            .cloned()
+            .collect();
+        innermost.sort();
+        Ok(innermost)
+    }
+
+    fn compute(
+        &self,
+        layout: &WorkspaceLayout,
+        ws: &WorkspaceId,
+        repo: &RepositoryId,
+        path: &str,
+        dependents: bool,
+        cancel: &CancelToken,
+    ) -> AppResult<FileContext> {
+        let cfg = config::load(&layout.config_path())?;
+        let mut warnings = Vec::new();
+        let mut ctx = FileContext {
+            repository_id: repo.to_string(),
+            path: path.to_owned(),
+            memories: Vec::new(),
+            changed_symbols: Vec::new(),
+            dependents: Vec::new(),
+            truncated: false,
+            warnings: Vec::new(),
+        };
+        let current_defs = {
+            let store = self
+                .stores
+                .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+                .map_err(|e| store_error("cannot open workspace database", e))?;
+            let current = store
+                .current_snapshot(repo)
+                .map_err(|e| store_error("snapshot lookup failed", e))?;
+            let defs = match &current {
+                Some(c) => store
+                    .snapshot_file(&c.id, path)
+                    .map_err(|e| store_error("snapshot lookup failed", e))?
+                    .map(|f| definitions(&f.extraction))
+                    .unwrap_or_default(),
+                None => {
+                    warnings.push(format!("`{repo}` is not indexed"));
+                    HashMap::new()
+                }
+            };
+            let mut symbols: Vec<String> = defs.keys().cloned().collect();
+            symbols.sort();
+            ctx.memories = store
+                .memories_citing(ws, repo, path, &symbols, MAX_MEMORIES)
+                .map_err(|e| store_error("memory lookup failed", e))?
+                .into_iter()
+                .map(cited)
+                .collect();
+            if dependents && current.is_some() {
+                ctx.changed_symbols = Self::changed_symbols(&store, repo, path, &defs)?;
+            }
+            defs
+        };
+        if !dependents || current_defs.is_empty() && !warnings.is_empty() {
+            ctx.warnings = warnings;
+            return Ok(ctx);
+        }
+
+        // Importers of the file and callers of the changed symbols.
+        let file = format!("{repo}:{path}");
+        let mut targets = vec![file.clone()];
+        targets.extend(
+            ctx.changed_symbols
+                .iter()
+                .take(MAX_CHANGED_SYMBOLS)
+                .map(|q| format!("{file}#{q}")),
+        );
+        let mut seen = BTreeSet::new();
+        match self
+            .knowledge
+            .impact(layout, &targets, 1, MAX_DEPENDENTS, cancel)
+        {
+            Ok(report) => {
+                ctx.truncated = report.steps.len() >= MAX_DEPENDENTS as usize;
+                for step in report.steps {
+                    // The dependent: a file, or a calling symbol in a file.
+                    let (repository_id, from_path, caller) = match &step.from {
+                        NodeRef::File {
+                            repository_id,
+                            path,
+                        } => (repository_id, path, None),
+                        NodeRef::Symbol {
+                            repository_id,
+                            qualified_name,
+                            path: Some(path),
+                        } => (repository_id, path, Some(qualified_name.clone())),
+                        _ => continue,
+                    };
+                    if repository_id == repo && from_path == path {
+                        continue;
+                    }
+                    let target = match &step.to {
+                        NodeRef::Symbol { qualified_name, .. } => qualified_name.clone(),
+                        NodeRef::File { path, .. } => path.clone(),
+                        NodeRef::External { .. } => continue,
+                    };
+                    let relationship = if step.relationship == "CALLS" {
+                        "calls"
+                    } else {
+                        "imports"
+                    };
+                    let d = Dependent {
+                        repository_id: repository_id.to_string(),
+                        path: from_path.clone(),
+                        line: step.evidence.lines.map(|(l, _)| l),
+                        caller,
+                        relationship: relationship.to_owned(),
+                        target,
+                    };
+                    seen.insert(d);
+                }
+            }
+            Err(e) => warnings.push(format!("dependents unavailable: {e}")),
+        }
+        // HTTP clients of routes defined in the file.
+        match self.knowledge.map(layout) {
+            Ok(map) => {
+                for link in map
+                    .links
+                    .iter()
+                    .filter(|l| &l.to == repo && matches!(l.kind, LinkKind::HttpCall))
+                {
+                    for ev in link
+                        .evidence
+                        .iter()
+                        .filter(|e| e.target_path.as_deref() == Some(path))
+                    {
+                        seen.insert(Dependent {
+                            repository_id: link.from.to_string(),
+                            path: ev.path.clone(),
+                            line: Some(ev.line),
+                            caller: None,
+                            relationship: "http".into(),
+                            target: link.label.clone(),
+                        });
+                    }
+                }
+            }
+            Err(e) => warnings.push(format!("workspace map unavailable: {e}")),
+        }
+        ctx.dependents = seen.into_iter().collect();
+        ctx.warnings = warnings;
+        Ok(ctx)
+    }
+
+    fn session(
+        store: &P::Store,
+        ws: &WorkspaceId,
+        client: &ClientInfo,
+        external_id: &str,
+    ) -> AppResult<AgentSession> {
+        let err = |e| store_error("cannot record agent session", e);
+        let now = Timestamp::now();
+        if let Some(mut s) = store
+            .find_session(ws, &client.kind, external_id)
+            .map_err(err)?
+        {
+            s.last_seen_at = now;
+            store.save_session(&s, None).map_err(err)?;
+            return Ok(s);
+        }
+        let session = AgentSession {
+            id: Uid::new(),
+            workspace_id: ws.clone(),
+            client: client.clone(),
+            external_id: external_id.to_owned(),
+            task_id: store.focus(ws).map_err(err)?,
+            status: SessionStatus::Active,
+            start_source: None,
+            end_reason: None,
+            started_at: now,
+            last_seen_at: now,
+            ended_at: None,
+        };
+        store.save_session(&session, None).map_err(err)?;
+        Ok(session)
+    }
+}
+
+/// An item that may be given, identified by key; the fingerprint changes
+/// when the item does.
+struct Offer {
+    key: String,
+    fingerprint: String,
+}
+
+impl<P: StoreProvider + Clone, G: GitInspector + Clone> EditContextService
+    for LocalEditContextService<P, G>
+{
+    fn file_context(
+        &self,
+        layout: &WorkspaceLayout,
+        target: &str,
+        dependents: bool,
+        cancel: &CancelToken,
+    ) -> AppResult<FileContext> {
+        let cfg = config::load(&layout.config_path())?;
+        let ws = crate::repository::workspace_id(&cfg)?;
+        let (repo, path) = self.locate(layout, target)?;
+        self.compute(layout, &ws, &repo, &path, dependents, cancel)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn deliver(
+        &self,
+        layout: &WorkspaceLayout,
+        request: DeliveryRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<Delivery> {
+        let cfg = config::load(&layout.config_path())?;
+        let cx = cfg.context.clone().unwrap_or_default();
+        let enabled = match request.moment {
+            Moment::Prompt(_) => cx.prompt_time,
+            _ => cx.edit_time,
+        };
+        if !enabled {
+            return Ok(Delivery::empty(0));
+        }
+        let ws = crate::repository::workspace_id(&cfg)?;
+
+        // Gather what could be given now.
+        let mut offers: Vec<Offer> = Vec::new();
+        // Before an edit: memories per file. After: (key, rendered text).
+        // Prompt: (key, line).
+        let mut before: Vec<(String, Vec<CitedMemory>)> = Vec::new();
+        let mut after: Vec<(String, String)> = Vec::new();
+        let mut prompt_lines: Vec<(String, String)> = Vec::new();
+        let mut targets: Vec<String> = Vec::new();
+        match &request.moment {
+            Moment::BeforeEdit(paths) | Moment::AfterEdit(paths) => {
+                let is_after = matches!(request.moment, Moment::AfterEdit(_));
+                for raw in paths {
+                    let Ok((repo, path)) = self.locate(layout, raw) else {
+                        continue;
+                    };
+                    let file = format!("{repo}:{path}");
+                    let ctx = self.compute(layout, &ws, &repo, &path, is_after, cancel)?;
+                    targets.push(file.clone());
+                    if is_after {
+                        if ctx.dependents.is_empty() {
+                            continue;
+                        }
+                        let listing: Vec<String> =
+                            ctx.dependents.iter().map(dependent_line).collect();
+                        let key = format!("dependents:{file}");
+                        offers.push(Offer {
+                            key: key.clone(),
+                            fingerprint: blake3::hash(listing.join("\n").as_bytes())
+                                .to_hex()
+                                .to_string(),
+                        });
+                        after.push((key, render_after_edit(&file, &ctx, AFTER_EDIT_CHARS)));
+                    } else if !ctx.memories.is_empty() {
+                        for m in &ctx.memories {
+                            offers.push(Offer {
+                                key: format!("memory:{}", m.lineage_id),
+                                fingerprint: m.id.to_string(),
+                            });
+                        }
+                        before.push((file, ctx.memories));
+                    }
+                }
+            }
+            Moment::Prompt(text) => {
+                let mut req = ContextRequest::new(text.clone());
+                req.token_budget = Some(PROMPT_TOKENS);
+                req.include_dependencies = false;
+                // Never persisted: the prompt is not stored anywhere.
+                let packet = self
+                    .context
+                    .compile_with(layout, req, None, false, None, cancel)?;
+                for item in &packet.items {
+                    if let Some(m) = &item.memory {
+                        offers.push(Offer {
+                            key: format!("memory:{}", m.lineage_id),
+                            fingerprint: m.id.to_string(),
+                        });
+                        prompt_lines.push((
+                            format!("memory:{}", m.lineage_id),
+                            format!(
+                                "- {} ({}, memory {}): {}",
+                                m.title,
+                                m.memory_type.as_str().replace('_', " "),
+                                short_id(&m.lineage_id),
+                                shorten(&m.content, MEMORY_TEXT_CHARS)
+                            ),
+                        ));
+                    } else if let Some(e) = &item.evidence {
+                        offers.push(Offer {
+                            key: item.key.clone(),
+                            fingerprint: "seen".into(),
+                        });
+                        let at = match (&e.path, e.lines) {
+                            (Some(p), Some((l, _))) => format!("{}:{p}:{l}", e.repository_id),
+                            (Some(p), None) => format!("{}:{p}", e.repository_id),
+                            _ => e.repository_id.to_string(),
+                        };
+                        prompt_lines.push((
+                            item.key.clone(),
+                            format!("- {at} {}", shorten(&e.summary, 200)),
+                        ));
+                    }
+                }
+            }
+        }
+        if offers.is_empty() {
+            return Ok(Delivery::empty(0));
+        }
+
+        // Leave out what this session already has, unchanged.
+        let store = self
+            .stores
+            .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
+            .map_err(|e| store_error("cannot open workspace database", e))?;
+        let session = Self::session(&store, &ws, &request.client, &request.session_id)?;
+        let keys: Vec<String> = offers.iter().map(|o| o.key.clone()).collect();
+        let had = store
+            .delivered(&session.id, &keys)
+            .map_err(|e| store_error("delivery lookup failed", e))?;
+        let fresh: HashMap<&str, &str> = offers
+            .iter()
+            .filter(|o| had.get(&o.key) != Some(&o.fingerprint))
+            .map(|o| (o.key.as_str(), o.fingerprint.as_str()))
+            .collect();
+        let already_given = u32::try_from(offers.len() - fresh.len()).unwrap_or(u32::MAX);
+        if fresh.is_empty() {
+            return Ok(Delivery::empty(already_given));
+        }
+
+        // Render only the new items.
+        let mut parts = Vec::new();
+        let mut given: Vec<String> = Vec::new();
+        for (file, memories) in before {
+            let memories: Vec<CitedMemory> = memories
+                .into_iter()
+                .filter(|m| {
+                    let key = format!("memory:{}", m.lineage_id);
+                    fresh.contains_key(key.as_str()) && !given.contains(&key)
+                })
+                .collect();
+            if !memories.is_empty() {
+                let (text, shown) = render_before_edit(&file, &memories, BEFORE_EDIT_CHARS);
+                given.extend(
+                    memories
+                        .iter()
+                        .take(shown)
+                        .map(|m| format!("memory:{}", m.lineage_id)),
+                );
+                parts.push(text);
+            }
+        }
+        for (key, text) in after {
+            if fresh.contains_key(key.as_str()) {
+                given.push(key);
+                parts.push(text);
+            }
+        }
+        let new: Vec<(String, String)> = prompt_lines
+            .into_iter()
+            .filter(|(k, _)| fresh.contains_key(k.as_str()) && !given.contains(k))
+            .collect();
+        if !new.is_empty() {
+            let (text, shown) = fit(
+                "Barnhouse: approved team knowledge and code that match this request:".into(),
+                new.iter().map(|(_, line)| line.clone()).collect(),
+                PROMPT_CHARS,
+                "barnhouse context compile",
+            );
+            given.extend(new.into_iter().take(shown).map(|(k, _)| k));
+            parts.push(text);
+        }
+        if given.is_empty() {
+            return Ok(Delivery::empty(already_given));
+        }
+        let text = parts.join("\n\n");
+        let now = Timestamp::now();
+        let items: Vec<(String, String)> = given
+            .iter()
+            .filter_map(|k| {
+                fresh
+                    .get(k.as_str())
+                    .map(|fp| (k.clone(), (*fp).to_owned()))
+            })
+            .collect();
+        store
+            .record_delivered(&session.id, &items, now)
+            .map_err(|e| store_error("cannot record delivery", e))?;
+
+        // One timeline entry per delivery: what kind, where, how much.
+        let memories = given.iter().filter(|k| k.starts_with("memory:")).count();
+        let other = given.len() - memories;
+        let mut entry = ActivityInput::new(
+            ActivitySource::Hook,
+            ActivityKind::ContextInjected,
+            request.client.kind.clone(),
+        );
+        entry.session_id = Some(session.id);
+        entry.tool = Some(request.moment.label().to_owned());
+        entry.target = match &request.moment {
+            Moment::Prompt(_) => None,
+            _ => Some(targets.join(", ")),
+        };
+        entry.summary = Some(match &request.moment {
+            Moment::AfterEdit(_) => format!("dependents of {} file(s)", other),
+            _ if other > 0 => format!("{memories} memories, {other} code locations"),
+            _ => format!("{memories} memories"),
+        });
+        entry.result_count = u32::try_from(given.len()).ok();
+        entry.occurred_at = Some(now);
+        let new = crate::activity::to_new(&ws, session.task_id, entry);
+        crate::activity::store_entries(&store, &ws, &[new])?;
+        Ok(Delivery {
+            text: Some(text),
+            given,
+            already_given,
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "edit_context_tests.rs"]
+mod tests;

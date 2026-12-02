@@ -1,0 +1,444 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use barnhouse_database::{SqliteStore, SqliteStoreProvider};
+use barnhouse_domain::WorkspaceId;
+use barnhouse_domain::memory::{
+    Actor, DecisionKind, MemoryCategory, MemoryDraft, MemoryScope, MemoryType,
+};
+use barnhouse_domain::ports::{ActivityFilter, AgentStore, OpenMode};
+use barnhouse_repositories::GitCli;
+use barnhouse_shared::CancelToken;
+use barnhouse_workspace::WorkspaceLayout;
+
+use super::*;
+use crate::index::{IndexRequest, IndexService, LocalIndexService, RefreshRequest};
+use crate::memory::{LocalMemoryService, MemoryService, parse_source};
+use crate::repository::{LocalRepositoryService, RegisterRepository, RepositoryService};
+use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+struct Fx {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    layout: WorkspaceLayout,
+}
+
+const SERVICE: &str = "import { User } from './model';
+export class UserService {
+  find(id: string): User { return { id }; }
+  list(): User[] { return []; }
+}
+";
+
+fn fixture() -> Fx {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
+    fs::create_dir_all(&root).unwrap();
+    LocalWorkspaceService::new(SqliteStoreProvider)
+        .initialize(InitializeWorkspace {
+            root: root.clone(),
+            id: Some("ws".into()),
+            name: None,
+        })
+        .unwrap();
+    let layout = WorkspaceLayout::open_existing(&root).unwrap();
+    let repos: &[(&str, &[(&str, &str)])] = &[
+        (
+            "backend",
+            &[
+                (
+                    "src/users/model.ts",
+                    "export interface User { id: string }\n",
+                ),
+                ("src/users/service.ts", SERVICE),
+                (
+                    "src/server.ts",
+                    "import { UserService } from './users/service';
+const users = new UserService();
+export function handle(id: string) { return users.find(id); }
+app.get('/api/users/:id', (req, res) => res.json(handle(req.params.id)));
+",
+                ),
+            ],
+        ),
+        (
+            "frontend",
+            &[(
+                "src/api.ts",
+                "export async function fetchUser(id: string) { return fetch(`/api/users/${id}`); }\n",
+            )],
+        ),
+    ];
+    for (name, files) in repos {
+        let dir = root.join(name);
+        for (path, content) in *files {
+            let p = dir.join(path);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, content).unwrap();
+        }
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "init"]);
+        LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
+            .register(
+                &layout,
+                RegisterRepository {
+                    path: dir,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+    }
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            &layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+    Fx {
+        _tmp: tmp,
+        root,
+        layout,
+    }
+}
+
+fn svc() -> LocalEditContextService<SqliteStoreProvider, GitCli> {
+    LocalEditContextService::new(SqliteStoreProvider, GitCli::new())
+}
+
+fn memories() -> LocalMemoryService<SqliteStoreProvider> {
+    LocalMemoryService::new(SqliteStoreProvider)
+}
+
+/// Propose and approve a memory citing `source`; returns its lineage id.
+fn approved_memory(f: &Fx, title: &str, content: &str, source: &str) -> String {
+    let out = memories()
+        .propose(
+            &f.layout,
+            &Actor::human("lead"),
+            MemoryDraft {
+                scope: MemoryScope::Workspace,
+                memory_type: MemoryType::TechnicalConstraint,
+                category: MemoryCategory::Observed,
+                title: title.into(),
+                content: content.into(),
+                confidence: None,
+                sources: vec![parse_source(source).unwrap()],
+                supersedes: None,
+            },
+        )
+        .unwrap();
+    memories()
+        .decide(
+            &f.layout,
+            &Actor::human("lead"),
+            &out.memory.id.to_string(),
+            DecisionKind::Approve,
+            None,
+        )
+        .unwrap();
+    out.memory.lineage_id.to_string()
+}
+
+fn deliver(f: &Fx, session: &str, moment: Moment) -> Delivery {
+    svc()
+        .deliver(
+            &f.layout,
+            DeliveryRequest {
+                client: ClientInfo {
+                    kind: "claude-code".into(),
+                    version: None,
+                },
+                session_id: session.into(),
+                moment,
+            },
+            &CancelToken::new(),
+        )
+        .unwrap()
+}
+
+fn edit_and_refresh(f: &Fx, rel: &str, content: &str) {
+    fs::write(f.root.join(rel), content).unwrap();
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .refresh(
+            &f.layout,
+            &RefreshRequest {
+                paths: vec![f.root.join(rel).display().to_string()],
+                ..Default::default()
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+}
+
+fn store(f: &Fx) -> SqliteStore {
+    SqliteStore::open(
+        &f.layout.state_dir().join("state/barnhouse.db"),
+        OpenMode::ReadOnly,
+    )
+    .unwrap()
+}
+
+/// Add a `[context]` setting (generated configurations have no such table).
+fn set_context(f: &Fx, setting: &str) {
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("[context]"), "{text}");
+    fs::write(&path, format!("{text}\n[context]\n{setting}\n")).unwrap();
+}
+
+#[test]
+fn file_context_lists_citing_memories_and_dependents() {
+    let f = fixture();
+    approved_memory(
+        &f,
+        "find must not throw",
+        "Callers rely on find returning a value for unknown ids.",
+        "backend:src/users/service.ts#UserService.find",
+    );
+    approved_memory(
+        &f,
+        "Unrelated",
+        "About the model.",
+        "backend:src/users/model.ts",
+    );
+    let ctx = svc()
+        .file_context(
+            &f.layout,
+            "backend:src/users/service.ts",
+            true,
+            &CancelToken::new(),
+        )
+        .unwrap();
+    let titles: Vec<&str> = ctx.memories.iter().map(|m| m.title.as_str()).collect();
+    assert_eq!(titles, vec!["find must not throw"]);
+    assert!(
+        ctx.dependents.iter().any(|d| d.repository_id == "backend"
+            && d.path == "src/server.ts"
+            && d.relationship == "imports"),
+        "{:?}",
+        ctx.dependents
+    );
+
+    // A route's file: clients in other repositories are dependents.
+    let ctx = svc()
+        .file_context(
+            &f.layout,
+            "backend:src/server.ts",
+            true,
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert!(
+        ctx.dependents.iter().any(|d| d.repository_id == "frontend"
+            && d.path == "src/api.ts"
+            && d.relationship == "http"),
+        "{:?}",
+        ctx.dependents
+    );
+    let err = svc()
+        .file_context(&f.layout, "/elsewhere/x.ts", false, &CancelToken::new())
+        .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("not a file in a registered repository")
+    );
+}
+
+#[test]
+fn before_edit_gives_memories_once_unless_they_change() {
+    let f = fixture();
+    let file = f
+        .root
+        .join("backend/src/users/service.ts")
+        .display()
+        .to_string();
+    let lineage = approved_memory(
+        &f,
+        "find must not throw",
+        "Callers rely on find returning a value.",
+        "backend:src/users/service.ts",
+    );
+    let first = deliver(&f, "s1", Moment::BeforeEdit(vec![file.clone()]));
+    let text = first.text.unwrap();
+    assert!(
+        text.contains("cites backend:src/users/service.ts"),
+        "{text}"
+    );
+    assert!(
+        text.contains("find must not throw (technical constraint"),
+        "{text}"
+    );
+    assert_eq!(first.given, vec![format!("memory:{lineage}")]);
+
+    let again = deliver(&f, "s1", Moment::BeforeEdit(vec![file.clone()]));
+    assert!(again.text.is_none());
+    assert_eq!(again.already_given, 1);
+    // Another session gets it.
+    assert!(
+        deliver(&f, "s2", Moment::BeforeEdit(vec![file.clone()]))
+            .text
+            .is_some()
+    );
+
+    // A new approved version is given again.
+    let out = memories()
+        .update(
+            &f.layout,
+            &Actor::human("lead"),
+            &lineage,
+            crate::memory::MemoryChanges {
+                content: Some("Return undefined for unknown ids.".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    memories()
+        .decide(
+            &f.layout,
+            &Actor::human("lead"),
+            &out.memory.id.to_string(),
+            DecisionKind::Approve,
+            None,
+        )
+        .unwrap();
+    let changed = deliver(&f, "s1", Moment::BeforeEdit(vec![file]));
+    assert!(
+        changed.text.unwrap().contains("Return undefined"),
+        "a changed memory is given again"
+    );
+}
+
+#[test]
+fn after_edit_gives_dependents_of_changed_symbols_and_records_activity() {
+    let f = fixture();
+    let rel = "backend/src/users/service.ts";
+    edit_and_refresh(
+        &f,
+        rel,
+        &SERVICE.replace("return { id };", "return { id: id.trim() };"),
+    );
+    let file = f.root.join(rel).display().to_string();
+    let d = deliver(&f, "s1", Moment::AfterEdit(vec![file.clone()]));
+    let text = d.text.unwrap();
+    assert!(
+        text.contains("code that depends on backend:src/users/service.ts"),
+        "{text}"
+    );
+    assert!(
+        text.contains("changed since the previous index: UserService.find"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("UserService.list"),
+        "unchanged symbols are not listed: {text}"
+    );
+    assert!(text.contains("backend:src/server.ts"), "{text}");
+    assert!(text.contains("calls UserService.find"), "{text}");
+    assert!(text.len() <= AFTER_EDIT_CHARS);
+    // Same dependents again: nothing new.
+    assert!(
+        deliver(&f, "s1", Moment::AfterEdit(vec![file]))
+            .text
+            .is_none()
+    );
+
+    let s = store(&f);
+    let entries = s
+        .list_activity(
+            &WorkspaceId::new("ws").unwrap(),
+            &ActivityFilter {
+                limit: 10,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let given = entries
+        .iter()
+        .find(|e| e.entry.tool.as_deref() == Some("after edit"))
+        .unwrap();
+    assert_eq!(
+        given.entry.target.as_deref(),
+        Some("backend:src/users/service.ts")
+    );
+}
+
+#[test]
+fn prompt_context_is_off_by_default_and_never_stores_the_prompt() {
+    let f = fixture();
+    approved_memory(
+        &f,
+        "find must not throw",
+        "Callers rely on find returning a value.",
+        "backend:src/users/service.ts",
+    );
+    let prompt = "make UserService find handle unknown ids quietly-zebra";
+    assert!(
+        deliver(&f, "s1", Moment::Prompt(prompt.into()))
+            .text
+            .is_none()
+    );
+
+    set_context(&f, "prompt_time = true");
+    let d = deliver(&f, "s1", Moment::Prompt(prompt.into()));
+    let text = d.text.unwrap();
+    assert!(text.contains("match this request"), "{text}");
+    assert!(text.contains("src/users/service.ts"), "{text}");
+    assert!(!text.contains("quietly-zebra"));
+    // Already given: nothing new for the same prompt.
+    assert!(
+        deliver(&f, "s1", Moment::Prompt(prompt.into()))
+            .text
+            .is_none()
+    );
+
+    // The prompt appears nowhere in the database.
+    let bytes = fs::read(f.layout.state_dir().join("state/barnhouse.db")).unwrap();
+    let wal = fs::read(f.layout.state_dir().join("state/barnhouse.db-wal")).unwrap_or_default();
+    for haystack in [&bytes, &wal] {
+        assert!(
+            !haystack.windows(13).any(|w| w == b"quietly-zebra"),
+            "prompt text was stored"
+        );
+    }
+}
+
+#[test]
+fn edit_time_context_can_be_disabled() {
+    let f = fixture();
+    approved_memory(&f, "x", "y", "backend:src/users/service.ts");
+    set_context(&f, "edit_time = false");
+    let file = f
+        .root
+        .join("backend/src/users/service.ts")
+        .display()
+        .to_string();
+    assert!(
+        deliver(&f, "s1", Moment::BeforeEdit(vec![file]))
+            .text
+            .is_none()
+    );
+}
