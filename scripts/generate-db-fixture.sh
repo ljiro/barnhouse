@@ -52,6 +52,12 @@ if "$bin" task --help >/dev/null 2>&1; then
       "$work/ws/backend" "$work/ws/backend/src/index.ts" | "$bin" hooks claude-code run)
 fi
 
+# Edit-time context given to a session (schema v12+): the approved memory
+# citing shared:src/index.ts, before an edit of that file.
+if "$bin" context file --help >/dev/null 2>&1; then
+  printf '{"session_id":"fixture-session","cwd":"%s","hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"}}' \
+    "$work/ws/shared" "$work/ws/shared/src/index.ts" | "$bin" hooks claude-code run >/dev/null
+fi
 # A path left in the refresh queue (schema v11+): a zero budget queues only.
 if "$bin" index refresh --help >/dev/null 2>&1; then
   (cd "$work/ws" && "$bin" index refresh -q backend:README.md --budget-ms 0)

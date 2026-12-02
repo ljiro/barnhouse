@@ -437,6 +437,18 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 fixture.display()
             );
         }
+        // Context given to an agent session (schema v12+).
+        if from >= 12 {
+            let n: i64 = store
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM context_deliveries WHERE item_key LIKE 'memory:%'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(n, 1, "{}", fixture.display());
+        }
         // Queued refreshes (schema v11+).
         if from >= 11 {
             let queued = store.queued_refresh(&backend, 10).unwrap();
