@@ -71,7 +71,10 @@ Last updated: 2026-12-03 · 473 tests passing.
 Snapshot comparison during indexing (parsed/reused/deleted counts, branch and
 commit tracking, freshness), files reported modified by agent sessions
 (`events ingest`, Claude Code hooks), and Git drift since a task checkpoint in
-recovery briefs. No symbol-level diffs or downstream impact of changes yet.
+recovery briefs. Symbol-level diffs between a repository's previous and
+current index, and the importers and callers of what was modified
+(`changes`, ADR 0023). Callers of removed symbols are not traced (a warning
+says so); change events and stale marking from them are not started.
 
 ## F. Agent Integration — implemented
 

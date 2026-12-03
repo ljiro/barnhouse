@@ -20,7 +20,7 @@ Rules for every contract:
 | `WorkspaceStore` | Stable | `SqliteStore` | Create (with event, atomic), get, list, count events, schema status, health |
 | `RepositoryStore` | Stable | `SqliteStore` | Upsert record (+ optional event, atomic); rows are never deleted (status `unregistered`) |
 | `IndexStore` | Stable | `SqliteStore` | begin → write_entries* → complete \| abandon. Current snapshot switches atomically only after consistency checks; baseline includes interrupted work; `current_versions` is the current snapshot only. Refresh queue: enqueue (re-queue gets a new id) → queued → dequeue by id / through id. Finished snapshot history bounded to 20 per repository |
-| `MemoryStore::memories_citing`, `AgentStore::delivered` / `record_delivered`, `IndexStore::previous_snapshot` | Stable | `SqliteStore` | Edit-time context (ADR 0016): approved memories citing a path or path-less symbol; per-session delivery fingerprints (no prompts); the snapshot that was current before the current one |
+| `MemoryStore::memories_citing`, `AgentStore::delivered` / `record_delivered`, `IndexStore::previous_snapshot` | Stable | `SqliteStore` | Edit-time context (ADR 0016): approved memories citing a path or path-less symbol; per-session delivery fingerprints (no prompts); the snapshot that was current before the current one; `snapshot_versions` lists any snapshot that still keeps its files (ADR 0023) |
 | `GitInspector` | Stable | `GitCli` | Read-only: version, discover_root, inspect, working_state (HEAD and change counts), untracked_paths (bounded). Never modifies repositories; credentials redacted |
 | `StoreProvider` | Stable (split outstanding) | `SqliteStoreProvider` | `open(path, CreateIfMissing \| ExistingOnly \| ReadOnly)`. Read-write opens back up then migrate; ReadOnly never writes |
 | `SearchStore` | Stable | `SqliteStore` | Trigram FTS5 symbol/path search, exact lookup, current files, imports, endpoints and HTTP calls, BM25 content search over contentless file terms, call sites, all symbols — always restricted to current snapshots |
@@ -94,7 +94,7 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `MemoryShareService` | Stable | `export(directory, check, prune)` (approved memories as files; never overwrites unknown or pending files), `import(directory, dry_run)` (files become proposals; ADR 0017) |
 | `ContextService` | Stable | `compile`, `explain`, `expand`, `feedback` (see ADR 0007); `run_eval` for retrieval evaluation |
 | `ActivityService` | Stable | `record` (bounded, screened, attributed to the focused task, prunes), `recent(after_id, session)`, `packets` (ADR 0012) |
-| `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
+| `ChangeService` | Stable | `changes(repositories, dependents)`: per repository, files (content hash) and symbols (definition hash) added, removed or modified between the previous and current snapshot; optionally importers and callers of what was modified, bounded, every cut a warning (ADR 0023). Port: `IndexStore::snapshot_versions`. `record(event)` and `stale(repos)` remain planned |
 | `AgentService` | Stable | `create_task`, `update_task`, `start_task` (focus), `get_task`, `list_tasks`, `checkpoint`, `recover`, `ingest(AgentEvent)`, `sessions`, `note_client_processes`, `session_for_process` (ADRs 0010, 0022) |
 
 The MCP adapter (`barnhouse-mcp`, ADR 0009) calls these services with an

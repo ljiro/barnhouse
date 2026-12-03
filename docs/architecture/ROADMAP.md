@@ -322,6 +322,6 @@ network listener, localhost only, off by default).
 - Configurable activity retention and caps (`[activity]` in `config.toml`).
 - Database maintenance: prune abandoned index snapshots, `VACUUM` command,
   size report in `doctor`.
-- Change intelligence (Target Architecture §E): symbol-level diffs between
+- Change intelligence (Target Architecture §E; done, ADR 0023, `barnhouse changes`): symbol-level diffs between
   snapshots, downstream impact of a change.
 - Concurrency tests for many simultaneous hooks and MCP servers.
