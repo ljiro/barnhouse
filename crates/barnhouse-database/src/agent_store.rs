@@ -643,6 +643,53 @@ impl AgentStore for SqliteStore {
         tx.commit().map_err(backend)
     }
 
+    fn record_session_processes(
+        &self,
+        session: &Uid,
+        pids: &[u32],
+        at: Timestamp,
+    ) -> Result<(), StoreError> {
+        let tx = self.write_tx()?;
+        for pid in pids.iter().filter(|p| **p > 1) {
+            tx.prepare_cached(
+                "INSERT INTO agent_session_processes (session_id, pid, seen_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (session_id, pid) DO UPDATE SET seen_at = excluded.seen_at",
+            )
+            .map_err(backend)?
+            .execute(params![session.to_string(), pid, at.to_rfc3339()])
+            .map_err(fk_not_found(format!("session {session}")))?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn session_for_process(
+        &self,
+        workspace: &WorkspaceId,
+        pid: u32,
+    ) -> Result<Option<AgentSession>, StoreError> {
+        let columns = SESSION_COLUMNS
+            .split(", ")
+            .map(|c| format!("s.{}", c.trim()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut stmt = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {columns} FROM agent_session_processes p
+                 JOIN agent_sessions s ON s.id = p.session_id
+                 WHERE p.pid = ?1 AND s.workspace_id = ?2 AND s.ended_at IS NULL
+                 ORDER BY p.seen_at DESC, s.last_seen_at DESC LIMIT 1"
+            ))
+            .map_err(backend)?;
+        let mut rows = stmt
+            .query(params![pid, workspace.as_str()])
+            .map_err(backend)?;
+        match rows.next().map_err(backend)? {
+            Some(r) => Self::session_row(r).map(Some),
+            None => Ok(None),
+        }
+    }
+
     fn list_file_changes(&self, f: &FileChangeFilter) -> Result<Vec<FileChange>, StoreError> {
         let mut stmt = self
             .conn

@@ -340,3 +340,50 @@ fn deliveries_are_per_session_and_replaced() {
     assert_eq!(got["memory:1"], "v2");
     assert!(s.delivered(&b.id, &keys).unwrap().is_empty());
 }
+
+#[test]
+fn sessions_are_found_by_client_process() {
+    let (_d, s) = store();
+    let first = session("s1");
+    s.save_session(&first, None).unwrap();
+    let t0 = Timestamp::now();
+    s.record_session_processes(&first.id, &[4242, 1, 77], t0)
+        .unwrap();
+    assert_eq!(
+        s.session_for_process(&ws(), 4242).unwrap().unwrap().id,
+        first.id
+    );
+    assert_eq!(
+        s.session_for_process(&ws(), 77).unwrap().unwrap().id,
+        first.id
+    );
+    assert!(
+        s.session_for_process(&ws(), 1).unwrap().is_none(),
+        "pid 1 is never recorded"
+    );
+    assert!(s.session_for_process(&ws(), 999).unwrap().is_none());
+
+    // `/clear` in the same client: a newer session for the same process wins.
+    let second = session("s2");
+    s.save_session(&second, None).unwrap();
+    s.record_session_processes(&second.id, &[4242], Timestamp::now())
+        .unwrap();
+    assert_eq!(
+        s.session_for_process(&ws(), 4242).unwrap().unwrap().id,
+        second.id
+    );
+
+    // Ended sessions are not attributed.
+    let mut ended = second.clone();
+    ended.status = SessionStatus::Ended;
+    ended.ended_at = Some(Timestamp::now());
+    s.save_session(&ended, None).unwrap();
+    assert_eq!(
+        s.session_for_process(&ws(), 4242).unwrap().unwrap().id,
+        first.id
+    );
+    assert!(
+        s.record_session_processes(&Uid::new(), &[5], Timestamp::now())
+            .is_err()
+    );
+}

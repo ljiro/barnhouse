@@ -524,6 +524,22 @@ pub trait AgentStore {
         session: &barnhouse_shared::Uid,
         item_keys: &[String],
     ) -> Result<std::collections::HashMap<String, String>, StoreError>;
+    /// Remember that the agent client process(es) `pids` run `session`.
+    fn record_session_processes(
+        &self,
+        session: &barnhouse_shared::Uid,
+        pids: &[u32],
+        at: barnhouse_shared::Timestamp,
+    ) -> Result<(), StoreError>;
+
+    /// The session most recently recorded for client process `pid`, if it
+    /// has not ended.
+    fn session_for_process(
+        &self,
+        workspace: &WorkspaceId,
+        pid: u32,
+    ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
+
     /// Record `(item key, fingerprint)` pairs as given (replacing older ones).
     fn record_delivered(
         &self,

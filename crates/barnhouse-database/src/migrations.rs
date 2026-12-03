@@ -86,6 +86,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "context_deliveries",
         sql: include_str!("../../../migrations/0012_context_deliveries.sql"),
     },
+    Migration {
+        version: 13,
+        name: "session_processes",
+        sql: include_str!("../../../migrations/0013_session_processes.sql"),
+    },
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
@@ -240,7 +245,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         assert_eq!(
             migrate(&mut conn).unwrap(),
-            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
         );
         assert!(migrate(&mut conn).unwrap().is_empty());
         let s = status(&conn).unwrap();
