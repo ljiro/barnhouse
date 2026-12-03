@@ -563,6 +563,42 @@ pub enum GitError {
     InvalidOutput(String),
 }
 
+/// A line-anchored pull-request review comment. The reviewer's identity is
+/// not carried: only whether the comment came from a bot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewComment {
+    /// Web link to the comment (cited as the memory's source).
+    pub url: String,
+    pub pull_request: Option<u64>,
+    /// Repository-relative path the comment is anchored to.
+    pub path: String,
+    /// Line range on the commented side, when GitHub still knows it.
+    pub start_line: Option<u32>,
+    pub line: Option<u32>,
+    pub body: String,
+    pub from_bot: bool,
+    /// A reply in a thread (only thread-opening comments are captured).
+    pub is_reply: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReviewError {
+    #[error("the GitHub CLI (`gh`) was not found; install it and run `gh auth login`")]
+    NotInstalled,
+    #[error("`{command}` failed: {message}")]
+    Failed { command: String, message: String },
+    #[error("`{command}` timed out after {seconds}s")]
+    Timeout { command: String, seconds: u64 },
+    #[error("unexpected review comment data: {0}")]
+    InvalidOutput(String),
+}
+
+/// Read-only access to pull-request review comments of the repository at
+/// `root` (most recent first). Used only on an explicit user command.
+pub trait ReviewSource {
+    fn review_comments(&self, root: &Path, limit: u32) -> Result<Vec<ReviewComment>, ReviewError>;
+}
+
 /// Read-only Git inspection. Implementations must never modify repositories.
 pub trait GitInspector {
     /// Version string of the Git implementation.

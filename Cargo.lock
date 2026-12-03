@@ -299,6 +299,8 @@ version = "0.1.0"
 dependencies = [
  "barnhouse-domain",
  "barnhouse-shared",
+ "serde",
+ "serde_json",
  "tempfile",
  "tracing",
  "wait-timeout",

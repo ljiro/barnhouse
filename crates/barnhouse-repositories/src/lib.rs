@@ -10,6 +10,7 @@
 //! - No terminal prompts (`GIT_TERMINAL_PROMPT=0`), bounded runtime.
 //! - Remote URLs are credential-redacted before leaving this crate.
 
+mod gh;
 mod porcelain;
 
 use std::ffi::OsStr;
@@ -23,6 +24,7 @@ use barnhouse_domain::{GitRemote, GitSnapshot};
 use barnhouse_shared::redact::redact_url;
 use wait_timeout::ChildExt;
 
+pub use gh::{GhCli, parse_review_comments};
 pub use porcelain::parse_status_v2;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
