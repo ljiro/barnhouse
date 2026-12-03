@@ -162,3 +162,15 @@ of 1,868 included items shortened (17 of 60 tasks), none at 8,000; real
 mean 1,845 tokens (unchanged). All recall@10 and P@5 values unchanged;
 MRR unchanged except Python tuning 0.559 → 0.568 and Go tuning 0.539 →
 0.538. Raw results: `results/2026-12-03-phase23c.json`.
+
+## Phase 23d results
+
+Dependents grouped by directory and capped per session (ADR 0028),
+`scripts/edit-context-benchmark.py`:
+
+| Corpus | Median after-edit text | Largest | Co-change recall |
+|---|---|---|---|
+| TypeScript | 427 → 258 chars | 3,000 (capped) → 771 | 0.152 → 0.152 |
+| Python | 587 → 312 chars | 2,885 → 1,501 | 0.37 → 0.37 |
+
+Raw results: `results/2026-12-03-phase23d-*-edit-context.json`.

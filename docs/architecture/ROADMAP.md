@@ -388,10 +388,14 @@ committed on its own.
   symbol that does not fit is shown with its first 15 lines and an elision
   marker before lower-ranked items fill the space. Small effect: 22 of
   1,868 items at 2,000 tokens; metrics level.
-- **23d — Denser after-edit context.** Dependents grouped by directory; a
-  one-line count instead of the importer list when only private or body
-  changes happened (checked with `scripts/edit-context-benchmark.py`); a
-  per-session budget for after-edit context (memories exempt).
+- **23d — Denser after-edit context (done, ADR 0028).** Dependents grouped
+  by directory (median text −40% TypeScript, −47% Python, co-change recall
+  unchanged); full lists for the first 12 edited files per session, then a
+  count (memories exempt).
+- **23e — Importer count when the interface did not change (not started).**
+  Replace the importer list with a count when an edit changes no exported
+  definition. Needs a commit-replay mode in the edit-context benchmark to
+  show those importers rarely change with the edit.
 
 ### Phase 24 — Lean MCP results
 
