@@ -433,3 +433,61 @@ fn hooks_give_context_around_edits_once() {
         "{tools:?}"
     );
 }
+
+#[test]
+fn stop_hook_nudges_once_when_enabled() {
+    let (_tmp, root) = workspace();
+    let repo = root.join("api");
+    let stop = json!({ "session_id": "s-stop", "cwd": repo, "hook_event_name": "Stop",
+        "stop_hook_active": false, "last_assistant_message": "all done" });
+    let config = root.join(".barnhouse/config.toml");
+    let enable = || {
+        let text = fs::read_to_string(&config).unwrap();
+        fs::write(
+            &config,
+            format!("{text}\n[context]\nsession_end_nudge = true\n"),
+        )
+        .unwrap();
+    };
+
+    // Off by default: no Stop hook in the settings, no output.
+    let settings = json_out(barnhouse(&root).args(["hooks", "claude-code", "settings"]));
+    assert!(settings["hooks"].get("Stop").is_none());
+    assert_eq!(hook(&root, &stop.to_string()).0, "");
+
+    enable();
+    let settings = json_out(barnhouse(&root).args(["hooks", "claude-code", "settings"]));
+    assert!(settings["hooks"]["Stop"].is_array());
+    // Nothing changed in this session: nothing to ask.
+    assert_eq!(hook(&root, &stop.to_string()).0, "");
+
+    let file = repo.join("src/users.ts");
+    fs::write(&file, "export const users = 3;\n").unwrap();
+    let post = json!({ "session_id": "s-stop", "cwd": repo, "hook_event_name": "PostToolUse",
+        "tool_name": "Edit", "tool_input": { "file_path": file } });
+    assert_eq!(hook(&root, &post.to_string()).2, 0);
+
+    let (stdout, stderr, code) = hook(&root, &stop.to_string());
+    assert_eq!((stderr.as_str(), code), ("", 0));
+    let out: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(out["decision"], "block");
+    let reason = out["reason"].as_str().unwrap();
+    assert!(reason.contains("api:src/users.ts"), "{reason}");
+    assert!(reason.contains("barnhouse_memory_propose"), "{reason}");
+    assert!(!reason.contains("all done"));
+
+    // Never twice, and never while already continuing.
+    assert_eq!(hook(&root, &stop.to_string()).0, "");
+    let continuing = json!({ "session_id": "s-other", "cwd": repo, "hook_event_name": "Stop",
+        "stop_hook_active": true });
+    assert_eq!(hook(&root, &continuing.to_string()).0, "");
+
+    let activity = json_out(barnhouse(&root).args(["activity", "--limit", "20"]));
+    let nudges = activity
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "context_injected" && e["tool"] == "session end")
+        .count();
+    assert_eq!(nudges, 1);
+}

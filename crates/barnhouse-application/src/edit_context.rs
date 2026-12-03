@@ -22,7 +22,7 @@ use barnhouse_domain::knowledge::NodeRef;
 use barnhouse_domain::map::LinkKind;
 use barnhouse_domain::memory::MemoryRecord;
 use barnhouse_domain::ports::{
-    AgentStore, GitInspector, IndexStore, MemoryStore, OpenMode, StoreProvider,
+    AgentStore, FileChangeFilter, GitInspector, IndexStore, MemoryStore, OpenMode, StoreProvider,
 };
 use barnhouse_domain::{RepositoryId, SymbolKind, WorkspaceId};
 use barnhouse_shared::{CancelToken, Timestamp, Uid};
@@ -97,6 +97,8 @@ pub enum Moment {
     AfterEdit(Vec<String>),
     /// A prompt, used in memory only.
     Prompt(String),
+    /// The agent is about to stop: ask it, once, to propose what it learned.
+    SessionEnd,
 }
 
 impl Moment {
@@ -105,6 +107,7 @@ impl Moment {
             Moment::BeforeEdit(_) => "before edit",
             Moment::AfterEdit(_) => "after edit",
             Moment::Prompt(_) => "prompt",
+            Moment::SessionEnd => "session end",
         }
     }
 }
@@ -263,6 +266,23 @@ fn dependent_line(d: &Dependent) -> String {
         "http" => format!("- {at} sends {}", d.target),
         _ => format!("- {at} imports {}", d.target),
     }
+}
+
+/// Text asking an agent that changed `files` to record what it learned.
+/// Barnhouse never summarises the session itself.
+pub fn render_session_end(files: &[String]) -> String {
+    let shown: Vec<&str> = files.iter().take(8).map(String::as_str).collect();
+    let more = files.len().saturating_sub(shown.len());
+    let mut listing = shown.join(", ");
+    if more > 0 {
+        listing.push_str(&format!(" and {more} more"));
+    }
+    format!(
+        "Barnhouse: before you finish, record what a teammate (or your next session) would need from this work on {listing}.\n\
+         - If a task is active, save progress with the `barnhouse_task_checkpoint` tool.\n\
+         - For each lasting decision, constraint, convention, known bug or non-obvious learning, propose a memory with `barnhouse_memory_propose`, citing the files or symbols it is about. A human reviews every proposal.\n\
+         - Propose only what is not already obvious from the code; nothing secret. If there is nothing worth keeping, just finish."
+    )
 }
 
 /// Text given before editing `file` (memories only), and how many of the
@@ -566,6 +586,7 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> EditContextService
         let cx = cfg.context.clone().unwrap_or_default();
         let enabled = match request.moment {
             Moment::Prompt(_) => cx.prompt_time,
+            Moment::SessionEnd => cx.session_end_nudge,
             _ => cx.edit_time,
         };
         if !enabled {
@@ -615,6 +636,39 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> EditContextService
                         before.push((file, ctx.memories));
                     }
                 }
+            }
+            Moment::SessionEnd => {
+                let store = self
+                    .stores
+                    .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+                    .map_err(|e| store_error("cannot open workspace database", e))?;
+                let Some(session) = store
+                    .find_session(&ws, &request.client.kind, &request.session_id)
+                    .map_err(|e| store_error("session lookup failed", e))?
+                else {
+                    return Ok(Delivery::empty(0));
+                };
+                let changes = store
+                    .list_file_changes(&FileChangeFilter {
+                        session_id: Some(session.id),
+                        limit: 200,
+                        ..FileChangeFilter::default()
+                    })
+                    .map_err(|e| store_error("file change lookup failed", e))?;
+                // Only sessions that changed something have something to tell.
+                if changes.is_empty() {
+                    return Ok(Delivery::empty(0));
+                }
+                let files: Vec<String> = changes
+                    .iter()
+                    .map(|c| format!("{}:{}", c.repository_id, c.path))
+                    .collect();
+                let key = "nudge:session-end".to_owned();
+                offers.push(Offer {
+                    key: key.clone(),
+                    fingerprint: "asked".into(),
+                });
+                after.push((key, render_session_end(&files)));
             }
             Moment::Prompt(text) => {
                 let mut req = ContextRequest::new(text.clone());
@@ -752,11 +806,12 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> EditContextService
         entry.session_id = Some(session.id);
         entry.tool = Some(request.moment.label().to_owned());
         entry.target = match &request.moment {
-            Moment::Prompt(_) => None,
+            Moment::Prompt(_) | Moment::SessionEnd => None,
             _ => Some(targets.join(", ")),
         };
         entry.summary = Some(match &request.moment {
             Moment::AfterEdit(_) => format!("dependents of {} file(s)", other),
+            Moment::SessionEnd => "asked the agent to propose memories".to_owned(),
             _ if other > 0 => format!("{memories} memories, {other} code locations"),
             _ => format!("{memories} memories"),
         });

@@ -19,6 +19,11 @@
 //!   2026-12-02.
 //! - SessionStart output: `hookSpecificOutput.additionalContext`, capped by
 //!   Claude Code at 10,000 characters.
+//! - `Stop`: `stop_hook_active` is true when Claude is already continuing
+//!   because of a Stop hook; `{"decision":"block","reason":…}` keeps Claude
+//!   working with `reason` as the explanation. No matcher. Checked
+//!   2026-12-03. Barnhouse blocks at most once per session and never while
+//!   `stop_hook_active` is true.
 //! - Hook failures are non-blocking; matching hooks run in parallel.
 //!
 //! Prompts, transcripts, tool output and file contents are never read
@@ -72,6 +77,8 @@ struct HookInput {
     tool_name: Option<String>,
     #[serde(default)]
     tool_input: Option<ToolInput>,
+    #[serde(default)]
+    stop_hook_active: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,6 +110,12 @@ pub enum Translation {
     /// A prompt was submitted. The prompt itself is not read here; use
     /// [`prompt_text`] only when prompt-time context is enabled.
     Prompt {
+        session_id: String,
+        cwd: Option<String>,
+    },
+    /// The agent is about to stop (`Stop`), not already continuing because
+    /// of a Stop hook.
+    Stop {
         session_id: String,
         cwd: Option<String>,
     },
@@ -154,6 +167,17 @@ pub fn translate(input: &[u8]) -> Result<Translation, String> {
             return Ok(Translation::BeforeEdit {
                 session_id: h.session_id,
                 path: absolute_in(&h.cwd, raw),
+                cwd: h.cwd,
+            });
+        }
+        "Stop" => {
+            if h.stop_hook_active == Some(true) {
+                return Ok(Translation::Ignore(
+                    "already continuing because of a Stop hook".into(),
+                ));
+            }
+            return Ok(Translation::Stop {
+                session_id: h.session_id,
                 cwd: h.cwd,
             });
         }
@@ -242,11 +266,22 @@ pub fn context_output(hook_event: &str, context: &str) -> String {
     .to_string()
 }
 
+/// `Stop` hook output asking Claude to continue once with `reason`.
+pub fn stop_output(reason: &str) -> String {
+    json!({ "decision": "block", "reason": reason }).to_string()
+}
+
 /// Hook configuration for Claude Code settings (`~/.claude/settings.json`,
 /// `.claude/settings.json` or `.claude/settings.local.json`). Uses the exec
 /// form (`command` plus `args`): no shell is involved. `prompt_context` adds
-/// the `UserPromptSubmit` hook (which passes every prompt to Barnhouse).
-pub fn settings(program: &str, workspace: Option<&str>, prompt_context: bool) -> Value {
+/// the `UserPromptSubmit` hook (which passes every prompt to Barnhouse);
+/// `session_end_nudge` adds the `Stop` hook.
+pub fn settings(
+    program: &str,
+    workspace: Option<&str>,
+    prompt_context: bool,
+    session_end_nudge: bool,
+) -> Value {
     let mut args = vec!["hooks", "claude-code", "run"];
     if let Some(w) = workspace {
         args.extend(["--workspace", w]);
@@ -260,6 +295,9 @@ pub fn settings(program: &str, workspace: Option<&str>, prompt_context: bool) ->
     });
     if prompt_context {
         hooks["UserPromptSubmit"] = json!([{ "hooks": [handler(10)] }]);
+    }
+    if session_end_nudge {
+        hooks["Stop"] = json!([{ "hooks": [handler(10)] }]);
     }
     json!({ "hooks": hooks })
 }
@@ -403,7 +441,7 @@ mod tests {
             json!({ "session_id": "a", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": { "command": "ls" } }),
             json!({ "session_id": "a", "hook_event_name": "PostToolUse", "tool_name": "WebFetch", "tool_input": { "url": "https://x" } }),
             json!({ "session_id": "a", "hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_input": {} }),
-            json!({ "session_id": "a", "hook_event_name": "Stop", "stop_hook_active": false }),
+            json!({ "session_id": "a", "hook_event_name": "Stop", "stop_hook_active": true }),
         ] {
             assert!(matches!(tr(v), Translation::Ignore(_)));
         }
@@ -444,6 +482,24 @@ mod tests {
     }
 
     #[test]
+    fn stop_is_translated_unless_already_continuing() {
+        let t = tr(
+            json!({ "session_id": "a", "cwd": "/w", "hook_event_name": "Stop",
+                           "stop_hook_active": false, "last_assistant_message": "done, token abc" }),
+        );
+        assert_eq!(
+            t,
+            Translation::Stop {
+                session_id: "a".into(),
+                cwd: Some("/w".into())
+            }
+        );
+        assert!(!format!("{t:?}").contains("token abc"));
+        let out: Value = serde_json::from_str(&stop_output("why")).unwrap();
+        assert_eq!(out, json!({ "decision": "block", "reason": "why" }));
+    }
+
+    #[test]
     fn outputs() {
         let out: Value = serde_json::from_str(&session_start_output("# Task")).unwrap();
         assert_eq!(out["hookSpecificOutput"]["hookEventName"], "SessionStart");
@@ -455,14 +511,18 @@ mod tests {
                 .get("permissionDecision")
                 .is_none()
         );
-        let s = settings("/usr/local/bin/barnhouse", Some("/w"), false);
+        let s = settings("/usr/local/bin/barnhouse", Some("/w"), false, false);
         assert_eq!(
             s["hooks"]["PreToolUse"][0]["matcher"],
             "Write|Edit|MultiEdit|NotebookEdit"
         );
         assert!(s["hooks"].get("UserPromptSubmit").is_none());
-        let with_prompt = settings("/usr/local/bin/barnhouse", Some("/w"), true);
+        assert!(s["hooks"].get("Stop").is_none());
+        let with_prompt = settings("/usr/local/bin/barnhouse", Some("/w"), true, false);
         assert!(with_prompt["hooks"]["UserPromptSubmit"].is_array());
+        let with_nudge = settings("/usr/local/bin/barnhouse", Some("/w"), false, true);
+        assert!(with_nudge["hooks"]["Stop"][0].get("matcher").is_none());
+        assert!(with_nudge["hooks"]["Stop"].is_array());
         let start = &s["hooks"]["SessionStart"][0]["hooks"][0];
         assert_eq!(start["command"], "/usr/local/bin/barnhouse");
         assert_eq!(

@@ -60,6 +60,11 @@
             "source_confidence": 0.1
           },
           "description": "Ranking weights. These are tunable hypotheses, not established values;\nevaluate changes with `barnhouse eval`."
+        },
+        "session_end_nudge": {
+          "default": false,
+          "description": "When an agent that changed files is about to stop (Claude Code\n`Stop`), ask it once per session to checkpoint and propose memories\nfor what it learned. The agent writes them; a human approves.\nOff unless set.",
+          "type": "boolean"
         }
       },
       "type": "object"

@@ -132,6 +132,11 @@ pub struct ContextConfig {
     /// each prompt. Reads the prompt, in memory only; it is never stored or
     /// logged. Off unless set.
     pub prompt_time: bool,
+    /// When an agent that changed files is about to stop (Claude Code
+    /// `Stop`), ask it once per session to checkpoint and propose memories
+    /// for what it learned. The agent writes them; a human approves.
+    /// Off unless set.
+    pub session_end_nudge: bool,
 }
 
 impl Default for ContextConfig {
@@ -143,6 +148,7 @@ impl Default for ContextConfig {
             ranking: RankingWeights::default(),
             edit_time: true,
             prompt_time: false,
+            session_end_nudge: false,
         }
     }
 }

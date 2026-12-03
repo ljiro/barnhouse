@@ -298,15 +298,18 @@ pub fn claude_code(
                     .ok()
                     .and_then(|d| WorkspaceLayout::discover(&d).ok()),
             };
-            // The prompt hook is only offered when the workspace enables it.
-            let prompt_context = ws
+            // The prompt and Stop hooks are only offered when the workspace
+            // enables them.
+            let cx = ws
                 .as_ref()
                 .and_then(|l| barnhouse_config::load(&l.config_path()).ok())
-                .is_some_and(|c| c.context.unwrap_or_default().prompt_time);
+                .and_then(|c| c.context)
+                .unwrap_or_default();
             let settings = claude_code::settings(
                 &program.display().to_string(),
                 ws.as_ref().map(|l| l.root_str()),
-                prompt_context,
+                cx.prompt_time,
+                cx.session_end_nudge,
             );
             if out.is_json() {
                 out.success(&settings, String::new);
@@ -363,7 +366,8 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
     let cwd = match &translation {
         Translation::Event { cwd, .. }
         | Translation::BeforeEdit { cwd, .. }
-        | Translation::Prompt { cwd, .. } => cwd.clone(),
+        | Translation::Prompt { cwd, .. }
+        | Translation::Stop { cwd, .. } => cwd.clone(),
         Translation::Ignore(_) => return Ok(()),
     };
     // The configured workspace, else the one containing the session directory.
@@ -438,6 +442,24 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
                     Moment::AfterEdit(outcome.recorded.clone()),
                     "PostToolUse",
                 )?;
+            }
+            Ok(())
+        }
+        Translation::Stop { session_id, .. } => {
+            // Once per session, only if enabled and the session changed files.
+            let delivery = edit_context()
+                .deliver(
+                    &layout,
+                    DeliveryRequest {
+                        client: client.clone(),
+                        session_id,
+                        moment: Moment::SessionEnd,
+                    },
+                    &barnhouse_shared::CancelToken::new(),
+                )
+                .map_err(|e| e.to_string())?;
+            if let Some(text) = delivery.text {
+                println!("{}", claude_code::stop_output(&text));
             }
             Ok(())
         }
