@@ -890,7 +890,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
             .into_iter()
             .map(|i| crate::activity::to_new(&ws, session.task_id, i))
             .collect();
-        crate::activity::store_entries(&store, &ws, &entries)?;
+        crate::activity::store_entries(&store, &ws, &cfg.activity.unwrap_or_default(), &entries)?;
         Ok(IngestOutcome {
             event_type,
             session,

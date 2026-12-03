@@ -102,6 +102,25 @@ impl Config {
             }
         }
 
+        if let Some(a) = &self.activity {
+            if !(1..=crate::ActivityConfig::MAX_RETENTION_DAYS).contains(&a.retention_days) {
+                push(
+                    "activity.retention_days",
+                    format!(
+                        "must be between 1 and {}",
+                        crate::ActivityConfig::MAX_RETENTION_DAYS
+                    ),
+                );
+            }
+            let (lo, hi) = crate::ActivityConfig::ENTRIES_RANGE;
+            if !(lo..=hi).contains(&a.max_entries) {
+                push(
+                    "activity.max_entries",
+                    format!("must be between {lo} and {hi}"),
+                );
+            }
+        }
+
         if let Some(cx) = &self.context {
             let w = cx.ranking;
             for (key, v) in [

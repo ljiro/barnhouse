@@ -8,10 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::workspace::WorkspaceId;
 
-/// Entries older than this are deleted.
-pub const ACTIVITY_RETENTION_DAYS: i64 = 14;
-/// At most this many entries are kept per workspace (oldest deleted first).
-pub const MAX_ACTIVITY_ENTRIES: u32 = 50_000;
 /// Summaries are cut to this many characters.
 pub const MAX_SUMMARY_CHARS: usize = 200;
 

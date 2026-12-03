@@ -842,7 +842,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         entry.result_count = u32::try_from(given.len()).ok();
         entry.occurred_at = Some(now);
         let new = crate::activity::to_new(&ws, session.task_id, entry);
-        crate::activity::store_entries(&store, &ws, &[new])?;
+        crate::activity::store_entries(&store, &ws, &cfg.activity.unwrap_or_default(), &[new])?;
         Ok(Delivery {
             text: Some(text),
             given,

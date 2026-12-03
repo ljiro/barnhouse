@@ -22,6 +22,9 @@ pub struct Config {
     /// Knowledge backend selection. Omitted from new configs (native only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub knowledge: Option<KnowledgeConfig>,
+    /// Agent activity timeline limits. Omitted from new configs (defaults apply).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<ActivityConfig>,
     /// **Deprecated**: Barnhouse no longer orchestrates agents or merges.
     /// Parsed and ignored with a warning; removed in configuration version 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,6 +140,31 @@ pub struct ContextConfig {
     /// for what it learned. The agent writes them; a human approves.
     /// Off unless set.
     pub session_end_nudge: bool,
+}
+
+/// How much agent activity is kept. Older entries, and entries beyond the
+/// cap, are pruned whenever activity is recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct ActivityConfig {
+    /// Days an entry is kept (1–365).
+    pub retention_days: u32,
+    /// Entries kept per workspace at most (1,000–1,000,000).
+    pub max_entries: u32,
+}
+
+impl ActivityConfig {
+    pub const MAX_RETENTION_DAYS: u32 = 365;
+    pub const ENTRIES_RANGE: (u32, u32) = (1_000, 1_000_000);
+}
+
+impl Default for ActivityConfig {
+    fn default() -> Self {
+        Self {
+            retention_days: 14,
+            max_entries: 50_000,
+        }
+    }
 }
 
 impl Default for ContextConfig {
@@ -288,6 +316,7 @@ impl Config {
             indexing: IndexingConfig::default(),
             context: None,
             knowledge: None,
+            activity: None,
             orchestration: None,
             repositories: Vec::new(),
         }

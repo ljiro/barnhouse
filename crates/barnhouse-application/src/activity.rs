@@ -6,8 +6,7 @@
 use barnhouse_config as config;
 use barnhouse_domain::WorkspaceId;
 use barnhouse_domain::activity::{
-    ACTIVITY_RETENTION_DAYS, ActivityEntry, ActivityKind, ActivitySource, MAX_ACTIVITY_ENTRIES,
-    NewActivity, summarize,
+    ActivityEntry, ActivityKind, ActivitySource, NewActivity, summarize,
 };
 use barnhouse_domain::context::PacketSummary;
 use barnhouse_domain::ports::{ActivityFilter, AgentStore, ContextStore, OpenMode, StoreProvider};
@@ -80,10 +79,11 @@ pub(crate) fn to_new(ws: &WorkspaceId, task_id: Option<Uid>, i: ActivityInput) -
 }
 
 /// Insert entries and prune: older than the retention period, or beyond the
-/// per-workspace cap.
+/// per-workspace cap (`[activity]` in the configuration).
 pub(crate) fn store_entries<S: AgentStore>(
     store: &S,
     ws: &WorkspaceId,
+    limits: &barnhouse_config::ActivityConfig,
     entries: &[NewActivity],
 ) -> AppResult<()> {
     if entries.is_empty() {
@@ -94,8 +94,8 @@ pub(crate) fn store_entries<S: AgentStore>(
     store
         .prune_activity(
             ws,
-            Timestamp::now().minus_days(ACTIVITY_RETENTION_DAYS),
-            MAX_ACTIVITY_ENTRIES,
+            Timestamp::now().minus_days(i64::from(limits.retention_days)),
+            limits.max_entries,
         )
         .map_err(err)?;
     Ok(())
@@ -126,7 +126,11 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> LocalActivityServic
         Self { stores }
     }
 
-    fn open(&self, layout: &WorkspaceLayout, write: bool) -> AppResult<(WorkspaceId, P::Store)> {
+    fn open(
+        &self,
+        layout: &WorkspaceLayout,
+        write: bool,
+    ) -> AppResult<(WorkspaceId, P::Store, barnhouse_config::ActivityConfig)> {
         let cfg = config::load(&layout.config_path())?;
         let ws = WorkspaceId::new(cfg.workspace.id.clone())
             .map_err(|e| AppError::Internal(e.to_string()))?;
@@ -141,7 +145,7 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> LocalActivityServic
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        Ok((ws, store))
+        Ok((ws, store, cfg.activity.unwrap_or_default()))
     }
 }
 
@@ -161,13 +165,13 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> ActivityService
         if entries.is_empty() {
             return Ok(());
         }
-        let (ws, store) = self.open(layout, true)?;
+        let (ws, store, limits) = self.open(layout, true)?;
         let focus = store
             .focus(&ws)
             .map_err(|e| AppError::store("cannot record activity", e))?;
         let entries: Vec<NewActivity> =
             entries.into_iter().map(|i| to_new(&ws, focus, i)).collect();
-        store_entries(&store, &ws, &entries)
+        store_entries(&store, &ws, &limits, &entries)
     }
 
     fn recent(
@@ -178,7 +182,7 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> ActivityService
         limit: u32,
     ) -> AppResult<Vec<ActivityEntry>> {
         check_limit(limit)?;
-        let (ws, store) = self.open(layout, false)?;
+        let (ws, store, _) = self.open(layout, false)?;
         store
             .list_activity(
                 &ws,
@@ -193,7 +197,7 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> ActivityService
 
     fn packets(&self, layout: &WorkspaceLayout, limit: u32) -> AppResult<Vec<PacketSummary>> {
         check_limit(limit)?;
-        let (ws, store) = self.open(layout, false)?;
+        let (ws, store, _) = self.open(layout, false)?;
         store
             .list_packets(&ws, limit)
             .map_err(|e| AppError::store("cannot list packets", e))

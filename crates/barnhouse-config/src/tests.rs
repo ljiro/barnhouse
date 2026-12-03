@@ -295,3 +295,23 @@ fn codebase_memory_settings_without_enabling_warn() {
     let cfg = parse(text, origin()).unwrap();
     assert_eq!(cfg.warnings()[0].key, "knowledge.codebase_memory");
 }
+
+#[test]
+fn activity_limits_are_optional_and_bounded() {
+    let base = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
+    assert!(parse(base, origin()).unwrap().activity.is_none());
+    let cfg = parse(
+        &format!("{base}[activity]\nretention_days = 30\n"),
+        origin(),
+    )
+    .unwrap();
+    let a = cfg.activity.unwrap();
+    assert_eq!((a.retention_days, a.max_entries), (30, 50_000));
+    let err = parse(
+        &format!("{base}[activity]\nretention_days = 0\nmax_entries = 10\n"),
+        origin(),
+    )
+    .unwrap_err();
+    let keys: Vec<&str> = err.diagnostics().iter().map(|d| d.key.as_str()).collect();
+    assert_eq!(keys, ["activity.retention_days", "activity.max_entries"]);
+}

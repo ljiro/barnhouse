@@ -16,9 +16,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub use model::{
-    CodebaseMemoryConfig, Config, ContextConfig, IndexingConfig, KNOWN_BACKENDS, KnowledgeConfig,
-    OrchestrationConfig, RankingWeights, RepositoryEntry, StorageConfig, StorageMode,
-    WorkspaceSection,
+    ActivityConfig, CodebaseMemoryConfig, Config, ContextConfig, IndexingConfig, KNOWN_BACKENDS,
+    KnowledgeConfig, OrchestrationConfig, RankingWeights, RepositoryEntry, StorageConfig,
+    StorageMode, WorkspaceSection,
 };
 pub use validate::Diagnostic;
 

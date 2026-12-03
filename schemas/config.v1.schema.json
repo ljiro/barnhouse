@@ -63,6 +63,17 @@
         }
       ]
     },
+    "activity": {
+      "description": "Agent activity timeline limits. Omitted from new configs (defaults apply).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActivityConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "orchestration": {
       "description": "**Deprecated**: Barnhouse no longer orchestrates agents or merges.\nParsed and ignored with a warning; removed in configuration version 2.",
       "anyOf": [
@@ -314,6 +325,27 @@
           "format": "uint32",
           "minimum": 0,
           "default": 30
+        }
+      },
+      "additionalProperties": false
+    },
+    "ActivityConfig": {
+      "description": "How much agent activity is kept. Older entries, and entries beyond the\ncap, are pruned whenever activity is recorded.",
+      "type": "object",
+      "properties": {
+        "retention_days": {
+          "description": "Days an entry is kept (1–365).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 14
+        },
+        "max_entries": {
+          "description": "Entries kept per workspace at most (1,000–1,000,000).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 50000
         }
       },
       "additionalProperties": false

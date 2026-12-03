@@ -494,3 +494,40 @@ fn old_activity_is_pruned_on_write() {
     assert_eq!(a.recent(&f.layout, None, None, 10).unwrap().len(), 1);
     assert!(a.recent(&f.layout, None, None, 0).is_err());
 }
+
+#[test]
+fn activity_is_pruned_to_the_configured_cap() {
+    use crate::activity::{ActivityInput, ActivityService, LocalActivityService};
+    use barnhouse_domain::activity::{ActivityKind, ActivitySource};
+    let f = fixture();
+    let path = f.layout.config_path();
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("{text}\n[activity]\nmax_entries = 1000\n")).unwrap();
+    let activity = LocalActivityService::new(SqliteStoreProvider);
+    let entries: Vec<ActivityInput> = (0..1_005)
+        .map(|i| {
+            let mut e = ActivityInput::new(ActivitySource::Mcp, ActivityKind::ToolCall, "agent");
+            e.tool = Some(format!("tool-{i}"));
+            e
+        })
+        .collect();
+    activity.record(&f.layout, entries).unwrap();
+    let kept = activity.recent(&f.layout, None, None, 200).unwrap();
+    assert_eq!(kept[0].entry.tool.as_deref(), Some("tool-1004"));
+    use barnhouse_domain::ports::{ActivityFilter, AgentStore, OpenMode, StoreProvider};
+    let cfg = barnhouse_config::load(&path).unwrap();
+    let store = SqliteStoreProvider
+        .open(&f.layout.database_path(&cfg), OpenMode::ReadOnly)
+        .unwrap();
+    let all = store
+        .list_activity(
+            &barnhouse_domain::WorkspaceId::new(cfg.workspace.id.clone()).unwrap(),
+            &ActivityFilter {
+                after_id: None,
+                session_id: None,
+                limit: 5_000,
+            },
+        )
+        .unwrap();
+    assert_eq!(all.len(), 1000);
+}
