@@ -230,7 +230,13 @@ fn acceptance_offline_cross_repository_context_and_memory() {
             predicate::str::contains("## Engineering memory")
                 .and(predicate::str::contains("## Code")),
         )
-        .stdout(predicate::str::contains("```ts"));
+        // One-line snippets inline under their file; a snippet holding a
+        // backtick is fenced instead.
+        .stdout(predicate::str::contains("### billing:src/charge.ts"))
+        .stdout(predicate::str::contains(
+            "`export function chargeCustomer(customerId: string, cents: number) { return Math.round(cents); }`",
+        ))
+        .stdout(predicate::str::contains("```ts\nexport async function fetchInvoices"));
 }
 
 #[test]

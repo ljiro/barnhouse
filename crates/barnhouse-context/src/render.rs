@@ -35,18 +35,80 @@ fn location(item: &ContextItem) -> String {
     }
 }
 
-fn tags(item: &ContextItem) -> String {
-    let mut t = vec![format!("score {:.2}", item.score.total)];
+/// What the agent should weigh beyond the reasons: only marks that change
+/// how far to trust an item (scores stay in the JSON and `explain`).
+fn marks(item: &ContextItem) -> String {
+    let mut t = Vec::new();
     if let Some(e) = &item.evidence {
-        t.push(e.evidence.as_str().to_owned());
+        if e.evidence.as_str() != "observed" {
+            t.push(e.evidence.as_str());
+        }
         if e.freshness.as_str() != "fresh" {
-            t.push(e.freshness.as_str().to_owned());
+            t.push(e.freshness.as_str());
         }
     }
     if item.mandatory {
-        t.push("mandatory".to_owned());
+        t.push("mandatory");
     }
-    t.join(", ")
+    if t.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", t.join(", "))
+    }
+}
+
+/// `repo:path` of a code item, the key of its file group.
+fn file_of(item: &ContextItem) -> String {
+    match &item.evidence {
+        Some(e) => match &e.path {
+            Some(p) => format!("{}:{p}", e.repository_id),
+            None => e.repository_id.to_string(),
+        },
+        None => item.key.clone(),
+    }
+}
+
+fn lines_label(item: &ContextItem) -> String {
+    match item.evidence.as_ref().and_then(|e| e.lines) {
+        Some((a, b)) if a == b => format!("L{a} "),
+        Some((a, b)) => format!("L{a}-{b} "),
+        None => String::new(),
+    }
+}
+
+/// Reasons that say how an item relates to the task (imports, citations,
+/// seeds, scope, content). Those that only explain its score (which search
+/// terms matched, ranking multipliers) stay in the JSON and `explain`.
+fn shown_reasons(item: &ContextItem) -> Vec<String> {
+    item.reasons
+        .iter()
+        .filter(|r| {
+            !r.starts_with("symbol search: ")
+                && !r.starts_with("memory matches: ")
+                && !r.starts_with("repository matches fewer task terms")
+        })
+        .map(|r| match r.find(" (×") {
+            Some(at) if r.ends_with(')') => r[..at].to_owned(),
+            _ => r.clone(),
+        })
+        .collect()
+}
+
+fn why(item: &ContextItem) -> String {
+    why_except(item, &[])
+}
+
+/// [`why`] without reasons already given on the file's heading.
+fn why_except(item: &ContextItem, given: &[String]) -> String {
+    let reasons: Vec<String> = shown_reasons(item)
+        .into_iter()
+        .filter(|r| !given.contains(r))
+        .collect();
+    if reasons.is_empty() {
+        String::new()
+    } else {
+        format!(" — {}", compact_reasons(&reasons))
+    }
 }
 
 /// Reasons with a shared `label: value` prefix merged, in first-seen order:
@@ -75,21 +137,23 @@ pub fn compact_reasons(reasons: &[String]) -> String {
         .join("; ")
 }
 
-/// One item as it appears in the packet (memories and code under their
-/// section heading, files as a list line). Item costs are estimated on this
+/// One item as it appears in the packet: memories with their heading, code
+/// as a row under its file's heading (the heading is not part of it), files
+/// and signature-only items as list lines. Item costs are estimated on this
 /// text, so the budget covers what the agent actually reads.
 pub fn render_item(item: &ContextItem) -> String {
     let mut s = String::new();
+    let summary = item
+        .evidence
+        .as_ref()
+        .map(|e| e.summary.as_str())
+        .unwrap_or_default();
     if item.outline {
         // One line: where it is and what it is.
-        let summary = item
-            .evidence
-            .as_ref()
-            .map(|e| e.summary.as_str())
-            .filter(|s| !s.is_empty());
-        let _ = match summary {
-            Some(summary) => writeln!(s, "- {} — {summary}", location(item)),
-            None => writeln!(s, "- {}", location(item)),
+        let _ = if summary.is_empty() {
+            writeln!(s, "- {}", location(item))
+        } else {
+            writeln!(s, "- {} — {summary}", location(item))
         };
         return s;
     }
@@ -105,46 +169,70 @@ pub fn render_item(item: &ContextItem) -> String {
             );
             let _ = writeln!(
                 s,
-                "`memory:{}` · {}{}",
+                "`memory:{}`{}{}",
                 short(&m.lineage_id.to_string()),
-                tags(item),
-                if item.reasons.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · why: {}", compact_reasons(&item.reasons))
-                }
+                marks(item),
+                why(item)
             );
             let _ = writeln!(s, "\n{}", m.content.trim());
         }
-        ItemKind::Symbol => {
-            let summary = item
+        ItemKind::Symbol => s.push_str(&code_row(item, &[])),
+        ItemKind::File => {
+            let _ = writeln!(s, "- {}{}{}", location(item), marks(item), why(item));
+        }
+    }
+    s
+}
+
+/// A code item as a row under its file's heading, leaving out reasons the
+/// heading already gives.
+fn code_row(item: &ContextItem, given: &[String]) -> String {
+    let mut s = String::new();
+    let summary = item
+        .evidence
+        .as_ref()
+        .map(|e| e.summary.as_str())
+        .unwrap_or_default();
+    // `kind Name — signature`: the signature is the snippet's first line.
+    let what = summary.split(" — ").next().unwrap_or(summary);
+    let one_line = item
+        .snippet
+        .as_deref()
+        .map(str::trim)
+        // Inline code cannot hold a backtick: fence those.
+        .filter(|t| !t.is_empty() && !t.contains('\n') && !t.contains('`'));
+    match (one_line, &item.snippet) {
+        (Some(code), _) => {
+            let _ = writeln!(
+                s,
+                "- {}{what} `{code}`{}{}",
+                lines_label(item),
+                marks(item),
+                why_except(item, given)
+            );
+        }
+        (None, Some(snippet)) => {
+            let lang = item
                 .evidence
                 .as_ref()
-                .map(|e| e.summary.as_str())
-                .unwrap_or_default();
-            let _ = writeln!(s, "\n### {}. {} — {}", item.rank, location(item), summary);
+                .and_then(|e| e.path.as_deref())
+                .map_or("", fence_language);
             let _ = writeln!(
                 s,
-                "{} · why: {}",
-                tags(item),
-                compact_reasons(&item.reasons)
+                "- {}{what}{}{}\n```{lang}\n{}\n```",
+                lines_label(item),
+                marks(item),
+                why_except(item, given),
+                snippet.trim_end()
             );
-            if let Some(snippet) = &item.snippet {
-                let lang = item
-                    .evidence
-                    .as_ref()
-                    .and_then(|e| e.path.as_deref())
-                    .map_or("", fence_language);
-                let _ = writeln!(s, "\n```{lang}\n{}\n```", snippet.trim_end());
-            }
         }
-        ItemKind::File => {
+        (None, None) => {
             let _ = writeln!(
                 s,
-                "- {} — {} ({})",
-                location(item),
-                compact_reasons(&item.reasons),
-                tags(item)
+                "- {}{summary}{}{}",
+                lines_label(item),
+                marks(item),
+                why_except(item, given)
             );
         }
     }
@@ -171,19 +259,46 @@ pub fn render_markdown(p: &ContextPacket) -> String {
         }
     );
 
-    for (kind, heading) in [
-        (ItemKind::Memory, "Engineering memory"),
-        (ItemKind::Symbol, "Code"),
-    ] {
-        let items: Vec<&ContextItem> = p
-            .items
-            .iter()
-            .filter(|i| i.kind == kind && !i.outline)
-            .collect();
-        if !items.is_empty() {
-            let _ = writeln!(s, "\n## {heading}");
+    let memories: Vec<&ContextItem> = p
+        .items
+        .iter()
+        .filter(|i| i.kind == ItemKind::Memory && !i.outline)
+        .collect();
+    if !memories.is_empty() {
+        let _ = writeln!(s, "\n## Engineering memory");
+        for item in memories {
+            s.push_str(&render_item(item));
+        }
+    }
+
+    // Code grouped by file, files in the order of their best item.
+    let mut groups: Vec<(String, Vec<&ContextItem>)> = Vec::new();
+    for item in p
+        .items
+        .iter()
+        .filter(|i| i.kind == ItemKind::Symbol && !i.outline)
+    {
+        let file = file_of(item);
+        match groups.iter_mut().find(|(f, _)| *f == file) {
+            Some((_, items)) => items.push(item),
+            None => groups.push((file, vec![item])),
+        }
+    }
+    if !groups.is_empty() {
+        let _ = writeln!(s, "\n## Code");
+        for (file, items) in groups {
+            // Reasons every item of the file shares go on its heading.
+            let shared: Vec<String> = shown_reasons(items[0])
+                .into_iter()
+                .filter(|r| items.iter().all(|i| shown_reasons(i).contains(r)))
+                .collect();
+            if shared.is_empty() {
+                let _ = writeln!(s, "\n### {file}");
+            } else {
+                let _ = writeln!(s, "\n### {file} — {}", compact_reasons(&shared));
+            }
             for item in items {
-                s.push_str(&render_item(item));
+                s.push_str(&code_row(item, &shared));
             }
         }
     }
