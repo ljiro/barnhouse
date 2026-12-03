@@ -24,7 +24,7 @@ tests before claims.
 | 20 | Views and attribution | Polish | M | 12, 14 | Local web viewer or terminal only |
 | 21 | Hardening | Platform | S–M | — | — (**done**: ADR 0023; concurrency tests) |
 | 22 | Honest token accounting | Tokens | S–M | — | — (**done**: ADR 0024, [report](../performance/token-efficiency-2026-12-03.md#phase-22-results)) |
-| 23 | Denser context (23a–d) | Tokens | M | 22 | — (decided: adaptive 20% skeleton reserve) |
+| 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e open, needs a commit-replay benchmark) |
 | 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (decided: terse text content, JSON in `structuredContent`) |
 | 25 | Tool surface and long sessions (25a–c) | Tokens | L | 24 | — (decided: merged tools, old names as aliases for one release) |
 
