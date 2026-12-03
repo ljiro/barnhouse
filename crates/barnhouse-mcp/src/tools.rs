@@ -799,6 +799,16 @@ where
     P: StoreProvider + Clone,
     G: GitInspector + Clone,
 {
+    /// The open session whose client is process `pid`. Lookup failures
+    /// leave the call unattributed.
+    pub fn session_for_process(&self, pid: u32) -> Option<barnhouse_domain::agent::AgentSession> {
+        self.agent
+            .session_for_process(&self.layout, pid)
+            .inspect_err(|e| tracing::debug!(error = %e, "session lookup failed"))
+            .ok()
+            .flatten()
+    }
+
     /// Add the call to the activity timeline. Failures are logged and never
     /// affect the call.
     pub fn record_call(
@@ -807,6 +817,7 @@ where
         args: &Value,
         out: &Output,
         agent: &Actor,
+        session: Option<barnhouse_shared::Uid>,
         duration_ms: u64,
     ) {
         let facts = call_facts(args, out);
@@ -815,6 +826,7 @@ where
             barnhouse_domain::activity::ActivityKind::ToolCall,
             agent.id.clone(),
         );
+        entry.session_id = session;
         entry.tool = Some(tool.name.to_owned());
         entry.summary = facts.summary;
         entry.target = facts.target;

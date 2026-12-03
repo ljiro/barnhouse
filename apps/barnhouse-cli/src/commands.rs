@@ -916,6 +916,7 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let mut server = barnhouse_mcp::Server::new(
                 tools,
                 barnhouse_mcp::ServerOptions {
+                    client_pid: crate::agent_commands::parent_pid(),
                     agent: agent.clone(),
                 },
             );

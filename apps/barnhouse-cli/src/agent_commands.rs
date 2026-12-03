@@ -357,6 +357,37 @@ fn refresh_edited(
         .ok()
 }
 
+/// This process's parent: the agent client that started a hook or the MCP
+/// server. Unix only (elsewhere sessions are not tied to MCP calls).
+pub fn parent_pid() -> Option<u32> {
+    #[cfg(unix)]
+    {
+        Some(std::os::unix::process::parent_id()).filter(|p| *p > 1)
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// The parent of another process, via `ps` (fixed arguments, no shell).
+fn parent_of(pid: u32) -> Option<u32> {
+    if !cfg!(unix) {
+        return None;
+    }
+    let out = std::process::Command::new("ps")
+        .args(["-o", "ppid=", "-p", &pid.to_string()])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse()
+        .ok()
+        .filter(|p: &u32| *p > 1)
+}
+
 fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
     let Some(bytes) = read_stdin(claude_code::MAX_HOOK_INPUT_BYTES).map_err(|e| e.to_string())?
     else {
@@ -418,9 +449,27 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         }
         Translation::Event { event, .. } => {
             let session_id = event.session_id.clone();
+            let starting = matches!(
+                event.body,
+                barnhouse_domain::agent::AgentEventBody::SessionStarted { .. }
+            );
             let outcome = service()
                 .ingest(&layout, event)
                 .map_err(|e| e.to_string())?;
+            // The client running this session: its MCP server will look
+            // itself up by the same process id (the hook's parent, or that
+            // process's parent when a shell sits in between).
+            if starting && let Some(pid) = parent_pid() {
+                let pids: Vec<u32> = std::iter::once(pid).chain(parent_of(pid)).collect();
+                if let Err(e) = service().note_client_processes(
+                    &layout,
+                    claude_code::CLIENT_KIND,
+                    &session_id,
+                    &pids,
+                ) {
+                    eprintln!("barnhouse hook: {e}");
+                }
+            }
             if let Some(report) = refresh_edited(&layout, &outcome)
                 && let Some(failed) = report
                     .repositories

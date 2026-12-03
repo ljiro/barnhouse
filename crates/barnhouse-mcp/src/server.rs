@@ -47,6 +47,10 @@ pub struct ServerOptions {
     /// Agent identity recorded on proposals and feedback. Default: the
     /// client's reported name.
     pub agent: Option<String>,
+    /// Process id of the client that started this server (its parent).
+    /// Tool calls are attributed to the open session whose hooks recorded
+    /// that process (ADR 0022).
+    pub client_pid: Option<u32>,
 }
 
 /// Agent ids are labels, not credentials: keep them short and printable.
@@ -137,18 +141,27 @@ where
         }
     }
 
-    fn agent(&self, client: Option<&str>) -> Actor {
+    /// The calling agent, and the session it runs in when its client's
+    /// hooks recorded one.
+    fn agent(&self, client: Option<&str>) -> (Actor, Option<barnhouse_shared::Uid>) {
         let raw = self
             .options
             .agent
             .as_deref()
             .or(client)
             .unwrap_or("mcp-client");
-        Actor {
-            kind: ActorKind::Agent,
-            id: agent_id(raw),
-            session: None,
-        }
+        let session = self
+            .options
+            .client_pid
+            .and_then(|pid| self.tools.session_for_process(pid));
+        (
+            Actor {
+                kind: ActorKind::Agent,
+                id: agent_id(raw),
+                session: session.as_ref().map(|s| s.external_id.clone()),
+            },
+            session.map(|s| s.id),
+        )
     }
 
     /// Handle one request and return its response.
@@ -325,10 +338,11 @@ where
             }
         };
         let started = Instant::now();
-        let agent = self.agent(client);
+        let (agent, session) = self.agent(client);
         let out = self.tools.call(tool, arguments.clone(), &agent, cancel);
         let ms = started.elapsed().as_millis() as u64;
-        self.tools.record_call(tool, &arguments, &out, &agent, ms);
+        self.tools
+            .record_call(tool, &arguments, &out, &agent, session, ms);
         // Identifiers and timings only: never arguments or results.
         tracing::info!(
             tool = tool.name,

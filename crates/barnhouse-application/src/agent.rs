@@ -138,6 +138,22 @@ pub trait AgentService {
         active_only: bool,
         limit: u32,
     ) -> AppResult<Vec<AgentSession>>;
+    /// Remember the client process ids running a known session (from its
+    /// hooks), so an MCP server started by the same client can find it.
+    /// Unknown sessions are ignored.
+    fn note_client_processes(
+        &self,
+        layout: &WorkspaceLayout,
+        client_kind: &str,
+        external_session: &str,
+        pids: &[u32],
+    ) -> AppResult<()>;
+    /// The open session whose client is process `pid` (most recent first).
+    fn session_for_process(
+        &self,
+        layout: &WorkspaceLayout,
+        pid: u32,
+    ) -> AppResult<Option<AgentSession>>;
 }
 
 #[derive(Debug, Clone)]
@@ -894,6 +910,39 @@ impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentServi
         store
             .list_sessions(&ws, active_only, None, limit)
             .map_err(|e| store_error("session list failed", e))
+    }
+
+    fn note_client_processes(
+        &self,
+        layout: &WorkspaceLayout,
+        client_kind: &str,
+        external_session: &str,
+        pids: &[u32],
+    ) -> AppResult<()> {
+        if pids.is_empty() {
+            return Ok(());
+        }
+        let (_, ws, store) = self.open(layout, true)?;
+        let Some(session) = store
+            .find_session(&ws, client_kind, external_session)
+            .map_err(|e| store_error("session lookup failed", e))?
+        else {
+            return Ok(());
+        };
+        store
+            .record_session_processes(&session.id, pids, Timestamp::now())
+            .map_err(|e| store_error("cannot record session process", e))
+    }
+
+    fn session_for_process(
+        &self,
+        layout: &WorkspaceLayout,
+        pid: u32,
+    ) -> AppResult<Option<AgentSession>> {
+        let (_, ws, store) = self.open(layout, false)?;
+        store
+            .session_for_process(&ws, pid)
+            .map_err(|e| store_error("session lookup failed", e))
     }
 }
 

@@ -35,6 +35,7 @@ fn server(layout: WorkspaceLayout, agent: Option<&str>) -> TestServer {
         crate::Tools::new(layout, SqliteStoreProvider, GitCli::new()),
         ServerOptions {
             agent: agent.map(str::to_owned),
+            client_pid: None,
         },
     )
 }

@@ -322,3 +322,102 @@ fn refuses_to_start_outside_a_workspace() {
     // Even with --json, stdout stays free of non-protocol output.
     assert!(out.stdout.is_empty());
 }
+
+/// The test process plays the agent client: it runs the SessionStart hook
+/// and starts the MCP server, so both are its children.
+#[cfg(unix)]
+#[test]
+fn tool_calls_are_attributed_to_the_hook_session() {
+    let (_tmp, root) = workspace();
+    let start = json!({ "session_id": "client-session-1", "cwd": root,
+                        "hook_event_name": "SessionStart", "source": "startup" });
+    barnhouse(&root)
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(start.to_string())
+        .assert()
+        .success()
+        .stderr("");
+
+    let mut c = Client::start(&root, &[]);
+    c.request(
+        "initialize",
+        json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "claude-code", "version": "2" } }),
+    );
+    c.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+    c.call("barnhouse_repository_list", json!({}));
+    let proposed = c.call(
+        "barnhouse_memory_propose",
+        json!({ "memory_type": "implementation_learning", "title": "Charges are audited",
+                "content": "chargeInvoice always calls audit.", "category": "learned" }),
+    );
+    assert_ne!(proposed["isError"], true, "{proposed}");
+    assert!(c.close().success());
+
+    let out = barnhouse(&root)
+        .args(["activity", "--json", "--limit", "20"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    let calls: Vec<&Value> = v["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["source"] == "mcp")
+        .collect();
+    assert_eq!(calls.len(), 2, "{v}");
+    let sessions = barnhouse(&root)
+        .args(["session", "list", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let s: Value = serde_json::from_slice(&sessions).unwrap();
+    let session_id = s["data"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(s["data"][0]["external_id"], "client-session-1");
+    assert!(
+        calls.iter().all(|e| e["session_id"] == session_id.as_str()),
+        "{calls:?}"
+    );
+    // The proposal names the agent's session.
+    let m = barnhouse(&root)
+        .args(["memory", "search", "--status", "proposed", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let m: Value = serde_json::from_slice(&m).unwrap();
+    assert_eq!(
+        m["data"]["items"][0]["author"]["session"],
+        "client-session-1"
+    );
+
+    // After the session ends, new calls are not attributed to it.
+    let end = json!({ "session_id": "client-session-1", "cwd": root,
+                      "hook_event_name": "SessionEnd", "reason": "logout" });
+    barnhouse(&root)
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(end.to_string())
+        .assert()
+        .success();
+    let mut c = Client::start(&root, &[]);
+    c.request(
+        "initialize",
+        json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "claude-code", "version": "2" } }),
+    );
+    c.call("barnhouse_repository_list", json!({}));
+    assert!(c.close().success());
+    let out = barnhouse(&root)
+        .args(["activity", "--json", "--limit", "1"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert!(v["data"][0]["session_id"].is_null(), "{v}");
+}
