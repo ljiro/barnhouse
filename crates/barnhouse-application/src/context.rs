@@ -147,16 +147,17 @@ fn verification_value(v: MemoryVerification) -> f64 {
     }
 }
 
-/// Test sources: a `test`/`tests`/`__tests__`/`spec`/`e2e` directory, or a
-/// `.test.` / `.spec.` file name.
+/// Test sources: a `test`/`tests`/`__tests__`/`spec`/`e2e`/`testdata`
+/// directory, or a `.test.` / `.spec.` / Go `_test.go` file name.
 fn is_test_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.split('/').any(|s| {
         matches!(
             s,
-            "test" | "tests" | "__tests__" | "spec" | "specs" | "e2e" | "test-d"
+            "test" | "tests" | "__tests__" | "spec" | "specs" | "e2e" | "test-d" | "testdata"
         )
-    }) || lower.contains(".test.")
+    }) || lower.ends_with("_test.go")
+        || lower.contains(".test.")
         || lower.contains(".spec.")
         || lower.contains(".test-d.")
 }

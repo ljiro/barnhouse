@@ -190,7 +190,9 @@ pub fn link_repositories(repos: &[RepositoryFacts]) -> Vec<RepositoryLink> {
                     continue;
                 }
                 if let Some(ep) = to.endpoints.iter().find(|e| {
-                    e.http_method.eq_ignore_ascii_case(&call.http_method)
+                    // `ANY`: a handler registered for every method (Go `HandleFunc`).
+                    (e.http_method.eq_ignore_ascii_case(&call.http_method)
+                        || e.http_method == "ANY")
                         && e.pattern == call.pattern
                 }) {
                     add(

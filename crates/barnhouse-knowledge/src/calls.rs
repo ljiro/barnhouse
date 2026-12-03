@@ -7,11 +7,13 @@
 //!    in the same file;
 //! 3. `module.name` / `Class.name`: a definition in an imported module, or a
 //!    member of an imported or same-file class;
-//! 4. otherwise, the only callable definition with that name in the
-//!    repository.
+//! 4. Go: `recv.name` inside a method of type `T`, where `T.name` is
+//!    defined in the same package (the receiver variable is not tracked);
+//! 5. otherwise, the only callable definition with that name in the
+//!    repository — never for calls through an external package.
 //!
-//! Rules 1–3 are `derived` (syntax plus import resolution); rule 4 is
-//! `inferred` (a name match). Anything else is left unresolved.
+//! Rules 1–3 are `derived` (syntax plus import resolution); rules 4 and 5
+//! are `inferred` (name matches). Anything else is left unresolved.
 
 use std::collections::BTreeMap;
 
@@ -32,6 +34,11 @@ pub enum Binding {
     Symbol { file: String, name: String },
     /// A whole module (`import x.y as m`, `import * as m from './x'`, `from . import m`).
     Module { file: String },
+    /// A Go package of this repository: the files of its directory.
+    Package { files: Vec<String> },
+    /// A package outside the repository (Go standard library or a
+    /// dependency): calls through it never resolve to repository code.
+    External,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,7 +136,7 @@ impl CallIndex {
                     file,
                     name: imported,
                 }) => self.key(file, imported),
-                Some(Binding::Module { .. }) => None,
+                Some(Binding::Module { .. } | Binding::Package { .. } | Binding::External) => None,
                 None => self.key(path, name).or_else(|| {
                     self.stars
                         .get(path)
@@ -145,6 +152,8 @@ impl CallIndex {
                 .and_then(|class| self.key(path, &format!("{class}.{name}"))),
             Some(receiver) if !receiver.contains(['.', '(', '[', ' ']) => match binding(receiver) {
                 Some(Binding::Module { file }) => self.key(file, name),
+                Some(Binding::Package { files }) => files.iter().find_map(|f| self.key(f, name)),
+                Some(Binding::External) => return None,
                 Some(Binding::Symbol { file, name: class }) => {
                     self.key(file, &format!("{class}.{name}"))
                 }
@@ -154,6 +163,28 @@ impl CallIndex {
         };
         if let Some(k) = derived {
             return Some((k, Strength::Derived));
+        }
+        // Go: `s.name()` inside a method of `T` calls `T.name` in the package.
+        if path.ends_with(".go")
+            && call
+                .receiver
+                .as_deref()
+                .is_some_and(|r| !r.contains(['.', '(', '[', ' ']))
+            && let Some((class, _)) = call.caller.as_deref().and_then(|c| c.rsplit_once('.'))
+        {
+            let wanted = format!("{class}.{name}");
+            let found = std::iter::once(path)
+                .chain(
+                    self.stars
+                        .get(path)
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str),
+                )
+                .find_map(|f| self.key(f, &wanted));
+            if let Some(k) = found {
+                return Some((k, Strength::Inferred));
+            }
         }
         match self.by_name.get(name).map(Vec::as_slice) {
             Some([only]) => Some((only.clone(), Strength::Inferred)),

@@ -29,7 +29,8 @@ use barnhouse_shared::CancelToken;
 
 use crate::calls::{Binding, CallIndex, Strength, SymbolKey};
 use crate::resolve::{
-    PyTarget, SpecifierKind, classify, is_python, resolve_python, resolve_relative,
+    GoTarget, PyTarget, SpecifierKind, classify, dir_of, is_go, is_python, resolve_go,
+    resolve_python, resolve_relative,
 };
 
 /// Backend identifier of the native index.
@@ -363,7 +364,49 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                 && split.iter().any(|s| s.path == r.path && s.line == r.line))
         });
         rows.extend(split);
+        // Go: module paths from `go.mod` and the files of each package.
+        let mut go_packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut go_modules: Vec<(String, String)> = Vec::new();
+        if paths.iter().any(|p| is_go(p)) {
+            for p in paths
+                .iter()
+                .filter(|p| is_go(p) && !p.ends_with("_test.go"))
+            {
+                go_packages
+                    .entry(dir_of(p).to_owned())
+                    .or_default()
+                    .push(p.clone());
+            }
+            for s in self.store.current_symbols(repository).map_err(store_err)? {
+                if s.kind == barnhouse_domain::SymbolKind::Module
+                    && (s.path == "go.mod" || s.path.ends_with("/go.mod"))
+                {
+                    go_modules.push((dir_of(&s.path).to_owned(), s.qualified_name));
+                }
+            }
+        }
         for row in rows {
+            if is_go(&row.path) {
+                let targets = match resolve_go(&row.specifier, &go_modules, &go_packages) {
+                    GoTarget::Files(files) => files.into_iter().map(Target::File).collect(),
+                    GoTarget::External => vec![Target::Package(row.specifier.clone())],
+                };
+                for target in targets {
+                    if let Target::File(path) = &target {
+                        graph
+                            .incoming
+                            .entry(path.clone())
+                            .or_default()
+                            .push((row.path.clone(), row.clone()));
+                    }
+                    graph
+                        .outgoing
+                        .entry(row.path.clone())
+                        .or_default()
+                        .push((target, row.clone()));
+                }
+                continue;
+            }
             let target = if is_python(&row.path) {
                 match resolve_python(&row.path, &row.specifier, &paths) {
                     Some(PyTarget::File(path)) => Target::File(path),
@@ -412,6 +455,36 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         let mut stars: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (from, targets) in &graph.outgoing {
             let py = is_python(from);
+            if is_go(from) {
+                let local = bindings.entry(from.clone()).or_default();
+                for (target, row) in targets {
+                    for b in &row.bindings {
+                        match target {
+                            Target::File(file) if b.imported == "*" => {
+                                stars.entry(from.clone()).or_default().push(file.clone());
+                            }
+                            Target::File(file) => {
+                                match local
+                                    .entry(b.local.clone())
+                                    .or_insert_with(|| Binding::Package { files: vec![] })
+                                {
+                                    Binding::Package { files } => files.push(file.clone()),
+                                    other => {
+                                        *other = Binding::Package {
+                                            files: vec![file.clone()],
+                                        }
+                                    }
+                                }
+                            }
+                            Target::Package(_) if b.imported != "*" => {
+                                local.insert(b.local.clone(), Binding::External);
+                            }
+                            Target::Package(_) => {}
+                        }
+                    }
+                }
+                continue;
+            }
             for (target, row) in targets {
                 let Target::File(file) = target else { continue };
                 for b in &row.bindings {
@@ -451,7 +524,27 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                 }
             }
         }
+        // Go: every file of a package sees the others' top-level names.
+        let go_files: Vec<&String> = graph
+            .outgoing
+            .keys()
+            .chain(graph.incoming.keys())
+            .filter(|p| is_go(p))
+            .collect();
         let symbols = self.store.current_symbols(repository).map_err(store_err)?;
+        let mut go_dirs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+        for p in go_files
+            .into_iter()
+            .chain(symbols.iter().map(|s| &s.path).filter(|p| is_go(p)))
+        {
+            go_dirs.entry(dir_of(p)).or_default().insert(p.clone());
+        }
+        for files in go_dirs.values() {
+            for f in files {
+                let siblings = stars.entry(f.clone()).or_default();
+                siblings.extend(files.iter().filter(|s| *s != f).cloned());
+            }
+        }
         let calls = self.store.current_calls(repository).map_err(store_err)?;
         let index = std::rc::Rc::new(CallIndex::new(&symbols, calls, bindings, stars));
         self.call_cache

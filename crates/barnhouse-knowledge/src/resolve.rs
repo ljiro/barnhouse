@@ -7,7 +7,7 @@
 //! reads the filesystem. Path aliases (`tsconfig` `paths`), package
 //! `exports` maps and workspace packages are **not** resolved here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What a module specifier refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +130,72 @@ pub fn resolve_relative(
         }
     }
     None
+}
+
+/// Go sources.
+pub fn is_go(path: &str) -> bool {
+    path.ends_with(".go")
+}
+
+/// Directory of a repository-relative path (`""` at the root).
+pub fn dir_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(d, _)| d)
+}
+
+/// What a Go import path refers to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GoTarget {
+    /// A package of this repository: its non-test files.
+    Files(Vec<String>),
+    /// Not in this repository (standard library or a dependency).
+    External,
+}
+
+/// Resolve a Go import path against the repository's modules (`go.mod`
+/// directory → module path) and package directories (directory → non-test
+/// `.go` files). Imports under a module path map to the directory below
+/// that module's `go.mod`. Without a matching module, the longest package
+/// directory that the import path ends with is used.
+pub fn resolve_go(
+    specifier: &str,
+    modules: &[(String, String)],
+    packages: &BTreeMap<String, Vec<String>>,
+) -> GoTarget {
+    let lookup = |dir: String| packages.get(&dir).cloned();
+    let mut best: Option<(usize, String)> = None;
+    for (mod_dir, module) in modules {
+        let rest = if specifier == module {
+            Some("")
+        } else {
+            specifier
+                .strip_prefix(module.as_str())
+                .and_then(|r| r.strip_prefix('/'))
+        };
+        if let Some(rest) = rest {
+            let dir = match (mod_dir.is_empty(), rest.is_empty()) {
+                (true, _) => rest.to_owned(),
+                (false, true) => mod_dir.clone(),
+                (false, false) => format!("{mod_dir}/{rest}"),
+            };
+            // The longest (most specific) module wins (nested modules).
+            if best.as_ref().is_none_or(|(len, _)| module.len() > *len) {
+                best = Some((module.len(), dir));
+            }
+        }
+    }
+    if let Some((_, dir)) = best {
+        return lookup(dir).map_or(GoTarget::External, GoTarget::Files);
+    }
+    if !modules.is_empty() {
+        return GoTarget::External;
+    }
+    packages
+        .iter()
+        .filter(|(dir, _)| !dir.is_empty() && specifier.ends_with(&format!("/{dir}")))
+        .max_by_key(|(dir, _)| dir.len())
+        .map_or(GoTarget::External, |(_, files)| {
+            GoTarget::Files(files.clone())
+        })
 }
 
 /// Python sources (`.py`, `.pyi`).
@@ -408,5 +474,38 @@ mod tests {
             resolve_relative("a.ts", "./pkg", &f).as_deref(),
             Some("pkg/index.ts")
         );
+    }
+
+    #[test]
+    fn resolves_go_import_paths() {
+        let mut packages = BTreeMap::new();
+        packages.insert("".to_owned(), vec!["main.go".to_owned()]);
+        packages.insert("pkg/a".to_owned(), vec!["pkg/a/a.go".to_owned()]);
+        packages.insert("tools/x".to_owned(), vec!["tools/x/x.go".to_owned()]);
+        let modules = vec![
+            (String::new(), "example.com/m".to_owned()),
+            ("tools".to_owned(), "example.com/m/tools".to_owned()),
+        ];
+        let r = |spec: &str| resolve_go(spec, &modules, &packages);
+        assert_eq!(r("example.com/m"), GoTarget::Files(vec!["main.go".into()]));
+        assert_eq!(
+            r("example.com/m/pkg/a"),
+            GoTarget::Files(vec!["pkg/a/a.go".into()])
+        );
+        // The nested module owns its directory.
+        assert_eq!(
+            r("example.com/m/tools/x"),
+            GoTarget::Files(vec!["tools/x/x.go".into()])
+        );
+        assert_eq!(r("example.com/m/missing"), GoTarget::External);
+        assert_eq!(r("fmt"), GoTarget::External);
+        // Without go.mod: the longest directory the path ends with.
+        assert_eq!(
+            resolve_go("github.com/o/r/pkg/a", &[], &packages),
+            GoTarget::Files(vec!["pkg/a/a.go".into()])
+        );
+        assert_eq!(resolve_go("net/http", &[], &packages), GoTarget::External);
+        assert_eq!(dir_of("a/b.go"), "a");
+        assert!(is_go("x.go") && !is_go("go.mod"));
     }
 }

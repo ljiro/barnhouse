@@ -882,3 +882,102 @@ fn python_imports_symbols_and_calls() {
             .is_err()
     );
 }
+
+const GO_FILES: &[(&str, &str)] = &[
+    ("go.mod", "module example.com/shop\n\ngo 1.22\n"),
+    (
+        "internal/store/store.go",
+        "package store\n\ntype Store struct{}\n\nfunc New() *Store { return &Store{} }\n\nfunc (s *Store) Find(id string) string { return s.key(id) }\n",
+    ),
+    (
+        "internal/store/keys.go",
+        "package store\n\nfunc (s *Store) key(id string) string { return prefix(id) }\n\nfunc prefix(id string) string { return \"u:\" + id }\n",
+    ),
+    (
+        "api/server.go",
+        "package api\n\nimport (\n\t\"errors\"\n\t\"fmt\"\n\n\tst \"example.com/shop/internal/store\"\n)\n\nfunc Handle(id string) (string, error) {\n\ts := st.New()\n\tfmt.Println(id)\n\tif id == \"\" {\n\t\treturn \"\", errors.New(\"empty\")\n\t}\n\treturn s.Find(id), nil\n}\n",
+    ),
+    (
+        "api/server_test.go",
+        "package api\n\nimport \"testing\"\n\nfunc TestHandle(t *testing.T) { Handle(\"1\") }\n",
+    ),
+];
+
+#[test]
+fn go_packages_imports_and_calls() {
+    let f = fixture_files(GO_FILES, true);
+    let b = backend(&f, &CLEAN);
+    let trace = |start: NodeRef, direction: Direction, depth: u8| {
+        b.dependency_trace()
+            .unwrap()
+            .trace(
+                &TraceRequest {
+                    start,
+                    direction,
+                    depth,
+                    relationships: vec![],
+                    limit: 50,
+                },
+                &CancelToken::new(),
+            )
+            .unwrap()
+    };
+    // An import of a package reaches each of its files; the standard
+    // library is external.
+    let out = trace(file("api/server.go"), Direction::Outgoing, 1);
+    let t = targets(&out);
+    assert!(
+        t.contains(&"api/server.go->internal/store/store.go".to_owned()),
+        "{t:?}"
+    );
+    assert!(
+        t.contains(&"api/server.go->internal/store/keys.go".to_owned()),
+        "{t:?}"
+    );
+    assert!(
+        t.contains(&"api/server.go->package:fmt".to_owned()),
+        "{t:?}"
+    );
+    // Importers of one file of the package.
+    let incoming = targets(&trace(
+        file("internal/store/keys.go"),
+        Direction::Incoming,
+        1,
+    ));
+    assert_eq!(incoming, vec!["api/server.go->internal/store/keys.go"]);
+
+    // Calls: through the package alias, a function of the same package in
+    // a test file, and a method on the receiver's type in another file.
+    let calls = edges(&trace(
+        sym_node("api/server.go", "Handle"),
+        Direction::Outgoing,
+        3,
+    ));
+    for want in [
+        "api/server.go#Handle->internal/store/store.go#New [derived]",
+        "api/server.go#Handle->internal/store/store.go#Store.Find [inferred]",
+        "internal/store/store.go#Store.Find->internal/store/keys.go#Store.key [inferred]",
+        "internal/store/keys.go#Store.key->internal/store/keys.go#prefix [derived]",
+    ] {
+        assert!(calls.contains(&want.to_owned()), "{want} not in {calls:?}");
+    }
+    // `errors.New` goes to the standard library, never to `store.New`.
+    assert!(
+        !calls.iter().any(|c| c.contains("errors"))
+            && calls
+                .iter()
+                .filter(|c| c.ends_with("#New [derived]"))
+                .count()
+                == 1,
+        "{calls:?}"
+    );
+    let callers = edges(&trace(
+        sym_node("api/server.go", "Handle"),
+        Direction::Incoming,
+        1,
+    ));
+    assert_eq!(
+        callers,
+        vec!["api/server_test.go#TestHandle->api/server.go#Handle [derived]"]
+    );
+}
