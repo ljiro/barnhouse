@@ -270,7 +270,9 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
 
     fn symbol_evidence(&self, hit: &SymbolHit) -> EvidenceItem {
         let mut summary = format!("{} {}", hit.kind, hit.qualified_name);
-        if let Some(sig) = &hit.signature {
+        // A signature that only repeats the kind and name (`type User`) adds
+        // nothing.
+        if let Some(sig) = hit.signature.as_deref().filter(|s| *s != summary) {
             summary.push_str(" — ");
             summary.push_str(sig);
         }

@@ -13,6 +13,7 @@
 mod args;
 pub mod jsonrpc;
 mod server;
+mod slim;
 mod tools;
 
 pub use server::{

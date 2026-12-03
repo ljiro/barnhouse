@@ -300,6 +300,21 @@ impl Output {
         }
     }
 
+    /// Evidence pages and trace reports in their slim form (ADR 0029).
+    fn evidence<T: Serialize>(data: &T) -> Output {
+        match serde_json::to_value(data) {
+            Ok(mut v) => {
+                crate::slim::evidence(&mut v);
+                Output {
+                    text: serde_json::to_string(&v).unwrap_or_default(),
+                    structured: v,
+                    is_error: false,
+                }
+            }
+            Err(e) => Output::failure("internal", &format!("cannot encode result: {e}")),
+        }
+    }
+
     pub(crate) fn failure(kind: &str, message: &str) -> Output {
         Output {
             text: format!("{kind}: {message}"),
@@ -495,7 +510,7 @@ where
                 };
                 self.knowledge
                     .search(l, &req, cancel)
-                    .map(|v| Output::data(&v))
+                    .map(|v| Output::evidence(&v))
             }
             "barnhouse_search_files" => {
                 let a: SearchFilesArgs = parse(a)?;
@@ -511,25 +526,25 @@ where
                 };
                 self.knowledge
                     .search(l, &req, cancel)
-                    .map(|v| Output::data(&v))
+                    .map(|v| Output::evidence(&v))
             }
             "barnhouse_lookup_symbol" => {
                 let a: LookupSymbolArgs = parse(a)?;
                 self.knowledge
                     .lookup(l, &a.qualified_name, a.repository.as_deref())
-                    .map(|v| Output::data(&v))
+                    .map(|v| Output::evidence(&v))
             }
             "barnhouse_dependency_trace" => {
                 let a: TraceArgs = parse(a)?;
                 self.knowledge
                     .trace(l, &a.target, a.direction, a.depth, a.limit, cancel)
-                    .map(|v| Output::data(&v))
+                    .map(|v| Output::evidence(&v))
             }
             "barnhouse_impact_analysis" => {
                 let a: ImpactArgs = parse(a)?;
                 self.knowledge
                     .impact(l, &a.targets, a.depth, a.limit, cancel)
-                    .map(|v| Output::data(&v))
+                    .map(|v| Output::evidence(&v))
             }
             "barnhouse_file_context" => {
                 use barnhouse_application::edit_context::EditContextService;
