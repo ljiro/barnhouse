@@ -1,0 +1,109 @@
+//! Contract tests for `barnhouse setup`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use assert_cmd::Command;
+use predicates::prelude::*;
+use serde_json::Value;
+
+fn barnhouse(cwd: &Path, home: &Path) -> Command {
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
+    cmd.current_dir(cwd)
+        .env("HOME", home)
+        .env_remove("BARNHOUSE_WORKSPACE")
+        .env_remove("BARNHOUSE_LOG");
+    cmd
+}
+
+fn workspace() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(tmp.path()).unwrap();
+    let (root, home) = (base.join("ws"), base.join("home"));
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&home).unwrap();
+    barnhouse(&root, &home)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    (tmp, root, home)
+}
+
+#[test]
+fn setup_shows_writes_and_removes() {
+    let (_tmp, root, home) = workspace();
+    // Dry run: the diff, nothing written.
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(".mcp.json (MCP server, new file)"))
+        .stdout(predicate::str::contains("+   \"hooks\": {"));
+    assert!(!root.join(".mcp.json").exists());
+    assert!(!root.join(".claude").exists());
+
+    // No terminal and no --yes: refuse rather than guess.
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code"])
+        .write_stdin("y\n")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--yes"));
+    assert!(!root.join(".mcp.json").exists());
+
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--yes"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("wrote"));
+    let mcp: Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".mcp.json")).unwrap()).unwrap();
+    assert_eq!(mcp["mcpServers"]["barnhouse"]["args"][0], "mcp");
+    let settings: Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".claude/settings.json")).unwrap())
+            .unwrap();
+    assert!(settings["hooks"]["PreToolUse"].is_array());
+    assert!(settings["hooks"].get("Stop").is_none(), "nudge is off");
+
+    barnhouse(&root, &home)
+        .args(["doctor"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("integrations.agents"));
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Nothing to change."));
+
+    // User scope for another agent goes to HOME.
+    barnhouse(&root, &home)
+        .args(["setup", "codex", "--scope", "user", "--yes"])
+        .assert()
+        .success();
+    let codex = fs::read_to_string(home.join(".codex/config.toml")).unwrap();
+    assert!(codex.contains("[mcp_servers.barnhouse]"), "{codex}");
+
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--remove", "--yes"])
+        .assert()
+        .success();
+    let settings: Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".claude/settings.json")).unwrap())
+            .unwrap();
+    assert!(settings.get("hooks").is_none(), "{settings}");
+    // Backups of the files that existed.
+    let backups = root.join(".barnhouse/backups/setup");
+    assert!(fs::read_dir(&backups).unwrap().count() >= 1);
+
+    barnhouse(&root, &home)
+        .args(["setup", "vim"])
+        .assert()
+        .code(2);
+    barnhouse(&root, &home)
+        .args(["setup", "cursor", "--scope", "local", "--dry-run"])
+        .assert()
+        .code(2);
+}

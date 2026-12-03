@@ -77,6 +77,9 @@ pub enum Command {
     /// Report what a change touches: approved memories citing changed files and their consumers
     /// in other repositories. Report-only unless --fail-on is given.
     Check(CheckArgs),
+    /// Add Barnhouse's MCP server (and Claude Code hooks) to an agent's configuration.
+    /// Shows the exact change and writes only after you confirm; backups are kept.
+    Setup(SetupArgs),
     /// Engineering memory: decisions, constraints, conventions, learnings.
     #[command(subcommand)]
     Memory(MemoryCommand),
@@ -305,6 +308,28 @@ pub enum MemoryCommand {
         #[arg(long)]
         dry_run: bool,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct SetupArgs {
+    /// claude-code, cursor, codex or gemini.
+    pub agent: String,
+    /// project (workspace files to share), local (workspace, yours only; Claude Code) or
+    /// user (your home directory).
+    #[arg(long, default_value = "project")]
+    pub scope: String,
+    /// Show the change without writing anything.
+    #[arg(long, conflicts_with = "yes")]
+    pub dry_run: bool,
+    /// Write without asking.
+    #[arg(long)]
+    pub yes: bool,
+    /// Remove Barnhouse's entries instead (everything else is kept).
+    #[arg(long)]
+    pub remove: bool,
+    /// Barnhouse executable agents should run (default: this one).
+    #[arg(long, value_name = "PATH")]
+    pub program: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]

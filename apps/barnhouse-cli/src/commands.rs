@@ -1020,6 +1020,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             crate::agent_commands::claude_code(cmd, cli.global.workspace.as_deref(), out)
         }
 
+        Command::Setup(args) => {
+            let layout = locate(cli)?;
+            crate::setup_commands::run(args, &layout, out)
+        }
         Command::Check(args) => {
             let layout = locate(cli)?;
             crate::check_commands::run(args, &layout, out)
@@ -1061,7 +1065,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
 
         Command::Doctor => {
             let layout = locate(cli)?;
-            let report = doctor(&service(), &repositories(), &layout);
+            let mut report = doctor(&service(), &repositories(), &layout);
+            if let Some(check) = crate::setup_commands::integration_check(&layout) {
+                report.add(check);
+            }
             out.success(&report, || {
                 let mut s = String::new();
                 let _ = writeln!(s, "Barnhouse doctor: {}", report.root.display());
