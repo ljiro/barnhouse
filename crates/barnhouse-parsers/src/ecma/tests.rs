@@ -326,11 +326,12 @@ fn signatures_are_bounded() {
 fn unsupported_languages_return_none() {
     assert!(
         Parsers::new()
-            .extract(Language::Go, "a.go", b"package a")
+            .extract(Language::Rust, "a.rs", b"fn a() {}")
             .is_none()
     );
     assert!(Parsers::new().supports(Language::TypeScript));
-    assert!(!Parsers::new().supports(Language::Go));
+    assert!(!Parsers::new().supports(Language::Rust));
+    assert!(Parsers::new().supports(Language::Go));
 }
 
 #[test]

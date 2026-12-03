@@ -6,6 +6,8 @@ pub fn detect_language(path: &str) -> Language {
     let lower = name.to_ascii_lowercase();
     match lower.as_str() {
         "dockerfile" | "makefile" => return Language::Other,
+        // The module path resolves imports of the repository's own packages.
+        "go.mod" => return Language::Go,
         _ => {}
     }
     let ext = match lower.rsplit_once('.') {
@@ -49,6 +51,8 @@ mod tests {
             ("a.jsx", Language::JavaScript),
             ("main.py", Language::Python),
             ("cmd/main.go", Language::Go),
+            ("go.mod", Language::Go),
+            ("go.sum", Language::Other),
             ("src/lib.rs", Language::Rust),
             ("A.java", Language::Java),
             ("B.cs", Language::CSharp),

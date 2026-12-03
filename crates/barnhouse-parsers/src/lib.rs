@@ -9,18 +9,21 @@
 
 mod detect;
 mod ecma;
+mod go;
 mod python;
 
 use barnhouse_domain::{Extraction, Language};
 
 pub use detect::detect_language;
+pub use go::package_name as go_package_name;
 
 /// Identifies the extractor and grammar versions. Stored with every parsed
 /// file; when it changes, previously parsed files are re-parsed.
 /// Update when bumping a grammar crate or changing extraction output or what
 /// is persisted from it (ecma-4: HTTP client calls are now stored; ecma-5:
-/// content terms; ecma-6/py-1: call sites and the Python extractor).
-pub const PARSER_VERSION: &str = "ecma-6+py-1+ts-0.23.2+js-0.25.0+python-0.25.0";
+/// content terms; ecma-6/py-1: call sites and the Python extractor; go-1:
+/// the Go extractor and `go.mod`).
+pub const PARSER_VERSION: &str = "ecma-6+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0";
 
 /// Maximum characters kept for a symbol signature.
 pub const MAX_SIGNATURE_CHARS: usize = 200;
@@ -74,6 +77,18 @@ const IGNORED_CALLEES: &[&str] = &[
     "callable",
     "abs",
     "round",
+    // Go built-ins.
+    "make",
+    "append",
+    "cap",
+    "new",
+    "panic",
+    "recover",
+    "copy",
+    "delete",
+    "println",
+    "close",
+    "clear",
 ];
 /// Receivers that are built-in or test-framework objects.
 const IGNORED_RECEIVERS: &[&str] = &[
@@ -174,6 +189,7 @@ impl Parsers {
             adapters: vec![
                 Box::new(ecma::EcmaAdapter::default()),
                 Box::new(python::PythonAdapter::default()),
+                Box::new(go::GoAdapter::default()),
             ],
         }
     }
