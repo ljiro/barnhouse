@@ -19,7 +19,9 @@ Barnhouse is local-first. By default it:
 - never overwrites an existing workspace configuration;
 - treats `barnhouse doctor` as strictly read-only.
 
-Barnhouse never edits source files or runs commands on behalf of agents.
+Barnhouse never edits source files or runs commands on behalf of agents. It
+changes agent settings only through `barnhouse setup`, after showing the
+exact diff and asking, and keeps a backup.
 Database migrations are preceded by automatic backups. The MCP server is stdio
 only, validates every request, and identifies callers as agents who can
 propose memories but never approve them. Claude Code hooks fail open and store

@@ -41,7 +41,11 @@ always exits 0 and reports problems on stderr.
    barnhouse task create "Add pagination to the users API" --repo api --start
    ```
 
-2. Print the hook settings (nothing is written):
+2. Let Barnhouse add the MCP server and hooks: `barnhouse setup claude-code`
+   shows the exact change to `.mcp.json` and `.claude/settings.json`, writes
+   only after you confirm, keeps a backup, and `--remove` undoes it
+   (`--scope local` or `user` for the other settings files). Or do it by
+   hand: print the hook settings (nothing is written):
 
    ```sh
    barnhouse hooks claude-code settings

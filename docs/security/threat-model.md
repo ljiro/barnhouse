@@ -15,6 +15,7 @@ Spec §10 lists the security requirements. Status per requirement:
 | 9 | Validate every MCP request | **Phase 6**: see below |
 | 10 | No network listeners by default | **M1**: none exist; the MCP server (Phase 6) is stdio only |
 | 11 | No shell string execution | **M2**: `git` is executed with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse). **Phase 5**: the only other program is the user-configured codebase-memory-mcp executable (see below) |
+| 12b | Agent settings | **Phase 18**: written only by `barnhouse setup`, after printing the diff and a confirmation (`--yes` for scripts; refused without a terminal), with backups in `.barnhouse/backups/setup/`; only Barnhouse's own entries change; unparseable files and workspace paths escaping through symlinks are refused; `~/.claude.json` is never edited |
 | 12a | Network use | **Phase 16**: only `memory capture reviews`, on explicit request, through the user's `gh` (`gh api` GET, argument vector, no shell, prompts disabled, 60 s timeout, 16 MiB cap); reviewer identities are not stored; comment text is credential-screened before it is proposed |
 | 12 | No source upload via sync | **Not applicable yet**: no sync exists; nothing is uploaded |
 

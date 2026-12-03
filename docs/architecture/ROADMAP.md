@@ -262,7 +262,14 @@ Goal: catch changes that contradict what the team decided.
 
 ## Track: Adoption
 
-### Phase 18 — Install and setup
+### Phase 18 — Install and setup (done)
+
+Design: [ADR 0020](../decisions/0020-setup-and-releases.md). Decisions taken:
+setup writes agent files only after showing the diff and a confirmation,
+with backups and `--remove`; a tag-triggered workflow creates a draft
+release with checksums and a generated Homebrew formula (no tap is created).
+`--version` with the commit was not chosen. Not run on GitHub yet; Cursor's
+file locations could not be re-verified against its documentation.
 
 Goal: from nothing to an agent using Barnhouse in two commands.
 

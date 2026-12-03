@@ -31,15 +31,21 @@ your source code.
 
 Requires Git on `PATH`.
 
-## Install (from source)
+## Install
 
-Requires the Rust toolchain pinned in `rust-toolchain.toml` (installed
-automatically by `rustup`).
+Release archives for macOS and Linux (with `SHA256SUMS` and a Homebrew
+formula) are built by [`release.yml`](.github/workflows/release.yml) when a
+version tag is pushed; see [packaging/homebrew](packaging/homebrew/README.md).
+From source, with the Rust toolchain pinned in `rust-toolchain.toml`
+(installed automatically by `rustup`):
 
 ```sh
 cargo build --release
-./target/release/barnhouse --help
+./target/release/barnhouse            # in a terminal: what to do next
 ```
+
+Connect an agent with `barnhouse setup claude-code` (also `cursor`, `codex`,
+`gemini`): it shows the exact change and writes only after you confirm.
 
 ## Quick start
 

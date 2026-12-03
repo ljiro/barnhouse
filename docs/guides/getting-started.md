@@ -5,10 +5,12 @@ them, see how they relate, record knowledge, and connect a coding agent.
 Barnhouse runs locally, needs no model API, and never modifies your
 repositories.
 
-## 1. Build
+## 1. Install
 
-Requires Git on `PATH` and [rustup](https://rustup.rs) (the pinned toolchain
-installs itself).
+Download an archive for your platform from the repository's GitHub releases
+(once published), check it against `SHA256SUMS`, and put `barnhouse` on your
+`PATH`. Or build it: this requires Git on `PATH` and
+[rustup](https://rustup.rs) (the pinned toolchain installs itself).
 
 ```sh
 cargo build --release
@@ -126,8 +128,19 @@ barnhouse task recover   # latest checkpoint, files changed since, Git drift
   approved memories about a file before it edits it, and what depends on the
   file after ([guide](../integrations/claude-code.md)). Prompt-matched context
   is available but off unless you enable it.
-  `barnhouse context file <path>` shows the same without hooks. `barnhouse hooks claude-code settings`
-  prints the configuration; Barnhouse never edits agent settings itself.
+  `barnhouse context file <path>` shows the same without hooks.
+
+`barnhouse setup` connects an agent in one step. It shows the exact change to
+the agent's files, writes only after you confirm, keeps a backup in
+`.barnhouse/backups/setup/`, and `--remove` takes Barnhouse out again
+([ADR 0020](../decisions/0020-setup-and-releases.md)):
+
+```sh
+barnhouse setup claude-code --dry-run     # see the change
+barnhouse setup claude-code               # asks before writing
+barnhouse setup cursor --scope user       # also codex, gemini
+barnhouse doctor                          # checks the integrations it finds
+```
 
 To watch what agents ask for, read, edit and are given while they work, open
 `barnhouse ui` and press `7`, or run `barnhouse activity --follow` in a
