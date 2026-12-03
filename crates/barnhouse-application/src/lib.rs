@@ -4,6 +4,7 @@
 pub mod activity;
 pub mod agent;
 pub mod backends;
+pub mod check;
 pub mod context;
 pub mod database;
 pub mod doctor;
@@ -22,6 +23,10 @@ pub use agent::{
     AgentService, IngestOutcome, LocalAgentService, NewTask, TaskChanges, TaskDetail, TaskList,
 };
 pub use backends::parse_backend_order;
+pub use check::{
+    CheckReport, CheckRequest, CheckService, CitedState, Finding, FindingKind, LocalCheckService,
+    Severity,
+};
 pub use context::{ContextService, ExpandedPacket, LocalContextService, PacketExplanation};
 pub use database::{BackupReport, DatabaseService, LocalDatabaseService, RestoreReport};
 pub use doctor::doctor;

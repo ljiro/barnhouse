@@ -432,21 +432,43 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalEditContextService<
         }
 
         // Importers of the file and callers of the changed symbols.
+        let symbols: Vec<String> = ctx
+            .changed_symbols
+            .iter()
+            .take(MAX_CHANGED_SYMBOLS)
+            .cloned()
+            .collect();
+        let (dependents, truncated) =
+            self.dependents_of(layout, repo, path, &symbols, &mut warnings, cancel);
+        ctx.dependents = dependents;
+        ctx.truncated = truncated;
+        ctx.warnings = warnings;
+        Ok(ctx)
+    }
+
+    /// Files importing `repo:path`, callers of `symbols` defined in it, and
+    /// HTTP clients of its routes (other files only). Problems become
+    /// warnings. Returns whether the list was cut at the limit.
+    pub(crate) fn dependents_of(
+        &self,
+        layout: &WorkspaceLayout,
+        repo: &RepositoryId,
+        path: &str,
+        symbols: &[String],
+        warnings: &mut Vec<String>,
+        cancel: &CancelToken,
+    ) -> (Vec<Dependent>, bool) {
+        let mut truncated = false;
         let file = format!("{repo}:{path}");
         let mut targets = vec![file.clone()];
-        targets.extend(
-            ctx.changed_symbols
-                .iter()
-                .take(MAX_CHANGED_SYMBOLS)
-                .map(|q| format!("{file}#{q}")),
-        );
+        targets.extend(symbols.iter().map(|q| format!("{file}#{q}")));
         let mut seen = BTreeSet::new();
         match self
             .knowledge
             .impact(layout, &targets, 1, MAX_DEPENDENTS, cancel)
         {
             Ok(report) => {
-                ctx.truncated = report.steps.len() >= MAX_DEPENDENTS as usize;
+                truncated = report.steps.len() >= MAX_DEPENDENTS as usize;
                 for step in report.steps {
                     // The dependent: a file, or a calling symbol in a file.
                     let (repository_id, from_path, caller) = match &step.from {
@@ -513,9 +535,7 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalEditContextService<
             }
             Err(e) => warnings.push(format!("workspace map unavailable: {e}")),
         }
-        ctx.dependents = seen.into_iter().collect();
-        ctx.warnings = warnings;
-        Ok(ctx)
+        (seen.into_iter().collect(), truncated)
     }
 
     fn session(
@@ -829,4 +849,4 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> EditContextService
 
 #[cfg(test)]
 #[path = "edit_context_tests.rs"]
-mod tests;
+pub(crate) mod tests;

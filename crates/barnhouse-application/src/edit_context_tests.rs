@@ -18,7 +18,7 @@ use crate::memory::{LocalMemoryService, MemoryService, parse_source};
 use crate::repository::{LocalRepositoryService, RegisterRepository, RepositoryService};
 use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
 
-fn git(dir: &Path, args: &[&str]) {
+pub(crate) fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -38,10 +38,10 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
-struct Fx {
+pub(crate) struct Fx {
     _tmp: tempfile::TempDir,
-    root: PathBuf,
-    layout: WorkspaceLayout,
+    pub(crate) root: PathBuf,
+    pub(crate) layout: WorkspaceLayout,
 }
 
 const SERVICE: &str = "import { User } from './model';
@@ -51,7 +51,7 @@ export class UserService {
 }
 ";
 
-fn fixture() -> Fx {
+pub(crate) fn fixture() -> Fx {
     let tmp = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
     fs::create_dir_all(&root).unwrap();
@@ -134,7 +134,7 @@ fn memories() -> LocalMemoryService<SqliteStoreProvider> {
 }
 
 /// Propose and approve a memory citing `source`; returns its lineage id.
-fn approved_memory(f: &Fx, title: &str, content: &str, source: &str) -> String {
+pub(crate) fn approved_memory(f: &Fx, title: &str, content: &str, source: &str) -> String {
     let out = memories()
         .propose(
             &f.layout,

@@ -469,6 +469,27 @@ fn read_bounded(path: &Path) -> AppResult<Option<String>> {
         })
 }
 
+/// A memory file's name and contents.
+pub(crate) type NamedMemoryFile = (String, ParsedMemoryFile);
+
+/// Memory files in `dir` (regular `.md` files with front matter), parsed.
+/// Unreadable or invalid files are reported as warnings.
+pub(crate) fn read_memory_dir(dir: &Path) -> AppResult<(Vec<NamedMemoryFile>, Vec<String>)> {
+    let mut out = Vec::new();
+    let mut warnings = Vec::new();
+    for (name, path) in markdown_files(dir)? {
+        match read_bounded(&path)? {
+            Some(text) if is_memory_file(&text) => match parse_memory_file(&text) {
+                Ok(p) => out.push((name, p)),
+                Err(e) => warnings.push(format!("{}: {e}", path.display())),
+            },
+            Some(_) => {}
+            None => warnings.push(format!("{}: too large or not UTF-8", path.display())),
+        }
+    }
+    Ok((out, warnings))
+}
+
 /// Replace `dir/name` atomically. Refuses to write through a symlink.
 fn write_file(dir: &Path, name: &str, text: &str) -> AppResult<()> {
     let path = dir.join(name);
