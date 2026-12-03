@@ -1,0 +1,94 @@
+name: Release
+
+# Runs when a version tag (vMAJOR.MINOR.PATCH) is pushed. Builds, tests and
+# packages the CLI for macOS and Linux, then creates a DRAFT GitHub release
+# with the archives, SHA256SUMS and a Homebrew formula. Nothing is public
+# until a maintainer publishes the draft.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # Both macOS targets build on Apple silicon; the x86_64 build is
+          # cross-compiled and not tested natively.
+          - { os: macos-latest, target: aarch64-apple-darwin, test: true }
+          - { os: macos-latest, target: x86_64-apple-darwin, test: false }
+          # Ubuntu 22.04 keeps the glibc requirement low.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, test: true }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, test: true }
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the crate version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "v$version" != "$TAG" ]; then
+            echo "tag $TAG does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+      - name: Install toolchain from rust-toolchain.toml
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "$TARGET"
+      - name: Test
+        if: matrix.test
+        run: cargo test --workspace --locked
+      - name: Build
+        run: cargo build --release --locked -p barnhouse-cli --target "$TARGET"
+      - name: Package
+        shell: bash
+        run: |
+          name="barnhouse-$TAG-$TARGET"
+          mkdir "$name"
+          cp "target/$TARGET/release/barnhouse" LICENSE README.md THIRD_PARTY_NOTICES.md "$name/"
+          tar -czf "$name.tar.gz" "$name"
+          if command -v sha256sum >/dev/null; then
+            sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          else
+            shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: barnhouse-*.tar.gz*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and Homebrew formula
+        run: |
+          cat dist/*.sha256 > dist/SHA256SUMS
+          python3 -I packaging/homebrew/formula.py "$TAG" dist/SHA256SUMS > dist/barnhouse.rb
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --draft --verify-tag \
+            --title "Barnhouse $TAG" \
+            --notes "Verify downloads with SHA256SUMS. barnhouse.rb is a Homebrew formula for a tap (see packaging/homebrew/README.md)." \
+            dist/*.tar.gz dist/SHA256SUMS dist/barnhouse.rb
