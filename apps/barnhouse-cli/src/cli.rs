@@ -290,12 +290,38 @@ pub enum MemoryCommand {
         #[arg(long)]
         prune: bool,
     },
+    /// Propose memories from existing guidance or review comments (you approve them).
+    #[command(subcommand)]
+    Capture(CaptureCommand),
     /// Read memory files as proposals (never approved automatically).
     Import {
         /// Source directory (default: .barnhouse-context/memories).
         #[arg(long, value_name = "DIR")]
         dir: Option<PathBuf>,
         /// Report what would be proposed without storing anything.
+        #[arg(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CaptureCommand {
+    /// Sections of CLAUDE.md, AGENTS.md and CONTRIBUTING.md, and ADR decisions (read-only).
+    Docs {
+        /// Repository (repeatable; default: all registered).
+        #[arg(long = "repo", value_name = "REPO")]
+        repos: Vec<String>,
+        /// Report what would be proposed without storing anything.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Recent pull-request review comments, read with your `gh` login (network).
+    Reviews {
+        #[arg(long, value_name = "REPO")]
+        repo: String,
+        /// Most new proposals to create.
+        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
         #[arg(long)]
         dry_run: bool,
     },

@@ -423,3 +423,71 @@ fn export_check_and_import_between_workspaces() {
         .collect();
     assert!(outcomes.contains(&"invalid") && outcomes.contains(&"already_proposed"));
 }
+
+#[test]
+fn capture_docs_and_reviews_as_proposals() {
+    let (tmp, root) = workspace();
+    let repo = root.join("auth-service");
+    fs::write(
+        repo.join("AGENTS.md"),
+        "# Agents\n\n## Tokens\n\nNever log tokens, not even truncated ones; audit logs are exported.\n",
+    )
+    .unwrap();
+    let v = json(
+        barnhouse(&root).args(["memory", "capture", "docs", "--dry-run"]),
+        0,
+    );
+    assert_eq!(v["data"]["items"][0]["outcome"], "proposed");
+    let v = json(
+        barnhouse(&root).args(["memory", "search", "--status", "proposed"]),
+        0,
+    );
+    assert!(v["data"]["items"].as_array().unwrap().is_empty());
+    barnhouse(&root)
+        .args(["memory", "capture", "docs"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 proposed from 1 read"));
+
+    // A fake `gh` answering the review-comments request.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = tmp.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        let gh = bin.join("gh");
+        fs::write(
+            &gh,
+            "#!/bin/sh\ncat <<'JSON'\n[{\"html_url\":\"https://github.com/o/auth/pull/9#discussion_r1\",\"pull_request_url\":\"https://api.github.com/repos/o/auth/pulls/9\",\"path\":\"src/tokens.ts\",\"line\":1,\"body\":\"Tokens must expire within fifteen minutes; long-lived tokens failed the last security review.\",\"user\":{\"login\":\"reviewer\",\"type\":\"User\"}}]\nJSON\n",
+        )
+        .unwrap();
+        fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let v = json(
+            barnhouse(&root).env("PATH", &path).args([
+                "memory",
+                "capture",
+                "reviews",
+                "--repo",
+                "auth-service",
+            ]),
+            0,
+        );
+        assert_eq!(v["data"]["items"][0]["outcome"], "proposed");
+        let v = json(
+            barnhouse(&root).args(["memory", "search", "--status", "proposed"]),
+            0,
+        );
+        let items = v["data"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(!v.to_string().contains("reviewer"), "no reviewer identity");
+
+        fs::write(&gh, "#!/bin/sh\necho 'gh: not logged in' >&2\nexit 4\n").unwrap();
+        barnhouse(&root)
+            .env("PATH", &path)
+            .args(["memory", "capture", "reviews", "--repo", "auth-service"])
+            .assert()
+            .code(13)
+            .stderr(predicate::str::contains("not logged in"));
+    }
+}

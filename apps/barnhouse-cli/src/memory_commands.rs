@@ -3,8 +3,9 @@
 use std::fmt::Write as _;
 
 use barnhouse_application::{
-    AppError, AppResult, ExportOptions, ImportOptions, ImportOutcome, LocalMemoryService,
-    MemoryChanges, MemoryService, MemoryShareService, build_scope, parse_source,
+    AppError, AppResult, CaptureOutcome, CaptureReport, DocCaptureOptions, ExportOptions,
+    ImportOptions, ImportOutcome, LocalMemoryService, MemoryCaptureService, MemoryChanges,
+    MemoryService, MemoryShareService, ReviewCaptureOptions, build_scope, parse_source,
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_domain::RepositoryId;
@@ -14,7 +15,7 @@ use barnhouse_domain::memory::{
 };
 use barnhouse_workspace::WorkspaceLayout;
 
-use crate::cli::{MemoryCommand, MemoryContentArgs};
+use crate::cli::{CaptureCommand, MemoryCommand, MemoryContentArgs};
 use crate::exit::Exit;
 use crate::output::Output;
 
@@ -400,6 +401,39 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                 Exit::Success
             })
         }
+        MemoryCommand::Capture(c) => {
+            let repo = |r: &str| {
+                RepositoryId::new(r)
+                    .map_err(|e| AppError::InvalidInput(format!("invalid repository `{r}`: {e}")))
+            };
+            let r = match c {
+                CaptureCommand::Docs { repos, dry_run } => service().capture_docs(
+                    layout,
+                    &DocCaptureOptions {
+                        repositories: repos
+                            .iter()
+                            .map(|r| repo(r))
+                            .collect::<AppResult<Vec<_>>>()?,
+                        dry_run: *dry_run,
+                    },
+                )?,
+                CaptureCommand::Reviews {
+                    repo: r,
+                    limit,
+                    dry_run,
+                } => service().capture_reviews(
+                    layout,
+                    &barnhouse_repositories::GhCli::new(),
+                    &ReviewCaptureOptions {
+                        repository: repo(r)?,
+                        limit: *limit,
+                        dry_run: *dry_run,
+                    },
+                )?,
+            };
+            out.success(&r, || capture_text(&r));
+            Ok(Exit::Success)
+        }
         MemoryCommand::Import { dir, dry_run } => {
             let r = service().import(
                 layout,
@@ -470,4 +504,48 @@ fn decide(
     let m = service().decide(layout, &Actor::human("local-user"), id, decision, reason)?;
     out.success(&m, || format!("{} {}  {}", m.status, short(&m.id), m.title));
     Ok(Exit::Success)
+}
+
+fn capture_text(r: &CaptureReport) -> String {
+    let mut s = String::new();
+    for i in &r.items {
+        let label = match i.outcome {
+            CaptureOutcome::Proposed => "proposed",
+            CaptureOutcome::ProposedChange => "changed",
+            CaptureOutcome::Unchanged => "unchanged",
+            CaptureOutcome::Pending => "pending",
+            CaptureOutcome::Rejected => "rejected",
+            CaptureOutcome::Skipped => "skipped",
+        };
+        let id = i.memory_id.as_ref().map(short).unwrap_or_default();
+        let _ = write!(
+            s,
+            "  {label:<10} {id:<8}  {}  [{}:{}]",
+            i.title, i.repository_id, i.origin
+        );
+        if let Some(d) = &i.detail {
+            let _ = write!(s, ": {d}");
+        }
+        s.push('\n');
+        for w in &i.warnings {
+            let _ = writeln!(s, "             warning: {w}");
+        }
+    }
+    let proposed = r.count(CaptureOutcome::Proposed) + r.count(CaptureOutcome::ProposedChange);
+    let _ = writeln!(
+        s,
+        "{proposed} {} from {} read{}",
+        if r.dry_run {
+            "would be proposed"
+        } else {
+            "proposed"
+        },
+        r.read,
+        if proposed > 0 && !r.dry_run {
+            "; review with `barnhouse memory search --status proposed`"
+        } else {
+            ""
+        }
+    );
+    s
 }
