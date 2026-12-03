@@ -324,4 +324,7 @@ network listener, localhost only, off by default).
   size report in `doctor`.
 - Change intelligence (Target Architecture §E; done, ADR 0023, `barnhouse changes`): symbol-level diffs between
   snapshots, downstream impact of a change.
-- Concurrency tests for many simultaneous hooks and MCP servers.
+- Concurrency tests for many simultaneous hooks and MCP servers (done:
+  `apps/barnhouse-cli/tests/concurrency.rs`; found and fixed `index`
+  failing while a hook refresh held the lock, and paths queued during an
+  index run never being refreshed).
