@@ -485,7 +485,7 @@ pub fn review_title(body: &str) -> String {
     }
 }
 
-impl<P: StoreProvider> LocalMemoryService<P> {
+impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P> {
     /// Memories (every status) by capture key, as lineage ids.
     fn captured(store: &P::Store, ws: &WorkspaceId) -> AppResult<HashMap<CaptureKey, Uid>> {
         let all = Self::all_memories(store, ws, MemoryStatus::ALL.to_vec())?;
@@ -593,7 +593,9 @@ fn capture_author(what: &str) -> Actor {
     }
 }
 
-impl<P: StoreProvider> MemoryCaptureService for LocalMemoryService<P> {
+impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryCaptureService
+    for LocalMemoryService<P>
+{
     fn capture_docs(
         &self,
         layout: &WorkspaceLayout,

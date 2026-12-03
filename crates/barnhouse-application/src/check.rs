@@ -195,7 +195,9 @@ pub struct LocalCheckService<P, G> {
     edit: LocalEditContextService<P, G>,
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalCheckService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
+    LocalCheckService<P, G>
+{
     pub fn new(stores: P, git: G) -> Self {
         Self {
             edit: LocalEditContextService::new(stores.clone(), git.clone()),
@@ -264,7 +266,9 @@ fn shorten(text: &str, max: usize) -> String {
     }
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> CheckService for LocalCheckService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
+    CheckService for LocalCheckService<P, G>
+{
     #[allow(clippy::too_many_lines)]
     fn check(
         &self,

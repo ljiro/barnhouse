@@ -162,7 +162,9 @@ pub struct LocalAgentService<P, G> {
     git: G,
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector> LocalAgentService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspector>
+    LocalAgentService<P, G>
+{
     pub fn new(stores: P, git: G) -> Self {
         Self { stores, git }
     }
@@ -272,7 +274,9 @@ pub(crate) fn locate(
     relative_ok(rel).then(|| (id, rel.to_owned()))
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector> LocalAgentService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspector>
+    LocalAgentService<P, G>
+{
     fn open(
         &self,
         layout: &WorkspaceLayout,
@@ -485,7 +489,9 @@ impl<P: StoreProvider + Clone, G: GitInspector> LocalAgentService<P, G> {
     }
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector> AgentService for LocalAgentService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspector> AgentService
+    for LocalAgentService<P, G>
+{
     fn create_task(
         &self,
         layout: &WorkspaceLayout,

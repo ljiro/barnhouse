@@ -139,7 +139,7 @@ fn lines<T, E: std::fmt::Display>(r: Result<T, E>, f: impl FnOnce(T) -> Lines) -
 /// A short status line shown when the shell starts.
 pub fn banner<P, G>(s: &Services<P, G>) -> Lines
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     let snap = s.snapshot();
@@ -171,7 +171,7 @@ where
 /// Run one input line.
 pub fn execute<P, G>(s: &Services<P, G>, input: &str) -> Outcome
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     let input = input.trim();
@@ -380,7 +380,7 @@ pub fn run_batch<P, G>(
     color: bool,
 ) -> io::Result<()>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     for line in input.lines() {
@@ -438,7 +438,7 @@ pub fn run_interactive<P, G>(
     dashboard: &mut dyn FnMut() -> io::Result<()>,
 ) -> io::Result<()>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     let mut editor: Editor<Complete, rustyline::history::MemHistory> = Editor::with_history(

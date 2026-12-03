@@ -121,7 +121,7 @@ pub struct LocalActivityService<P> {
     stores: P,
 }
 
-impl<P: StoreProvider> LocalActivityService<P> {
+impl<P: StoreProvider<Store: crate::stores::ActivityStores>> LocalActivityService<P> {
     pub fn new(stores: P) -> Self {
         Self { stores }
     }
@@ -154,7 +154,9 @@ fn check_limit(limit: u32) -> AppResult<()> {
     Ok(())
 }
 
-impl<P: StoreProvider> ActivityService for LocalActivityService<P> {
+impl<P: StoreProvider<Store: crate::stores::ActivityStores>> ActivityService
+    for LocalActivityService<P>
+{
     fn record(&self, layout: &WorkspaceLayout, entries: Vec<ActivityInput>) -> AppResult<()> {
         if entries.is_empty() {
             return Ok(());

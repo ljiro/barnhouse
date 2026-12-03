@@ -107,7 +107,7 @@ pub struct LocalMemoryService<P> {
     stores: P,
 }
 
-impl<P: StoreProvider> LocalMemoryService<P> {
+impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P> {
     pub fn new(stores: P) -> Self {
         Self { stores }
     }
@@ -137,7 +137,7 @@ enum SourceCheck {
     NotVerifiable,
 }
 
-impl<P: StoreProvider> LocalMemoryService<P> {
+impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P> {
     fn open(
         &self,
         layout: &WorkspaceLayout,
@@ -466,7 +466,7 @@ impl<P: StoreProvider> LocalMemoryService<P> {
     }
 }
 
-impl<P: StoreProvider> MemoryService for LocalMemoryService<P> {
+impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for LocalMemoryService<P> {
     fn propose(
         &self,
         layout: &WorkspaceLayout,

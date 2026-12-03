@@ -39,7 +39,7 @@ pub struct Services<P, G> {
 
 impl<P, G> Services<P, G>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     pub fn new(layout: WorkspaceLayout, stores: P, git: G) -> Self {

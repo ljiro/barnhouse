@@ -117,7 +117,9 @@ pub struct LocalKnowledgeService<P, G> {
     git: G,
 }
 
-impl<P: StoreProvider, G: GitInspector> LocalKnowledgeService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::KnowledgeStores>, G: GitInspector>
+    LocalKnowledgeService<P, G>
+{
     pub fn new(stores: P, git: G) -> Self {
         Self { stores, git }
     }
@@ -207,7 +209,9 @@ fn parse_list<T>(values: &[String], parse: fn(&str) -> Option<T>, what: &str) ->
 /// How long a knowledge query may spend bringing the index up to date first.
 pub const QUERY_SYNC_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalKnowledgeService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInspector + Clone>
+    LocalKnowledgeService<P, G>
+{
     /// Run `f` over the configured backends. With `sync` (repository ids;
     /// empty means all) and `indexing.auto_refresh`, changed files are
     /// re-indexed first and verified repositories count as fresh.
@@ -239,7 +243,10 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalKnowledgeService<P,
 /// Bring the index of `repositories` (empty: all) up to date before a query.
 /// Never fails the query: problems leave the index as it was, and the
 /// evidence is then labelled by its usual freshness.
-pub(crate) fn sync_before_query<P: StoreProvider + Clone, G: GitInspector + Clone>(
+pub(crate) fn sync_before_query<
+    P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone,
+    G: GitInspector + Clone,
+>(
     stores: &P,
     git: &G,
     layout: &WorkspaceLayout,
@@ -348,8 +355,8 @@ pub(crate) fn resolve_node(
     }
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> KnowledgeService
-    for LocalKnowledgeService<P, G>
+impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInspector + Clone>
+    KnowledgeService for LocalKnowledgeService<P, G>
 {
     fn search(
         &self,

@@ -550,16 +550,37 @@ pub trait AgentStore {
 }
 
 /// Opens stores. Implemented by infrastructure; injected into services.
+/// Each service states which store ports it needs (`P::Store: MemoryStore +
+/// IndexStore`, …), so a provider only has to implement those for the
+/// services it is used with.
 pub trait StoreProvider {
-    type Store: WorkspaceStore
+    type Store;
+
+    fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
+}
+
+/// Every store port: for composites that run all services (the CLI, MCP
+/// server and dashboard).
+pub trait AllStores:
+    WorkspaceStore
+    + RepositoryStore
+    + IndexStore
+    + SearchStore
+    + MemoryStore
+    + ContextStore
+    + AgentStore
+{
+}
+
+impl<T> AllStores for T where
+    T: WorkspaceStore
         + RepositoryStore
         + IndexStore
         + SearchStore
         + MemoryStore
         + ContextStore
-        + AgentStore;
-
-    fn open(&self, path: &Path, mode: OpenMode) -> Result<Self::Store, StoreError>;
+        + AgentStore
+{
 }
 
 /// Errors from a Git adapter.

@@ -237,7 +237,9 @@ pub struct LocalIndexService<P, G> {
     repos: LocalRepositoryService<P, G>,
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspector + Clone>
+    LocalIndexService<P, G>
+{
     pub fn new(stores: P, git: G) -> Self {
         Self {
             repos: LocalRepositoryService::new(stores.clone(), git.clone()),
@@ -275,7 +277,9 @@ fn elapsed_ms(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIndexService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspector + Clone>
+    IndexService for LocalIndexService<P, G>
+{
     #[tracing::instrument(name = "barnhouse.index", skip_all)]
     fn index(
         &self,
@@ -594,7 +598,9 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> IndexService for LocalIn
     }
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalIndexService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspector + Clone>
+    LocalIndexService<P, G>
+{
     /// Drain one repository's refresh queue. Holding the lock, take batches
     /// until the queue is empty; after releasing it, look once more, because
     /// a path queued while the lock was held was left for this holder.

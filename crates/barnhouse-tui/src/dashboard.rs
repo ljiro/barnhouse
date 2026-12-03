@@ -87,7 +87,7 @@ impl<P, G> std::fmt::Debug for App<'_, P, G> {
 
 impl<'a, P, G> App<'a, P, G>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     pub fn new(services: &'a Services<P, G>) -> Self {
@@ -839,7 +839,7 @@ where
 /// Run the dashboard on the terminal until the user quits.
 pub fn run<P, G>(services: &Services<P, G>) -> io::Result<()>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     let mut app = App::new(services);

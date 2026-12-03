@@ -129,7 +129,7 @@ fn server_info() -> Value {
 
 impl<P, G> Server<P, G>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     pub fn new(tools: Tools<P, G>, options: ServerOptions) -> Self {
@@ -407,7 +407,7 @@ pub(crate) fn cancel(state: &Mutex<Cancellations>, params: &Value) {
 /// queued request is answered. Responses to cancelled requests are not sent.
 pub fn serve<P, G, R, W>(server: &mut Server<P, G>, input: R, mut output: W) -> io::Result<()>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
     R: BufRead + Send + 'static,
     W: Write,

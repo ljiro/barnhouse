@@ -160,7 +160,10 @@ pub fn load_dataset(path: &Path) -> AppResult<EvalDataset> {
 }
 
 /// Run an evaluation. Packets are compiled but not stored.
-pub fn run_eval<P: StoreProvider + Clone, G: GitInspector + Clone>(
+pub fn run_eval<
+    P: StoreProvider<Store: crate::stores::ContextStores> + Clone,
+    G: GitInspector + Clone,
+>(
     stores: &P,
     git: &G,
     layout: &WorkspaceLayout,

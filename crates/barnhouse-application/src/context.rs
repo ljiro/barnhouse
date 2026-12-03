@@ -113,7 +113,9 @@ pub struct LocalContextService<P, G> {
     git: G,
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspector + Clone>
+    LocalContextService<P, G>
+{
     pub fn new(stores: P, git: G) -> Self {
         Self { stores, git }
     }
@@ -247,7 +249,9 @@ fn memory_applies(
     }
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspector + Clone>
+    LocalContextService<P, G>
+{
     fn resolve_packet(store: &P::Store, reference: &str) -> AppResult<ContextPacket> {
         let ids = store
             .find_packet_ids(reference)
@@ -992,7 +996,9 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G
     }
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspector + Clone>
+    LocalContextService<P, G>
+{
     /// Compile without persisting (used by evaluation). `backend_order`
     /// overrides `knowledge.backends`.
     pub(crate) fn compile_transient(
@@ -1006,8 +1012,8 @@ impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalContextService<P, G
     }
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> ContextService
-    for LocalContextService<P, G>
+impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspector + Clone>
+    ContextService for LocalContextService<P, G>
 {
     fn compile(
         &self,

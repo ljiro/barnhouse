@@ -87,7 +87,7 @@ pub struct LocalRepositoryService<P, G> {
     git: G,
 }
 
-impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
+impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryService<P, G> {
     pub fn new(stores: P, git: G) -> Self {
         Self { stores, git }
     }
@@ -135,7 +135,7 @@ fn overlap(candidate: &Path, existing: &Path) -> Option<&'static str> {
     }
 }
 
-impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
+impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryService<P, G> {
     pub(crate) fn open(
         &self,
         layout: &WorkspaceLayout,
@@ -309,7 +309,9 @@ impl<P: StoreProvider, G: GitInspector> LocalRepositoryService<P, G> {
     }
 }
 
-impl<P: StoreProvider, G: GitInspector> RepositoryService for LocalRepositoryService<P, G> {
+impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryService
+    for LocalRepositoryService<P, G>
+{
     #[tracing::instrument(name = "barnhouse.repository.register", skip_all)]
     fn register(
         &self,

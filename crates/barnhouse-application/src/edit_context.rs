@@ -168,7 +168,9 @@ pub struct LocalEditContextService<P, G> {
     context: LocalContextService<P, G>,
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalEditContextService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
+    LocalEditContextService<P, G>
+{
     pub fn new(stores: P, git: G) -> Self {
         Self {
             knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
@@ -320,7 +322,9 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> String {
     text
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> LocalEditContextService<P, G> {
+impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
+    LocalEditContextService<P, G>
+{
     fn locate(&self, layout: &WorkspaceLayout, target: &str) -> AppResult<(RepositoryId, String)> {
         let cfg = config::load(&layout.config_path())?;
         let roots = crate::agent::repository_roots(layout, &cfg);
@@ -579,8 +583,8 @@ struct Offer {
     fingerprint: String,
 }
 
-impl<P: StoreProvider + Clone, G: GitInspector + Clone> EditContextService
-    for LocalEditContextService<P, G>
+impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
+    EditContextService for LocalEditContextService<P, G>
 {
     fn file_context(
         &self,

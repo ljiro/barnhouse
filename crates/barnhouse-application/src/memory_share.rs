@@ -525,7 +525,7 @@ enum FileState {
     Settled,
 }
 
-impl<P: StoreProvider> LocalMemoryService<P> {
+impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P> {
     /// Every memory with one of `statuses`, oldest first.
     pub(super) fn all_memories(
         store: &P::Store,
@@ -693,7 +693,9 @@ impl<P: StoreProvider> LocalMemoryService<P> {
     }
 }
 
-impl<P: StoreProvider> MemoryShareService for LocalMemoryService<P> {
+impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryShareService
+    for LocalMemoryService<P>
+{
     fn export(&self, layout: &WorkspaceLayout, options: &ExportOptions) -> AppResult<ExportReport> {
         let (_, ws, store) = self.open(layout, false)?;
         let (dir, canonical) = resolve_dir(layout, options.directory.as_deref(), !options.check)?;

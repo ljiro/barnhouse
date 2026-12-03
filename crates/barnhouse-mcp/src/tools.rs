@@ -401,7 +401,7 @@ fn packet_summary(p: &ContextPacket, added: Option<&[String]>) -> Value {
 
 impl<P, G> Tools<P, G>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     pub fn new(layout: WorkspaceLayout, stores: P, git: G) -> Self {
@@ -796,7 +796,7 @@ pub fn call_facts(args: &Value, out: &Output) -> CallFacts {
 
 impl<P, G> Tools<P, G>
 where
-    P: StoreProvider + Clone,
+    P: StoreProvider<Store: barnhouse_domain::ports::AllStores> + Clone,
     G: GitInspector + Clone,
 {
     /// The open session whose client is process `pid`. Lookup failures

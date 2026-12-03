@@ -123,7 +123,7 @@ pub struct LocalWorkspaceService<P> {
     stores: P,
 }
 
-impl<P: StoreProvider> LocalWorkspaceService<P> {
+impl<P: StoreProvider<Store: WorkspaceStore>> LocalWorkspaceService<P> {
     pub fn new(stores: P) -> Self {
         Self { stores }
     }
@@ -159,13 +159,13 @@ fn resolve_name(
         .map_err(|e| AppError::InvalidInput(format!("invalid workspace name: {e}")))
 }
 
-impl<P: StoreProvider> LocalWorkspaceService<P> {
+impl<P: StoreProvider<Store: WorkspaceStore>> LocalWorkspaceService<P> {
     fn load_config(&self, layout: &WorkspaceLayout) -> AppResult<Config> {
         Ok(config::load(&layout.config_path())?)
     }
 }
 
-impl<P: StoreProvider> WorkspaceService for LocalWorkspaceService<P> {
+impl<P: StoreProvider<Store: WorkspaceStore>> WorkspaceService for LocalWorkspaceService<P> {
     #[tracing::instrument(name = "barnhouse.workspace.initialize", skip_all, fields(root = %request.root.display()))]
     fn initialize(&self, request: InitializeWorkspace) -> AppResult<InitializedWorkspace> {
         let layout = WorkspaceLayout::at(&request.root)?;

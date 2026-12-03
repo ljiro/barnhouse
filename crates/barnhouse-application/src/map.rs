@@ -250,7 +250,7 @@ fn declared_packages(root: &Path, manifests: &[String]) -> Vec<(String, String)>
 }
 
 /// Build the map for a workspace (read-only).
-pub fn workspace_map<P: StoreProvider>(
+pub fn workspace_map<P: StoreProvider<Store: crate::stores::KnowledgeStores>>(
     stores: &P,
     layout: &WorkspaceLayout,
 ) -> AppResult<WorkspaceMap> {
