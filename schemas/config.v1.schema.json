@@ -1,83 +1,174 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Barnhouse workspace configuration (version 1)",
+  "description": "Root of `.barnhouse/config.toml`.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "Configuration format version. Must be 1.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "workspace": {
+      "$ref": "#/$defs/WorkspaceSection"
+    },
+    "storage": {
+      "$ref": "#/$defs/StorageConfig",
+      "default": {
+        "mode": "local",
+        "database": ".barnhouse/state/barnhouse.db",
+        "cache": ".barnhouse/cache"
+      }
+    },
+    "indexing": {
+      "$ref": "#/$defs/IndexingConfig",
+      "default": {
+        "incremental": true,
+        "watch_files": false,
+        "max_parallel_parsers": 4,
+        "max_file_size_bytes": 2000000,
+        "ignore": [
+          "node_modules",
+          "vendor",
+          "dist",
+          "build",
+          "coverage",
+          ".git",
+          ".next",
+          "target"
+        ],
+        "auto_refresh": true
+      }
+    },
+    "context": {
+      "description": "Context compilation settings. Omitted from new configs (defaults apply).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ContextConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "knowledge": {
+      "description": "Knowledge backend selection. Omitted from new configs (native only).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KnowledgeConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "orchestration": {
+      "description": "**Deprecated**: Barnhouse no longer orchestrates agents or merges.\nParsed and ignored with a warning; removed in configuration version 2.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OrchestrationConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "deprecated": true
+    },
+    "repositories": {
+      "description": "Registered repositories. Paths may be relative to the workspace root or absolute.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RepositoryEntry"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "workspace"
+  ],
   "$defs": {
-    "CodebaseMemoryConfig": {
-      "additionalProperties": false,
+    "WorkspaceSection": {
+      "type": "object",
       "properties": {
-        "command": {
-          "default": "codebase-memory-mcp",
-          "description": "The user's installed executable: an absolute path, or a bare name\nlooked up on `PATH`. Barnhouse never bundles or installs it.",
+        "id": {
+          "description": "Stable workspace identifier: lowercase letters, digits, '-' and '_' (max 64).",
           "type": "string"
         },
-        "timeout_seconds": {
-          "default": 30,
-          "description": "Per-call timeout in seconds (1–600).",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
+        "name": {
+          "description": "Human-readable workspace name.",
+          "type": "string"
         }
       },
-      "type": "object"
-    },
-    "ContextConfig": {
       "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "StorageConfig": {
+      "type": "object",
       "properties": {
-        "default_token_budget": {
-          "default": 8000,
-          "description": "Default estimated-token budget for compiled context packets.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
+        "mode": {
+          "$ref": "#/$defs/StorageMode",
+          "default": "local"
         },
-        "edit_time": {
-          "default": true,
-          "description": "Agent hooks add context around file edits: approved memories citing the\nfile before an edit, and what depends on it after.",
-          "type": "boolean"
+        "database": {
+          "description": "SQLite database path, relative to the workspace root.",
+          "type": "string",
+          "default": ".barnhouse/state/barnhouse.db"
         },
-        "include_provenance": {
-          "default": true,
-          "description": "Provenance is always included; `false` is not supported (warning).",
-          "type": "boolean"
-        },
-        "max_token_budget": {
-          "default": 20000,
-          "description": "Hard ceiling for any requested budget.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "prompt_time": {
-          "default": false,
-          "description": "The prompt hook (`UserPromptSubmit`) adds memories and code matching\neach prompt. Reads the prompt, in memory only; it is never stored or\nlogged. Off unless set.",
-          "type": "boolean"
-        },
-        "ranking": {
-          "$ref": "#/$defs/RankingWeights",
-          "default": {
-            "dependency_proximity": 0.25,
-            "freshness": 0.2,
-            "memory_relevance": 0.15,
-            "relevance": 0.3,
-            "source_confidence": 0.1
-          },
-          "description": "Ranking weights. These are tunable hypotheses, not established values;\nevaluate changes with `barnhouse eval`."
-        },
-        "session_end_nudge": {
-          "default": false,
-          "description": "When an agent that changed files is about to stop (Claude Code\n`Stop`), ask it once per session to checkpoint and propose memories\nfor what it learned. The agent writes them; a human approves.\nOff unless set.",
-          "type": "boolean"
+        "cache": {
+          "description": "Cache directory, relative to the workspace root.",
+          "type": "string",
+          "default": ".barnhouse/cache"
         }
       },
-      "type": "object"
+      "additionalProperties": false
+    },
+    "StorageMode": {
+      "oneOf": [
+        {
+          "description": "All state is stored on the local machine. The only mode in v1.",
+          "type": "string",
+          "const": "local"
+        }
+      ]
     },
     "IndexingConfig": {
-      "additionalProperties": false,
+      "type": "object",
       "properties": {
-        "auto_refresh": {
-          "default": true,
-          "description": "Keep the index current without `barnhouse index`: re-index files that\nagent hooks report as edited, and files whose size or modification\ntime changed before answering knowledge queries (both time-bounded).",
-          "type": "boolean"
+        "incremental": {
+          "description": "Indexing is always incremental; `false` is not supported (use `barnhouse index --full`).",
+          "type": "boolean",
+          "default": true
+        },
+        "watch_files": {
+          "description": "Background file-watching daemon. **Not implemented**; `true` produces a\nwarning. Use `barnhouse watch` (foreground) or `auto_refresh`.",
+          "type": "boolean",
+          "default": false
+        },
+        "max_parallel_parsers": {
+          "description": "Upper bound on concurrent parser workers (1–64).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 4
+        },
+        "max_file_size_bytes": {
+          "description": "Files larger than this are recorded but not parsed.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 2000000
         },
         "ignore": {
+          "description": "Directory or file names excluded from discovery, in addition to repository ignore files.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
           "default": [
             "node_modules",
             "vendor",
@@ -87,135 +178,173 @@
             ".git",
             ".next",
             "target"
-          ],
-          "description": "Directory or file names excluded from discovery, in addition to repository ignore files.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
+          ]
         },
-        "incremental": {
-          "default": true,
-          "description": "Indexing is always incremental; `false` is not supported (use `barnhouse index --full`).",
-          "type": "boolean"
-        },
-        "max_file_size_bytes": {
-          "default": 2000000,
-          "description": "Files larger than this are recorded but not parsed.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "max_parallel_parsers": {
-          "default": 4,
-          "description": "Upper bound on concurrent parser workers (1–64).",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "watch_files": {
-          "default": false,
-          "description": "Background file-watching daemon. **Not implemented**; `true` produces a\nwarning. Use `barnhouse watch` (foreground) or `auto_refresh`.",
-          "type": "boolean"
+        "auto_refresh": {
+          "description": "Keep the index current without `barnhouse index`: re-index files that\nagent hooks report as edited, and files whose size or modification\ntime changed before answering knowledge queries (both time-bounded).",
+          "type": "boolean",
+          "default": true
         }
       },
-      "type": "object"
+      "additionalProperties": false
+    },
+    "ContextConfig": {
+      "type": "object",
+      "properties": {
+        "default_token_budget": {
+          "description": "Default estimated-token budget for compiled context packets.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 8000
+        },
+        "max_token_budget": {
+          "description": "Hard ceiling for any requested budget.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 20000
+        },
+        "include_provenance": {
+          "description": "Provenance is always included; `false` is not supported (warning).",
+          "type": "boolean",
+          "default": true
+        },
+        "ranking": {
+          "description": "Ranking weights. These are tunable hypotheses, not established values;\nevaluate changes with `barnhouse eval`.",
+          "$ref": "#/$defs/RankingWeights",
+          "default": {
+            "relevance": 0.3,
+            "dependency_proximity": 0.25,
+            "freshness": 0.2,
+            "memory_relevance": 0.15,
+            "source_confidence": 0.1
+          }
+        },
+        "edit_time": {
+          "description": "Agent hooks add context around file edits: approved memories citing the\nfile before an edit, and what depends on it after.",
+          "type": "boolean",
+          "default": true
+        },
+        "prompt_time": {
+          "description": "The prompt hook (`UserPromptSubmit`) adds memories and code matching\neach prompt. Reads the prompt, in memory only; it is never stored or\nlogged. Off unless set.",
+          "type": "boolean",
+          "default": false
+        },
+        "session_end_nudge": {
+          "description": "When an agent that changed files is about to stop (Claude Code\n`Stop`), ask it once per session to checkpoint and propose memories\nfor what it learned. The agent writes them; a human approves.\nOff unless set.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "RankingWeights": {
+      "description": "Weights of the context ranking score (each 0–1; they need not sum to 1).",
+      "type": "object",
+      "properties": {
+        "relevance": {
+          "description": "Match between the task text and the item.",
+          "type": "number",
+          "format": "double",
+          "default": 0.3
+        },
+        "dependency_proximity": {
+          "description": "Direct hit (1.0) versus reached through a dependency (0.5).",
+          "type": "number",
+          "format": "double",
+          "default": 0.25
+        },
+        "freshness": {
+          "description": "Fresh evidence scores higher than stale or dirty evidence.",
+          "type": "number",
+          "format": "double",
+          "default": 0.2
+        },
+        "memory_relevance": {
+          "description": "Match between the task and engineering memory.",
+          "type": "number",
+          "format": "double",
+          "default": 0.15
+        },
+        "source_confidence": {
+          "description": "Confidence reported for the evidence.",
+          "type": "number",
+          "format": "double",
+          "default": 0.1
+        }
+      },
+      "additionalProperties": false
     },
     "KnowledgeConfig": {
-      "additionalProperties": false,
+      "type": "object",
       "properties": {
         "backends": {
-          "default": [
-            "native"
-          ],
           "description": "Backends in priority order: `native`, `codebase-memory`. Each request\ngoes to the first usable backend that supports the capability and has\nthe repository indexed. `native` is always the last-resort fallback,\neven when omitted.",
+          "type": "array",
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "default": [
+            "native"
+          ]
         },
         "codebase_memory": {
+          "description": "Optional codebase-memory-mcp adapter (read-only). Used only when\n`codebase-memory` is listed in `backends`.",
           "$ref": "#/$defs/CodebaseMemoryConfig",
           "default": {
             "command": "codebase-memory-mcp",
             "timeout_seconds": 30
-          },
-          "description": "Optional codebase-memory-mcp adapter (read-only). Used only when\n`codebase-memory` is listed in `backends`."
+          }
         }
       },
-      "type": "object"
+      "additionalProperties": false
     },
-    "OrchestrationConfig": {
-      "additionalProperties": false,
+    "CodebaseMemoryConfig": {
+      "type": "object",
       "properties": {
-        "max_parallel_agents": {
-          "default": 2,
-          "description": "Maximum concurrent implementation agents (1–8; v1 recommends 2).",
+        "command": {
+          "description": "The user's installed executable: an absolute path, or a bare name\nlooked up on `PATH`. Barnhouse never bundles or installs it.",
+          "type": "string",
+          "default": "codebase-memory-mcp"
+        },
+        "timeout_seconds": {
+          "description": "Per-call timeout in seconds (1–600).",
+          "type": "integer",
           "format": "uint32",
           "minimum": 0,
-          "type": "integer"
-        },
-        "require_merge_approval": {
-          "default": true,
-          "type": "boolean"
+          "default": 30
+        }
+      },
+      "additionalProperties": false
+    },
+    "OrchestrationConfig": {
+      "type": "object",
+      "properties": {
+        "max_parallel_agents": {
+          "description": "Maximum concurrent implementation agents (1–8; v1 recommends 2).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 2
         },
         "require_plan_approval": {
-          "default": true,
-          "type": "boolean"
+          "type": "boolean",
+          "default": true
+        },
+        "require_merge_approval": {
+          "type": "boolean",
+          "default": true
         }
       },
-      "type": "object"
-    },
-    "RankingWeights": {
-      "additionalProperties": false,
-      "description": "Weights of the context ranking score (each 0–1; they need not sum to 1).",
-      "properties": {
-        "dependency_proximity": {
-          "default": 0.25,
-          "description": "Direct hit (1.0) versus reached through a dependency (0.5).",
-          "format": "double",
-          "type": "number"
-        },
-        "freshness": {
-          "default": 0.2,
-          "description": "Fresh evidence scores higher than stale or dirty evidence.",
-          "format": "double",
-          "type": "number"
-        },
-        "memory_relevance": {
-          "default": 0.15,
-          "description": "Match between the task and engineering memory.",
-          "format": "double",
-          "type": "number"
-        },
-        "relevance": {
-          "default": 0.3,
-          "description": "Match between the task text and the item.",
-          "format": "double",
-          "type": "number"
-        },
-        "source_confidence": {
-          "default": 0.1,
-          "description": "Confidence reported for the evidence.",
-          "format": "double",
-          "type": "number"
-        }
-      },
-      "type": "object"
+      "additionalProperties": false
     },
     "RepositoryEntry": {
-      "additionalProperties": false,
+      "type": "object",
       "properties": {
         "id": {
           "description": "Stable repository identifier (slug rules).",
           "type": "string"
-        },
-        "languages": {
-          "description": "Languages expected in the repository (hints; detection is automatic).",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         },
         "path": {
           "description": "Repository path, relative to the workspace root or absolute.",
@@ -227,149 +356,20 @@
             "string",
             "null"
           ]
+        },
+        "languages": {
+          "description": "Languages expected in the repository (hints; detection is automatic).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
+      "additionalProperties": false,
       "required": [
         "id",
         "path"
-      ],
-      "type": "object"
-    },
-    "StorageConfig": {
-      "additionalProperties": false,
-      "properties": {
-        "cache": {
-          "default": ".barnhouse/cache",
-          "description": "Cache directory, relative to the workspace root.",
-          "type": "string"
-        },
-        "database": {
-          "default": ".barnhouse/state/barnhouse.db",
-          "description": "SQLite database path, relative to the workspace root.",
-          "type": "string"
-        },
-        "mode": {
-          "$ref": "#/$defs/StorageMode",
-          "default": "local"
-        }
-      },
-      "type": "object"
-    },
-    "StorageMode": {
-      "oneOf": [
-        {
-          "const": "local",
-          "description": "All state is stored on the local machine. The only mode in v1.",
-          "type": "string"
-        }
       ]
-    },
-    "WorkspaceSection": {
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "description": "Stable workspace identifier: lowercase letters, digits, '-' and '_' (max 64).",
-          "type": "string"
-        },
-        "name": {
-          "description": "Human-readable workspace name.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name"
-      ],
-      "type": "object"
     }
-  },
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
-  "description": "Root of `.barnhouse/config.toml`.",
-  "properties": {
-    "context": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ContextConfig"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Context compilation settings. Omitted from new configs (defaults apply)."
-    },
-    "indexing": {
-      "$ref": "#/$defs/IndexingConfig",
-      "default": {
-        "auto_refresh": true,
-        "ignore": [
-          "node_modules",
-          "vendor",
-          "dist",
-          "build",
-          "coverage",
-          ".git",
-          ".next",
-          "target"
-        ],
-        "incremental": true,
-        "max_file_size_bytes": 2000000,
-        "max_parallel_parsers": 4,
-        "watch_files": false
-      }
-    },
-    "knowledge": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/KnowledgeConfig"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Knowledge backend selection. Omitted from new configs (native only)."
-    },
-    "orchestration": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/OrchestrationConfig"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "deprecated": true,
-      "description": "**Deprecated**: Barnhouse no longer orchestrates agents or merges.\nParsed and ignored with a warning; removed in configuration version 2."
-    },
-    "repositories": {
-      "description": "Registered repositories. Paths may be relative to the workspace root or absolute.",
-      "items": {
-        "$ref": "#/$defs/RepositoryEntry"
-      },
-      "type": "array"
-    },
-    "storage": {
-      "$ref": "#/$defs/StorageConfig",
-      "default": {
-        "cache": ".barnhouse/cache",
-        "database": ".barnhouse/state/barnhouse.db",
-        "mode": "local"
-      }
-    },
-    "version": {
-      "description": "Configuration format version. Must be 1.",
-      "format": "uint32",
-      "minimum": 0,
-      "type": "integer"
-    },
-    "workspace": {
-      "$ref": "#/$defs/WorkspaceSection"
-    }
-  },
-  "required": [
-    "version",
-    "workspace"
-  ],
-  "title": "Barnhouse workspace configuration (version 1)",
-  "type": "object"
+  }
 }
