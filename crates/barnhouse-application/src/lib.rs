@@ -11,6 +11,7 @@ pub mod doctor;
 pub mod edit_context;
 pub mod error;
 pub mod eval;
+pub mod graph;
 pub mod index;
 pub mod knowledge;
 pub mod map;
