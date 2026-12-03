@@ -669,6 +669,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         });
         let mut candidates: Vec<Candidate<Payload>> = Vec::new();
         let mut snippets: BTreeMap<String, String> = BTreeMap::new();
+        let mut short_snippets: BTreeMap<String, String> = BTreeMap::new();
         let mut excluded_early = Vec::new();
         let (mut n_symbols, mut n_files) = (0usize, 0usize);
         let snippet_backends = if request.include_code {
@@ -750,7 +751,31 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 source_confidence: evidence.confidence.unwrap_or(0.5),
                 total: 0.0,
             };
+            // A long symbol can be shown by its first lines if it does not
+            // fit whole (ADR 0027).
+            let short = snippet.as_deref().and_then(|text| head_of(text, &evidence));
+            let short_tokens = short.as_ref().map(|text| {
+                item_cost(ContextItem {
+                    key: key.clone(),
+                    kind: h.kind,
+                    rank: 0,
+                    score: ScoreBreakdown::default(),
+                    mandatory: h.mandatory,
+                    reasons: h.reasons.clone(),
+                    matched_terms: Vec::new(),
+                    estimated_tokens: 0,
+                    evidence: Some(evidence.clone()),
+                    memory: None,
+                    snippet: Some(text.clone()),
+                    outline: false,
+                })
+            });
+            if let Some(text) = short {
+                short_snippets.insert(key.clone(), text);
+            }
             candidates.push(Candidate {
+                short_tokens,
+                shortened: false,
                 key,
                 kind: h.kind,
                 features,
@@ -895,6 +920,8 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     outline: false,
                 });
                 candidates.push(Candidate {
+                    short_tokens: None,
+                    shortened: false,
                     key: format!("memory:{}", m.lineage_id),
                     kind: ItemKind::Memory,
                     features: ScoreBreakdown {
@@ -998,7 +1025,11 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             .included
             .into_iter()
             .map(|c| {
-                let snippet = snippets.get(&c.key).cloned();
+                let snippet = if c.shortened {
+                    short_snippets.get(&c.key).cloned()
+                } else {
+                    snippets.get(&c.key).cloned()
+                };
                 context_item(c, snippet, false)
             })
             .chain(outlined.into_iter().map(|c| context_item(c, None, true)))
@@ -1195,6 +1226,27 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
 /// up to three section headings, the "Not included" section (three keys
 /// and a pointer) and the footer.
 const FRAME_TOKENS: u32 = 110;
+
+/// Lines of a long symbol shown when it does not fit whole.
+const HEAD_LINES: usize = 15;
+
+/// The first [`HEAD_LINES`] of a snippet and a line saying what is left
+/// out, when the snippet is long enough for that to save anything.
+fn head_of(snippet: &str, evidence: &EvidenceItem) -> Option<String> {
+    let lines: Vec<&str> = snippet.trim_end().lines().collect();
+    if lines.len() <= HEAD_LINES + 5 {
+        return None;
+    }
+    let from = evidence
+        .lines
+        .map(|(start, _)| start + u32::try_from(HEAD_LINES).unwrap_or(0));
+    let to = evidence.lines.map(|(_, end)| end);
+    let rest = match (from, to) {
+        (Some(a), Some(b)) => format!("… lines {a}–{b} not shown"),
+        _ => format!("… {} more lines not shown", lines.len() - HEAD_LINES),
+    };
+    Some(format!("{}\n{rest}", lines[..HEAD_LINES].join("\n")))
+}
 
 /// Share of the budget (1/n) that signature lines may take.
 const OUTLINE_SHARE: u32 = 5;

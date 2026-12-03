@@ -23,6 +23,11 @@ pub struct Candidate<T> {
     pub matched_terms: Vec<String>,
     pub location: Option<Location>,
     pub estimated_tokens: u32,
+    /// Cost of a shortened form (a long symbol's first lines), offered when
+    /// the full one does not fit.
+    pub short_tokens: Option<u32>,
+    /// Selected in its shortened form.
+    pub shortened: bool,
     pub payload: T,
 }
 
@@ -125,6 +130,13 @@ pub fn select<T>(
             if used > budget {
                 mandatory_over_budget = true;
             }
+            included.push(c);
+        } else if let Some(short) = c.short_tokens.filter(|s| used.saturating_add(*s) <= budget) {
+            // Its first lines, rather than skipping it for lower-ranked items.
+            let mut c = c;
+            used = used.saturating_add(short);
+            c.estimated_tokens = short;
+            c.shortened = true;
             included.push(c);
         } else {
             excluded.push(exclusion(&c, "budget".to_owned()));
@@ -232,6 +244,8 @@ mod tests {
                 lines,
             }),
             estimated_tokens: tokens,
+            short_tokens: None,
+            shortened: false,
             payload: (),
         }
     }
@@ -343,6 +357,32 @@ mod tests {
             s.excluded[0].reason,
             "duplicate: covered by symbol:Class.method"
         );
+    }
+
+    #[test]
+    fn a_long_symbol_that_does_not_fit_is_shortened_before_lower_ones_fill_in() {
+        let mut long = cand(
+            "symbol:long",
+            ItemKind::Symbol,
+            0.9,
+            300,
+            Some(("a.ts", Some((1, 60)))),
+        );
+        long.short_tokens = Some(60);
+        let cs = vec![
+            long,
+            cand(
+                "symbol:small",
+                ItemKind::Symbol,
+                0.5,
+                40,
+                Some(("b.ts", Some((1, 3)))),
+            ),
+        ];
+        let s = select(cs, &W, 120);
+        assert_eq!(keys(&s), vec!["symbol:long", "symbol:small"]);
+        assert!(s.included[0].shortened && !s.included[1].shortened);
+        assert_eq!(s.estimated_tokens, 100);
     }
 
     #[test]
