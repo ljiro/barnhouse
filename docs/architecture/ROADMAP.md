@@ -380,10 +380,10 @@ committed on its own.
   dropped. Target was recall@10 at 2,000 ≥ 0.66; reached 0.689 (held-out)
   and 0.707 (tuning) on TypeScript, with gains on Python and Go and no
   change at 8,000.
-- **23b — File-grouped rendering.** One heading per file; one-line
-  snippets inline; no per-item score tags (they stay in JSON and
-  `explain`); no fence when the snippet repeats the summary. Target: ≥ 30%
-  fewer tokens for the same items.
+- **23b — File-grouped rendering (done, ADR 0026).** One heading per
+  file; one-line snippets inline; score tags and score-only reasons left to
+  JSON and `explain`; shared reasons on the file heading. Target ≥ 30%
+  fewer tokens for the same items: 30% at 8,000; recall unchanged.
 - **23c — Cut large symbols instead of skipping them.** A symbol that does
   not fit is shown with its first lines and an elision marker before
   lower-ranked items fill the space.

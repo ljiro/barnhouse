@@ -139,3 +139,18 @@ Real size (TypeScript held-out, `o200k_base`): mean 1,934 tokens at 2,000
 (1,929 before), 5,214 at 8,000; 17 of 60 packets over 2,000 by up to 10%.
 A file named only by a signature line counts as retrieved. Raw results:
 `results/2026-12-03-phase23a-*.json`.
+
+## Phase 23b results
+
+File-grouped rendering (ADR 0026). Real tokens, TypeScript held-out
+(`o200k_base`), 23a → 23b:
+
+| Budget | Real mean | Real max | Over budget |
+|---|---|---|---|
+| 2,000 | 1,934 → 1,845 | 2,210 → 2,103 | 17 → 8 of 60 |
+| 8,000 | 5,214 → 3,630 (−30%, same items) | 7,849 → 7,344 | 0 → 0 |
+
+Recall@10 is unchanged on all six datasets at both budgets. MRR at 2,000:
+TypeScript held-out 0.400 → 0.401, tuning 0.398 → 0.383; Python 0.436 →
+0.436 and 0.557 → 0.559; Go 0.659 → 0.658 and 0.563 → 0.539. At 8,000
+every MRR is unchanged. Raw results: `results/2026-12-03-phase23b.json`.
