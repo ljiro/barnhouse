@@ -183,3 +183,49 @@ fn lists_untracked_files_excluding_ignored_ones() {
     // At most limit + 1 entries.
     assert_eq!(GitCli::new().untracked_paths(&repo, 0).unwrap().len(), 1);
 }
+
+#[test]
+fn changes_since_the_fork_point_include_the_working_tree() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    fs::write(repo.join("b.txt"), "b").unwrap();
+    git(&repo, &["add", "b.txt"]);
+    git(&repo, &["commit", "-q", "-m", "b"]);
+    git(&repo, &["checkout", "-q", "-b", "feature"]);
+    fs::write(repo.join("a.txt"), "changed").unwrap();
+    git(&repo, &["commit", "-q", "-am", "a"]);
+    // main moves on; its change is not part of this branch.
+    git(&repo, &["checkout", "-q", "main"]);
+    fs::write(repo.join("main-only.txt"), "m").unwrap();
+    git(&repo, &["add", "main-only.txt"]);
+    git(&repo, &["commit", "-q", "-m", "m"]);
+    git(&repo, &["checkout", "-q", "feature"]);
+    fs::remove_file(repo.join("b.txt")).unwrap();
+    fs::write(repo.join("new file.txt"), "n").unwrap();
+
+    let g = GitCli::new();
+    let set = g.changed_since(&repo, Some("main")).unwrap();
+    let got: Vec<(&str, FileStatus)> = set
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.status))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("a.txt", FileStatus::Modified),
+            ("b.txt", FileStatus::Deleted),
+            ("new file.txt", FileStatus::Added),
+        ]
+    );
+    // Without a base: uncommitted changes only.
+    let set = g.changed_since(&repo, None).unwrap();
+    assert_eq!(set.files.len(), 2, "{set:?}");
+
+    for bad in ["--output=/tmp/x", "main..feature", "a b", "HEAD:a.txt", ""] {
+        assert!(g.changed_since(&repo, Some(bad)).is_err(), "{bad}");
+    }
+    assert!(g.changed_since(&repo, Some("no-such-branch")).is_err());
+    assert!(valid_revision("origin/main") && valid_revision("HEAD~3"));
+}

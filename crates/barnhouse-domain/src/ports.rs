@@ -626,4 +626,38 @@ pub trait GitInspector {
         let _ = (root, limit);
         Ok(Vec::new())
     }
+
+    /// Files that differ between the working tree and `base` (where the
+    /// current branch forked from it), or HEAD without a base; untracked
+    /// files count as added.
+    fn changed_since(&self, root: &Path, base: Option<&str>) -> Result<ChangeSet, GitError> {
+        let _ = (root, base);
+        Err(GitError::Failed {
+            command: "diff".into(),
+            message: "comparing revisions is not supported by this Git implementation".into(),
+        })
+    }
+}
+
+/// How a file changed relative to a base revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileStatus {
+    Added,
+    Modified,
+    Deleted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChangedPath {
+    /// Repository-relative, `/` separated.
+    pub path: String,
+    pub status: FileStatus,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ChangeSet {
+    /// Commit compared against (the fork point from the base, or HEAD).
+    pub compared_to: Option<String>,
+    pub files: Vec<ChangedPath>,
 }

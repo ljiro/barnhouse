@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use barnhouse_domain::ports::{GitError, GitInspector};
+use barnhouse_domain::ports::{ChangeSet, ChangedPath, FileStatus, GitError, GitInspector};
 use barnhouse_domain::{GitRemote, GitSnapshot};
 use barnhouse_shared::redact::redact_url;
 use wait_timeout::ChildExt;
@@ -318,6 +318,93 @@ impl GitInspector for GitCli {
             .collect())
     }
 
+    fn changed_since(&self, root: &Path, base: Option<&str>) -> Result<ChangeSet, GitError> {
+        let root = canonical(root)?;
+        let commit = |out: Vec<u8>| -> Result<String, GitError> {
+            let s = String::from_utf8_lossy(&out).trim().to_owned();
+            if s.len() >= 7 && s.chars().all(|c| c.is_ascii_hexdigit()) {
+                Ok(s)
+            } else {
+                Err(GitError::InvalidOutput(format!(
+                    "expected a commit id, got `{s}`"
+                )))
+            }
+        };
+        let compared_to = match base {
+            Some(b) => {
+                if !valid_revision(b) {
+                    return Err(GitError::Failed {
+                        command: "rev-parse".into(),
+                        message: format!("`{b}` is not a valid revision name"),
+                    });
+                }
+                let spec = format!("{b}^{{commit}}");
+                let base_commit = commit(self.run_ok(
+                    Some(&root),
+                    [
+                        "rev-parse",
+                        "--verify",
+                        "--quiet",
+                        "--end-of-options",
+                        spec.as_str(),
+                    ],
+                )?)?;
+                // The fork point, as a pull request compares; unrelated
+                // histories fall back to the base itself.
+                match self.run_ok(Some(&root), ["merge-base", "HEAD", base_commit.as_str()]) {
+                    Ok(out) => commit(out)?,
+                    Err(_) => base_commit,
+                }
+            }
+            None => commit(self.run_ok(
+                Some(&root),
+                ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+            )?)?,
+        };
+        let out = self.run_ok(
+            Some(&root),
+            [
+                "diff",
+                "--name-status",
+                "-z",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--ignore-submodules",
+                compared_to.as_str(),
+                "--",
+            ],
+        )?;
+        let mut files = Vec::new();
+        let mut fields = out
+            .split(|b| *b == 0)
+            .filter(|f| !f.is_empty())
+            .filter_map(|f| std::str::from_utf8(f).ok());
+        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+            let status = match status.chars().next() {
+                Some('A') => FileStatus::Added,
+                Some('D') => FileStatus::Deleted,
+                _ => FileStatus::Modified,
+            };
+            files.push(ChangedPath {
+                path: path.to_owned(),
+                status,
+            });
+        }
+        for path in self.untracked_paths(&root, 10_000)? {
+            files.push(ChangedPath {
+                path,
+                status: FileStatus::Added,
+            });
+        }
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        files.dedup_by(|a, b| a.path == b.path);
+        Ok(ChangeSet {
+            compared_to: Some(compared_to),
+            files,
+        })
+    }
+
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
         let root = canonical(root)?;
         let status = self.run_ok(
@@ -349,3 +436,14 @@ impl GitInspector for GitCli {
 
 #[cfg(test)]
 mod tests;
+
+/// A branch, tag or commit name safe to pass to Git: no option-like or
+/// range syntax, no whitespace or control characters.
+pub fn valid_revision(rev: &str) -> bool {
+    !rev.is_empty()
+        && rev.len() <= 256
+        && !rev.starts_with('-')
+        && !rev.contains("..")
+        && !rev.contains([':', '?', '*', '[', '\\'])
+        && !rev.chars().any(|c| c.is_whitespace() || c.is_control())
+}
