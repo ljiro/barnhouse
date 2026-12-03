@@ -154,3 +154,11 @@ Recall@10 is unchanged on all six datasets at both budgets. MRR at 2,000:
 TypeScript held-out 0.400 → 0.401, tuning 0.398 → 0.383; Python 0.436 →
 0.436 and 0.557 → 0.559; Go 0.659 → 0.658 and 0.563 → 0.539. At 8,000
 every MRR is unchanged. Raw results: `results/2026-12-03-phase23b.json`.
+
+## Phase 23c results
+
+Shortened long symbols (ADR 0027). TypeScript held-out at 2,000 tokens: 22
+of 1,868 included items shortened (17 of 60 tasks), none at 8,000; real
+mean 1,845 tokens (unchanged). All recall@10 and P@5 values unchanged;
+MRR unchanged except Python tuning 0.559 → 0.568 and Go tuning 0.539 →
+0.538. Raw results: `results/2026-12-03-phase23c.json`.

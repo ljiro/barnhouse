@@ -384,9 +384,10 @@ committed on its own.
   file; one-line snippets inline; score tags and score-only reasons left to
   JSON and `explain`; shared reasons on the file heading. Target ≥ 30%
   fewer tokens for the same items: 30% at 8,000; recall unchanged.
-- **23c — Cut large symbols instead of skipping them.** A symbol that does
-  not fit is shown with its first lines and an elision marker before
-  lower-ranked items fill the space.
+- **23c — Cut large symbols instead of skipping them (done, ADR 0027).** A
+  symbol that does not fit is shown with its first 15 lines and an elision
+  marker before lower-ranked items fill the space. Small effect: 22 of
+  1,868 items at 2,000 tokens; metrics level.
 - **23d — Denser after-edit context.** Dependents grouped by directory; a
   one-line count instead of the importer list when only private or body
   changes happened (checked with `scripts/edit-context-benchmark.py`); a
