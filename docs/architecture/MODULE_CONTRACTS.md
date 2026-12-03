@@ -87,6 +87,7 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `DatabaseService` | Stage 1 | `backup(destination)`, `restore(source)` |
 | `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`, `map` (inferred links between repositories, ADR 0011); routes per repository and capability through `backends`, names the answering backend, surfaces caveats and freshness warnings |
 | `MemoryService` | Stable | `propose`, `update` (new version), `decide` (humans only), `get` (with history), `search` (approved by default), `verify` |
+| `graph` | Stable | `neighbourhood(target, depth)`, `repository_graph(map)`, `render_text`, `to_dot` (ADR 0022) |
 | `setup` | Stable | `plan(request)` (read-only: files and diffs), `apply(plan)` (backups, atomic writes, refuses concurrent edits), `integration_problems` for doctor (ADR 0020) |
 | `CheckService` | Stable | `check(base, repositories, memory_dirs, consumers)`: findings per changed file with severity; report-only (ADR 0019). Port: `GitInspector::changed_since` |
 | `MemoryCaptureService` | Stable | `capture_docs(repositories, dry_run)`, `capture_reviews(review source, repository, limit, dry_run)`; proposals only, idempotent (ADR 0018). Port: `ReviewSource` (`GhCli`, read-only) |
@@ -94,7 +95,7 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `ContextService` | Stable | `compile`, `explain`, `expand`, `feedback` (see ADR 0007); `run_eval` for retrieval evaluation |
 | `ActivityService` | Stable | `record` (bounded, screened, attributed to the focused task, prunes), `recent(after_id, session)`, `packets` (ADR 0012) |
 | `ChangeService` | Planned | `analyze(since)`, `record(event)`, `stale(repos)` |
-| `AgentService` | Stable | `create_task`, `update_task`, `start_task` (focus), `get_task`, `list_tasks`, `checkpoint`, `recover`, `ingest(AgentEvent)`, `sessions` (ADR 0010) |
+| `AgentService` | Stable | `create_task`, `update_task`, `start_task` (focus), `get_task`, `list_tasks`, `checkpoint`, `recover`, `ingest(AgentEvent)`, `sessions`, `note_client_processes`, `session_for_process` (ADRs 0010, 0022) |
 
 The MCP adapter (`barnhouse-mcp`, ADR 0009) calls these services with an
 `ActorKind::Agent` actor and exposes only the operations listed in

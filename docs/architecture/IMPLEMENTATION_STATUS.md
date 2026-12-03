@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-03 · 466 tests passing.
+Last updated: 2026-12-03 · 473 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -84,6 +84,8 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | Edit-time context: approved memories citing a file before an edit (`PreToolUse`), dependents after (`PostToolUse`), prompt-matched context only with `context.prompt_time`; once per session; `context file`, `barnhouse_file_context` | Implemented (ADR 0016, migration 0012); offline measurement only, **not yet run in a live Claude Code session** |
 | Agent activity timeline: MCP tool calls, reads, edits, searches and commands reported by hooks, context given at session start; 14-day retention (`activity`, dashboard view 7, shell `/activity`) | Implemented (ADR 0012); live view exercised in a pseudo-terminal |
 | Agent setup: MCP server for Claude Code, Cursor, Codex and Gemini CLI, plus Claude Code hooks; diff, confirmation, backups, `--remove`; integration check in `doctor`; first-run guide | Implemented (ADR 0020; `setup`); not yet used against real Cursor, Codex or Gemini installations |
+| Session attribution of MCP calls and proposals through the client process recorded at SessionStart | Implemented (ADR 0022, migration 0013; Unix); tested with harness-started processes, not yet in a live Claude Code session |
+| Graph view: neighbourhood of a file or symbol and repository graph as text, JSON, DOT and dashboard view 8 | Implemented (ADR 0022; `graph`, `ui`) |
 | Task dependencies, per-session focus, other agents' adapters | Not started |
 
 ## Operations and safety
@@ -94,7 +96,7 @@ recovery briefs. No symbol-level diffs or downstream impact of changes yet.
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
-| Migrations tested against committed real databases (schemas v3–v12, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Migrations tested against committed real databases (schemas v3–v13, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Workflow committed (ADR 0020); **not yet run on GitHub** | `.github/workflows/release.yml` |
 | Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py` |
 

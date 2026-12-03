@@ -4,7 +4,7 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 10)
+### Current schema (version 13)
 
 | Migration | Tables |
 |---|---|
@@ -20,6 +20,7 @@ How existing workspaces move to the target architecture without data loss.
 | 0010 calls | `symbol_calls` (call sites; filled by the next index run after the parser-version bump) |
 | 0011 refresh_queue | `index_refresh_queue` (paths reported changed and not yet re-indexed; ADR 0015) |
 | 0012 context_deliveries | `context_deliveries` (item key and fingerprint given per agent session; ADR 0016) |
+| 0013 session_processes | `agent_session_processes` (client process ids of a session, to attribute MCP calls; ADR 0022) |
 
 Every migration was additive. The schema as of version 3 is assessed in
 [ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).

@@ -293,7 +293,13 @@ on explicit confirmation, with a dry run and an undo.
 
 ## Track: Polish
 
-### Phase 20 — Views and attribution
+### Phase 20 — Views and attribution (done)
+
+Design: [ADR 0022](../decisions/0022-graph-view-and-session-attribution.md).
+Decisions taken: terminal graph only (no web viewer, still no network
+listener); session attribution included; the status line and activity
+filters were not chosen and remain open. Attribution is tested with
+harness-started processes, not yet in a live Claude Code session.
 
 - Graph view: repository and symbol neighbourhoods (terminal first; a local,
   read-only web viewer bound to localhost only if wanted).

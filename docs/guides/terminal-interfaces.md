@@ -20,8 +20,9 @@ Full-screen; needs an interactive terminal (use `barnhouse map --json` or
 | `5` Tasks | Open tasks (`*` focused); the selected task's recovery brief | `↑` `↓` select |
 | `6` Context | Recent context packets, compiled by you or by agents; the selected packet's items with scores and reasons | `↑` `↓` select · `/` describe a task, `Enter` compile |
 | `7` Activity | Live timeline of agent work, newest first: MCP tool calls, context given at session start, files read and edited, searches and commands. The selected entry in full; for a call that produced a packet, every item the agent was given and why | `↑` `↓` select · `p` pause or resume live updates |
+| `8` Graph | The neighbourhood of a file or symbol, two steps each way: what uses it and what it uses. Open it with `g` on an Explore result; without one, the repository graph | `↑` `↓` select a neighbour · `Enter` re-centre on it · `Backspace` back |
 
-Everywhere: `1`–`7`, `Tab`/`Shift-Tab` or `←`/`→` switch views · `↑`/`↓`
+Everywhere: `1`–`8`, `Tab`/`Shift-Tab` or `←`/`→` switch views · `↑`/`↓`
 (`k`/`j`) select · `PgUp`/`PgDn` scroll the right pane · `r` reload ·
 `q`, `Esc` or `Ctrl-C` quit. While typing: `Enter` submits, `Esc` cancels.
 

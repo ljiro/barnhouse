@@ -19,6 +19,12 @@ independent of the [MCP server](../api/MCP_TOOLS.md); use either or both.
 | `Stop` (**only with `context.session_end_nudge = true`**) | Once per session that changed files, asks Claude to checkpoint and propose memories (through the Barnhouse MCP tools) before finishing. Never while Claude is already continuing because of a Stop hook; never reads the last message or transcript ([ADR 0018](../decisions/0018-knowledge-capture.md)) |
 | `UserPromptSubmit` (**only with `context.prompt_time = true`**) | Adds approved memories and code matching the prompt; at most 4,000 characters. The prompt is used in memory only and never stored or logged |
 
+MCP tool calls are tied to the session too: the SessionStart hook records
+the Claude Code process, and the Barnhouse MCP server it starts attributes
+its calls (and memory proposals) to that session
+([ADR 0022](../decisions/0022-graph-view-and-session-attribution.md); Unix;
+not yet checked in a live session).
+
 Each piece of context is given once per session unless it changed, and every
 delivery appears on the activity timeline. Turn the edit context off with
 `edit_time = false` under `[context]` in `.barnhouse/config.toml`; turn prompt
