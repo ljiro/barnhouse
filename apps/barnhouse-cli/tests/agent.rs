@@ -406,10 +406,7 @@ fn hooks_give_context_around_edits_once() {
     let ctx = out["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap();
-    assert!(
-        ctx.contains("api:src/routes.ts:1 imports src/users.ts"),
-        "{ctx}"
-    );
+    assert!(ctx.contains("- api:src/ — imports: routes.ts:1"), "{ctx}");
 
     // Prompt-time context is off unless configured: no output.
     let prompt = json!({ "session_id": "s-ctx", "cwd": repo, "hook_event_name": "UserPromptSubmit",

@@ -356,8 +356,13 @@ fn after_edit_gives_dependents_of_changed_symbols_and_records_activity() {
         !text.contains("UserService.list"),
         "unchanged symbols are not listed: {text}"
     );
-    assert!(text.contains("backend:src/server.ts"), "{text}");
-    assert!(text.contains("calls UserService.find"), "{text}");
+    // Grouped by directory: one line for backend:src/.
+    assert!(
+        text.contains(
+            "- backend:src/ — imports: server.ts:1; calls UserService.find: server.ts:3 (handle)"
+        ),
+        "{text}"
+    );
     assert!(text.len() <= AFTER_EDIT_CHARS);
     // Same dependents again: nothing new.
     assert!(
@@ -470,7 +475,10 @@ fn after_edit_header_is_bounded_and_dependents_still_shown() {
         "modified symbols first: {text}"
     );
     assert!(text.contains("and 143 more"), "{text}");
-    assert!(text.contains("backend:src/server.ts"), "{text}");
+    assert!(
+        text.contains("- backend:src/ — imports: server.ts:1"),
+        "{text}"
+    );
 }
 
 /// Dependents whose lines merely moved are not given again.
@@ -489,7 +497,7 @@ fn moved_dependent_lines_are_not_new() {
         first
             .text
             .unwrap()
-            .contains("backend:src/users/service.ts:1 imports"),
+            .contains("- backend:src/users/ — imports: service.ts:1"),
         "the importer and its line are shown"
     );
 
@@ -555,4 +563,59 @@ fn memories_are_given_again_after_compaction() {
         again.text.unwrap().contains("find must not throw"),
         "given again after compaction"
     );
+}
+
+/// Full dependents lists are given for the first files a session edits;
+/// after that, a count and the command that lists them.
+#[test]
+fn dependents_lists_are_capped_per_session() {
+    let f = fixture();
+    let dir = f.root.join("backend/src/mods");
+    fs::create_dir_all(&dir).unwrap();
+    let n = FULL_DEPENDENTS_PER_SESSION + 1;
+    let mut index = String::new();
+    for i in 0..n {
+        fs::write(
+            dir.join(format!("m{i}.ts")),
+            format!("export const m{i} = {i};\n"),
+        )
+        .unwrap();
+        index.push_str(&format!("import {{ m{i} }} from './m{i}';\n"));
+    }
+    fs::write(dir.join("index.ts"), index).unwrap();
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            &f.layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+    let texts: Vec<String> = (0..n)
+        .map(|i| {
+            let file = dir.join(format!("m{i}.ts")).display().to_string();
+            deliver(&f, "s1", Moment::AfterEdit(vec![file]))
+                .text
+                .unwrap_or_default()
+        })
+        .collect();
+    for t in &texts[..FULL_DEPENDENTS_PER_SESSION] {
+        assert!(
+            t.contains("- backend:src/mods/ — imports: index.ts:"),
+            "{t}"
+        );
+    }
+    let last = &texts[FULL_DEPENDENTS_PER_SESSION];
+    assert!(
+        last.contains("1 place(s) in 1 file(s) depend on backend:src/mods/m12.ts")
+            && last.contains("barnhouse impact backend:src/mods/m12.ts"),
+        "{last}"
+    );
+    // Another session starts with full lists again.
+    let other = deliver(
+        &f,
+        "s2",
+        Moment::AfterEdit(vec![dir.join("m0.ts").display().to_string()]),
+    );
+    assert!(other.text.unwrap().contains("imports: index.ts:"));
 }

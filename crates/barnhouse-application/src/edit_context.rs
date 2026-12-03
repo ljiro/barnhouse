@@ -43,6 +43,9 @@ pub const PROMPT_CHARS: usize = 4_000;
 const PROMPT_TOKENS: u32 = 1_500;
 const MAX_MEMORIES: u32 = 8;
 const MAX_DEPENDENTS: u32 = 40;
+/// After-edit dependents lists given in full per session; later edits get a
+/// one-line count (memories are not limited).
+const FULL_DEPENDENTS_PER_SESSION: usize = 12;
 /// Changed symbols whose callers are looked up.
 const MAX_CHANGED_SYMBOLS: usize = 8;
 /// Memory text shown per memory.
@@ -273,22 +276,6 @@ fn memory_line(m: &CitedMemory) -> String {
     )
 }
 
-fn dependent_line(d: &Dependent) -> String {
-    let at = match d.line {
-        Some(l) => format!("{}:{}:{l}", d.repository_id, d.path),
-        None => format!("{}:{}", d.repository_id, d.path),
-    };
-    let guess = if d.inferred { " (inferred)" } else { "" };
-    match d.relationship.as_str() {
-        "calls" => match &d.caller {
-            Some(c) => format!("- {at} {c} calls {}{guess}", d.target),
-            None => format!("- {at} calls {}{guess}", d.target),
-        },
-        "http" => format!("- {at} sends {}{guess}", d.target),
-        _ => format!("- {at} imports {}{guess}", d.target),
-    }
-}
-
 /// Text asking an agent that changed `files` to record what it learned.
 /// Barnhouse never summarises the session itself.
 pub fn render_session_end(files: &[String]) -> String {
@@ -317,8 +304,81 @@ pub fn render_before_edit(file: &str, memories: &[CitedMemory], max: usize) -> (
     )
 }
 
+/// Dependents grouped by directory, one line per directory:
+/// `- repo:dir/ — imports: a.ts:3, b.ts:9; calls find: c.ts:12 (handle)`.
+/// Groups keep the order of their first dependent.
+fn dependent_groups(file_path: &str, deps: &[Dependent]) -> Vec<String> {
+    // A relationship (`imports`, `calls find`) and the places it occurs.
+    type Labelled = (String, Vec<String>);
+    let mut groups: Vec<(String, Vec<Labelled>)> = Vec::new();
+    for d in deps {
+        let (dir, name) = match d.path.rsplit_once('/') {
+            Some((dir, name)) => (format!("{}:{dir}/", d.repository_id), name),
+            None => (format!("{}:", d.repository_id), d.path.as_str()),
+        };
+        let label = match d.relationship.as_str() {
+            "calls" => format!("calls {}", d.target),
+            "http" => format!("sends {}", d.target),
+            _ if d.target == file_path => "imports".to_owned(),
+            _ => format!("imports {}", d.target),
+        };
+        let mut entry = match d.line {
+            Some(l) => format!("{name}:{l}"),
+            None => name.to_owned(),
+        };
+        if let Some(c) = &d.caller {
+            entry.push_str(&format!(" ({c})"));
+        }
+        if d.inferred {
+            entry.push_str(" inferred");
+        }
+        let at = match groups.iter().position(|(g, _)| *g == dir) {
+            Some(i) => i,
+            None => {
+                groups.push((dir, Vec::new()));
+                groups.len() - 1
+            }
+        };
+        let labels = &mut groups[at].1;
+        match labels.iter_mut().find(|(l, _)| *l == label) {
+            Some((_, entries)) => {
+                if !entries.contains(&entry) {
+                    entries.push(entry);
+                }
+            }
+            None => labels.push((label, vec![entry])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(dir, labels)| {
+            let parts: Vec<String> = labels
+                .into_iter()
+                .map(|(label, entries)| format!("{label}: {}", entries.join(", ")))
+                .collect();
+            format!("- {dir} — {}", parts.join("; "))
+        })
+        .collect()
+}
+
 /// Changed symbols named in the after-edit header; the rest are counted.
 const HEADER_SYMBOLS: usize = 8;
+
+/// One line in place of the dependents list once a session has had
+/// [`FULL_DEPENDENTS_PER_SESSION`] of them.
+pub fn render_after_edit_count(file: &str, ctx: &FileContext) -> String {
+    let files: BTreeSet<(&str, &str)> = ctx
+        .dependents
+        .iter()
+        .map(|d| (d.repository_id.as_str(), d.path.as_str()))
+        .collect();
+    format!(
+        "Barnhouse: {} place(s) in {} file(s) depend on {file}; `barnhouse impact {file}` lists them \
+         (full lists stop after {FULL_DEPENDENTS_PER_SESSION} files per session).",
+        ctx.dependents.len(),
+        files.len()
+    )
+}
 
 /// Text given after editing `file`, and how many dependents it shows.
 pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, usize) {
@@ -340,11 +400,11 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, 
     };
     let (mut text, shown) = fit(
         format!("Barnhouse: code that depends on {file}{changed}:"),
-        ctx.dependents.iter().map(dependent_line).collect(),
+        dependent_groups(&ctx.path, &ctx.dependents),
         max,
         &format!("barnhouse impact {file}"),
     );
-    if ctx.truncated && !text.contains("… ") {
+    if ctx.truncated && !text.contains("\n… ") {
         text.push_str(&format!(
             "\n… more dependents exist (barnhouse impact {file})"
         ));
@@ -658,7 +718,8 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         // Before an edit: memories per file. After: (key, rendered text).
         // Prompt: (key, line).
         let mut before: Vec<(String, Vec<CitedMemory>)> = Vec::new();
-        let mut after: Vec<(String, String)> = Vec::new();
+        // After an edit or at session end: (key, text, short text).
+        let mut after: Vec<(String, String, String)> = Vec::new();
         let mut prompt_lines: Vec<(String, String)> = Vec::new();
         let mut targets: Vec<String> = Vec::new();
         match &request.moment {
@@ -690,7 +751,8 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                                 .to_hex()
                                 .to_string(),
                         });
-                        after.push((key, text));
+                        let short = render_after_edit_count(&file, &ctx);
+                        after.push((key, text, short));
                     } else if !ctx.memories.is_empty() {
                         for m in &ctx.memories {
                             offers.push(Offer {
@@ -733,7 +795,8 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                     key: key.clone(),
                     fingerprint: "asked".into(),
                 });
-                after.push((key, render_session_end(&files)));
+                let text = render_session_end(&files);
+                after.push((key, text.clone(), text));
             }
             Moment::Prompt(text) => {
                 let mut req = ContextRequest::new(text.clone());
@@ -823,10 +886,26 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 parts.push(text);
             }
         }
-        for (key, text) in after {
+        // Full dependents lists this session so far; past the limit, a count.
+        let mut full_lists = if after.iter().any(|(k, _, _)| k.starts_with("dependents:")) {
+            store
+                .count_delivered(&session.id, "dependents:")
+                .map_err(|e| store_error("delivery lookup failed", e))?
+        } else {
+            0
+        };
+        for (key, text, short) in after {
             if fresh.contains_key(key.as_str()) {
+                let dependents = key.starts_with("dependents:");
+                if dependents && full_lists >= FULL_DEPENDENTS_PER_SESSION {
+                    parts.push(short);
+                } else {
+                    if dependents {
+                        full_lists += 1;
+                    }
+                    parts.push(text);
+                }
                 given.push(key);
-                parts.push(text);
             }
         }
         let new: Vec<(String, String)> = prompt_lines

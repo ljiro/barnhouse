@@ -617,6 +617,19 @@ impl AgentStore for SqliteStore {
         Ok(out)
     }
 
+    fn count_delivered(&self, session: &Uid, prefix: &str) -> Result<usize, StoreError> {
+        let n: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM context_deliveries
+                 WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2",
+                params![session.to_string(), prefix],
+                |r| r.get(0),
+            )
+            .map_err(backend)?;
+        Ok(usize::try_from(n).unwrap_or(0))
+    }
+
     fn forget_delivered(&self, session: &Uid, prefix: &str) -> Result<usize, StoreError> {
         // substr, not LIKE: keys may contain `_` and `%`.
         self.conn
