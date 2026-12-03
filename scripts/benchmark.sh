@@ -3,7 +3,8 @@
 # public repositories pinned to fixed commits, one workspace per corpus.
 #
 # Usage: scripts/benchmark.sh [output-dir] [corpus...]
-#   corpora: ts (hono, zod, ky) and py (click, httpx, flask); default: both
+#   corpora: ts (hono, zod, ky), py (click, httpx, flask) and go (gin, chi,
+#   cobra); default: all three
 #   BARNHOUSE=<binary>   use this build (default: cargo build --release)
 #   BENCH_CACHE=<dir>    where clones are kept (default: $TMPDIR/barnhouse-bench)
 # Needs network access the first time (git clone of the pinned repositories).
@@ -14,7 +15,7 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$repo_root/target/benchmark}"
 shift || true
 corpora=("$@")
-[[ ${#corpora[@]} -gt 0 ]] || corpora=(ts py)
+[[ ${#corpora[@]} -gt 0 ]] || corpora=(ts py go)
 cache="${BENCH_CACHE:-${TMPDIR:-/tmp}/barnhouse-bench}"
 mkdir -p "$out" "$cache/src"
 out="$(cd "$out" && pwd)"
@@ -35,6 +36,13 @@ repos_py=(
 )
 datasets_py=(public-py public-py-holdout)
 edit_py="click src/click/core.py"
+repos_go=(
+  "gin https://github.com/gin-gonic/gin.git eb4d4b52"
+  "chi https://github.com/go-chi/chi.git c64ed7d6"
+  "cobra https://github.com/spf13/cobra.git adbc8813"
+)
+datasets_go=(public-go public-go-holdout)
+edit_go="gin context.go"
 
 if [[ -z "${BARNHOUSE:-}" ]]; then
   cargo build -q --release --manifest-path "$repo_root/Cargo.toml" -p barnhouse-cli
@@ -49,7 +57,8 @@ select_corpus() { # bash 3.2 compatible (no name references)
   case "$1" in
     ts) repos=("${repos_ts[@]}"); datasets=("${datasets_ts[@]}"); edit="$edit_ts" ;;
     py) repos=("${repos_py[@]}"); datasets=("${datasets_py[@]}"); edit="$edit_py" ;;
-    *) echo "unknown corpus: $1 (ts, py)" >&2; exit 2 ;;
+    go) repos=("${repos_go[@]}"); datasets=("${datasets_go[@]}"); edit="$edit_go" ;;
+    *) echo "unknown corpus: $1 (ts, py, go)" >&2; exit 2 ;;
   esac
 }
 

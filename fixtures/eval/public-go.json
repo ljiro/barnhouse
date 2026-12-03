@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "gin-ea9fab99",
+      "task": "tree: grow skippedNodes when pooled capacity is stale",
+      "repositories": [],
+      "relevant": [
+        "gin:tree.go"
+      ]
+    },
+    {
+      "id": "gin-e8f24969",
+      "task": "routergroup: include HTTP QUERY method in Any",
+      "repositories": [],
+      "relevant": [
+        "gin:routergroup.go"
+      ]
+    },
+    {
+      "id": "gin-1bd0ecf2",
+      "task": "context: load Keys under the mutex in Copy",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-3b08cd72",
+      "task": "reset skipped-nodes stack on getValue entry to prevent slice overflow panic [#4818]",
+      "repositories": [],
+      "relevant": [
+        "gin:tree.go"
+      ]
+    },
+    {
+      "id": "gin-d8f2d588",
+      "task": "engine: add default ReadHeaderTimeout to http.Server in Run methods",
+      "repositories": [],
+      "relevant": [
+        "gin:gin.go"
+      ]
+    },
+    {
+      "id": "gin-b1f77cf5",
+      "task": "gin: add support for the HTTP QUERY method (RFC 10008)",
+      "repositories": [],
+      "relevant": [
+        "gin:ginS/gins.go",
+        "gin:routergroup.go"
+      ]
+    },
+    {
+      "id": "gin-5c6a15f8",
+      "task": "context: handle missing HTML renderer",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go",
+        "gin:render/html.go"
+      ]
+    },
+    {
+      "id": "gin-2a1a14ff",
+      "task": "router: add QUERY method shortcut for RFC 10008",
+      "repositories": [],
+      "relevant": [
+        "gin:routergroup.go"
+      ]
+    },
+    {
+      "id": "gin-d9307dbc",
+      "task": "context: skip chmod on pre-existing dirs in SaveUploadedFile",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-4a3eb31f",
+      "task": "recovery: record recovered panics in c.Errors",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go"
+      ]
+    },
+    {
+      "id": "gin-293ad7ed",
+      "task": "context: Copy() copies Errors and Accepted fields",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-d75fcd4c",
+      "task": "response: panic on Hijack/CloseNotify when wrapper unsupported",
+      "repositories": [],
+      "relevant": [
+        "gin:response_writer.go"
+      ]
+    },
+    {
+      "id": "gin-96ece6a1",
+      "task": "context: add Scheme() with proper reverse proxy support",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-c79f5d46",
+      "task": "optimize error message concatenation in default_validator",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/default_validator.go"
+      ]
+    },
+    {
+      "id": "gin-6d880724",
+      "task": "test: use the built-in max/min to simplify the code",
+      "repositories": [],
+      "relevant": [
+        "gin:test_helpers.go"
+      ]
+    },
+    {
+      "id": "gin-052d1a79",
+      "task": "render: add PDF renderer and tests",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go",
+        "gin:render/pdf.go",
+        "gin:render/render.go"
+      ]
+    },
+    {
+      "id": "gin-472d086a",
+      "task": "tree: panic in findCaseInsensitivePathRec with RedirectFixedPath",
+      "repositories": [],
+      "relevant": [
+        "gin:tree.go"
+      ]
+    },
+    {
+      "id": "gin-5c00df8a",
+      "task": "render: write content length in Data.Render",
+      "repositories": [],
+      "relevant": [
+        "gin:render/data.go"
+      ]
+    },
+    {
+      "id": "gin-488f8c3f",
+      "task": "replace magic numbers with named constants in bodyAllowedForStatus",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-8e07d37c",
+      "task": "Correct typos, improve documentation clarity, and remove dead code",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go",
+        "gin:errors.go",
+        "gin:routergroup.go"
+      ]
+    },
+    {
+      "id": "chi-9f8adb1a",
+      "task": "middleware: preserve status after empty ReadFrom",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-3a33ba57",
+      "task": "middleware: SupressNotFound must not mutate the request's route context",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/supress_notfound.go"
+      ]
+    },
+    {
+      "id": "chi-60755706",
+      "task": "middleware: parse quoted ContentCharset media parameters",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/content_charset.go"
+      ]
+    },
+    {
+      "id": "chi-46295d05",
+      "task": "middleware: test Retry-After rounding in one table test",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/throttle.go"
+      ]
+    },
+    {
+      "id": "chi-c6e33a1a",
+      "task": "middleware: build Maybe handler once",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/maybe.go"
+      ]
+    },
+    {
+      "id": "chi-fff8bb28",
+      "task": "middleware: add Deprecation (RFC 9745), make Sunset RFC 8594 only",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/deprecation.go",
+        "chi:middleware/sunset.go"
+      ]
+    },
+    {
+      "id": "chi-7f9b7448",
+      "task": "middleware: treat RemoteAddr as the rightmost hop in ClientIPFrom*",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/client_ip.go"
+      ]
+    },
+    {
+      "id": "chi-3d1777a1",
+      "task": "middleware: honor Discard when flushing",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-b1c9ab47",
+      "task": "middleware: record response status when flushing",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-ae6be746",
+      "task": "Simplify chi.URLParam, call chi.URLParamFromCtx",
+      "repositories": [],
+      "relevant": [
+        "chi:context.go"
+      ]
+    },
+    {
+      "id": "chi-77074b34",
+      "task": "Use slices.Backward where appropriate",
+      "repositories": [],
+      "relevant": [
+        "chi:context.go",
+        "chi:middleware/client_ip.go",
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-aba86186",
+      "task": "panic on Mount() when a router is mounted onto itself",
+      "repositories": [],
+      "relevant": [
+        "chi:mux.go"
+      ]
+    },
+    {
+      "id": "chi-735ae2b8",
+      "task": "Update compress middleware support Brotli support documentation",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/compress.go"
+      ]
+    },
+    {
+      "id": "chi-87c34a24",
+      "task": "middleware: ContentCharset should skip requests without a body",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/content_charset.go"
+      ]
+    },
+    {
+      "id": "chi-15767233",
+      "task": "Add Clone method to Context",
+      "repositories": [],
+      "relevant": [
+        "chi:context.go"
+      ]
+    },
+    {
+      "id": "chi-6adf733e",
+      "task": "Improve godoc: add links and titles",
+      "repositories": [],
+      "relevant": [
+        "chi:chi.go"
+      ]
+    },
+    {
+      "id": "chi-38939062",
+      "task": "middleware: reject catch-all compress wildcards \"/*\" and \"*/*\"",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/compress.go"
+      ]
+    },
+    {
+      "id": "chi-9b6ddcdd",
+      "task": "Don't duplicate methods in Allow: header for 405 responses",
+      "repositories": [],
+      "relevant": [
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-29164f02",
+      "task": "don't drop handlers that collide with a Mount()/Route() pattern",
+      "repositories": [],
+      "relevant": [
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-60ecea54",
+      "task": "middleware: add text/markdown, text/csv, text/vtt to default compressible types",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/compress.go"
+      ]
+    },
+    {
+      "id": "cobra-ad460ea8",
+      "task": "Add cobra unique args validator",
+      "repositories": [],
+      "relevant": [
+        "cobra:args.go"
+      ]
+    },
+    {
+      "id": "cobra-746ef071",
+      "task": "prevent completions from mutating os.Args via append side effect",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-f2878bab",
+      "task": "Ignore the linter error",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-61968e89",
+      "task": "quote args in fish shell completion",
+      "repositories": [],
+      "relevant": [
+        "cobra:fish_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-10d4b48a",
+      "task": "Loop over the bash variable directly instead of starting subprocesses.",
+      "repositories": [],
+      "relevant": [
+        "cobra:bash_completionsV2.go"
+      ]
+    },
+    {
+      "id": "cobra-fc81d200",
+      "task": "change minUsagePadding from var to const",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-117698a6",
+      "task": "replace several vars with consts",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-6dec1ae2",
+      "task": "The default ShellCompDirective can be customized for a command and its subcommands",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-4af7b64d",
+      "task": "apply golangci-lint autofixes, work around false positives",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-1995054b",
+      "task": "Flow context to command in SetHelpFunc",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-24ada7fe",
+      "task": "Remove the default \"completion\" cmd if it is alone",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-ab5cadcc",
+      "task": "Allow to reset the templates to the default",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-4ba5566f",
+      "task": "bash: nounset unbound file filter variable on empty extension",
+      "repositories": [],
+      "relevant": [
+        "cobra:bash_completionsV2.go"
+      ]
+    },
+    {
+      "id": "cobra-41b26ec8",
+      "task": "Print ActiveHelp for bash along other completions",
+      "repositories": [],
+      "relevant": [
+        "cobra:bash_completionsV2.go"
+      ]
+    },
+    {
+      "id": "cobra-611e16c3",
+      "task": "Allow linker to perform deadcode elimination for program using Cobra",
+      "repositories": [],
+      "relevant": [
+        "cobra:cobra.go",
+        "cobra:command.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-09d5664f",
+      "task": "Add similar whitespace escape logic to bash v2 completions than in other completions",
+      "repositories": [],
+      "relevant": [
+        "cobra:bash_completionsV2.go"
+      ]
+    },
+    {
+      "id": "cobra-6c3c1163",
+      "task": "add CompletionFunc type to help with completions",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-0745e557",
+      "task": "completion: improve detection for flags that accept multiple values",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-5a138f14",
+      "task": "Make Powershell completion script work in constrained mode",
+      "repositories": [],
+      "relevant": [
+        "cobra:powershell_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-5bef9d8d",
+      "task": "Fix --version help and output for plugins",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    }
+  ]
+}

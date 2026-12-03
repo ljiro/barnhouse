@@ -46,9 +46,10 @@ pub const MAX_SNIPPET_FILE_BYTES: u64 = 2_000_000;
 pub const MAX_SNIPPET_LINES: u32 = 200;
 
 const TRACE_NOTE: &str = "files: imports within one repository (TS/JS relative imports; Python \
-     relative and absolute imports), packages as external nodes, path aliases not resolved; \
-     symbols: calls resolved through same-file definitions, imports and self/this (derived) or \
-     a unique name in the repository (inferred)";
+     relative and absolute imports; Go packages by go.mod module path), packages as external \
+     nodes, path aliases not resolved; symbols: calls resolved through same-file or same-package \
+     definitions, imports and self/this (derived), or a Go receiver's type or a unique name in \
+     the repository (inferred)";
 
 fn store_err(e: StoreError) -> BackendError {
     BackendError::Backend(e.to_string())

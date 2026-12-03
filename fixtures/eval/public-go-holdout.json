@@ -1,0 +1,501 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "gin-e3118cc3",
+      "task": "for loop can be modernized using range over int",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/default_validator.go",
+        "gin:binding/form_mapping.go",
+        "gin:utils.go"
+      ]
+    },
+    {
+      "id": "gin-cad29c5e",
+      "task": "tree: reduce allocations in findCaseInsensitivePath",
+      "repositories": [],
+      "relevant": [
+        "gin:tree.go"
+      ]
+    },
+    {
+      "id": "gin-53410d2e",
+      "task": "context: add GetError and GetErrorSlice methods for error retrieval",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-192ac89e",
+      "task": "binding: add support for encoding.UnmarshalText in uri/query binding",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/form_mapping.go"
+      ]
+    },
+    {
+      "id": "gin-3ab698dc",
+      "task": "recovery: smart error comparison",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go"
+      ]
+    },
+    {
+      "id": "gin-99141785",
+      "task": "context: ClientIP handling for multiple X-Forwarded-For header values",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-915e4c90",
+      "task": "context: replace hardcoded localhost IPs with constants",
+      "repositories": [],
+      "relevant": [
+        "gin:utils.go"
+      ]
+    },
+    {
+      "id": "gin-d1a15347",
+      "task": "utils: move util functions to utils.go",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go",
+        "gin:tree.go",
+        "gin:utils.go"
+      ]
+    },
+    {
+      "id": "gin-64a6ed9a",
+      "task": "recovery: optimize line reading in stack function",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go"
+      ]
+    },
+    {
+      "id": "gin-b917b14f",
+      "task": "binding: empty value error",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/form_mapping.go"
+      ]
+    },
+    {
+      "id": "gin-63dd3e60",
+      "task": "recover: suppress http.ErrAbortHandler in recover",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go"
+      ]
+    },
+    {
+      "id": "gin-771dcc64",
+      "task": "gin: add option to use escaped path",
+      "repositories": [],
+      "relevant": [
+        "gin:gin.go"
+      ]
+    },
+    {
+      "id": "gin-440eb14a",
+      "task": "path: replace regex with custom functions in redirectTrailingSlash",
+      "repositories": [],
+      "relevant": [
+        "gin:gin.go",
+        "gin:path.go"
+      ]
+    },
+    {
+      "id": "gin-5fad976b",
+      "task": "gin: literal colon routes not working with engine.Handler()",
+      "repositories": [],
+      "relevant": [
+        "gin:gin.go"
+      ]
+    },
+    {
+      "id": "gin-c3d5a28e",
+      "task": "gin: close os.File in RunFd to prevent resource leak",
+      "repositories": [],
+      "relevant": [
+        "gin:gin.go"
+      ]
+    },
+    {
+      "id": "gin-acc55e04",
+      "task": "context: add Protocol Buffers support to content negotiation",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-2e22e508",
+      "task": "tree: optimize path parsing using strings.Count",
+      "repositories": [],
+      "relevant": [
+        "gin:tree.go"
+      ]
+    },
+    {
+      "id": "gin-c0048f64",
+      "task": "context: omit the return value names",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-38e76511",
+      "task": "context: implemented Delete method",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-c3d1092b",
+      "task": "binding: improve empty slice/array handling in form binding",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/form_mapping.go"
+      ]
+    },
+    {
+      "id": "chi-caf87e6e",
+      "task": "mux: support http QUERY method ietf rfc10008",
+      "repositories": [],
+      "relevant": [
+        "chi:chi.go",
+        "chi:mux.go",
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-7fcb8a20",
+      "task": "middleware: document printPrettyStack and harden NoColor panic test",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/recoverer.go"
+      ]
+    },
+    {
+      "id": "chi-878fe71f",
+      "task": "Fix defaultLogEntry.Panic not respecting NoColor setting",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/logger.go",
+        "chi:middleware/recoverer.go"
+      ]
+    },
+    {
+      "id": "chi-d7b767bc",
+      "task": "middleware: add text/xml and application/xml to default compressible types",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/compress.go"
+      ]
+    },
+    {
+      "id": "chi-2b9fca25",
+      "task": "Honor Discard() in httpFancyWriter.ReadFrom",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-3b171578",
+      "task": "middleware.ClientIP, a replacement for middleware.RealIP",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/client_ip.go",
+        "chi:middleware/logger.go",
+        "chi:middleware/realip.go"
+      ]
+    },
+    {
+      "id": "chi-818fdcfc",
+      "task": "set Request.Pattern from RoutePattern()",
+      "repositories": [],
+      "relevant": [
+        "chi:mux.go"
+      ]
+    },
+    {
+      "id": "chi-f975af0c",
+      "task": "Fix typo in Route doc comment",
+      "repositories": [],
+      "relevant": [
+        "chi:chi.go"
+      ]
+    },
+    {
+      "id": "chi-4ef87eaf",
+      "task": "middleware: fix httpFancyWriter.ReadFrom double-counting bytes with Tee",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-3328d4d3",
+      "task": "Apply the stringscutprefix modernizer",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/compress.go"
+      ]
+    },
+    {
+      "id": "chi-be60b2ec",
+      "task": "Simplify chi.walk with slices.Concat",
+      "repositories": [],
+      "relevant": [
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-903cff25",
+      "task": "Propagate inline middlewares across mounted subrouters",
+      "repositories": [],
+      "relevant": [
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-142fada9",
+      "task": "Use strings.ReplaceAll where applicable",
+      "repositories": [],
+      "relevant": [
+        "chi:_examples/router-walk/main.go",
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-05f1ef7b",
+      "task": "middleware: add missing return in RouteHeaders empty check",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/route_headers.go"
+      ]
+    },
+    {
+      "id": "chi-6eb35881",
+      "task": "middleware: harden RedirectSlashes handler",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/strip.go"
+      ]
+    },
+    {
+      "id": "chi-de0d16e6",
+      "task": "Update comment about min Go version",
+      "repositories": [],
+      "relevant": [
+        "chi:chi.go"
+      ]
+    },
+    {
+      "id": "chi-9fb4a15d",
+      "task": "update reverseMethodMap in RegisterMethod",
+      "repositories": [],
+      "relevant": [
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-51c977c2",
+      "task": "Refactor to use atomic type",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/request_id.go"
+      ]
+    },
+    {
+      "id": "chi-563ab118",
+      "task": "Refactor graceful shutdown example",
+      "repositories": [],
+      "relevant": [
+        "chi:_examples/graceful/main.go"
+      ]
+    },
+    {
+      "id": "chi-9b9fb55d",
+      "task": "Replace methodTypString func with reverseMethodMap",
+      "repositories": [],
+      "relevant": [
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "cobra-756ba6da",
+      "task": "completions: Complete map flags multiple times",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-371ae25d",
+      "task": "Fix deprecation comment for Command.SetOutput",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-e94f6d0d",
+      "task": "Address golangci-lint deprecation warnings, enable some more linters",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-8003b74a",
+      "task": "Remove fully inactivated linters",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-4fb0a66a",
+      "task": "flags: clarify documentation that LocalFlags related function do not modify the state",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-a73b9c39",
+      "task": "Fix help text for runnable plugin command",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-df547f5f",
+      "task": "Fix help text for plugins",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-e63925d3",
+      "task": "Add env variable to suppress completion descriptions on create",
+      "repositories": [],
+      "relevant": [
+        "cobra:active_help.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-a0a6ae02",
+      "task": "Improve API to get flag completion function",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-890302a3",
+      "task": "Support usage as plugin for tools like kubectl",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-22953d88",
+      "task": "Replace all non-alphanumerics in active help env var program prefix",
+      "repositories": [],
+      "relevant": [
+        "cobra:active_help.go"
+      ]
+    },
+    {
+      "id": "cobra-b711e876",
+      "task": "Don't complete --help flag when flag parsing disabled",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-4cafa37b",
+      "task": "Allow running persistent run hooks of all parents",
+      "repositories": [],
+      "relevant": [
+        "cobra:cobra.go",
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-95d8a1e4",
+      "task": "Add notes to doc on preRun and postRun condition",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-bd4d1655",
+      "task": "add getters for flag completions",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-0c72800b",
+      "task": "Customizable error message prefix",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-285460dc",
+      "task": "command: temporarily disable G602 due to securego/gosec#1005",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-c81c46a0",
+      "task": "Add 'one required flag' group",
+      "repositories": [],
+      "relevant": [
+        "cobra:flag_groups.go"
+      ]
+    },
+    {
+      "id": "cobra-fdee73b4",
+      "task": "powershell: escape variable with curly brackets",
+      "repositories": [],
+      "relevant": [
+        "cobra:powershell_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-2246fa82",
+      "task": "Fix grammar: 'allows to'",
+      "repositories": [],
+      "relevant": [
+        "cobra:bash_completions.go",
+        "cobra:bash_completionsV2.go",
+        "cobra:cobra.go"
+      ]
+    }
+  ]
+}

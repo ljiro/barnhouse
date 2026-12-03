@@ -20,11 +20,12 @@ import re
 import subprocess
 import sys
 
-SOURCE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|py)$")
+SOURCE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|py|go)$")
 NOT_SOURCE = re.compile(
     r"(^|/)(test|tests|__tests__|e2e|bench|benchmarks|docs?|examples?|scripts|fixtures?)/"
     r"|\.(test|spec|bench)\.[a-z]+$|\.d\.ts$"
     r"|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$"
+    r"|_test\.go$|(^|/)(testdata|vendor)/"
 )
 SKIP_SUBJECT = re.compile(
     r"^(v?\d+\.\d+|merge|release|bump|chore|ci|build|docs?|test|style|deps?|revert)\b",
