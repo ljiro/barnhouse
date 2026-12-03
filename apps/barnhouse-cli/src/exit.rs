@@ -29,6 +29,8 @@ pub enum Exit {
     Backend = 13,
     /// `memory export --check` found the directory out of date.
     Drift = 14,
+    /// `check --fail-on` found findings at or above the threshold.
+    CheckFailed = 15,
     /// Interrupted by the user (Ctrl-C).
     Cancelled = 130,
 }

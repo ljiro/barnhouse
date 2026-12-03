@@ -1020,6 +1020,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             crate::agent_commands::claude_code(cmd, cli.global.workspace.as_deref(), out)
         }
 
+        Command::Check(args) => {
+            let layout = locate(cli)?;
+            crate::check_commands::run(args, &layout, out)
+        }
         Command::Memory(cmd) => {
             let layout = locate(cli)?;
             crate::memory_commands::run(cmd, &layout, out)

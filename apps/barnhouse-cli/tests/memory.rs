@@ -491,3 +491,66 @@ fn capture_docs_and_reviews_as_proposals() {
             .stderr(predicate::str::contains("not logged in"));
     }
 }
+
+#[test]
+fn check_reports_memories_on_changed_files() {
+    let (_tmp, root) = workspace();
+    json(
+        barnhouse(&root).args([
+            "memory",
+            "propose",
+            "--type",
+            "technical_constraint",
+            "--title",
+            "Tokens are issued only by auth-service",
+            "--content",
+            "Call issueToken through the auth API.",
+            "--category",
+            "observed",
+            "--source",
+            "auth-service:src/tokens.ts",
+            "--repo",
+            "auth-service",
+            "--approve",
+        ]),
+        0,
+    );
+    // Nothing changed: nothing to report.
+    let v = json(barnhouse(&root).args(["check"]), 0);
+    assert!(v["data"]["findings"].as_array().unwrap().is_empty());
+
+    let file = root.join("auth-service/src/tokens.ts");
+    fs::write(
+        &file,
+        "export function issueToken(u: string) { return u + '!'; }\n",
+    )
+    .unwrap();
+    barnhouse(&root)
+        .args(["check"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "Tokens are issued only by auth-service",
+        ))
+        .stdout(predicate::str::contains("the cited file changed"))
+        .stdout(predicate::str::contains("1 finding(s): 1 high"));
+    let v = json(barnhouse(&root).args(["check", "--fail-on", "high"]), 15);
+    assert_eq!(v["data"]["findings"][0]["severity"], "high");
+    assert_eq!(v["data"]["findings"][0]["memory"]["cited"], "changed");
+    barnhouse(&root)
+        .args(["check", "--markdown", "--base", "main"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "| high | `auth-service:src/tokens.ts` (modified) |",
+        ));
+    barnhouse(&root)
+        .args(["check", "--base", "no-such-branch"])
+        .assert()
+        .code(10)
+        .stdout(predicate::str::contains("not checked"));
+    barnhouse(&root)
+        .args(["check", "--fail-on", "urgent"])
+        .assert()
+        .code(2);
+}

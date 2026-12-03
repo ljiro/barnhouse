@@ -2,6 +2,7 @@
 //! application services and renders results; it contains no business logic.
 
 mod agent_commands;
+mod check_commands;
 mod cli;
 mod commands;
 mod context_commands;

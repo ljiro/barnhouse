@@ -74,6 +74,9 @@ pub enum Command {
     Trace(TraceArgs),
     /// Find what depends on files or symbols (reverse dependencies).
     Impact(ImpactArgs),
+    /// Report what a change touches: approved memories citing changed files and their consumers
+    /// in other repositories. Report-only unless --fail-on is given.
+    Check(CheckArgs),
     /// Engineering memory: decisions, constraints, conventions, learnings.
     #[command(subcommand)]
     Memory(MemoryCommand),
@@ -302,6 +305,29 @@ pub enum MemoryCommand {
         #[arg(long)]
         dry_run: bool,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct CheckArgs {
+    /// Compare with where the branch forked from this revision (e.g. main, origin/main);
+    /// default: uncommitted changes against HEAD.
+    #[arg(long, value_name = "REV")]
+    pub base: Option<String>,
+    /// Repository (repeatable; default: all registered).
+    #[arg(long = "repo", value_name = "REPO")]
+    pub repos: Vec<String>,
+    /// Also read exported memory files from this directory as approved (repeatable).
+    #[arg(long = "memories", value_name = "DIR")]
+    pub memories: Vec<PathBuf>,
+    /// Skip looking up consumers in other repositories.
+    #[arg(long)]
+    pub no_consumers: bool,
+    /// Exit 15 if a finding is at least this severe: high, medium or low.
+    #[arg(long, value_name = "SEVERITY")]
+    pub fail_on: Option<String>,
+    /// Print Markdown (e.g. for $GITHUB_STEP_SUMMARY) instead of text; ignored with --json.
+    #[arg(long)]
+    pub markdown: bool,
 }
 
 #[derive(Debug, Subcommand)]
