@@ -217,7 +217,15 @@ the rule "never modify source files". Options: (a) the workspace's
 own Git repository; (b) a path the user chooses, possibly inside a repository,
 written only by an explicit export command; (c) both.
 
-### Phase 16 — Knowledge capture
+### Phase 16 — Knowledge capture (done)
+
+Design: [ADR 0018](../decisions/0018-knowledge-capture.md). Decision taken:
+local documents, pull-request review comments (through the user's `gh`) and
+the opt-in session-end nudge; batch review in the dashboard, deduplication
+hints and "similar to" were not chosen and remain open. Dry run on this
+repository: 21 proposals from 19 documents, nothing repeated on a second run.
+Not measured: how many captured proposals humans approve, or whether the
+nudge produces useful proposals in live sessions.
 
 Goal: fewer memories lost because nobody wrote them down.
 

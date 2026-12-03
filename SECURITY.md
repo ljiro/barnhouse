@@ -11,7 +11,8 @@ for security problems. We aim to acknowledge reports within 5 business days.
 Barnhouse is local-first. By default it:
 
 - opens no network listeners;
-- uploads nothing;
+- uploads nothing, and makes network requests only when you run
+  `barnhouse memory capture reviews` (through your own `gh` login);
 - keeps operational state in `<workspace>/.barnhouse/` (ignored by Git);
 - canonicalizes paths and refuses state directories that resolve outside the
   workspace root (symlink-escape defence);

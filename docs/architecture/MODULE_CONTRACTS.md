@@ -87,6 +87,7 @@ Evidence carries `SourceState::Commit` (indexed checkout) or `Generation`.
 | `DatabaseService` | Stage 1 | `backup(destination)`, `restore(source)` |
 | `KnowledgeService` | Stable | `search`, `lookup`, `trace`, `impact`, `backends`, `map` (inferred links between repositories, ADR 0011); routes per repository and capability through `backends`, names the answering backend, surfaces caveats and freshness warnings |
 | `MemoryService` | Stable | `propose`, `update` (new version), `decide` (humans only), `get` (with history), `search` (approved by default), `verify` |
+| `MemoryCaptureService` | Stable | `capture_docs(repositories, dry_run)`, `capture_reviews(review source, repository, limit, dry_run)`; proposals only, idempotent (ADR 0018). Port: `ReviewSource` (`GhCli`, read-only) |
 | `MemoryShareService` | Stable | `export(directory, check, prune)` (approved memories as files; never overwrites unknown or pending files), `import(directory, dry_run)` (files become proposals; ADR 0017) |
 | `ContextService` | Stable | `compile`, `explain`, `expand`, `feedback` (see ADR 0007); `run_eval` for retrieval evaluation |
 | `ActivityService` | Stable | `record` (bounded, screened, attributed to the focused task, prunes), `recent(after_id, session)`, `packets` (ADR 0012) |

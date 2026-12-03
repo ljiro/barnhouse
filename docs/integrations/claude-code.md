@@ -16,13 +16,15 @@ independent of the [MCP server](../api/MCP_TOOLS.md); use either or both.
 | `PostToolUse` for `Grep`, `Glob` | Adds the directory searched to the timeline (never the pattern) |
 | `PostToolUse` for `Bash` | Records that a command ran (never the command text) |
 | `SessionEnd` | Marks the session ended |
+| `Stop` (**only with `context.session_end_nudge = true`**) | Once per session that changed files, asks Claude to checkpoint and propose memories (through the Barnhouse MCP tools) before finishing. Never while Claude is already continuing because of a Stop hook; never reads the last message or transcript ([ADR 0018](../decisions/0018-knowledge-capture.md)) |
 | `UserPromptSubmit` (**only with `context.prompt_time = true`**) | Adds approved memories and code matching the prompt; at most 4,000 characters. The prompt is used in memory only and never stored or logged |
 
 Each piece of context is given once per session unless it changed, and every
 delivery appears on the activity timeline. Turn the edit context off with
 `edit_time = false` under `[context]` in `.barnhouse/config.toml`; turn prompt
 context on with `prompt_time = true` there, then re-run `barnhouse hooks
-claude-code settings` (it adds the `UserPromptSubmit` hook only then).
+claude-code settings` (it adds the `UserPromptSubmit` hook only then). The
+same goes for `session_end_nudge = true` and the `Stop` hook.
 
 Unless prompt context is on, it never reads prompts. It never reads
 transcripts (`transcript_path`), tool output, file contents, search patterns

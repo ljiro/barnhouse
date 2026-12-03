@@ -38,6 +38,8 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search; approved memories by default |
 | `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
 | `barnhouse memory export [--dir DIR] [--check] [--prune]` | Write approved memories as Markdown files (default `.barnhouse-context/memories`); never overwrites files with changes not imported; `--check` exits 14 when out of date |
+| `barnhouse memory capture docs [--repo REPO]... [--dry-run]` | Propose memories from `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` sections and ADR decisions (read-only; re-runs recognise what was captured) |
+| `barnhouse memory capture reviews --repo REPO [--limit N] [--dry-run]` | Propose memories from recent pull-request review comments, read with your `gh` login (the only command that uses the network); reviewer identities are not stored |
 | `barnhouse memory import [--dir DIR] [--dry-run]` | Read memory files as proposals (never approved); recognises unchanged, pending, outdated and duplicate memories; exits 2 if a file is invalid |
 | `barnhouse context compile <TASK>... [--repo R]... [--budget N] [--seed T]... [--no-memories] [--no-code] [--no-dependencies] [--task-ref ID] [--session ID] [--role R]` | Compile a bounded context packet: Markdown for agents, `--json` for the full packet with scores, reasons, provenance and exclusions |
 | `barnhouse context explain <PACKET>` | Score breakdown, reasons, exclusions and feedback of a stored packet |
@@ -134,7 +136,9 @@ callers of symbols whose definition changed since the previous index, and
 HTTP clients of routes it defines. The Claude Code hooks give the same before
 and after each edit, once per session ([ADR 0016](../decisions/0016-edit-time-context.md));
 `[context] edit_time = false` turns that off, `prompt_time = true` adds
-prompt-matched context (the prompt is never stored).
+prompt-matched context (the prompt is never stored), and `session_end_nudge = true`
+asks the agent once per session, before it stops, to propose memories for
+what it learned ([ADR 0018](../decisions/0018-knowledge-capture.md)).
 
 ## Sharing memory
 

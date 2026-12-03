@@ -92,6 +92,14 @@ barnhouse memory import            # files become proposals, never approved
 barnhouse memory export --check    # exits 14 if the files are out of date
 ```
 
+Knowledge you already wrote down can become proposals too:
+
+```sh
+barnhouse memory capture docs --dry-run          # CLAUDE.md/AGENTS.md/CONTRIBUTING.md sections, ADRs
+barnhouse memory capture docs
+barnhouse memory capture reviews --repo backend  # recent PR review comments via your `gh` login
+```
+
 ## 6. Get context for a task
 
 ```sh
