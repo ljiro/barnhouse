@@ -177,6 +177,10 @@ pub struct ContextItem {
     pub memory: Option<MemoryEvidence>,
     /// Source excerpt, read live when compiled. Never persisted.
     pub snippet: Option<String>,
+    /// Shown as one line (location and signature) because it did not fit
+    /// in full (ADR 0025).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outline: bool,
 }
 
 /// A candidate that was not included.

@@ -87,10 +87,11 @@ pub struct EvalReport {
     pub method: String,
 }
 
-const METHOD: &str = "Barnhouse: files of packet items (symbols and files) in rank order; memories are not \
-     scored. Baseline: grep-style ranking of indexed text files by distinct task terms matched, then total \
-     occurrences (case-insensitive), ties by path. Duplicate rate counts items with identical locations. \
-     Token costs are estimates (ceil(chars/4) + 8).";
+const METHOD: &str = "Barnhouse: files of packet items (symbols and files, including those shown as \
+     signatures only) in rank order; memories are not scored. Baseline: grep-style ranking of indexed text \
+     files by distinct task terms matched, then total occurrences (case-insensitive), ties by path. \
+     Duplicate rate counts items with identical locations. Token costs are estimates: the rendered packet \
+     for Barnhouse, ceil(chars/3.5) + 8 per file over the baseline's top five files read whole.";
 
 const MAX_BASELINE_FILE_BYTES: u64 = 1_000_000;
 

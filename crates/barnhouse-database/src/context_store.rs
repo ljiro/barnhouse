@@ -244,6 +244,7 @@ mod tests {
                 source_confidence: 0.1,
             },
             items: vec![ContextItem {
+                outline: false,
                 key: "file:backend:src/a.ts".into(),
                 kind: ItemKind::File,
                 rank: 1,

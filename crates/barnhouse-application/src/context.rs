@@ -740,6 +740,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 evidence: Some(evidence.clone()),
                 memory: None,
                 snippet: snippet.clone(),
+                outline: false,
             });
             let features = ScoreBreakdown {
                 relevance,
@@ -891,6 +892,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     evidence: None,
                     memory: Some(evidence.clone()),
                     snippet: None,
+                    outline: false,
                 });
                 candidates.push(Candidate {
                     key: format!("memory:{}", m.lineage_id),
@@ -918,7 +920,48 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         // The packet's own lines (title, repositories, section headings,
         // footer) come out of the same budget.
         let frame = estimate_text(&request.task) + FRAME_TOKENS;
-        let selection = select(candidates, &w, budget.saturating_sub(frame));
+        let full_budget = budget.saturating_sub(frame);
+        // Code that does not fit in full is shown as one signature line
+        // (ADR 0025). Up to a fifth of the budget is held back for those
+        // lines, but only as much as the cut items need; room they leave
+        // stays with full items.
+        let outlines: BTreeMap<String, (u32, Candidate<Payload>)> = candidates
+            .iter()
+            .filter(|c| c.kind != ItemKind::Memory)
+            .map(|c| {
+                let line = context_item(c.clone(), None, true);
+                (c.key.clone(), (item_cost(line), c.clone()))
+            })
+            .collect();
+        let first = select(candidates.clone(), &w, full_budget);
+        let cut: u32 = first
+            .excluded
+            .iter()
+            .filter(|e| e.reason == "budget")
+            .filter_map(|e| outlines.get(&e.key).map(|(cost, _)| *cost))
+            .sum();
+        let reserve = cut.min(budget / OUTLINE_SHARE);
+        let mut selection = if reserve == 0 {
+            first
+        } else {
+            select(candidates, &w, full_budget - reserve)
+        };
+        let mut room = full_budget.saturating_sub(selection.estimated_tokens);
+        let mut outlined: Vec<Candidate<Payload>> = Vec::new();
+        selection.excluded.retain(|e| {
+            let Some((cost, c)) = outlines.get(&e.key) else {
+                return true;
+            };
+            if e.reason != "budget" || *cost > room {
+                return true;
+            }
+            room -= cost;
+            let mut c = c.clone();
+            c.features = c.features.weighted(&w);
+            c.estimated_tokens = *cost;
+            outlined.push(c);
+            false
+        });
         if selection.mandatory_over_budget {
             warnings.push(format!(
                 "mandatory items (seeds, matching constraints and decisions) exceed the {budget}-token budget and were all included"
@@ -951,30 +994,24 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             ));
         }
 
-        let items: Vec<ContextItem> = selection
+        let mut items: Vec<ContextItem> = selection
             .included
             .into_iter()
-            .enumerate()
-            .map(|(i, c)| {
-                let (evidence, memory) = match c.payload {
-                    Payload::Code(e) => (Some(*e), None),
-                    Payload::Memory(m) => (None, Some(*m)),
-                };
-                ContextItem {
-                    snippet: snippets.get(&c.key).cloned(),
-                    key: c.key,
-                    kind: c.kind,
-                    rank: u32::try_from(i + 1).unwrap_or(u32::MAX),
-                    score: c.features,
-                    mandatory: c.mandatory,
-                    reasons: c.reasons,
-                    matched_terms: c.matched_terms,
-                    estimated_tokens: c.estimated_tokens,
-                    evidence,
-                    memory,
-                }
+            .map(|c| {
+                let snippet = snippets.get(&c.key).cloned();
+                context_item(c, snippet, false)
             })
+            .chain(outlined.into_iter().map(|c| context_item(c, None, true)))
             .collect();
+        items.sort_by(|a, b| {
+            b.mandatory
+                .cmp(&a.mandatory)
+                .then(b.score.total.total_cmp(&a.score.total))
+                .then(a.key.cmp(&b.key))
+        });
+        for (i, item) in items.iter_mut().enumerate() {
+            item.rank = u32::try_from(i + 1).unwrap_or(u32::MAX);
+        }
         let mut excluded = selection.excluded;
         excluded.extend(excluded_early);
         excluded.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.key.cmp(&b.key)));
@@ -1158,6 +1195,31 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
 /// up to three section headings, the "Not included" section (three keys
 /// and a pointer) and the footer.
 const FRAME_TOKENS: u32 = 110;
+
+/// Share of the budget (1/n) that signature lines may take.
+const OUTLINE_SHARE: u32 = 5;
+
+/// A selected candidate as a packet item (rank set by the caller).
+fn context_item(c: Candidate<Payload>, snippet: Option<String>, outline: bool) -> ContextItem {
+    let (evidence, memory) = match c.payload {
+        Payload::Code(e) => (Some(*e), None),
+        Payload::Memory(m) => (None, Some(*m)),
+    };
+    ContextItem {
+        key: c.key,
+        kind: c.kind,
+        rank: 0,
+        score: c.features,
+        mandatory: c.mandatory,
+        reasons: c.reasons,
+        matched_terms: c.matched_terms,
+        estimated_tokens: c.estimated_tokens,
+        evidence,
+        memory,
+        snippet,
+        outline,
+    }
+}
 
 /// Estimated tokens of an item as rendered (rank and score at their
 /// widest, so the estimate does not grow once they are known).

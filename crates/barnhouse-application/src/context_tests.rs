@@ -295,6 +295,33 @@ fn compilation_is_deterministic() {
     assert!(!body(&a).contains(&a.id.to_string()[28..]));
 }
 
+/// Code cut for space is kept as signature lines, ranked with the rest; with
+/// room to spare nothing is outlined.
+#[test]
+fn items_that_do_not_fit_are_kept_as_signatures() {
+    let f = fixture();
+    let mut req = ContextRequest::new(TASK);
+    req.token_budget = Some(300);
+    let small = compile(&f, req).unwrap();
+    let outlined: Vec<&ContextItem> = small.items.iter().filter(|i| i.outline).collect();
+    assert!(!outlined.is_empty(), "{:?}", keys(&small));
+    assert!(outlined.iter().all(|i| i.snippet.is_none()));
+    assert!(small.items.iter().any(|i| !i.outline), "full items remain");
+    let md = render_markdown(&small);
+    assert!(md.contains("## Also relevant (signature only"), "{md}");
+    assert!(small.estimated_tokens <= 300, "{md}");
+    let totals: Vec<f64> = small.items.iter().map(|i| i.score.total).collect();
+    assert!(
+        small.items.iter().any(|i| i.mandatory) || totals.windows(2).all(|w| w[0] >= w[1]),
+        "ranked by score: {totals:?}"
+    );
+
+    let mut req = ContextRequest::new(TASK);
+    req.token_budget = Some(8_000);
+    let large = compile(&f, req).unwrap();
+    assert!(large.items.iter().all(|i| !i.outline), "{:?}", keys(&large));
+}
+
 /// The estimate covers the Markdown the agent reads, not just item text, and
 /// the packet stays within its budget.
 #[test]

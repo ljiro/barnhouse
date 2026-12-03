@@ -80,6 +80,19 @@ pub fn compact_reasons(reasons: &[String]) -> String {
 /// text, so the budget covers what the agent actually reads.
 pub fn render_item(item: &ContextItem) -> String {
     let mut s = String::new();
+    if item.outline {
+        // One line: where it is and what it is.
+        let summary = item
+            .evidence
+            .as_ref()
+            .map(|e| e.summary.as_str())
+            .filter(|s| !s.is_empty());
+        let _ = match summary {
+            Some(summary) => writeln!(s, "- {} — {summary}", location(item)),
+            None => writeln!(s, "- {}", location(item)),
+        };
+        return s;
+    }
     match item.kind {
         ItemKind::Memory => {
             let Some(m) = &item.memory else {
@@ -162,7 +175,11 @@ pub fn render_markdown(p: &ContextPacket) -> String {
         (ItemKind::Memory, "Engineering memory"),
         (ItemKind::Symbol, "Code"),
     ] {
-        let items: Vec<&ContextItem> = p.items.iter().filter(|i| i.kind == kind).collect();
+        let items: Vec<&ContextItem> = p
+            .items
+            .iter()
+            .filter(|i| i.kind == kind && !i.outline)
+            .collect();
         if !items.is_empty() {
             let _ = writeln!(s, "\n## {heading}");
             for item in items {
@@ -174,11 +191,22 @@ pub fn render_markdown(p: &ContextPacket) -> String {
     let files: Vec<&ContextItem> = p
         .items
         .iter()
-        .filter(|i| i.kind == ItemKind::File)
+        .filter(|i| i.kind == ItemKind::File && !i.outline)
         .collect();
     if !files.is_empty() {
         let _ = writeln!(s, "\n## Related files");
         for item in files {
+            s.push_str(&render_item(item));
+        }
+    }
+
+    let outlined: Vec<&ContextItem> = p.items.iter().filter(|i| i.outline).collect();
+    if !outlined.is_empty() {
+        let _ = writeln!(
+            s,
+            "\n## Also relevant (signature only; read the file for more)"
+        );
+        for item in outlined {
             s.push_str(&render_item(item));
         }
     }
