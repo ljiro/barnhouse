@@ -790,6 +790,13 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                     serde_json::json!({ "source": source }),
                 );
                 store.save_session(&session, Some(&e)).map_err(err)?;
+                // Compaction summarises earlier context away: memories given
+                // before it may be gone, so they can be given again.
+                if source.as_deref() == Some("compact") {
+                    store
+                        .forget_delivered(&session.id, "memory:")
+                        .map_err(err)?;
+                }
                 let mut started = entry(ActivityKind::SessionStarted, &session);
                 started.summary = source;
                 activity.push(started);

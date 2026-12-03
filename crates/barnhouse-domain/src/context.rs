@@ -14,7 +14,7 @@ use crate::workspace::WorkspaceId;
 
 /// How token counts are estimated. Disclosed in every packet; counts are
 /// estimates, not tokenizer-exact.
-pub const TOKEN_ESTIMATION_METHOD: &str = "approx: ceil(utf8_chars / 4) + 8 per item";
+pub const TOKEN_ESTIMATION_METHOD: &str = "approx: ceil(utf8_chars / 3.5) of the rendered Markdown";
 pub const MAX_TASK_CHARS: usize = 4_000;
 pub const MAX_SEEDS: usize = 20;
 

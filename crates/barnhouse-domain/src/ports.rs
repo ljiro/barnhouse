@@ -582,6 +582,15 @@ pub trait AgentStore {
         pid: u32,
     ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
 
+    /// Forget what was given to a session under item keys starting with
+    /// `prefix` (e.g. `memory:` after the client compacted its context).
+    /// Returns how many records were removed.
+    fn forget_delivered(
+        &self,
+        session: &barnhouse_shared::Uid,
+        prefix: &str,
+    ) -> Result<usize, StoreError>;
+
     /// Record `(item key, fingerprint)` pairs as given (replacing older ones).
     fn record_delivered(
         &self,

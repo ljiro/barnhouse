@@ -161,7 +161,7 @@ fn acceptance_offline_cross_repository_context_and_memory() {
         p["token_estimation"]
             .as_str()
             .unwrap()
-            .contains("chars / 4")
+            .contains("chars / 3.5) of the rendered Markdown")
     );
     let first = p["id"].as_str().unwrap().to_owned();
 

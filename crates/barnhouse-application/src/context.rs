@@ -10,7 +10,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use barnhouse_config::{self as config, Config};
-use barnhouse_context::{Candidate, Location, estimate_tokens, extract_terms, select};
+use barnhouse_context::{
+    Candidate, Location, estimate_text, extract_terms, render_item, render_markdown, select,
+};
 use barnhouse_domain::context::{
     ContextFeedback, ContextItem, ContextPacket, ContextRequest, FeedbackRating, ItemKind,
     MemoryEvidence, ScoreBreakdown, ScoreWeights, TOKEN_ESTIMATION_METHOD,
@@ -726,12 +728,19 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             if let Some(text) = &snippet {
                 snippets.insert(key.clone(), text.clone());
             }
-            let header = format!("{} {}", key, evidence.summary);
-            let cost = estimate_tokens(&format!(
-                "{header}\n{}\n{}",
-                h.reasons.join("; "),
-                snippet.as_deref().unwrap_or_default()
-            ));
+            let cost = item_cost(ContextItem {
+                key: key.clone(),
+                kind: h.kind,
+                rank: 0,
+                score: ScoreBreakdown::default(),
+                mandatory: h.mandatory,
+                reasons: h.reasons.clone(),
+                matched_terms: Vec::new(),
+                estimated_tokens: 0,
+                evidence: Some(evidence.clone()),
+                memory: None,
+                snippet: snippet.clone(),
+            });
             let features = ScoreBreakdown {
                 relevance,
                 dependency_proximity: h.proximity,
@@ -870,6 +879,19 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     confidence: m.confidence,
                     sources: m.sources.clone(),
                 };
+                let cost = item_cost(ContextItem {
+                    key: format!("memory:{}", m.lineage_id),
+                    kind: ItemKind::Memory,
+                    rank: 0,
+                    score: ScoreBreakdown::default(),
+                    mandatory,
+                    reasons: reasons.clone(),
+                    matched_terms: Vec::new(),
+                    estimated_tokens: 0,
+                    evidence: None,
+                    memory: Some(evidence.clone()),
+                    snippet: None,
+                });
                 candidates.push(Candidate {
                     key: format!("memory:{}", m.lineage_id),
                     kind: ItemKind::Memory,
@@ -885,7 +907,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     reasons,
                     matched_terms: matched_terms.into_iter().collect(),
                     location: None,
-                    estimated_tokens: estimate_tokens(&format!("{}\n{}", m.title, m.content)),
+                    estimated_tokens: cost,
                     payload: Payload::Memory(Box::new(evidence)),
                 });
             }
@@ -893,7 +915,10 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
 
         // ---- selection ----
         let w = weights(&cfg);
-        let selection = select(candidates, &w, budget);
+        // The packet's own lines (title, repositories, section headings,
+        // footer) come out of the same budget.
+        let frame = estimate_text(&request.task) + FRAME_TOKENS;
+        let selection = select(candidates, &w, budget.saturating_sub(frame));
         if selection.mandatory_over_budget {
             warnings.push(format!(
                 "mandatory items (seeds, matching constraints and decisions) exceed the {budget}-token budget and were all included"
@@ -956,7 +981,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         let excluded_total = u32::try_from(excluded.len()).unwrap_or(u32::MAX);
         excluded.truncate(MAX_LISTED_EXCLUSIONS);
 
-        let packet = ContextPacket {
+        let mut packet = ContextPacket {
             id: Uid::new(),
             parent_id: parent,
             workspace_id: ws.clone(),
@@ -974,6 +999,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             warnings,
             request,
         };
+        fit_rendered(&mut packet);
         let event = Event::new(
             ws,
             EventType::ContextCompiled,
@@ -1125,6 +1151,66 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             .add_feedback(&fb, &event)
             .map_err(|e| store_error("cannot record feedback", e))?;
         Ok(fb)
+    }
+}
+
+/// Packet lines outside items, besides the title: the repositories line,
+/// up to three section headings, the "Not included" section (three keys
+/// and a pointer) and the footer.
+const FRAME_TOKENS: u32 = 110;
+
+/// Estimated tokens of an item as rendered (rank and score at their
+/// widest, so the estimate does not grow once they are known).
+fn item_cost(mut item: ContextItem) -> u32 {
+    item.rank = 99;
+    item.score.total = 1.0;
+    estimate_text(&render_item(&item))
+}
+
+/// Make the rendered packet fit its budget: while the estimate of the whole
+/// Markdown exceeds it, move the lowest-ranked item that is not mandatory to
+/// the exclusions. Sets `estimated_tokens` to the estimate of the text.
+fn fit_rendered(packet: &mut ContextPacket) {
+    loop {
+        // The footer shows the count: measure with the widest one.
+        packet.estimated_tokens = packet.token_budget;
+        let used = estimate_text(&render_markdown(packet));
+        let over = used > packet.token_budget;
+        let victim = over
+            .then(|| packet.items.iter().rposition(|i| !i.mandatory))
+            .flatten();
+        let Some(at) = victim else {
+            // The footer now shows a number no wider than the budget's:
+            // measure again until the count describes its own text.
+            packet.estimated_tokens = used;
+            for _ in 0..3 {
+                let again = estimate_text(&render_markdown(packet));
+                if again == packet.estimated_tokens {
+                    break;
+                }
+                packet.estimated_tokens = again;
+            }
+            return;
+        };
+        let item = packet.items.remove(at);
+        packet.excluded.insert(
+            0,
+            barnhouse_domain::context::Exclusion {
+                key: item.key,
+                kind: item.kind,
+                reason: "budget".into(),
+                estimated_tokens: item.estimated_tokens,
+                score: item.score.total,
+            },
+        );
+        packet
+            .excluded
+            .sort_by(|a, b| b.score.total_cmp(&a.score).then(a.key.cmp(&b.key)));
+        packet.excluded.truncate(MAX_LISTED_EXCLUSIONS);
+        packet.excluded_total = packet.excluded_total.saturating_add(1);
+        for (i, item) in packet.items.iter_mut().enumerate() {
+            item.rank = u32::try_from(i + 1).unwrap_or(u32::MAX);
+        }
     }
 }
 

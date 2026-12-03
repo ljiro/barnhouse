@@ -88,10 +88,11 @@ fn consumer_line(d: &Dependent) -> String {
         Some(l) => format!("{}:{}:{l}", d.repository_id, d.path),
         None => format!("{}:{}", d.repository_id, d.path),
     };
+    let guess = if d.inferred { " (inferred)" } else { "" };
     match d.relationship.as_str() {
-        "calls" => format!("{at} calls {}", d.target),
-        "http" => format!("{at} sends {}", d.target),
-        _ => format!("{at} imports {}", d.target),
+        "calls" => format!("{at} calls {}{guess}", d.target),
+        "http" => format!("{at} sends {}{guess}", d.target),
+        _ => format!("{at} imports {}{guess}", d.target),
     }
 }
 

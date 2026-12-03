@@ -94,7 +94,7 @@ pub fn run(
                     if ctx.dependents.is_empty() {
                         let _ = writeln!(s, "Nothing in the index depends on {file}.");
                     } else {
-                        let _ = writeln!(s, "{}", render_after_edit(&file, &ctx, usize::MAX));
+                        let _ = writeln!(s, "{}", render_after_edit(&file, &ctx, usize::MAX).0);
                     }
                 }
                 for w in &ctx.warnings {

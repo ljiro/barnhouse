@@ -285,6 +285,34 @@ fn compilation_is_deterministic() {
     assert_eq!(keys(&a), keys(&b));
     let scores = |p: &ContextPacket| p.items.iter().map(|i| i.score.total).collect::<Vec<_>>();
     assert_eq!(scores(&a), scores(&b));
+    // Only the footer (packet id, token count) differs, so everything above
+    // it can be served from a prompt cache.
+    let body = |p: &ContextPacket| {
+        let md = render_markdown(p);
+        md[..md.rfind("\nPacket `").unwrap()].to_owned()
+    };
+    assert_eq!(body(&a), body(&b));
+    assert!(!body(&a).contains(&a.id.to_string()[28..]));
+}
+
+/// The estimate covers the Markdown the agent reads, not just item text, and
+/// the packet stays within its budget.
+#[test]
+fn rendered_packets_fit_their_budget() {
+    let f = fixture();
+    for budget in [MIN_TOKEN_BUDGET, 300, 500, 1_000, 2_000] {
+        let mut req = ContextRequest::new(TASK);
+        req.token_budget = Some(budget);
+        let p = compile(&f, req).unwrap();
+        let rendered = barnhouse_context::estimate_text(&render_markdown(&p));
+        assert_eq!(p.estimated_tokens, rendered, "budget {budget}");
+        assert!(
+            rendered <= budget,
+            "budget {budget}: rendered ~{rendered} tokens\n{}",
+            render_markdown(&p)
+        );
+        assert!(!p.items.is_empty(), "budget {budget}: nothing fits");
+    }
 }
 
 #[test]

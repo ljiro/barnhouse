@@ -10,7 +10,7 @@ pub mod terms;
 pub mod tokens;
 
 pub use recovery::render_recovery;
-pub use render::render_markdown;
+pub use render::{render_item, render_markdown};
 pub use select::{Candidate, Location, Selection, select};
 pub use terms::{Terms, extract_terms};
-pub use tokens::estimate_tokens;
+pub use tokens::{estimate_text, estimate_tokens};

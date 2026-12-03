@@ -617,6 +617,17 @@ impl AgentStore for SqliteStore {
         Ok(out)
     }
 
+    fn forget_delivered(&self, session: &Uid, prefix: &str) -> Result<usize, StoreError> {
+        // substr, not LIKE: keys may contain `_` and `%`.
+        self.conn
+            .execute(
+                "DELETE FROM context_deliveries
+                 WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2",
+                params![session.to_string(), prefix],
+            )
+            .map_err(backend)
+    }
+
     fn record_delivered(
         &self,
         session: &Uid,

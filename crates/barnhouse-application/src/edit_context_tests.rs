@@ -442,3 +442,117 @@ fn edit_time_context_can_be_disabled() {
             .is_none()
     );
 }
+
+/// Many new definitions in one edit must not crowd the dependents out of
+/// the injection; the changed symbols the dependents relate to come first.
+#[test]
+fn after_edit_header_is_bounded_and_dependents_still_shown() {
+    let f = fixture();
+    let rel = "backend/src/users/service.ts";
+    let helpers: String = (0..150)
+        .map(|i| format!("export function helperNumber{i}(x: number) {{ return x + {i}; }}\n"))
+        .collect();
+    edit_and_refresh(
+        &f,
+        rel,
+        &format!(
+            "{}{helpers}",
+            SERVICE.replace("return { id };", "return { id: id.trim() };")
+        ),
+    );
+    let file = f.root.join(rel).display().to_string();
+    let text = deliver(&f, "s1", Moment::AfterEdit(vec![file]))
+        .text
+        .unwrap();
+    assert!(text.chars().count() <= AFTER_EDIT_CHARS, "{text}");
+    assert!(
+        text.contains("previous index: UserService.find, helperNumber"),
+        "modified symbols first: {text}"
+    );
+    assert!(text.contains("and 143 more"), "{text}");
+    assert!(text.contains("backend:src/server.ts"), "{text}");
+}
+
+/// Dependents whose lines merely moved are not given again.
+#[test]
+fn moved_dependent_lines_are_not_new() {
+    let f = fixture();
+    let model = "backend/src/users/model.ts";
+    edit_and_refresh(
+        &f,
+        model,
+        "export interface User { id: string; name: string }\n",
+    );
+    let file = f.root.join(model).display().to_string();
+    let first = deliver(&f, "s1", Moment::AfterEdit(vec![file.clone()]));
+    assert!(
+        first
+            .text
+            .unwrap()
+            .contains("backend:src/users/service.ts:1 imports"),
+        "the importer and its line are shown"
+    );
+
+    // The importer gains a line above its import.
+    let service = "backend/src/users/service.ts";
+    edit_and_refresh(&f, service, &format!("// moved down\n{SERVICE}"));
+    let again = deliver(&f, "s1", Moment::AfterEdit(vec![file]));
+    assert!(again.text.is_none(), "{:?}", again.text);
+}
+
+/// After the client compacts its context, memories may be gone from it:
+/// they are given again.
+#[test]
+fn memories_are_given_again_after_compaction() {
+    use crate::agent::{AgentService, LocalAgentService};
+    use barnhouse_domain::agent::{AgentEvent, AgentEventBody};
+    let f = fixture();
+    approved_memory(
+        &f,
+        "find must not throw",
+        "Callers rely on find returning a value.",
+        "backend:src/users/service.ts",
+    );
+    let file = f
+        .root
+        .join("backend/src/users/service.ts")
+        .display()
+        .to_string();
+    assert!(
+        deliver(&f, "s1", Moment::BeforeEdit(vec![file.clone()]))
+            .text
+            .is_some()
+    );
+    assert!(
+        deliver(&f, "s1", Moment::BeforeEdit(vec![file.clone()]))
+            .text
+            .is_none()
+    );
+
+    let start = |source: &str| AgentEvent {
+        schema_version: 1,
+        client: ClientInfo {
+            kind: "claude-code".into(),
+            version: None,
+        },
+        session_id: "s1".into(),
+        occurred_at: None,
+        body: AgentEventBody::SessionStarted {
+            source: Some(source.into()),
+        },
+    };
+    let agent = LocalAgentService::new(SqliteStoreProvider, GitCli::new());
+    agent.ingest(&f.layout, start("resume")).unwrap();
+    assert!(
+        deliver(&f, "s1", Moment::BeforeEdit(vec![file.clone()]))
+            .text
+            .is_none(),
+        "resume keeps what was given"
+    );
+    agent.ingest(&f.layout, start("compact")).unwrap();
+    let again = deliver(&f, "s1", Moment::BeforeEdit(vec![file]));
+    assert!(
+        again.text.unwrap().contains("find must not throw"),
+        "given again after compaction"
+    );
+}

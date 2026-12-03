@@ -73,6 +73,24 @@ pub struct Dependent {
     pub relationship: String,
     /// What it uses: the file, a symbol, or `METHOD /route`.
     pub target: String,
+    /// The link was guessed (e.g. a call matched by a unique name), not
+    /// resolved through imports.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inferred: bool,
+}
+
+impl Dependent {
+    /// Identity without the line number, which moves with unrelated edits.
+    fn identity(&self) -> String {
+        format!(
+            "{}:{} {} {} {}",
+            self.repository_id,
+            self.path,
+            self.relationship,
+            self.target,
+            self.caller.as_deref().unwrap_or("")
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -260,13 +278,14 @@ fn dependent_line(d: &Dependent) -> String {
         Some(l) => format!("{}:{}:{l}", d.repository_id, d.path),
         None => format!("{}:{}", d.repository_id, d.path),
     };
+    let guess = if d.inferred { " (inferred)" } else { "" };
     match d.relationship.as_str() {
         "calls" => match &d.caller {
-            Some(c) => format!("- {at} {c} calls {}", d.target),
-            None => format!("- {at} calls {}", d.target),
+            Some(c) => format!("- {at} {c} calls {}{guess}", d.target),
+            None => format!("- {at} calls {}{guess}", d.target),
         },
-        "http" => format!("- {at} sends {}", d.target),
-        _ => format!("- {at} imports {}", d.target),
+        "http" => format!("- {at} sends {}{guess}", d.target),
+        _ => format!("- {at} imports {}{guess}", d.target),
     }
 }
 
@@ -298,17 +317,28 @@ pub fn render_before_edit(file: &str, memories: &[CitedMemory], max: usize) -> (
     )
 }
 
-/// Text given after editing `file`.
-pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> String {
+/// Changed symbols named in the after-edit header; the rest are counted.
+const HEADER_SYMBOLS: usize = 8;
+
+/// Text given after editing `file`, and how many dependents it shows.
+pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, usize) {
     let changed = if ctx.changed_symbols.is_empty() {
         String::new()
     } else {
-        format!(
-            " (definitions changed since the previous index: {})",
-            ctx.changed_symbols.join(", ")
-        )
+        let mut names = ctx
+            .changed_symbols
+            .iter()
+            .take(HEADER_SYMBOLS)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        let rest = ctx.changed_symbols.len().saturating_sub(HEADER_SYMBOLS);
+        if rest > 0 {
+            names.push_str(&format!(" and {rest} more"));
+        }
+        format!(" (definitions changed since the previous index: {names})")
     };
-    let (mut text, _) = fit(
+    let (mut text, shown) = fit(
         format!("Barnhouse: code that depends on {file}{changed}:"),
         ctx.dependents.iter().map(dependent_line).collect(),
         max,
@@ -319,7 +349,7 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> String {
             "\n… more dependents exist (barnhouse impact {file})"
         ));
     }
-    text
+    (text, shown)
 }
 
 impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
@@ -365,6 +395,8 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             .filter(|(name, hash)| old.get(*name) != Some(*hash))
             .map(|(name, _)| name.clone())
             .collect();
+        // Existing definitions first: other code can only call those
+        // already; new ones rarely have callers yet.
         // A class changes whenever a member does: name the member only.
         let mut innermost: Vec<String> = changed
             .iter()
@@ -374,7 +406,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             })
             .cloned()
             .collect();
-        innermost.sort();
+        innermost.sort_by(|a, b| (!old.contains_key(a), a).cmp(&(!old.contains_key(b), b)));
         Ok(innermost)
     }
 
@@ -507,6 +539,8 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                         caller,
                         relationship: relationship.to_owned(),
                         target,
+                        inferred: step.evidence.evidence
+                            == barnhouse_domain::knowledge::EvidenceClass::Inferred,
                     };
                     seen.insert(d);
                 }
@@ -533,6 +567,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                             caller: None,
                             relationship: "http".into(),
                             target: link.label.clone(),
+                            inferred: false,
                         });
                     }
                 }
@@ -640,16 +675,22 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                         if ctx.dependents.is_empty() {
                             continue;
                         }
-                        let listing: Vec<String> =
-                            ctx.dependents.iter().map(dependent_line).collect();
+                        let (text, shown) = render_after_edit(&file, &ctx, AFTER_EDIT_CHARS);
+                        if shown == 0 {
+                            continue;
+                        }
+                        // Line numbers move with unrelated edits: not part
+                        // of what makes the list new.
+                        let identities: Vec<String> =
+                            ctx.dependents.iter().map(Dependent::identity).collect();
                         let key = format!("dependents:{file}");
                         offers.push(Offer {
                             key: key.clone(),
-                            fingerprint: blake3::hash(listing.join("\n").as_bytes())
+                            fingerprint: blake3::hash(identities.join("\n").as_bytes())
                                 .to_hex()
                                 .to_string(),
                         });
-                        after.push((key, render_after_edit(&file, &ctx, AFTER_EDIT_CHARS)));
+                        after.push((key, text));
                     } else if !ctx.memories.is_empty() {
                         for m in &ctx.memories {
                             offers.push(Offer {
