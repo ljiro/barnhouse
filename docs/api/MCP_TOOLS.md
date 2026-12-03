@@ -110,6 +110,20 @@ Targets and seeds use the CLI syntax (`repo:path`, `repo:path#Symbol`,
 `repo#Symbol`, `Symbol`); paths must be repository-relative without `..`.
 Memory sources use the `memory propose --source` syntax.
 
+### Evidence results (search, lookup, trace, impact)
+
+Leaner than the CLI's `--json` ([ADR 0029](../decisions/0029-lean-mcp-results.md)):
+
+- `provenance` maps each repository to the `backend`, `backend_version` and
+  `source_state` (snapshot, commit) of its items; items carry these fields
+  themselves only when they differ (another backend).
+- Fields that are null, empty lists and `freshness: "fresh"` are left out:
+  an item without `freshness` is fresh.
+- In trace steps, the evidence omits `repository_id` and `path` when they
+  equal the step's `from`.
+- `notes` (what traces can resolve) appear only when a trace found nothing
+  or a step is inferred.
+
 ## Deliberately not exposed
 
 Agent sessions (reported by hooks or `barnhouse events ingest`; MCP has

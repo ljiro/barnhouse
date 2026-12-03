@@ -403,9 +403,9 @@ Decided: for clients with `structuredContent`, the text content becomes
 terse text; the full JSON stays in `structuredContent`; older clients keep
 JSON text.
 
-- **24a — Slim evidence.** Provenance (backend version, snapshot, commit)
-  once per repository per page; no null or default fields; the capability
-  note only when relevant.
+- **24a — Slim evidence (done, ADR 0029).** Provenance once per
+  repository per page; no null or default fields; the capability note only
+  when relevant. Search, trace and impact results 54–61% smaller.
 - **24b — Terse text.** One line per hit or step with a footer (counts,
   cursor, warnings); compact memory projection in `memory_search` (full
   record in `memory_get`); trimmed `workspace_overview`.

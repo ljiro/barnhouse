@@ -31,7 +31,8 @@ Published measurements:
   after native Go parsing; TypeScript and Python regression check.
 
 Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`,
-`scripts/edit-context-benchmark.py` and `scripts/packet-tokens.py`
+`scripts/edit-context-benchmark.py`, `scripts/packet-tokens.py` and
+`scripts/mcp-result-sizes.py`
 (raw results in `results/`). No other
 performance claims are made.
 
