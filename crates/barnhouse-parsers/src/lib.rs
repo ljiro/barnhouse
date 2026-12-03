@@ -77,18 +77,6 @@ const IGNORED_CALLEES: &[&str] = &[
     "callable",
     "abs",
     "round",
-    // Go built-ins.
-    "make",
-    "append",
-    "cap",
-    "new",
-    "panic",
-    "recover",
-    "copy",
-    "delete",
-    "println",
-    "close",
-    "clear",
 ];
 /// Receivers that are built-in or test-framework objects.
 const IGNORED_RECEIVERS: &[&str] = &[

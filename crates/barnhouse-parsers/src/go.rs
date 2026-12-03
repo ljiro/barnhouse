@@ -28,6 +28,12 @@ const CLIENT_URL_FIRST: &[&str] = &["Get", "Head", "Post", "PostForm"];
 const ENDPOINT_CONFIDENCE: f64 = 0.6;
 const CONSUMER_CONFIDENCE: f64 = 0.5;
 const MAX_FILE_TERMS: usize = 20_000;
+/// Go built-in functions (never repository code). Kept here so the same
+/// names stay callable in other languages.
+const BUILTINS: &[&str] = &[
+    "make", "append", "cap", "len", "new", "panic", "recover", "copy", "delete", "print",
+    "println", "close", "clear", "min", "max", "complex", "real", "imag",
+];
 
 #[derive(Default)]
 pub struct GoAdapter {
@@ -547,7 +553,9 @@ impl Go<'_> {
         match func.kind() {
             "identifier" => {
                 let name = self.text(func).to_owned();
-                crate::push_call(&mut self.out, name, None, at);
+                if !BUILTINS.contains(&name.as_str()) {
+                    crate::push_call(&mut self.out, name, None, at);
+                }
             }
             "selector_expression" => {
                 let Some(field) = func.child_by_field_name("field") else {
