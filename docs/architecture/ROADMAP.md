@@ -22,7 +22,11 @@ tests before claims.
 | 18 | Install and setup | Adoption | M | — | Writing agent settings after confirmation |
 | 19 | More languages and external backends | Code map | L | 12 | Which languages first |
 | 20 | Views and attribution | Polish | M | 12, 14 | Local web viewer or terminal only |
-| 21 | Hardening | Platform | S–M | — | — |
+| 21 | Hardening | Platform | S–M | — | — (**done**: ADR 0023; concurrency tests) |
+| 22 | Honest token accounting | Tokens | S–M | — | — |
+| 23 | Denser context | Tokens | M | 22 | Skeleton share of the budget |
+| 24 | Lean MCP results | Tokens | M | 22 | Text content no longer JSON for structured-era clients |
+| 25 | Tool surface and long sessions | Tokens | L | 24 | Renaming or merging tools (breaks allowlists) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -30,6 +34,11 @@ the code-map gap that blocks Python repositories (12, 13); then push knowledge
 at the right moment (14); then make memory a team asset (15–17); then make
 adoption easy (18); then breadth and polish (19–21). Phases 15 and 18 do not
 depend on the code-map work and can be moved earlier.
+
+Phases 22–25 come from the [token efficiency audit](../performance/token-efficiency-2026-12-03.md):
+first make every token count honestly and fix delivery defects (22), then
+fit more relevant information into the same budget (23, 24), then shrink the
+fixed cost of the tool surface and survive compaction (25).
 
 ## Track: Evidence
 
@@ -316,15 +325,86 @@ network listener, localhost only, off by default).
 
 ## Track: Platform
 
-### Phase 21 — Hardening
+### Phase 21 — Hardening (done)
 
-- Split `StoreProvider` into per-subsystem providers (open design debt).
-- Configurable activity retention and caps (`[activity]` in `config.toml`).
-- Database maintenance: prune abandoned index snapshots, `VACUUM` command,
-  size report in `doctor`.
+- Split `StoreProvider` into per-subsystem providers (done differently: one
+  provider, and each service declares only the store ports it needs,
+  `barnhouse-application::stores`).
+- Configurable activity retention and caps (done: `[activity]` in `config.toml`).
+- Database maintenance (done): `db maintain` releases removed repositories'
+  index data and compacts; size check in `doctor`.
 - Change intelligence (Target Architecture §E; done, ADR 0023, `barnhouse changes`): symbol-level diffs between
   snapshots, downstream impact of a change.
 - Concurrency tests for many simultaneous hooks and MCP servers (done:
   `apps/barnhouse-cli/tests/concurrency.rs`; found and fixed `index`
   failing while a hook refresh held the lock, and paths queued during an
   index run never being refreshed).
+
+## Track: Tokens
+
+Goal: more useful information per token an agent spends on Barnhouse, and
+no token spent on what the agent cannot use. Each phase re-runs
+`scripts/benchmark.sh` (recall, MRR, real tokens) and the edit-context
+benchmark before and after.
+
+### Phase 22 — Honest token accounting
+
+- Packets: estimate the rendered text of each item plus the packet framing,
+  so packets stay within budget (today +12–23% over).
+- Packets: move the packet id and estimate to the end, so repeat compiles
+  on an unchanged index are byte-identical (cacheable).
+- Packets: when a parent symbol fits, include it rather than excluding it
+  as covered by one of its members.
+- Hooks: count the changed-symbols header against the dependents cap,
+  prefer existing over new symbols when tracing callers, and record as
+  given only what was shown.
+- Hooks: fingerprint dependents without line numbers.
+- Hooks: after compaction, give memories again (clear the session's
+  memory delivery records on `SessionStart` with source `compact`).
+- Hooks: mark inferred call edges.
+
+### Phase 23 — Denser context
+
+- File-grouped packet rendering: one heading per file, one-line snippets
+  inline, no per-item score tags (they stay in JSON and `explain`); target
+  ≥ 30% fewer tokens for the same items.
+- Signature skeleton: items that do not fit degrade to path + signature
+  lines in a reserved slice instead of being dropped; target recall@10 at
+  2,000 ≥ 0.66 (grep: 0.632).
+- Large symbols are cut to their first lines with an elision marker instead
+  of being skipped for lower-ranked items.
+- Hooks: dependents grouped by directory; a one-line count instead of the
+  importer list when only private or body changes happened; a per-session
+  budget for after-edit context (memories exempt).
+
+Decision: the share of the budget reserved for the skeleton.
+
+### Phase 24 — Lean MCP results
+
+- Evidence items: provenance (backend version, snapshot, commit) once per
+  repository per page; no null or default fields.
+- `content` text: one line per hit or step with a footer (counts, cursor,
+  warnings); full JSON stays in `structuredContent`. Clients older than
+  structured content keep JSON text.
+- Compact memory projection in `memory_search` (full record in
+  `memory_get`); a trimmed `workspace_overview`.
+- Smaller first-call defaults (search 10, trace depth 2 and 20 steps) with
+  truncation hints that say how to narrow or page.
+- Tighter tool schemas and shorter descriptions in `tools/list`.
+
+Decision: text content that is not JSON for clients with structured content
+(allowed by the MCP spec, which only recommends JSON text).
+
+### Phase 25 — Tool surface and long sessions
+
+- Fewer, workflow-shaped tools (27 → about 17), with old names kept as
+  aliases for a release; `alwaysLoad` for the core tools and server
+  instructions written for tool search.
+- `PreCompact` hook: tell the summary which Barnhouse ids to keep;
+  results re-fetchable by id after compaction.
+- Ranked repository skeleton (definitions and references), offered as a
+  packet section that shrinks with the budget.
+
+Decision: renaming and merging tools breaks client permission allowlists
+that name them.
+

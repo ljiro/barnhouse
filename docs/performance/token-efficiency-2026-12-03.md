@@ -1,0 +1,92 @@
+# Token efficiency audit (2026-12-03)
+
+Four read-only investigations into how many tokens Barnhouse costs an agent
+and how much useful information each token carries: context packets, the
+MCP surface, hook injections, and published techniques. Token counts are
+`o200k_base`/`cl100k_base` where stated (they agreed within 0.5%), otherwise
+about 4 characters per token. Claude's tokenizer is not public; Claude 5
+models produce roughly 30% more tokens for the same text than these
+encoders, so real Claude counts are likely higher.
+
+## Context packets
+
+Measured on the 60 held-out TypeScript tasks (hono, zod, ky at the
+benchmark commits) at 2,000 and 8,000 tokens.
+
+| Finding | Measured |
+|---|---|
+| Packets exceed the budget | estimate 1,986 → real 2,440 (+23%) at 2,000; 4,899 → 5,495 (+12%) at 8,000 |
+| Why | `chars/4` is accurate for code (real/estimate 1.025); rendered headers, locations, tags, fences and the "Not included" section (7.6% of a 2,000 packet) are not counted |
+| Share of tokens that is code or memory text | 41% at both budgets |
+| One-line snippets | 10.8 of 19.8 items per 2,000 packet, ~11 tokens of code under ~50 tokens of header; 5.6 repeat their own summary |
+| Recall@10 at 2,000 vs 8,000 | 0.603 vs 0.660; the 8,000 budget hardly binds, so the drop is packing, not ranking. 0.6 of 1.7 relevant files per task are cut for budget |
+| Skeleton of the top 10 files (path, line, signature) | 397 real tokens on average (max 992) |
+| Greedy fill | 4.2 excluded items per 2,000 packet outrank the lowest included one |
+| 8,000 budget use | 61%; candidate and snippet caps bind first |
+| Cache stability | two compiles of the same task differ only in the packet id, on line 3 |
+| Parent excluded as covered by its child | 0.25–0.28 per packet |
+
+A file-grouped rendering of the same items (one heading per file,
+one-liners inline, no per-item score tags) simulated at 1,316 instead of
+2,440 tokens (−46%; about −35% keeping short reasons).
+
+## MCP surface
+
+Measured in a live `mcp serve` session (protocol 2025-11-25).
+
+| Finding | Measured |
+|---|---|
+| `tools/list` visible to the model | ~3.7k tokens per session; schemas are 73% (nullable unions, empty defaults, `format`, a `minimum: 0` contradicting the documented 1–200) |
+| Results | text content is the same JSON as `structuredContent`, so the wire carries it twice (~2.1× the text) |
+| Search, 8 hits | 4,266 chars; per-item backend version and snapshot provenance are 43%; a one-line-per-hit form is 612 chars |
+| Trace, 4 steps | 3,151 chars; one line per step is 185 chars; a 368-char capability note repeats on every page |
+| Memory search, 2 results | 2,317 chars; title and content are 11% of it |
+| Defaults | a 20-hit search is ~2.6k tokens; a 50-step trace ~8.5k |
+
+## Hook injections
+
+Measured by driving hooks on a 310-file Python/TypeScript workspace with 7
+approved memories.
+
+| Injection | Cap (chars) | Measured |
+|---|---|---|
+| SessionStart brief | 9,000 | 897 at startup; 1,153 after compact and after resume |
+| Memories before an edit | 2,500 | 2,215 (4 of 5 memories) |
+| Dependents after an edit | 3,000 | 1,601–2,212; 4,370 with the bug below |
+| A session editing 5 source files | none | 12.9k chars (~3.2k tokens) |
+
+Defects:
+
+- The changed-symbols header is not counted against the dependents cap: an
+  edit adding 150 functions gave a 4,320-char header, no dependents, and
+  `dependents:<file>` was still recorded as given, so they never arrived.
+- The dependents fingerprint includes line numbers: one inserted import line
+  re-sent a whole 2,159-char list.
+- Delivery records survive compaction: after `compact`, memories citing an
+  edited file are never given again.
+- Inferred call edges are shown the same as resolved ones.
+
+Grouping dependents by directory measured 65% smaller with no facts lost.
+Importer lists are given even when only a private function was added.
+
+## Published techniques
+
+- Context rot: accuracy falls with input length and with similar but wrong
+  content (Chroma, Jul 2025); a budget is a ceiling, not a target.
+- Pointers first, content on demand (Anthropic, *Effective context
+  engineering*, Sep 2025); signature maps (Aider repo map); compress at
+  function and block boundaries, not tokens (LongCodeZip, Oct 2025).
+- Tools: concise/detailed response modes, pagination with steering hints,
+  fewer overlapping tools; selection degrades past 30–50 tools; Claude Code
+  defers MCP tools and loads them through tool search, with
+  `_meta["anthropic/alwaysLoad"]` for core ones and server instructions as
+  the first thing seen (Anthropic, Sep and Nov 2025; Claude Code docs).
+- Claude Code limits: tool results warn at 10k tokens; hook
+  `additionalContext` over 10,000 characters is moved to a file with a
+  2,000-character preview.
+- Prompt caching matches exact prefixes (tools → system → messages);
+  volatile fields early in output defeat it.
+- Masking old observations halves cost at equal solve rate (JetBrains, Aug
+  2025): results should be re-fetchable by a stable id after compaction.
+
+The resulting work is Phases 22–25 in [ROADMAP.md](../architecture/ROADMAP.md).
