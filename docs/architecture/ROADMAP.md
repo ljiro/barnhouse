@@ -375,9 +375,11 @@ part of it no rescued item needs goes back to full items. Each sub-phase is
 benchmarked (`scripts/benchmark.sh ts`, `scripts/packet-tokens.py`) and
 committed on its own.
 
-- **23a — Signature skeleton.** Items cut for budget degrade to one line
-  each (location and signature) in a "Signatures" section instead of being
-  dropped. Target: recall@10 at 2,000 ≥ 0.66 (grep: 0.632).
+- **23a — Signature skeleton (done, ADR 0025).** Items cut for budget
+  degrade to one line each (location and signature) instead of being
+  dropped. Target was recall@10 at 2,000 ≥ 0.66; reached 0.689 (held-out)
+  and 0.707 (tuning) on TypeScript, with gains on Python and Go and no
+  change at 8,000.
 - **23b — File-grouped rendering.** One heading per file; one-line
   snippets inline; no per-item score tags (they stay in JSON and
   `explain`); no fence when the snippet repeats the summary. Target: ≥ 30%

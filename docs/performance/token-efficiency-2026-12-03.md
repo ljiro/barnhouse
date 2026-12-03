@@ -120,3 +120,22 @@ Packets now hold to their budget at about the same retrieval quality: the
 earlier 2,000-token numbers were achieved with packets 23% over budget. The
 recall gap to grep at 2,000 remains; Phase 23 (signature skeleton) targets
 it. Raw results: `results/2026-12-03-phase22-*.json`.
+
+## Phase 23a results
+
+Signature lines for code cut for budget (ADR 0025). Recall@10 / MRR at
+2,000 tokens, Phase 22 → 23a; 8,000 unchanged on every dataset:
+
+| Dataset | Recall@10 | MRR | Grep recall@10 |
+|---|---|---|---|
+| TypeScript held-out | 0.615 → 0.689 | 0.382 → 0.400 | 0.632 |
+| TypeScript tuning | 0.643 → 0.707 | 0.366 → 0.398 | 0.633 |
+| Python held-out | 0.692 → 0.767 | 0.426 → 0.436 | 0.696 |
+| Python tuning | 0.699 → 0.779 | 0.546 → 0.557 | 0.619 |
+| Go held-out | 0.850 → 0.892 | 0.641 → 0.659 | 0.803 |
+| Go tuning | 0.869 → 0.903 | 0.534 → 0.563 | 0.833 |
+
+Real size (TypeScript held-out, `o200k_base`): mean 1,934 tokens at 2,000
+(1,929 before), 5,214 at 8,000; 17 of 60 packets over 2,000 by up to 10%.
+A file named only by a signature line counts as retrieved. Raw results:
+`results/2026-12-03-phase23a-*.json`.

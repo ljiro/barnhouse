@@ -1,0 +1,223 @@
+{
+  "barnhouse": "barnhouse 0.1.0",
+  "barnhouse_commit": "1ef4a3a",
+  "machine": {
+    "os": "macOS-27.2.1-arm64-arm-64bit",
+    "cpu": "Apple M5",
+    "memory_bytes": "25769803776"
+  },
+  "corpora": {
+    "py": {
+      "repositories": [
+        {
+          "id": "click",
+          "files": 179,
+          "symbols": 1855,
+          "commit": "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+        },
+        {
+          "id": "httpx",
+          "files": 122,
+          "symbols": 1335,
+          "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20"
+        },
+        {
+          "id": "flask",
+          "files": 235,
+          "symbols": 1182,
+          "commit": "49943b5a94413a530761350f04e896f76e8d620e"
+        }
+      ],
+      "index_seconds": {
+        "cold": 0.284,
+        "no_change": 0.076,
+        "one_file_edit": 0.108
+      },
+      "database_bytes": 6021120,
+      "eval": {
+        "public-py/2000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.18000000000000008,
+            "recall_at_10": 0.698611111111111,
+            "mrr": 0.545839947089947,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 1969.4833333333333,
+            "mean_latency_ms": 84.88829725
+          },
+          "baseline": {
+            "precision_at_5": 0.13666666666666671,
+            "recall_at_10": 0.6194444444444444,
+            "mrr": 0.32800274118291944,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 86097.7,
+            "mean_latency_ms": 29.750961183333335
+          }
+        },
+        "public-py/8000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.1966666666666667,
+            "recall_at_10": 0.7791666666666667,
+            "mrr": 0.5618554439387772,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 5670.183333333333,
+            "mean_latency_ms": 84.74458890000001
+          },
+          "baseline": {
+            "precision_at_5": 0.13666666666666671,
+            "recall_at_10": 0.6194444444444444,
+            "mrr": 0.32800274118291944,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 86097.7,
+            "mean_latency_ms": 29.735715900000002
+          }
+        },
+        "public-py-holdout/2000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.16000000000000003,
+            "recall_at_10": 0.6916666666666667,
+            "mrr": 0.4255026455026453,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 1958.6666666666667,
+            "mean_latency_ms": 83.98276595000002
+          },
+          "baseline": {
+            "precision_at_5": 0.12666666666666673,
+            "recall_at_10": 0.6958333333333333,
+            "mrr": 0.3331149812048509,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 81388.6,
+            "mean_latency_ms": 29.412251449999996
+          }
+        },
+        "public-py-holdout/8000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.16999999999999998,
+            "recall_at_10": 0.7333333333333333,
+            "mrr": 0.42981361231361226,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 5522.05,
+            "mean_latency_ms": 83.94981944999999
+          },
+          "baseline": {
+            "precision_at_5": 0.12666666666666673,
+            "recall_at_10": 0.6958333333333333,
+            "mrr": 0.3331149812048509,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 81388.6,
+            "mean_latency_ms": 29.451720816666672
+          }
+        }
+      }
+    },
+    "go": {
+      "repositories": [
+        {
+          "id": "gin",
+          "files": 128,
+          "symbols": 2318,
+          "commit": "eb4d4b52e5a0cf794e915ac2a62f0b0e3c631fa8"
+        },
+        {
+          "id": "chi",
+          "files": 109,
+          "symbols": 954,
+          "commit": "c64ed7d6635f33a8b2feaff7dcfa55677023ac7d"
+        },
+        {
+          "id": "cobra",
+          "files": 66,
+          "symbols": 788,
+          "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e"
+        }
+      ],
+      "index_seconds": {
+        "cold": 0.264,
+        "no_change": 0.069,
+        "one_file_edit": 0.078
+      },
+      "database_bytes": 4882432,
+      "eval": {
+        "public-go/2000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.18999999999999995,
+            "recall_at_10": 0.8694444444444444,
+            "mrr": 0.5344444444444444,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 1957.9,
+            "mean_latency_ms": 73.14636736666668
+          },
+          "baseline": {
+            "precision_at_5": 0.15333333333333335,
+            "recall_at_10": 0.8333333333333333,
+            "mrr": 0.4435028543581174,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 62308.25,
+            "mean_latency_ms": 14.841511783333333
+          }
+        },
+        "public-go/8000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.18666666666666662,
+            "recall_at_10": 0.9027777777777778,
+            "mrr": 0.5372751322751322,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 4906.566666666667,
+            "mean_latency_ms": 72.24316870000003
+          },
+          "baseline": {
+            "precision_at_5": 0.15333333333333335,
+            "recall_at_10": 0.8333333333333333,
+            "mrr": 0.4435028543581174,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 62308.25,
+            "mean_latency_ms": 14.641724916666666
+          }
+        },
+        "public-go-holdout/2000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.1866666666666666,
+            "recall_at_10": 0.85,
+            "mrr": 0.6410984848484849,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 1938.1,
+            "mean_latency_ms": 72.41239931666665
+          },
+          "baseline": {
+            "precision_at_5": 0.15333333333333332,
+            "recall_at_10": 0.8027777777777778,
+            "mrr": 0.4038069540809267,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 63757.4,
+            "mean_latency_ms": 14.461920866666665
+          }
+        },
+        "public-go-holdout/8000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.18999999999999995,
+            "recall_at_10": 0.8916666666666667,
+            "mrr": 0.6588961038961041,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 4500.5,
+            "mean_latency_ms": 72.10130341666667
+          },
+          "baseline": {
+            "precision_at_5": 0.15333333333333332,
+            "recall_at_10": 0.8027777777777778,
+            "mrr": 0.4038069540809267,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 63757.4,
+            "mean_latency_ms": 14.439280583333336
+          }
+        }
+      }
+    }
+  }
+}

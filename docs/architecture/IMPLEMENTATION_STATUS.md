@@ -59,7 +59,7 @@ Last updated: 2026-12-03 · 473 tests passing.
 | Capability | Status |
 |---|---|
 | Deterministic, offline packet compilation (terms, backend search, seeds, import expansion, memories) | Implemented (`context compile`) |
-| Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented; estimates cover the rendered packet and packets are trimmed to fit, footer-last for prompt caches (ADR 0024) |
+| Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented; estimates cover the rendered packet and packets are trimmed to fit, footer-last for prompt caches (ADR 0024); code cut for budget kept as signature lines (ADR 0025) |
 | Live, scoped, freshness-checked snippets | Implemented (native and codebase-memory `snippet` capability) |
 | Explain, expand, feedback; packets stored without source text | Implemented |
 | Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000 |
