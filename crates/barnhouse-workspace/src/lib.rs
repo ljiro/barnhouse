@@ -28,6 +28,11 @@ pub use scope::{PathScope, ScopeError};
 /// How long to wait for another Barnhouse process to release the config lock.
 const CONFIG_LOCK_WAIT: Duration = Duration::from_secs(10);
 
+/// How long an index run or database maintenance waits for a repository's
+/// index lock. Edit refreshes from hooks hold it for at most 1.5 s; a
+/// running index holds it far longer and is still refused.
+pub const INDEX_LOCK_WAIT: Duration = Duration::from_secs(5);
+
 pub const STATE_DIR: &str = ".barnhouse";
 pub const CONTEXT_DIR: &str = ".barnhouse-context";
 pub const CONFIG_FILE: &str = "config.toml";
@@ -293,11 +298,21 @@ impl WorkspaceLayout {
 
     /// Exclusive per-repository indexing lock (fails immediately if held).
     pub fn lock_index(&self, repository_id: &str) -> Result<IndexLock, WorkspaceError> {
+        self.lock_index_waiting(repository_id, Duration::ZERO)
+    }
+
+    /// Exclusive per-repository indexing lock, waiting up to `wait` for the
+    /// holder, e.g. a short edit refresh, to finish.
+    pub fn lock_index_waiting(
+        &self,
+        repository_id: &str,
+        wait: Duration,
+    ) -> Result<IndexLock, WorkspaceError> {
         let dir = self.state_dir().join("locks");
         fs::create_dir_all(&dir).map_err(io_err(&dir))?;
         self.ensure_within_root(&dir)?;
         let path = dir.join(format!("index-{repository_id}.lock"));
-        match lock_file(&path, Duration::ZERO)? {
+        match lock_file(&path, wait)? {
             Some(file) => Ok(IndexLock { _file: file }),
             None => Err(WorkspaceError::IndexInProgress {
                 repository: repository_id.to_owned(),

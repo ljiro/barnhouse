@@ -33,7 +33,7 @@ pub trait DatabaseService {
     /// workspace. The current database is backed up first.
     fn restore(&self, layout: &WorkspaceLayout, source: &Path) -> AppResult<RestoreReport>;
     /// Remove index data nothing refers to and compact the database. Waits
-    /// for nothing: fails if a repository is being indexed.
+    /// briefly for edit refreshes; fails if a repository is being indexed.
     fn maintain(&self, layout: &WorkspaceLayout, dry_run: bool) -> AppResult<MaintenanceReport>;
     /// Database size and what maintenance would reclaim (read-only).
     fn size(&self, layout: &WorkspaceLayout) -> AppResult<SizeReport>;
@@ -107,7 +107,7 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
         let _index_locks = cfg
             .repositories
             .iter()
-            .map(|r| layout.lock_index(&r.id))
+            .map(|r| layout.lock_index_waiting(&r.id, barnhouse_workspace::INDEX_LOCK_WAIT))
             .collect::<Result<Vec<_>, _>>()?;
         let report = self
             .stores

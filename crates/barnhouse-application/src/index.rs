@@ -313,13 +313,15 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 continue;
             }
 
-            let _lock = match layout.lock_index(&entry.id) {
-                Ok(lock) => lock,
-                Err(e) => {
-                    results.push(skipped(IndexOutcome::Failed, e.to_string()));
-                    continue;
-                }
-            };
+            // Wait out edit refreshes from hooks; a running index still refuses.
+            let lock =
+                match layout.lock_index_waiting(&entry.id, barnhouse_workspace::INDEX_LOCK_WAIT) {
+                    Ok(lock) => lock,
+                    Err(e) => {
+                        results.push(skipped(IndexOutcome::Failed, e.to_string()));
+                        continue;
+                    }
+                };
             // Refresh the repository record (also guarantees it exists).
             let view = self.repos.refresh_entry(layout, &store, &ws, entry)?;
             let git = match (view.status, view.git) {
@@ -385,6 +387,35 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 Err(e) => {
                     tracing::warn!(repository = %entry.id, error = %e, "indexing failed");
                     results.push(skipped(IndexOutcome::Failed, e.to_string()));
+                }
+            }
+            // Edit refreshes that found the lock held during the walk left
+            // their paths for this run ("deferred"); refresh them now, as
+            // any other lock holder does after releasing it.
+            drop(lock);
+            if !cancel.is_cancelled() {
+                let mut drained = RepositoryRefresh {
+                    repository_id: entry.id.clone(),
+                    outcome: RefreshOutcome::Idle,
+                    refreshed: Vec::new(),
+                    removed: Vec::new(),
+                    queued: 0,
+                    duration_ms: 0,
+                    message: None,
+                };
+                let stop = || cancel.is_cancelled();
+                if let Err(e) = self.drain(
+                    layout,
+                    &cfg,
+                    &ws,
+                    &store,
+                    entry,
+                    &snapshot.repository_id,
+                    cancel,
+                    &stop,
+                    &mut drained,
+                ) {
+                    tracing::warn!(repository = %entry.id, error = %e, "refresh after indexing failed");
                 }
             }
         }

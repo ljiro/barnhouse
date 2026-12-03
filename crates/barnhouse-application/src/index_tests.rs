@@ -288,6 +288,21 @@ fn concurrent_index_of_same_repository_is_refused() {
     assert!(report.any_failed());
 }
 
+/// An edit refresh from a hook holds the lock briefly; an index run waits
+/// for it instead of failing.
+#[test]
+fn index_waits_for_a_short_lock_holder() {
+    let f = fixture(&["a"]);
+    let held = f.layout.lock_index("a").unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(held);
+    });
+    let report = run(&f, &[]);
+    release.join().unwrap();
+    assert_eq!(report.results[0].outcome, IndexOutcome::Completed);
+}
+
 #[test]
 fn status_reports_cancelled_latest_run() {
     let f = fixture(&["a"]);
