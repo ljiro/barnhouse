@@ -1,0 +1,775 @@
+//! Agent setup (ADR 0020): add or remove Barnhouse's MCP server (and, for
+//! Claude Code, its hooks) in an agent's configuration files.
+//!
+//! [`plan`] only reads and computes the exact changes; [`apply`] writes them
+//! after the caller has shown them and the user confirmed. Every file
+//! written is first copied to `.barnhouse/backups/setup/`. Only Barnhouse's
+//! own entries are added or removed; everything else in the file is kept
+//! (JSON key order is preserved). Files that do not parse are refused.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use barnhouse_shared::Timestamp;
+use barnhouse_workspace::{WorkspaceError, WorkspaceLayout};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::error::{AppError, AppResult};
+
+/// Name of Barnhouse's MCP server entry in every agent.
+pub const SERVER_NAME: &str = "barnhouse";
+/// Agent configuration files larger than this are not edited.
+const MAX_CONFIG_BYTES: u64 = 4 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Agent {
+    ClaudeCode,
+    Cursor,
+    Codex,
+    Gemini,
+}
+
+impl Agent {
+    pub const ALL: [Agent; 4] = [
+        Agent::ClaudeCode,
+        Agent::Cursor,
+        Agent::Codex,
+        Agent::Gemini,
+    ];
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "claude-code" | "claude" => Some(Self::ClaudeCode),
+            "cursor" => Some(Self::Cursor),
+            "codex" => Some(Self::Codex),
+            "gemini" => Some(Self::Gemini),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude-code",
+            Self::Cursor => "cursor",
+            Self::Codex => "codex",
+            Self::Gemini => "gemini",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    /// Files in the workspace, meant to be shared (committed).
+    Project,
+    /// Files in the workspace, yours only (Claude Code).
+    Local,
+    /// Files in your home directory (all projects).
+    User,
+}
+
+impl Scope {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "project" => Some(Self::Project),
+            "local" => Some(Self::Local),
+            "user" => Some(Self::User),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Project => "project",
+            Self::Local => "local",
+            Self::User => "user",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SetupRequest {
+    pub agent: Agent,
+    pub scope: Scope,
+    /// Absolute path of the `barnhouse` executable to run.
+    pub program: PathBuf,
+    /// The user's home directory (user scope).
+    pub home: PathBuf,
+    /// Remove Barnhouse's entries instead of adding them.
+    pub remove: bool,
+    /// Claude Code: the `hooks` object to install (from the hooks adapter's
+    /// settings generator).
+    pub claude_hooks: Value,
+}
+
+/// One file to change.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlannedFile {
+    pub path: PathBuf,
+    /// What Barnhouse changes in it.
+    pub purpose: String,
+    pub exists: bool,
+    #[serde(skip)]
+    pub before: String,
+    #[serde(skip)]
+    pub after: String,
+    /// Unified-style line diff.
+    pub diff: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetupPlan {
+    pub agent: Agent,
+    pub scope: Scope,
+    pub remove: bool,
+    /// Files that would change (unchanged files are left out).
+    pub files: Vec<PlannedFile>,
+    /// Steps Barnhouse does not do itself (e.g. files it never edits).
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppliedFile {
+    pub path: PathBuf,
+    /// Copy of the previous contents, if the file existed.
+    pub backup: Option<PathBuf>,
+}
+
+/// Is this hook handler one of Barnhouse's?
+fn is_barnhouse_handler(h: &Value) -> bool {
+    let args_form = h.get("args").and_then(Value::as_array).is_some_and(|a| {
+        a.iter()
+            .take(3)
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            == ["hooks", "claude-code", "run"]
+    });
+    let string_form = h
+        .get("command")
+        .and_then(Value::as_str)
+        .is_some_and(|c| c.contains(" hooks claude-code run"));
+    args_form || string_form
+}
+
+/// Remove Barnhouse's hook handlers; drop groups and events left empty.
+fn strip_hooks(settings: &mut Map<String, Value>) {
+    let Some(Value::Object(hooks)) = settings.get_mut("hooks") else {
+        return;
+    };
+    for groups in hooks.values_mut() {
+        if let Value::Array(groups) = groups {
+            for g in groups.iter_mut() {
+                if let Some(Value::Array(handlers)) = g.get_mut("hooks") {
+                    handlers.retain(|h| !is_barnhouse_handler(h));
+                }
+            }
+            groups.retain(|g| {
+                g.get("hooks")
+                    .and_then(Value::as_array)
+                    .is_none_or(|h| !h.is_empty())
+            });
+        }
+    }
+    hooks.retain(|_, v| v.as_array().is_none_or(|a| !a.is_empty()));
+    if hooks.is_empty() {
+        settings.remove("hooks");
+    }
+}
+
+fn parse_json(path: &Path, text: &str) -> AppResult<Map<String, Value>> {
+    if text.trim().is_empty() {
+        return Ok(Map::new());
+    }
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(m)) => Ok(m),
+        Ok(_) => Err(AppError::InvalidInput(format!(
+            "{} is not a JSON object; edit it by hand",
+            path.display()
+        ))),
+        Err(e) => Err(AppError::InvalidInput(format!(
+            "{} is not valid JSON ({e}); it was left unchanged",
+            path.display()
+        ))),
+    }
+}
+
+fn to_json(m: &Map<String, Value>) -> String {
+    let mut s = serde_json::to_string_pretty(m).unwrap_or_default();
+    s.push('\n');
+    s
+}
+
+fn server_args(workspace: &str) -> Vec<String> {
+    ["mcp", "serve", "--workspace", workspace]
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Add or remove `mcpServers.barnhouse` in a JSON settings object.
+fn edit_mcp_json(
+    m: &mut Map<String, Value>,
+    program: &str,
+    workspace: &str,
+    remove: bool,
+    extra: &[(&str, Value)],
+) {
+    let servers = m
+        .entry("mcpServers")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Value::Object(servers) = servers {
+        if remove {
+            servers.shift_remove(SERVER_NAME);
+        } else {
+            let mut entry = Map::new();
+            entry.insert("command".into(), json!(program));
+            entry.insert("args".into(), json!(server_args(workspace)));
+            for (k, v) in extra {
+                entry.insert((*k).to_owned(), v.clone());
+            }
+            servers.insert(SERVER_NAME.into(), Value::Object(entry));
+        }
+    }
+    if m.get("mcpServers")
+        .and_then(Value::as_object)
+        .is_some_and(Map::is_empty)
+        && remove
+    {
+        m.shift_remove("mcpServers");
+    }
+}
+
+/// Add or remove `[mcp_servers.barnhouse]` in a Codex `config.toml`,
+/// keeping comments and formatting.
+fn edit_codex_toml(
+    path: &Path,
+    text: &str,
+    program: &str,
+    workspace: &str,
+    remove: bool,
+) -> AppResult<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| {
+        AppError::InvalidInput(format!(
+            "{} is not valid TOML ({e}); it was left unchanged",
+            path.display()
+        ))
+    })?;
+    if remove {
+        if let Some(t) = doc
+            .get_mut("mcp_servers")
+            .and_then(|i| i.as_table_like_mut())
+        {
+            t.remove(SERVER_NAME);
+            if t.is_empty() {
+                doc.remove("mcp_servers");
+            }
+        }
+        return Ok(doc.to_string());
+    }
+    if doc.get("mcp_servers").is_none() {
+        let mut t = toml_edit::Table::new();
+        t.set_implicit(true);
+        doc.insert("mcp_servers", toml_edit::Item::Table(t));
+    }
+    let servers = doc["mcp_servers"].as_table_mut().ok_or_else(|| {
+        AppError::InvalidInput(format!(
+            "`mcp_servers` in {} is not a table; edit it by hand",
+            path.display()
+        ))
+    })?;
+    let mut entry = toml_edit::Table::new();
+    entry.insert("command", toml_edit::value(program));
+    let mut args = toml_edit::Array::new();
+    for a in server_args(workspace) {
+        args.push(a);
+    }
+    entry.insert("args", toml_edit::value(args));
+    servers.insert(SERVER_NAME, toml_edit::Item::Table(entry));
+    Ok(doc.to_string())
+}
+
+/// Lines of a minimal diff between `a` and `b` (`-`, `+`, ` ` prefixes),
+/// with up to two lines of context around changes.
+pub fn line_diff(a: &str, b: &str) -> String {
+    let a: Vec<&str> = a.lines().collect();
+    let b: Vec<&str> = b.lines().collect();
+    let (n, m) = (a.len(), b.len());
+    if n * m > 4_000_000 {
+        return format!("(file too large to diff: {n} → {m} lines)\n");
+    }
+    // Longest common subsequence table, filled from the end.
+    let mut lcs = vec![vec![0u32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            lcs[i][j] = if a[i] == b[j] {
+                lcs[i + 1][j + 1] + 1
+            } else {
+                lcs[i + 1][j].max(lcs[i][j + 1])
+            };
+        }
+    }
+    let mut ops: Vec<(char, &str)> = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        if i < n && j < m && a[i] == b[j] {
+            ops.push((' ', a[i]));
+            i += 1;
+            j += 1;
+        } else if i < n && (j == m || lcs[i + 1][j] >= lcs[i][j + 1]) {
+            ops.push(('-', a[i]));
+            i += 1;
+        } else {
+            ops.push(('+', b[j]));
+            j += 1;
+        }
+    }
+    let near_change = |k: usize| {
+        ops[k.saturating_sub(2)..(k + 3).min(ops.len())]
+            .iter()
+            .any(|(c, _)| *c != ' ')
+    };
+    let mut out = String::new();
+    let mut skipped = false;
+    for (k, (c, line)) in ops.iter().enumerate() {
+        if *c == ' ' && !near_change(k) {
+            if !skipped {
+                out.push_str("  …\n");
+                skipped = true;
+            }
+            continue;
+        }
+        skipped = false;
+        out.push_str(&format!("{c} {line}\n"));
+    }
+    out
+}
+
+fn read_existing(path: &Path) -> AppResult<Option<String>> {
+    match fs::metadata(path) {
+        Ok(m) if !m.is_file() => Err(AppError::InvalidInput(format!(
+            "{} is not a regular file",
+            path.display()
+        ))),
+        Ok(m) if m.len() > MAX_CONFIG_BYTES => Err(AppError::InvalidInput(format!(
+            "{} is larger than {} MiB; edit it by hand",
+            path.display(),
+            MAX_CONFIG_BYTES / 1024 / 1024
+        ))),
+        Ok(_) => fs::read_to_string(path)
+            .map(Some)
+            .map_err(|e| io_error(path, e)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(io_error(path, e)),
+    }
+}
+
+fn io_error(path: &Path, source: std::io::Error) -> AppError {
+    AppError::Workspace(WorkspaceError::Io {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+/// Where a file of `scope` lives. Workspace files must stay inside the
+/// workspace (a symlinked directory pointing elsewhere is refused); a
+/// symlinked file in the home directory is written at its target.
+fn resolve_target(layout: &WorkspaceLayout, scope: Scope, path: PathBuf) -> AppResult<PathBuf> {
+    // The deepest existing ancestor decides where the path really goes.
+    let mut existing = path.as_path();
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        let (Some(parent), Some(name)) = (existing.parent(), existing.file_name()) else {
+            break;
+        };
+        rest.push(name.to_owned());
+        existing = parent;
+    }
+    let mut real = fs::canonicalize(existing).map_err(|e| io_error(existing, e))?;
+    for name in rest.into_iter().rev() {
+        real.push(name);
+    }
+    if scope != Scope::User && !real.starts_with(layout.root()) {
+        return Err(AppError::InvalidInput(format!(
+            "{} resolves outside the workspace ({}); refusing to write it",
+            path.display(),
+            real.display()
+        )));
+    }
+    Ok(real)
+}
+
+struct Target {
+    path: PathBuf,
+    purpose: String,
+    kind: TargetKind,
+}
+
+enum TargetKind {
+    McpJson(Vec<(&'static str, Value)>),
+    ClaudeHooks,
+    CodexToml,
+}
+
+/// Compute the changes for `request` without writing anything.
+pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<SetupPlan> {
+    let root = layout.root();
+    let home = &request.home;
+    let ws = layout.root_str().to_owned();
+    let program = request.program.display().to_string();
+    let mut notes = Vec::new();
+    let mut targets: Vec<Target> = Vec::new();
+    let unsupported = |what: &str| {
+        AppError::InvalidInput(format!(
+            "{} has no {} scope; use --scope project or --scope user",
+            request.agent.as_str(),
+            what
+        ))
+    };
+    let mcp_command = format!("{program} mcp serve --workspace {ws}");
+    match (request.agent, request.scope) {
+        (Agent::ClaudeCode, scope) => {
+            let settings = match scope {
+                Scope::Project => root.join(".claude/settings.json"),
+                Scope::Local => root.join(".claude/settings.local.json"),
+                Scope::User => home.join(".claude/settings.json"),
+            };
+            targets.push(Target {
+                path: settings,
+                purpose: "hooks".into(),
+                kind: TargetKind::ClaudeHooks,
+            });
+            if scope == Scope::Project {
+                targets.push(Target {
+                    path: root.join(".mcp.json"),
+                    purpose: "MCP server".into(),
+                    kind: TargetKind::McpJson(vec![]),
+                });
+                if !request.remove {
+                    notes.push(
+                        "Claude Code asks once before using a project's .mcp.json server; approve `barnhouse` when prompted.".into(),
+                    );
+                }
+            } else {
+                // Local and user MCP servers live in ~/.claude.json, which
+                // Claude Code owns; Barnhouse does not edit it.
+                let flag = scope.as_str();
+                notes.push(if request.remove {
+                    format!("Remove the MCP server with: claude mcp remove --scope {flag} {SERVER_NAME}")
+                } else {
+                    format!("Add the MCP server with: claude mcp add --scope {flag} {SERVER_NAME} -- {mcp_command}")
+                });
+            }
+        }
+        (Agent::Cursor, Scope::Local)
+        | (Agent::Gemini, Scope::Local)
+        | (Agent::Codex, Scope::Local) => {
+            return Err(unsupported("local"));
+        }
+        (Agent::Cursor, scope) => targets.push(Target {
+            path: match scope {
+                Scope::User => home.join(".cursor/mcp.json"),
+                _ => root.join(".cursor/mcp.json"),
+            },
+            purpose: "MCP server".into(),
+            kind: TargetKind::McpJson(vec![]),
+        }),
+        (Agent::Gemini, scope) => targets.push(Target {
+            path: match scope {
+                Scope::User => home.join(".gemini/settings.json"),
+                _ => root.join(".gemini/settings.json"),
+            },
+            purpose: "MCP server".into(),
+            kind: TargetKind::McpJson(vec![]),
+        }),
+        (Agent::Codex, scope) => {
+            targets.push(Target {
+                path: match scope {
+                    Scope::User => home.join(".codex/config.toml"),
+                    _ => root.join(".codex/config.toml"),
+                },
+                purpose: "MCP server".into(),
+                kind: TargetKind::CodexToml,
+            });
+            if scope == Scope::Project && !request.remove {
+                notes.push(
+                    "Codex reads a project's .codex/config.toml only when the project is trusted."
+                        .into(),
+                );
+            }
+        }
+    }
+    if request.scope != Scope::User && !request.remove {
+        notes.push(format!(
+            "Start {} from {} so it finds these files.",
+            request.agent.as_str(),
+            layout.root().display()
+        ));
+    }
+
+    let mut files = Vec::new();
+    for t in targets {
+        let path = resolve_target(layout, request.scope, t.path)?;
+        let existing = read_existing(&path)?;
+        let before = existing.clone().unwrap_or_default();
+        let after = match &t.kind {
+            TargetKind::McpJson(extra) => {
+                let mut m = parse_json(&path, &before)?;
+                edit_mcp_json(&mut m, &program, &ws, request.remove, extra);
+                to_json(&m)
+            }
+            TargetKind::ClaudeHooks => {
+                let mut m = parse_json(&path, &before)?;
+                strip_hooks(&mut m);
+                if !request.remove {
+                    let hooks = m
+                        .entry("hooks")
+                        .or_insert_with(|| Value::Object(Map::new()));
+                    if let (Value::Object(hooks), Value::Object(new)) =
+                        (hooks, &request.claude_hooks)
+                    {
+                        for (event, groups) in new {
+                            let slot = hooks
+                                .entry(event.clone())
+                                .or_insert_with(|| Value::Array(vec![]));
+                            if let (Value::Array(slot), Value::Array(groups)) = (slot, groups) {
+                                slot.extend(groups.iter().cloned());
+                            }
+                        }
+                    }
+                }
+                to_json(&m)
+            }
+            TargetKind::CodexToml => {
+                edit_codex_toml(&path, &before, &program, &ws, request.remove)?
+            }
+        };
+        // Removing from a file that does not exist changes nothing.
+        if after == before || (existing.is_none() && request.remove) {
+            continue;
+        }
+        files.push(PlannedFile {
+            diff: line_diff(&before, &after),
+            path,
+            purpose: t.purpose,
+            exists: existing.is_some(),
+            before,
+            after,
+        });
+    }
+    Ok(SetupPlan {
+        agent: request.agent,
+        scope: request.scope,
+        remove: request.remove,
+        files,
+        notes,
+    })
+}
+
+/// Write a confirmed plan. Each file must still hold what the plan read
+/// (otherwise nothing more is written); previous contents are copied to
+/// `.barnhouse/backups/setup/<time>/` first.
+pub fn apply(layout: &WorkspaceLayout, plan: &SetupPlan) -> AppResult<Vec<AppliedFile>> {
+    for f in &plan.files {
+        let now = read_existing(&f.path)?.unwrap_or_default();
+        if now != f.before {
+            return Err(AppError::InvalidInput(format!(
+                "{} changed since the plan was made; run setup again",
+                f.path.display()
+            )));
+        }
+    }
+    let stamp = Timestamp::now().to_rfc3339().replace([':', '.'], "-");
+    let backups = layout.state_dir().join("backups/setup").join(stamp);
+    let mut applied = Vec::new();
+    for (i, f) in plan.files.iter().enumerate() {
+        let backup = if f.exists {
+            fs::create_dir_all(&backups).map_err(|e| io_error(&backups, e))?;
+            let name = format!(
+                "{i}-{}",
+                f.path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("file")
+            );
+            let b = backups.join(name);
+            fs::write(&b, &f.before).map_err(|e| io_error(&b, e))?;
+            fs::write(
+                backups.join(format!("{i}-ORIGINAL_PATH")),
+                format!("{}\n", f.path.display()),
+            )
+            .map_err(|e| io_error(&backups, e))?;
+            Some(b)
+        } else {
+            None
+        };
+        let dir = f.path.parent().unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
+        let tmp = dir.join(format!(
+            ".{}.barnhouse-tmp-{}",
+            f.path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("file"),
+            std::process::id()
+        ));
+        let write = || -> std::io::Result<()> {
+            let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+            file.write_all(f.after.as_bytes())?;
+            file.sync_all()?;
+            if let Ok(meta) = fs::metadata(&f.path) {
+                fs::set_permissions(&tmp, meta.permissions())?;
+            }
+            fs::rename(&tmp, &f.path)
+        };
+        write().map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            io_error(&f.path, e)
+        })?;
+        applied.push(AppliedFile {
+            path: f.path.clone(),
+            backup,
+        });
+    }
+    Ok(applied)
+}
+
+/// What an agent configuration currently says about Barnhouse, for
+/// `doctor`: (file, problem) pairs for entries that point at a missing
+/// program or another workspace, or Claude Code hooks that are out of date.
+pub fn integration_problems(
+    layout: &WorkspaceLayout,
+    home: &Path,
+    expected_hooks: &Value,
+) -> Vec<(PathBuf, String)> {
+    let root = layout.root();
+    let ws = layout.root_str();
+    let mut out = Vec::new();
+    let mut check_server = |path: PathBuf, entry: Option<(String, Vec<String>)>| {
+        let Some((command, args)) = entry else {
+            return;
+        };
+        // Bare names are looked up on the agent's PATH; not checked here.
+        if Path::new(&command).is_absolute() && !Path::new(&command).is_file() {
+            out.push((path.clone(), format!("program {command} does not exist")));
+        }
+        let pinned = args
+            .windows(2)
+            .find(|w| w[0] == "--workspace")
+            .map(|w| w[1].clone());
+        if let Some(p) = pinned
+            && p != ws
+            && path.starts_with(root)
+        {
+            out.push((path, format!("serves workspace {p}, not {ws}")));
+        }
+    };
+    let json_entry = |path: &Path| -> Option<(String, Vec<String>)> {
+        let text = fs::read_to_string(path).ok()?;
+        let v: Value = serde_json::from_str(&text).ok()?;
+        let e = v.get("mcpServers")?.get(SERVER_NAME)?;
+        Some((
+            e.get("command")?.as_str()?.to_owned(),
+            e.get("args")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
+        ))
+    };
+    for p in [
+        root.join(".mcp.json"),
+        root.join(".cursor/mcp.json"),
+        root.join(".gemini/settings.json"),
+        home.join(".cursor/mcp.json"),
+        home.join(".gemini/settings.json"),
+    ] {
+        let entry = json_entry(&p);
+        check_server(p, entry);
+    }
+    for p in [
+        root.join(".codex/config.toml"),
+        home.join(".codex/config.toml"),
+    ] {
+        let entry = fs::read_to_string(&p)
+            .ok()
+            .and_then(|t| t.parse::<toml::Table>().ok())
+            .and_then(|t| {
+                let e = t.get("mcp_servers")?.get(SERVER_NAME)?.clone();
+                Some((
+                    e.get("command")?.as_str()?.to_owned(),
+                    e.get("args")
+                        .and_then(|a| a.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|v| v.as_str())
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                ))
+            });
+        check_server(p, entry);
+    }
+    // Claude Code hooks: present handlers must match what setup would write.
+    for p in [
+        root.join(".claude/settings.json"),
+        root.join(".claude/settings.local.json"),
+        home.join(".claude/settings.json"),
+    ] {
+        let Ok(text) = fs::read_to_string(&p) else {
+            continue;
+        };
+        let Ok(Value::Object(m)) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        let Some(Value::Object(hooks)) = m.get("hooks") else {
+            continue;
+        };
+        let ours = |groups: &Value| -> Vec<Value> {
+            groups
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|g| {
+                    g.get("hooks")
+                        .and_then(Value::as_array)
+                        .is_some_and(|h| h.iter().any(is_barnhouse_handler))
+                })
+                .cloned()
+                .collect()
+        };
+        let installed: Vec<(&String, Vec<Value>)> = hooks
+            .iter()
+            .map(|(e, g)| (e, ours(g)))
+            .filter(|(_, g)| !g.is_empty())
+            .collect();
+        if installed.is_empty() {
+            continue;
+        }
+        let Value::Object(want) = expected_hooks else {
+            continue;
+        };
+        let up_to_date = installed.len() == want.len()
+            && installed
+                .iter()
+                .all(|(e, g)| want.get(*e).and_then(Value::as_array) == Some(g));
+        if !up_to_date {
+            out.push((
+                p.clone(),
+                "Barnhouse hooks are out of date; run `barnhouse setup claude-code` again".into(),
+            ));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "setup_tests.rs"]
+mod tests;
