@@ -24,9 +24,9 @@ tests before claims.
 | 20 | Views and attribution | Polish | M | 12, 14 | Local web viewer or terminal only |
 | 21 | Hardening | Platform | S–M | — | — (**done**: ADR 0023; concurrency tests) |
 | 22 | Honest token accounting | Tokens | S–M | — | — (**done**: ADR 0024, [report](../performance/token-efficiency-2026-12-03.md#phase-22-results)) |
-| 23 | Denser context | Tokens | M | 22 | Skeleton share of the budget |
-| 24 | Lean MCP results | Tokens | M | 22 | Text content no longer JSON for structured-era clients |
-| 25 | Tool surface and long sessions | Tokens | L | 24 | Renaming or merging tools (breaks allowlists) |
+| 23 | Denser context (23a–d) | Tokens | M | 22 | — (decided: adaptive 20% skeleton reserve) |
+| 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (decided: terse text content, JSON in `structuredContent`) |
+| 25 | Tool surface and long sessions (25a–c) | Tokens | L | 24 | — (decided: merged tools, old names as aliases for one release) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -370,46 +370,51 @@ snippet can end before the member that matched.
 
 ### Phase 23 — Denser context
 
-- File-grouped packet rendering: one heading per file, one-line snippets
-  inline, no per-item score tags (they stay in JSON and `explain`); target
-  ≥ 30% fewer tokens for the same items.
-- Signature skeleton: items that do not fit degrade to path + signature
-  lines in a reserved slice instead of being dropped; target recall@10 at
-  2,000 ≥ 0.66 (grep: 0.632).
-- Large symbols are cut to their first lines with an elision marker instead
-  of being skipped for lower-ranked items.
-- Hooks: dependents grouped by directory; a one-line count instead of the
-  importer list when only private or body changes happened; a per-session
-  budget for after-edit context (memories exempt).
+Decided: the signature skeleton reserves up to 20% of the budget, and any
+part of it no rescued item needs goes back to full items. Each sub-phase is
+benchmarked (`scripts/benchmark.sh ts`, `scripts/packet-tokens.py`) and
+committed on its own.
 
-Decision: the share of the budget reserved for the skeleton.
+- **23a — Signature skeleton.** Items cut for budget degrade to one line
+  each (location and signature) in a "Signatures" section instead of being
+  dropped. Target: recall@10 at 2,000 ≥ 0.66 (grep: 0.632).
+- **23b — File-grouped rendering.** One heading per file; one-line
+  snippets inline; no per-item score tags (they stay in JSON and
+  `explain`); no fence when the snippet repeats the summary. Target: ≥ 30%
+  fewer tokens for the same items.
+- **23c — Cut large symbols instead of skipping them.** A symbol that does
+  not fit is shown with its first lines and an elision marker before
+  lower-ranked items fill the space.
+- **23d — Denser after-edit context.** Dependents grouped by directory; a
+  one-line count instead of the importer list when only private or body
+  changes happened (checked with `scripts/edit-context-benchmark.py`); a
+  per-session budget for after-edit context (memories exempt).
 
 ### Phase 24 — Lean MCP results
 
-- Evidence items: provenance (backend version, snapshot, commit) once per
-  repository per page; no null or default fields.
-- `content` text: one line per hit or step with a footer (counts, cursor,
-  warnings); full JSON stays in `structuredContent`. Clients older than
-  structured content keep JSON text.
-- Compact memory projection in `memory_search` (full record in
-  `memory_get`); a trimmed `workspace_overview`.
-- Smaller first-call defaults (search 10, trace depth 2 and 20 steps) with
-  truncation hints that say how to narrow or page.
-- Tighter tool schemas and shorter descriptions in `tools/list`.
+Decided: for clients with `structuredContent`, the text content becomes
+terse text; the full JSON stays in `structuredContent`; older clients keep
+JSON text.
 
-Decision: text content that is not JSON for clients with structured content
-(allowed by the MCP spec, which only recommends JSON text).
+- **24a — Slim evidence.** Provenance (backend version, snapshot, commit)
+  once per repository per page; no null or default fields; the capability
+  note only when relevant.
+- **24b — Terse text.** One line per hit or step with a footer (counts,
+  cursor, warnings); compact memory projection in `memory_search` (full
+  record in `memory_get`); trimmed `workspace_overview`.
+- **24c — Defaults and schemas.** Search 10, trace depth 2 and 20 steps,
+  with truncation hints; tighter schemas and shorter descriptions in
+  `tools/list`.
 
 ### Phase 25 — Tool surface and long sessions
 
-- Fewer, workflow-shaped tools (27 → about 17), with old names kept as
-  aliases for a release; `alwaysLoad` for the core tools and server
-  instructions written for tool search.
-- `PreCompact` hook: tell the summary which Barnhouse ids to keep;
-  results re-fetchable by id after compaction.
-- Ranked repository skeleton (definitions and references), offered as a
-  packet section that shrinks with the budget.
+Decided: merged tools are listed; the old names are still accepted (not
+listed) for one release with a deprecation warning.
 
-Decision: renaming and merging tools breaks client permission allowlists
-that name them.
-
+- **25a — Merged tools.** 27 → about 17 workflow-shaped tools with aliases;
+  `alwaysLoad` for the core tools; server instructions written for tool
+  search.
+- **25b — Compaction.** A `PreCompact` hook tells the summary which
+  Barnhouse ids to keep; results re-fetchable by id after compaction.
+- **25c — Ranked repository skeleton.** Definitions ranked by references,
+  offered as a packet section that shrinks with the budget.
