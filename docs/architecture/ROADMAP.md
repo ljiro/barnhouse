@@ -149,7 +149,13 @@ Acceptance: an edit reported by a hook is reflected in search and trace
 within a measured bound on the Phase 10 workspaces; no lost updates under
 concurrent hooks; index stays consistent if interrupted.
 
-### Phase 19 — More languages and external backends
+### Phase 19 — More languages and external backends (done: Go)
+
+Design: [ADR 0021](../decisions/0021-go.md); results:
+[go-2026-12-03.md](../performance/go-2026-12-03.md). Decisions taken: Go
+first; the real codebase-memory-mcp run and language-server edges were not
+chosen and remain open. Held-out MRR 0.355 → 0.659 (grep 0.404); TypeScript
+and Python unchanged.
 
 - Next languages by demand (e.g. Go, then Java/Kotlin), same contract as
   Phase 11.

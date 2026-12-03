@@ -12,7 +12,7 @@ It runs entirely on your machine, needs no hosted model API, and never modifies
 your source code.
 
 > **Status: early development.** Workspace and repository management, native
-> incremental indexing of TypeScript/JavaScript and Python, cross-repository symbol and
+> incremental indexing of TypeScript/JavaScript, Python and Go, cross-repository symbol and
 > file search, import and call tracing and impact, versioned engineering memory with
 > provenance and approval (shareable as reviewed Markdown files), bounded task-context compilation with a retrieval
 > evaluation harness, diagnostics, and database backup/restore work today.

@@ -23,6 +23,9 @@ Published measurements:
   after-edit dependents name the other files a real commit changed, text
   size, hook latency (offline; agent outcomes not measured).
 
+- [Go, Phase 19](go-2026-12-03.md): Go corpus (gin, chi, cobra) before and
+  after native Go parsing; TypeScript and Python regression check.
+
 Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py` and
 `scripts/edit-context-benchmark.py`
 (raw results in `results/`). No other

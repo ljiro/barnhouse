@@ -4,9 +4,9 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-03 · 459 tests passing.
+Last updated: 2026-12-03 · 466 tests passing.
 
-## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python)
+## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
 | Capability | Status | Commands |
 |---|---|---|
@@ -19,7 +19,8 @@ Last updated: 2026-12-03 · 459 tests passing.
 | Coverage, parse errors, freshness (fresh/stale/dirty/never), changed and queued file counts | Implemented | `index status` |
 | Python: symbols, imports (relative and absolute), FastAPI/Flask routes, `requests`/`httpx` calls, call sites, docstring terms | Implemented (ADR 0014) | `index` |
 | Call sites for TS/JS and Python (resolved at query time) | Implemented (migration 0010) | `trace`, `impact` |
-| Go, Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
+| Go: symbols (functions, `Type.Method`, structs, interfaces, fields), imports resolved through `go.mod` module paths to package files, gin/echo/chi/`net/http` routes, `net/http` client calls, call sites (package, same-package and receiver-type resolution) | Implemented (ADR 0021) | `index` |
+| Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
 | Always-fresh index: targeted re-index of given files, refresh queue (no lost updates), hook-triggered refresh, size/mtime/untracked/HEAD check before queries, working-tree freshness | Implemented (ADR 0015, migration 0011) | `index refresh`, `watch`, `index status` |
 | Background file-watching daemon | Not implemented (`watch_files` warns; `watch` polls in the foreground) | — |
 
