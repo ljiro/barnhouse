@@ -4,6 +4,7 @@
 pub mod activity;
 pub mod agent;
 pub mod backends;
+pub mod changes;
 pub mod check;
 pub mod context;
 pub mod database;

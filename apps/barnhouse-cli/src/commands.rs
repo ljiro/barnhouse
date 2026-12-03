@@ -1069,6 +1069,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let layout = locate(cli)?;
             crate::check_commands::run(args, &layout, out)
         }
+        Command::Changes(args) => {
+            let layout = locate(cli)?;
+            crate::check_commands::changes(args, &layout, out)
+        }
         Command::Memory(cmd) => {
             let layout = locate(cli)?;
             crate::memory_commands::run(cmd, &layout, out)

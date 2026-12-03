@@ -556,6 +556,40 @@ fn check_reports_memories_on_changed_files() {
 }
 
 #[test]
+fn changes_between_indexes() {
+    let (_tmp, root) = workspace();
+    barnhouse(&root)
+        .args(["changes"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no previous index"));
+    fs::write(
+        root.join("auth-service/src/tokens.ts"),
+        "export function issueToken(user: string) { return user + '!'; }\n\
+         export function revoke(t: string) { return t; }\n",
+    )
+    .unwrap();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    barnhouse(&root)
+        .args(["changes", "--dependents"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 file(s), 2 symbol(s) changed"))
+        .stdout(predicate::str::contains("modified  src/tokens.ts"))
+        .stdout(predicate::str::contains("added     revoke (function)"));
+    let v = json(
+        barnhouse(&root).args(["changes", "--repo", "auth-service"]),
+        0,
+    );
+    assert_eq!(v["data"][0]["files"][0]["change"], "modified");
+    assert_eq!(v["data"][0]["symbols"][0]["qualified_name"], "issueToken");
+    barnhouse(&root)
+        .args(["changes", "--repo", "nope"])
+        .assert()
+        .code(2);
+}
+
+#[test]
 fn graph_text_dot_and_json() {
     let (_tmp, root) = workspace();
     barnhouse(&root)

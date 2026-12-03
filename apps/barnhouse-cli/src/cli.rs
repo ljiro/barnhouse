@@ -80,6 +80,9 @@ pub enum Command {
     /// Report what a change touches: approved memories citing changed files and their consumers
     /// in other repositories. Report-only unless --fail-on is given.
     Check(CheckArgs),
+    /// What changed between each repository's previous and current index: files and
+    /// symbols (compared by definition hash), and optionally what depends on them.
+    Changes(ChangesArgs),
     /// Add Barnhouse's MCP server (and Claude Code hooks) to an agent's configuration.
     /// Shows the exact change and writes only after you confirm; backups are kept.
     Setup(SetupArgs),
@@ -356,6 +359,17 @@ pub struct CheckArgs {
     /// Print Markdown (e.g. for $GITHUB_STEP_SUMMARY) instead of text; ignored with --json.
     #[arg(long)]
     pub markdown: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ChangesArgs {
+    /// Repository (repeatable; default: all registered).
+    #[arg(long = "repo", value_name = "REPO")]
+    pub repos: Vec<String>,
+    /// Also list code (in any repository) that imports a changed file or calls a
+    /// changed symbol.
+    #[arg(long)]
+    pub dependents: bool,
 }
 
 #[derive(Debug, Subcommand)]

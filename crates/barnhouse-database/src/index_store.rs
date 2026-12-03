@@ -318,14 +318,12 @@ fn parse_enum<T>(value: &str, parse: fn(&str) -> Option<T>, what: &str) -> Resul
 
 /// Rows of `(file id, path, hash, parser version, size, mtime, status)`;
 /// the first row per path wins.
-fn baseline_rows(
-    conn: &Connection,
-    sql: &str,
-    repository: &RepositoryId,
-) -> Result<Vec<BaselineFile>, StoreError> {
+/// Rows of (id, path, hash, parser version, size, mtime, status) for one
+/// key (a repository or snapshot id); the first row per path wins.
+fn baseline_rows(conn: &Connection, sql: &str, key: &str) -> Result<Vec<BaselineFile>, StoreError> {
     let mut stmt = conn.prepare_cached(sql).map_err(backend)?;
     let rows = stmt
-        .query_map([repository.as_str()], |r| {
+        .query_map([key], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -456,7 +454,7 @@ impl IndexStore for SqliteStore {
                AND (s.id = (SELECT current_snapshot_id FROM repositories WHERE id = ?1)
                     OR s.started_at > COALESCE((SELECT started_at FROM cur), ''))
              ORDER BY s.started_at DESC, s.rowid DESC",
-            repository,
+            repository.as_str(),
         )
     }
 
@@ -557,6 +555,18 @@ impl IndexStore for SqliteStore {
         )
     }
 
+    fn snapshot_versions(&self, snapshot: &Uid) -> Result<Vec<BaselineFile>, StoreError> {
+        baseline_rows(
+            &self.conn,
+            "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
+                    sf.mtime_ns, f.status
+             FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
+             WHERE sf.snapshot_id = ?1
+             ORDER BY f.path",
+            &snapshot.to_string(),
+        )
+    }
+
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
         baseline_rows(
             &self.conn,
@@ -567,7 +577,7 @@ impl IndexStore for SqliteStore {
              JOIN files f ON f.id = sf.file_id
              WHERE r.id = ?1
              ORDER BY f.path",
-            repository,
+            repository.as_str(),
         )
     }
 
