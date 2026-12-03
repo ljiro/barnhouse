@@ -407,6 +407,50 @@ impl<P: StoreProvider> LocalMemoryService<P> {
         )
     }
 
+    /// A proposal for a prepared draft: the next version of `versions`'
+    /// lineage (based on its approved version, if any), or version 1 of a
+    /// new lineage (`new_lineage`, else a fresh id).
+    fn proposal_record(
+        draft: MemoryDraft,
+        verification: MemoryVerification,
+        versions: &[MemoryRecord],
+        new_lineage: Option<Uid>,
+        author: &Actor,
+    ) -> MemoryRecord {
+        let now = Timestamp::now();
+        let id = Uid::new();
+        let approved = versions.iter().find(|v| v.status == MemoryStatus::Approved);
+        let (lineage_id, version) = match versions.first() {
+            Some(first) => (
+                first.lineage_id,
+                versions.iter().map(|v| v.version).max().unwrap_or(0) + 1,
+            ),
+            None => (new_lineage.unwrap_or(id), 1),
+        };
+        MemoryRecord {
+            id,
+            lineage_id,
+            version,
+            scope: draft.scope,
+            memory_type: draft.memory_type,
+            category: draft.category,
+            title: draft.title.trim().to_owned(),
+            content: draft.content.trim().to_owned(),
+            confidence: draft.confidence,
+            status: MemoryStatus::Proposed,
+            verification,
+            verified_at: (verification == MemoryVerification::Verified).then_some(now),
+            base_version_id: approved.map(|a| a.id),
+            supersedes_lineage_id: draft.supersedes,
+            superseded_by_id: None,
+            author: author.clone(),
+            decision: None,
+            sources: draft.sources,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
     fn insert(
         store: &P::Store,
         ws: &WorkspaceId,
@@ -850,6 +894,10 @@ pub fn build_scope(
 #[path = "memory_share.rs"]
 mod share;
 pub use share::*;
+
+#[path = "memory_capture.rs"]
+mod capture;
+pub use capture::*;
 
 #[cfg(test)]
 #[path = "memory_tests.rs"]

@@ -19,11 +19,11 @@ use std::path::{Path, PathBuf};
 
 use barnhouse_domain::memory::{
     Actor, ActorKind, MemoryCategory, MemoryDraft, MemoryQuery, MemoryRecord, MemoryScope,
-    MemorySource, MemoryStatus, MemoryType, MemoryVerification, SourceKind,
+    MemorySource, MemoryStatus, MemoryType, SourceKind,
 };
 use barnhouse_domain::ports::{MemoryStore, StoreProvider};
 use barnhouse_domain::{RepositoryId, WorkspaceId};
-use barnhouse_shared::{Timestamp, Uid};
+use barnhouse_shared::Uid;
 use barnhouse_workspace::{WorkspaceError, WorkspaceLayout};
 use serde::{Deserialize, Serialize};
 
@@ -506,7 +506,7 @@ enum FileState {
 
 impl<P: StoreProvider> LocalMemoryService<P> {
     /// Every memory with one of `statuses`, oldest first.
-    fn all_memories(
+    pub(super) fn all_memories(
         store: &P::Store,
         ws: &WorkspaceId,
         statuses: Vec<MemoryStatus>,
@@ -644,63 +644,26 @@ impl<P: StoreProvider> LocalMemoryService<P> {
         };
         warnings.extend(more);
 
-        let now = Timestamp::now();
-        let id = Uid::new();
-        let (lineage_id, version, base, outcome, detail) = match approved {
+        let (outcome, detail) = match approved {
             Some(a) => (
-                a.lineage_id,
-                versions.iter().map(|v| v.version).max().unwrap_or(0) + 1,
-                Some(a.id),
                 ImportOutcome::ProposedChange,
                 Some(format!(
                     "differs from approved version {}; approve the proposal to replace it",
                     a.version
                 )),
             ),
-            None if !versions.is_empty() => (
-                versions[0].lineage_id,
-                versions.iter().map(|v| v.version).max().unwrap_or(0) + 1,
-                None,
-                ImportOutcome::ProposedChange,
-                None,
-            ),
-            // A new memory keeps the file's id so later exports and imports
-            // across workspaces refer to the same lineage.
-            None => (
-                lineage.unwrap_or(id),
-                1,
-                None,
-                ImportOutcome::Proposed,
-                None,
-            ),
+            None if !versions.is_empty() => (ImportOutcome::ProposedChange, None),
+            None => (ImportOutcome::Proposed, None),
         };
         let author = Actor {
             kind: ActorKind::Barnhouse,
             id: "import".into(),
             session: None,
         };
-        let record = MemoryRecord {
-            id,
-            lineage_id,
-            version,
-            scope: draft.scope,
-            memory_type: draft.memory_type,
-            category: draft.category,
-            title: draft.title.trim().to_owned(),
-            content: draft.content.trim().to_owned(),
-            confidence: draft.confidence,
-            status: MemoryStatus::Proposed,
-            verification,
-            verified_at: (verification == MemoryVerification::Verified).then_some(now),
-            base_version_id: base,
-            supersedes_lineage_id: draft.supersedes,
-            superseded_by_id: None,
-            author: author.clone(),
-            decision: None,
-            sources: draft.sources,
-            created_at: now,
-            updated_at: now,
-        };
+        // A new memory keeps the file's id so later exports and imports
+        // across workspaces refer to the same lineage.
+        let record = Self::proposal_record(draft, verification, &versions, lineage, &author);
+        let id = record.id;
         if !dry_run {
             Self::insert(store, ws, &record, &author)?;
         }

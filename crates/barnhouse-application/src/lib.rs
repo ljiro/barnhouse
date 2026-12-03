@@ -39,9 +39,11 @@ pub use knowledge::{
     NodeTarget, SearchRequest, SearchTarget, TraceReport, parse_target,
 };
 pub use memory::{
-    ExportOptions, ExportReport, ImportItem, ImportOptions, ImportOutcome, ImportReport,
-    LocalMemoryService, MemoryChanges, MemoryDetail, MemoryList, MemoryOutcome, MemoryService,
-    MemoryShareService, StaleMemory, VerificationReport, build_scope, parse_source,
+    CaptureItem, CaptureOutcome, CaptureReport, DocCaptureOptions, ExportOptions, ExportReport,
+    ImportItem, ImportOptions, ImportOutcome, ImportReport, LocalMemoryService,
+    MemoryCaptureService, MemoryChanges, MemoryDetail, MemoryList, MemoryOutcome, MemoryService,
+    MemoryShareService, ReviewCaptureOptions, StaleMemory, VerificationReport, build_scope,
+    parse_source,
 };
 pub use repository::{
     LocalRepositoryService, RegisterRepository, RegisteredRepository, RepositoryService,
