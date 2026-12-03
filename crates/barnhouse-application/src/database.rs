@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use barnhouse_config as config;
-use barnhouse_domain::ports::{DatabaseMaintenance, StoreProvider};
+use barnhouse_domain::ports::{DatabaseMaintenance, MaintenanceReport, SizeReport, StoreProvider};
 use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
@@ -32,6 +32,11 @@ pub trait DatabaseService {
     /// Replace the workspace database with a validated backup of the same
     /// workspace. The current database is backed up first.
     fn restore(&self, layout: &WorkspaceLayout, source: &Path) -> AppResult<RestoreReport>;
+    /// Remove index data nothing refers to and compact the database. Waits
+    /// for nothing: fails if a repository is being indexed.
+    fn maintain(&self, layout: &WorkspaceLayout, dry_run: bool) -> AppResult<MaintenanceReport>;
+    /// Database size and what maintenance would reclaim (read-only).
+    fn size(&self, layout: &WorkspaceLayout) -> AppResult<SizeReport>;
 }
 
 #[derive(Debug, Clone)]
@@ -94,6 +99,34 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
             destination,
             size_bytes,
         })
+    }
+
+    fn maintain(&self, layout: &WorkspaceLayout, dry_run: bool) -> AppResult<MaintenanceReport> {
+        let cfg = config::load(&layout.config_path())?;
+        // No index run may add file versions while unreferenced ones go.
+        let _index_locks = cfg
+            .repositories
+            .iter()
+            .map(|r| layout.lock_index(&r.id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let report = self
+            .stores
+            .maintain(&layout.database_path(&cfg), dry_run)
+            .map_err(|e| AppError::store("maintenance failed", e))?;
+        tracing::info!(
+            dry_run,
+            files = report.unreferenced_file_versions,
+            snapshots = report.snapshots,
+            "database maintenance"
+        );
+        Ok(report)
+    }
+
+    fn size(&self, layout: &WorkspaceLayout) -> AppResult<SizeReport> {
+        let cfg = config::load(&layout.config_path())?;
+        self.stores
+            .size_report(&layout.database_path(&cfg))
+            .map_err(|e| AppError::store("cannot measure the database", e))
     }
 
     fn restore(&self, layout: &WorkspaceLayout, source: &Path) -> AppResult<RestoreReport> {

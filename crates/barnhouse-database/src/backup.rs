@@ -84,6 +84,21 @@ fn open_read_only(path: &Path) -> Result<Connection, StoreError> {
 }
 
 impl DatabaseMaintenance for SqliteStoreProvider {
+    fn maintain(
+        &self,
+        database: &Path,
+        dry_run: bool,
+    ) -> Result<barnhouse_domain::ports::MaintenanceReport, StoreError> {
+        crate::maintenance::maintain(database, dry_run)
+    }
+
+    fn size_report(
+        &self,
+        database: &Path,
+    ) -> Result<barnhouse_domain::ports::SizeReport, StoreError> {
+        crate::maintenance::size_report(database)
+    }
+
     fn backup(&self, database: &Path, destination: &Path) -> Result<u64, StoreError> {
         let conn = open_read_only(database)?;
         vacuum_into(&conn, destination)

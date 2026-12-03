@@ -492,3 +492,86 @@ fn previous_snapshot_keeps_the_prior_file_version() {
     let old = store.snapshot_file(&prev.id, "a.ts").unwrap().unwrap();
     assert_eq!(old.extraction, extraction("a1"));
 }
+
+#[test]
+fn maintenance_releases_removed_repositories_only() {
+    let (dir, store, repo) = setup();
+    let db = dir.path().join("b.db");
+    // Two complete runs: current and previous.
+    for (commit, hash) in [("c1", "a1"), ("c2", "a2")] {
+        let s = snapshot(&repo, commit);
+        store.begin_snapshot(&s).unwrap();
+        store
+            .write_entries(&s, &[file("a.ts", hash, Some(extraction(hash)))])
+            .unwrap();
+        store.complete_snapshot(&s, &counters(1)).unwrap();
+    }
+    // A cancelled run on top: the resume baseline.
+    let cancelled = snapshot(&repo, "c3");
+    store.begin_snapshot(&cancelled).unwrap();
+    store
+        .write_entries(&cancelled, &[file("a.ts", "a3", Some(extraction("a3")))])
+        .unwrap();
+    store
+        .abandon_snapshot(&cancelled, SnapshotStatus::Cancelled, None, &counters(1))
+        .unwrap();
+
+    // Nothing to do while the repository is registered.
+    let files_before = count(&store, "files");
+    let size = crate::maintenance::size_report(&db).unwrap();
+    assert_eq!(
+        (size.unreferenced_file_versions, size.released_snapshots),
+        (0, 0)
+    );
+    let r = crate::maintenance::maintain(&db, false).unwrap();
+    assert_eq!((r.unreferenced_file_versions, r.snapshots), (0, 0), "{r:?}");
+    assert_eq!(count(&store, "files"), files_before);
+    assert!(store.previous_snapshot(&repo).unwrap().is_some());
+    assert!(
+        store
+            .baseline(&repo)
+            .unwrap()
+            .iter()
+            .any(|f| f.content_hash == "a3")
+    );
+
+    // Removed: its index is released (dry run first).
+    store
+        .conn
+        .execute(
+            "UPDATE repositories SET status = 'unregistered' WHERE id = ?1",
+            [repo.as_str()],
+        )
+        .unwrap();
+    let size = crate::maintenance::size_report(&db).unwrap();
+    assert_eq!(size.released_snapshots, 3);
+    let dry = crate::maintenance::maintain(&db, true).unwrap();
+    assert_eq!(dry.unreferenced_file_versions, 3);
+    assert_eq!(
+        count(&store, "files"),
+        files_before,
+        "dry run changes nothing"
+    );
+
+    let done = crate::maintenance::maintain(&db, false).unwrap();
+    assert_eq!(done.unreferenced_file_versions, 3);
+    assert!(done.symbols > 0 && done.snapshots == 3, "{done:?}");
+    assert_eq!(count(&store, "files"), 0);
+    assert_eq!(count(&store, "symbols"), 0);
+    assert!(store.current_snapshot(&repo).unwrap().is_none());
+    let fk: i64 = store
+        .conn
+        .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(fk, 0);
+    let fts: i64 = store
+        .conn
+        .query_row("SELECT COUNT(*) FROM symbols_fts", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(fts, 0, "search index follows deletions");
+    let after = crate::maintenance::size_report(&db).unwrap();
+    assert_eq!(after.free_bytes, 0, "compacted");
+    assert!(done.bytes_after <= done.bytes_before);
+}

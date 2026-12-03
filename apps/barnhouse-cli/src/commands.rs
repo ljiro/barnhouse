@@ -756,6 +756,27 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             }
         },
 
+        Command::Db(DbCommand::Maintain { dry_run }) => {
+            let layout = locate(cli)?;
+            let r = LocalDatabaseService::new(SqliteStoreProvider).maintain(&layout, *dry_run)?;
+            out.success(&r, || {
+                let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
+                let verb = if r.dry_run { "Would remove" } else { "Removed" };
+                let mut s = format!(
+                    "{verb} {} unreferenced file versions ({} symbols), {} snapshots; released the index of {} snapshots of removed repositories.\n",
+                    r.unreferenced_file_versions, r.symbols, r.snapshots, r.released_snapshots
+                );
+                if !r.dry_run {
+                    s.push_str(&format!(
+                        "Database: {} → {}\n",
+                        mb(r.bytes_before),
+                        mb(r.bytes_after)
+                    ));
+                }
+                s
+            });
+            Ok(Exit::Success)
+        }
         Command::Db(DbCommand::Backup { destination }) => {
             let layout = locate(cli)?;
             let report =
@@ -1088,6 +1109,33 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let mut report = doctor(&service(), &repositories(), &layout);
             if let Some(check) = crate::setup_commands::integration_check(&layout) {
                 report.add(check);
+            }
+            if let Ok(size) = LocalDatabaseService::new(SqliteStoreProvider).size(&layout) {
+                let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
+                // Worth maintaining when a quarter of the file is reclaimable.
+                let heavy = size.free_bytes * 4 > size.bytes
+                    || size.unreferenced_file_versions > 1_000
+                    || size.released_snapshots > 0;
+                report.add(barnhouse_application::workspace::Check::new(
+                    "database.size",
+                    if heavy {
+                        barnhouse_application::workspace::CheckStatus::Warn
+                    } else {
+                        barnhouse_application::workspace::CheckStatus::Pass
+                    },
+                    format!(
+                        "{} ({} free, {} unreferenced file versions, {} snapshots of removed repositories){}",
+                        mb(size.bytes),
+                        mb(size.free_bytes),
+                        size.unreferenced_file_versions,
+                        size.released_snapshots,
+                        if heavy {
+                            "; run `barnhouse db maintain`"
+                        } else {
+                            ""
+                        }
+                    ),
+                ));
             }
             out.success(&report, || {
                 let mut s = String::new();

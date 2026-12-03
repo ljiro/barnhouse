@@ -588,6 +588,13 @@ pub enum IndexCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum DbCommand {
+    /// Remove index data nothing refers to (old file versions, abandoned snapshots) and
+    /// compact the database. Memories, tasks, packets and activity are kept.
+    Maintain {
+        /// Report what would be removed without changing anything.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Write a consistent copy of the workspace database (never overwrites).
     Backup {
         /// Destination file (must not exist).

@@ -249,6 +249,41 @@ pub trait DatabaseMaintenance {
     /// The current database is backed up first. Pending migrations are
     /// applied afterwards (with their own pre-migration backup).
     fn restore(&self, source: &Path, database: &Path) -> Result<RestoreOutcome, StoreError>;
+
+    /// Delete index data nothing uses any more and compact the file. With
+    /// `dry_run`, count what would be removed and change nothing. The
+    /// caller must hold every repository's index lock.
+    fn maintain(&self, database: &Path, dry_run: bool) -> Result<MaintenanceReport, StoreError>;
+
+    /// Size of the database and how much of it is reclaimable (read-only).
+    fn size_report(&self, database: &Path) -> Result<SizeReport, StoreError>;
+}
+
+/// What database maintenance removed (or would remove).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct MaintenanceReport {
+    pub dry_run: bool,
+    /// Snapshots of unregistered repositories whose index was released.
+    pub released_snapshots: u64,
+    /// File versions no snapshot refers to (with their symbols, imports,
+    /// calls and search terms).
+    pub unreferenced_file_versions: u64,
+    pub symbols: u64,
+    /// Snapshots left with nothing referring to them.
+    pub snapshots: u64,
+    pub bytes_before: u64,
+    pub bytes_after: u64,
+}
+
+/// Database size, for `doctor`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct SizeReport {
+    pub bytes: u64,
+    /// Free pages inside the file (reclaimed by compaction).
+    pub free_bytes: u64,
+    pub unreferenced_file_versions: u64,
+    /// Snapshots of unregistered repositories maintenance would release.
+    pub released_snapshots: u64,
 }
 
 /// Lexical search over current snapshots (backs the native knowledge backend).

@@ -209,3 +209,35 @@ fn restore_refuses_while_indexing() {
     );
     assert_eq!(v["error"]["kind"], "busy");
 }
+
+#[test]
+fn maintain_releases_removed_repositories_and_doctor_reports_size() {
+    let (_tmp, root) = workspace("maint");
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    let doctor = barnhouse(&root).args(["doctor"]).assert().success();
+    let text = String::from_utf8_lossy(&doctor.get_output().stdout).into_owned();
+    assert!(text.contains("database.size"), "{text}");
+    assert!(!text.contains("db maintain"), "{text}");
+
+    barnhouse(&root)
+        .args(["repo", "remove", "a", "-q"])
+        .assert()
+        .success();
+    let doctor = barnhouse(&root).args(["doctor"]).assert().success();
+    let text = String::from_utf8_lossy(&doctor.get_output().stdout).into_owned();
+    assert!(text.contains("run `barnhouse db maintain`"), "{text}");
+
+    let dry = json(barnhouse(&root).args(["db", "maintain", "--dry-run"]), 0);
+    assert_eq!(dry["data"]["dry_run"], true);
+    assert_eq!(dry["data"]["released_snapshots"], 1);
+    let files = dry["data"]["unreferenced_file_versions"].as_u64().unwrap();
+    assert!(files >= 1);
+    let done = json(barnhouse(&root).args(["db", "maintain"]), 0);
+    assert_eq!(
+        done["data"]["unreferenced_file_versions"].as_u64(),
+        Some(files)
+    );
+    let again = json(barnhouse(&root).args(["db", "maintain"]), 0);
+    assert_eq!(again["data"]["unreferenced_file_versions"], 0);
+    barnhouse(&root).args(["doctor"]).assert().success();
+}

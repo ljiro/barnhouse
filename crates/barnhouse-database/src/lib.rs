@@ -14,6 +14,7 @@ mod agent_store;
 mod backup;
 mod context_store;
 mod index_store;
+mod maintenance;
 mod memory_store;
 mod migrations;
 mod search_store;
