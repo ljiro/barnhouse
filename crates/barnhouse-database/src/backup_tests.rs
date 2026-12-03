@@ -449,6 +449,16 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 .unwrap();
             assert_eq!(n, 1, "{}", fixture.display());
         }
+        // The client process of a session (schema v13+).
+        if from >= 13 {
+            let n: i64 = store
+                .conn
+                .query_row("SELECT COUNT(*) FROM agent_session_processes", [], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            assert!(n >= 1, "{}", fixture.display());
+        }
         // Queued refreshes (schema v11+).
         if from >= 11 {
             let queued = store.queued_refresh(&backend, 10).unwrap();

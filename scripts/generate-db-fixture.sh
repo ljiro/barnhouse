@@ -58,6 +58,11 @@ if "$bin" context file --help >/dev/null 2>&1; then
   printf '{"session_id":"fixture-session","cwd":"%s","hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"}}' \
     "$work/ws/shared" "$work/ws/shared/src/index.ts" | "$bin" hooks claude-code run >/dev/null
 fi
+# The client process of a hook-reported session (schema v13+).
+if grep -q session_processes "$repo_root/crates/barnhouse-database/src/migrations.rs"; then
+  printf '{"session_id":"fixture-session","cwd":"%s","hook_event_name":"SessionStart","source":"resume"}' \
+    "$work/ws/backend" | "$bin" hooks claude-code run >/dev/null
+fi
 # A path left in the refresh queue (schema v11+): a zero budget queues only.
 if "$bin" index refresh --help >/dev/null 2>&1; then
   (cd "$work/ws" && "$bin" index refresh -q backend:README.md --budget-ms 0)
