@@ -1,10 +1,12 @@
 //! `barnhouse ui`: a full-screen dashboard of the workspace.
 //!
-//! Keys: `1`-`7` or Tab switch views · `↑`/`↓` (`k`/`j`) select ·
+//! Keys: `1`-`8` or Tab switch views · `↑`/`↓` (`k`/`j`) select ·
 //! `PgUp`/`PgDn` scroll details · `r` refresh · `q` quit. Explore: `/`
 //! search, `Enter` trace outgoing, `i` incoming. Memory: `t` proposed ↔
 //! approved, `a` approve, `x` reject. Context: recent packets, `/` compile
-//! one. Activity: live timeline of agent work, `p` pause.
+//! one. Activity: live timeline of agent work, `p` pause. Graph: `g` on an
+//! Explore result opens its neighbourhood; `Enter` re-centres on the
+//! selected neighbour, `Backspace` goes back.
 
 use std::io;
 use std::time::Duration;
@@ -28,9 +30,11 @@ use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph, Tabs, Wrap};
 use crate::data::{ACTIVITY_SHOWN, SearchRequest, SearchTarget, Services, Snapshot, local_user};
 use crate::views::{self, Lines};
 
-pub const TABS: [&str; 7] = [
-    "Overview", "Map", "Explore", "Memory", "Tasks", "Context", "Activity",
+pub const TABS: [&str; 8] = [
+    "Overview", "Map", "Explore", "Memory", "Tasks", "Context", "Activity", "Graph",
 ];
+/// The Graph view's tab index.
+const GRAPH: usize = 7;
 /// How often the dashboard looks for new activity.
 pub const TICK: Duration = Duration::from_millis(1000);
 
@@ -60,13 +64,16 @@ pub struct App<'a, P, G> {
     pub mode: Mode,
     pub quit: bool,
     pub message: Option<(String, bool)>,
-    lists: [ListState; 7],
+    lists: [ListState; 8],
     scroll: u16,
     search: Option<EvidencePage>,
     detail: Lines,
     show_approved: bool,
     /// Live activity updates are paused.
     pub paused: bool,
+    /// The Graph view's neighbourhood, and the centres visited before it.
+    pub graph: Option<barnhouse_application::graph::Graph>,
+    graph_history: Vec<String>,
 }
 
 impl<P, G> std::fmt::Debug for App<'_, P, G> {
@@ -97,6 +104,8 @@ where
             detail: Vec::new(),
             show_approved: false,
             paused: false,
+            graph: None,
+            graph_history: Vec::new(),
         };
         for l in &mut app.lists {
             l.select(Some(0));
@@ -122,7 +131,61 @@ where
             4 => self.snapshot.tasks.as_ref().map_or(0, |t| t.items.len()),
             5 => self.snapshot.packets.as_ref().map_or(0, Vec::len),
             6 => self.snapshot.activity.as_ref().map_or(0, Vec::len),
+            GRAPH => self.graph_neighbours().len(),
             _ => 0,
+        }
+    }
+
+    /// Direct neighbours of the graph's centre: (is incoming, edge).
+    fn graph_neighbours(&self) -> Vec<(bool, &barnhouse_application::graph::GraphEdge)> {
+        let Some(g) = &self.graph else {
+            return vec![];
+        };
+        let Some(c) = g.center.as_deref() else {
+            return vec![];
+        };
+        g.edges
+            .iter()
+            .filter(|e| e.depth == 1 && e.to == c)
+            .map(|e| (true, e))
+            .chain(
+                g.edges
+                    .iter()
+                    .filter(|e| e.depth == 1 && e.from == c)
+                    .map(|e| (false, e)),
+            )
+            .collect()
+    }
+
+    /// Centre the Graph view on `target` (remembering the current centre).
+    pub fn open_graph(&mut self, target: &str) {
+        let s = self.services;
+        match barnhouse_application::graph::neighbourhood(
+            &s.knowledge,
+            &s.layout,
+            target,
+            2,
+            &CancelToken::new(),
+        ) {
+            Ok(g) => {
+                if let Some(c) = self.graph.as_ref().and_then(|g| g.center.clone()) {
+                    self.graph_history.push(c);
+                }
+                self.graph = Some(g);
+                self.tab = GRAPH;
+                self.lists[GRAPH].select(Some(0));
+                self.update_detail();
+            }
+            Err(e) => self.message = Some((e.to_string(), true)),
+        }
+    }
+
+    fn graph_back(&mut self) {
+        if let Some(prev) = self.graph_history.pop() {
+            self.graph = None;
+            self.open_graph(&prev);
+            // Going back does not add to the history.
+            self.graph_history.pop();
         }
     }
 
@@ -200,6 +263,22 @@ where
                 }
                 None => views::activity(&[]),
             },
+            GRAPH => match &self.graph {
+                Some(g) => views::graph(g),
+                None => match &self.snapshot.map {
+                    Ok(m) => {
+                        let mut out = vec![Line::from(views::dim(
+                            "Explore: search (/), select a result and press g to see its neighbourhood.",
+                        ))];
+                        out.push(Line::default());
+                        out.extend(views::graph(
+                            &barnhouse_application::graph::repository_graph(m),
+                        ));
+                        out
+                    }
+                    Err(e) => views::error(e),
+                },
+            },
             _ => Vec::new(),
         };
     }
@@ -266,25 +345,28 @@ where
         }
         let i = self.selected() as isize + delta;
         self.lists[self.tab].select(Some(i.clamp(0, len as isize - 1) as usize));
-        if self.tab != 2 {
+        if !matches!(self.tab, 2 | GRAPH) {
             self.update_detail();
         }
     }
 
-    fn trace_selected(&mut self, direction: Direction) {
-        let Some(item) = self
+    /// The selected Explore result as a target string.
+    fn selected_target(&self) -> Option<String> {
+        let item = self
             .search
             .as_ref()
-            .and_then(|p| p.items.get(self.selected()))
-        else {
-            return;
-        };
-        let target = item.native_ref.clone().or_else(|| {
+            .and_then(|p| p.items.get(self.selected()))?;
+        item.native_ref.clone().or_else(|| {
             item.path
                 .as_ref()
                 .map(|p| format!("{}:{p}", item.repository_id))
-        });
-        let Some(target) = target else { return };
+        })
+    }
+
+    fn trace_selected(&mut self, direction: Direction) {
+        let Some(target) = self.selected_target() else {
+            return;
+        };
         let s = self.services;
         self.scroll = 0;
         self.detail =
@@ -410,7 +492,7 @@ where
         self.message = None;
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
-            KeyCode::Char(c @ '1'..='7') => self.set_tab(c as usize - '1' as usize),
+            KeyCode::Char(c @ '1'..='8') => self.set_tab(c as usize - '1' as usize),
             KeyCode::Tab | KeyCode::Right => self.set_tab(self.tab + 1),
             KeyCode::BackTab | KeyCode::Left => self.set_tab(self.tab + TABS.len() - 1),
             KeyCode::Down | KeyCode::Char('j') => self.move_selection(1),
@@ -430,6 +512,21 @@ where
             }
             KeyCode::Enter if self.tab == 2 => self.trace_selected(Direction::Outgoing),
             KeyCode::Char('i') if self.tab == 2 => self.trace_selected(Direction::Incoming),
+            KeyCode::Char('g') if self.tab == 2 => {
+                if let Some(t) = self.selected_target() {
+                    self.open_graph(&t);
+                }
+            }
+            KeyCode::Enter if self.tab == GRAPH => {
+                let next = self
+                    .graph_neighbours()
+                    .get(self.selected())
+                    .map(|(inc, e)| if *inc { e.from.clone() } else { e.to.clone() });
+                if let Some(t) = next {
+                    self.open_graph(&t);
+                }
+            }
+            KeyCode::Backspace if self.tab == GRAPH => self.graph_back(),
             KeyCode::Char('p') if self.tab == 6 => {
                 self.paused = !self.paused;
                 self.message = Some((
@@ -571,6 +668,28 @@ where
                     items,
                     "What it contains and why",
                 );
+            }
+            GRAPH => {
+                let items: Vec<ListItem<'_>> = self
+                    .graph_neighbours()
+                    .iter()
+                    .map(|(inc, e)| {
+                        let (arrow, other) = if *inc {
+                            ("←", &e.from)
+                        } else {
+                            ("→", &e.to)
+                        };
+                        ListItem::new(Line::from(vec![
+                            Span::raw(format!("{arrow} {other} ")),
+                            views::dim(format!("{} [{}]", e.relationship, e.evidence)),
+                        ]))
+                    })
+                    .collect();
+                let title = match self.graph.as_ref().and_then(|g| g.center.as_deref()) {
+                    Some(c) => format!("Neighbours of {c} · Enter re-centre · Backspace back"),
+                    None => "Neighbours (Explore: g on a result)".to_owned(),
+                };
+                self.split(frame, main, &title, items, "Neighbourhood (2 steps)");
             }
             _ => {
                 let items: Vec<ListItem<'_>> = match &self.snapshot.activity {

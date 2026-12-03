@@ -554,3 +554,33 @@ fn check_reports_memories_on_changed_files() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn graph_text_dot_and_json() {
+    let (_tmp, root) = workspace();
+    barnhouse(&root)
+        .args(["graph"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 repositories, 0 links"))
+        .stdout(predicate::str::contains("auth-service (no links)"));
+    barnhouse(&root)
+        .args(["graph", "auth-service:src/tokens.ts#issueToken"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Used by (0):"));
+    barnhouse(&root)
+        .args(["graph", "auth-service:src/tokens.ts", "--dot"])
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with("digraph barnhouse {"));
+    let v = json(
+        barnhouse(&root).args(["graph", "auth-service:src/tokens.ts"]),
+        0,
+    );
+    assert_eq!(v["data"]["center"], "auth-service:src/tokens.ts");
+    barnhouse(&root)
+        .args(["graph", "auth-service:src/tokens.ts", "--depth", "9"])
+        .assert()
+        .code(2);
+}

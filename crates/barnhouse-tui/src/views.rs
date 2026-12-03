@@ -760,3 +760,19 @@ pub fn packet_explanation(e: &barnhouse_application::PacketExplanation) -> Lines
     }
     out
 }
+
+/// A neighbourhood (two trees) or the repository graph.
+pub fn graph(g: &barnhouse_application::graph::Graph) -> Lines {
+    let text = barnhouse_application::graph::render_text(g);
+    let mut lines = Vec::new();
+    for (i, l) in text.lines().enumerate() {
+        let heading =
+            (i == 0 && g.center.is_some()) || l.starts_with("Used by") || l.starts_with("Uses");
+        if heading {
+            lines.push(title(l.to_owned()));
+        } else {
+            lines.push(Line::from(l.to_owned()));
+        }
+    }
+    lines
+}

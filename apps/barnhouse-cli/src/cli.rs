@@ -74,6 +74,9 @@ pub enum Command {
     Trace(TraceArgs),
     /// Find what depends on files or symbols (reverse dependencies).
     Impact(ImpactArgs),
+    /// Show a file's or symbol's neighbourhood (what it uses and what uses it), or the
+    /// repository graph without a target. Text, JSON or Graphviz DOT.
+    Graph(GraphArgs),
     /// Report what a change touches: approved memories citing changed files and their consumers
     /// in other repositories. Report-only unless --fail-on is given.
     Check(CheckArgs),
@@ -524,6 +527,18 @@ pub struct ImpactArgs {
     pub depth: u8,
     #[arg(long, default_value_t = 50)]
     pub limit: u32,
+}
+
+#[derive(Debug, Args)]
+pub struct GraphArgs {
+    /// File or symbol (`repo:path`, `repo:path#Symbol`, `repo#Symbol`); omit for repositories.
+    pub target: Option<String>,
+    /// Steps in each direction (1-3).
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=3))]
+    pub depth: u8,
+    /// Print Graphviz DOT (e.g. `| dot -Tsvg > graph.svg`).
+    #[arg(long)]
+    pub dot: bool,
 }
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]

@@ -849,6 +849,25 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
 
+        Command::Graph(args) => {
+            let layout = locate(cli)?;
+            let g = match &args.target {
+                Some(t) => barnhouse_application::graph::neighbourhood(
+                    &knowledge(),
+                    &layout,
+                    t,
+                    args.depth,
+                    &CancelToken::new(),
+                )?,
+                None => barnhouse_application::graph::repository_graph(&knowledge().map(&layout)?),
+            };
+            if args.dot && !out.is_json() {
+                out.raw(&barnhouse_application::graph::to_dot(&g));
+            } else {
+                out.success(&g, || barnhouse_application::graph::render_text(&g));
+            }
+            Ok(Exit::Success)
+        }
         Command::Impact(args) => {
             let layout = locate(cli)?;
             let report = knowledge().impact(

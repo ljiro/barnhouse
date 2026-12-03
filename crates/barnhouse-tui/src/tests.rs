@@ -425,3 +425,39 @@ fn shell_shows_activity_and_packets() {
         "{shown}"
     );
 }
+
+#[test]
+fn graph_view_navigates_neighbourhoods() {
+    let f = fixture();
+    let mut app = App::new(&f.services);
+    // Without a centre: how to start, and the repository graph.
+    app.handle_key(key(KeyCode::Char('8')));
+    let s = screen(&mut app);
+    assert!(s.contains("8 Graph") && s.contains("press g"), "{s}");
+    assert!(s.contains("api → shared"), "{s}");
+
+    app.open_graph("api:src/routes.ts");
+    let s = screen(&mut app);
+    assert!(s.contains("Neighbours of api:src/routes.ts"), "{s}");
+    assert!(s.contains("→ package:@acme/shared"), "{s}");
+
+    // From Explore, `g` centres the graph on the selected result.
+    app.handle_key(key(KeyCode::Char('3')));
+    app.handle_key(key(KeyCode::Char('/')));
+    typ(&mut app, "loadUser");
+    app.handle_key(key(KeyCode::Enter));
+    app.handle_key(key(KeyCode::Char('g')));
+    assert_eq!(app.tab, 7);
+    let s = screen(&mut app);
+    assert!(
+        s.contains("Neighbours of web:src/client.ts#loadUser"),
+        "{s}"
+    );
+
+    // Back to the previous centre.
+    app.handle_key(key(KeyCode::Backspace));
+    let s = screen(&mut app);
+    assert!(s.contains("Neighbours of api:src/routes.ts"), "{s}");
+    app.handle_key(key(KeyCode::Backspace));
+    assert!(screen(&mut app).contains("Neighbours of api:src/routes.ts"));
+}
