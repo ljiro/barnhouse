@@ -133,6 +133,14 @@ To watch what agents ask for, read, edit and are given while they work, open
 `barnhouse ui` and press `7`, or run `barnhouse activity --follow` in a
 second terminal.
 
+## Check a change
+
+```sh
+barnhouse check --base main   # memories citing what you changed, and who uses it
+```
+
+See [ci.md](ci.md) for `--fail-on` and a GitHub Actions example.
+
 ## Housekeeping
 
 ```sh

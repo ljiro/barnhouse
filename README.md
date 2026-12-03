@@ -60,6 +60,7 @@ barnhouse memory propose --type architecture_decision --title "Auth owns tokens"
   --content "Only auth-service issues tokens." --source auth-service:src/tokens.ts --approve
 barnhouse memory search tokens
 barnhouse memory export        # share approved memories as Markdown
+barnhouse check --base main    # memories and consumers affected by your change
 barnhouse context compile "Add pagination to the users API" --budget 4000
 barnhouse backends
 barnhouse map                  # how repositories depend on each other

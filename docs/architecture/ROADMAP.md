@@ -242,7 +242,13 @@ Goal: fewer memories lost because nobody wrote them down.
 Decision: which sources are acceptable (PR comments involve other people's
 words; docs import is local).
 
-### Phase 17 — Guardrails and CI
+### Phase 17 — Guardrails and CI (done)
+
+Design: [ADR 0019](../decisions/0019-check.md); guide:
+[ci.md](../guides/ci.md). `check` also reads exported memory files
+(`--memories`), so CI needs no database. On this repository with its ADRs
+approved, 48 changed files gave 2 findings. The GitHub Actions example has
+not been run on GitHub.
 
 Goal: catch changes that contradict what the team decided.
 

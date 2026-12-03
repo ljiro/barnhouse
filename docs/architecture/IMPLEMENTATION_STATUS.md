@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-03 · 448 tests passing.
+Last updated: 2026-12-03 · 453 tests passing.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python)
 
@@ -50,6 +50,7 @@ Last updated: 2026-12-03 · 448 tests passing.
 | Agent identity for proposals and feedback | Implemented for MCP callers (always agents; cannot approve); the CLI acts as the local human |
 | Shareable memory: deterministic Markdown export (default `.barnhouse-context/memories`, or `--dir`), drift check, import as proposals with unchanged/pending/outdated/duplicate detection and credential screening | Implemented (ADR 0017; `memory export`, `memory import`) |
 | Knowledge capture as proposals: guidance-file sections and ADR decisions (read-only), pull-request review comments through `gh` (no reviewer identities), opt-in session-end nudge (`Stop` hook) | Implemented (ADR 0018; `memory capture docs`, `memory capture reviews`) |
+| Change check: approved memories (workspace or exported files) citing files changed since a base, cited-file drift, consumers in other repositories; severity by memory type; `--fail-on`, JSON and Markdown for CI | Implemented (ADR 0019; `check`) |
 | Contracts as records | Not started |
 
 ## D. Context Intelligence — implemented

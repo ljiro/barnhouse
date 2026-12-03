@@ -38,6 +38,7 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search; approved memories by default |
 | `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
 | `barnhouse memory export [--dir DIR] [--check] [--prune]` | Write approved memories as Markdown files (default `.barnhouse-context/memories`); never overwrites files with changes not imported; `--check` exits 14 when out of date |
+| `barnhouse check [--base REV] [--repo REPO]... [--memories DIR]... [--no-consumers] [--fail-on SEVERITY] [--markdown]` | Report approved memories citing changed files and their consumers in other repositories; exits 15 with `--fail-on` when a finding is at least that severe ([CI guide](../guides/ci.md)) |
 | `barnhouse memory capture docs [--repo REPO]... [--dry-run]` | Propose memories from `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` sections and ADR decisions (read-only; re-runs recognise what was captured) |
 | `barnhouse memory capture reviews --repo REPO [--limit N] [--dry-run]` | Propose memories from recent pull-request review comments, read with your `gh` login (the only command that uses the network); reviewer identities are not stored |
 | `barnhouse memory import [--dir DIR] [--dry-run]` | Read memory files as proposals (never approved); recognises unchanged, pending, outdated and duplicate memories; exits 2 if a file is invalid |
@@ -197,4 +198,5 @@ after Ctrl-C. A skipped repository (missing, not Git) does not fail the run.
 | 12 | Indexing finished but at least one repository failed |
 | 13 | A knowledge backend failed or is unavailable |
 | 14 | `memory export --check`: the directory differs from the approved memories |
+| 15 | `check --fail-on`: a finding at or above the given severity |
 | 130 | Cancelled with Ctrl-C |
