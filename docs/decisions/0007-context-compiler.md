@@ -33,6 +33,8 @@ model calls, and must not present a ranking formula as established science.
    (either contains the other) keep the higher-ranked one.
 7. Tokens: `ceil(chars / 4) + 8` per item, over the rendered header, reasons
    and snippet (≤ 60 lines, read live through the backend's snippet capability).
+   Superseded by [ADR 0024](0024-token-accounting.md): `ceil(chars / 3.5)` of
+   each rendered item and of the whole rendered packet.
 8. Budget: mandatory items first (always included, with a warning if they
    exceed the budget), then by score; everything else is an exclusion with a
    reason.

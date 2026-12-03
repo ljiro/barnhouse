@@ -23,7 +23,7 @@ tests before claims.
 | 19 | More languages and external backends | Code map | L | 12 | Which languages first |
 | 20 | Views and attribution | Polish | M | 12, 14 | Local web viewer or terminal only |
 | 21 | Hardening | Platform | S–M | — | — (**done**: ADR 0023; concurrency tests) |
-| 22 | Honest token accounting | Tokens | S–M | — | — |
+| 22 | Honest token accounting | Tokens | S–M | — | — (**done**: ADR 0024, [report](../performance/token-efficiency-2026-12-03.md#phase-22-results)) |
 | 23 | Denser context | Tokens | M | 22 | Skeleton share of the budget |
 | 24 | Lean MCP results | Tokens | M | 22 | Text content no longer JSON for structured-era clients |
 | 25 | Tool surface and long sessions | Tokens | L | 24 | Renaming or merging tools (breaks allowlists) |
@@ -347,7 +347,12 @@ no token spent on what the agent cannot use. Each phase re-runs
 `scripts/benchmark.sh` (recall, MRR, real tokens) and the edit-context
 benchmark before and after.
 
-### Phase 22 — Honest token accounting
+### Phase 22 — Honest token accounting (done)
+
+Result: packets at 2,000 tokens average 1,929 real tokens (were 2,440; 14 of
+60 still over by up to 11%), none over at 8,000; retrieval about level
+(ADR 0024). The parent-symbol item was not done: a large type's 60-line
+snippet can end before the member that matched.
 
 - Packets: estimate the rendered text of each item plus the packet framing,
   so packets stay within budget (today +12–23% over).

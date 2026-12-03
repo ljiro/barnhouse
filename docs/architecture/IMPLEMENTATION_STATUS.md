@@ -59,7 +59,7 @@ Last updated: 2026-12-03 · 473 tests passing.
 | Capability | Status |
 |---|---|
 | Deterministic, offline packet compilation (terms, backend search, seeds, import expansion, memories) | Implemented (`context compile`) |
-| Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented |
+| Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented; estimates cover the rendered packet and packets are trimmed to fit, footer-last for prompt caches (ADR 0024) |
 | Live, scoped, freshness-checked snippets | Implemented (native and codebase-memory `snippet` capability) |
 | Explain, expand, feedback; packets stored without source text | Implemented |
 | Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000 |
@@ -84,7 +84,7 @@ says so); change events and stale marking from them are not started.
 | Tasks, focus, checkpoints with Git state, recovery briefs (`task`, MCP task tools) | Implemented |
 | Agent-agnostic events (`SESSION_STARTED`, `FILES_MODIFIED`, `SESSION_ENDED`; `events ingest`), agent sessions, reported file changes | Implemented ([agent-events.md](../api/agent-events.md)) |
 | Claude Code hooks adapter (SessionStart context, PostToolUse file writes, SessionEnd; fail-open; printed settings) | Implemented against the documented hook format (read 2026-11-30); run live with Claude Code 2.1.331 in headless mode (interactive sessions not yet tested) ([guide](../integrations/claude-code.md)) |
-| Edit-time context: approved memories citing a file before an edit (`PreToolUse`), dependents after (`PostToolUse`), prompt-matched context only with `context.prompt_time`; once per session; `context file`, `barnhouse_file_context` | Implemented (ADR 0016, migration 0012); offline measurement only, **not yet run in a live Claude Code session** |
+| Edit-time context: approved memories citing a file before an edit (`PreToolUse`), dependents after (`PostToolUse`), prompt-matched context only with `context.prompt_time`; once per session (memories again after compaction, ADR 0024); `context file`, `barnhouse_file_context` | Implemented (ADR 0016, migration 0012); offline measurement only, **not yet run in a live Claude Code session** |
 | Agent activity timeline: MCP tool calls, reads, edits, searches and commands reported by hooks, context given at session start; 14-day retention (`activity`, dashboard view 7, shell `/activity`) | Implemented (ADR 0012); live view exercised in a pseudo-terminal |
 | Agent setup: MCP server for Claude Code, Cursor, Codex and Gemini CLI, plus Claude Code hooks; diff, confirmation, backups, `--remove`; integration check in `doctor`; first-run guide | Implemented (ADR 0020; `setup`); not yet used against real Cursor, Codex or Gemini installations |
 | Session attribution of MCP calls and proposals through the client process recorded at SessionStart | Implemented (ADR 0022, migration 0013; Unix); tested with harness-started processes, not yet in a live Claude Code session |

@@ -10,7 +10,7 @@ independent of the [MCP server](../api/MCP_TOOLS.md); use either or both.
 | Hook | Barnhouse |
 |---|---|
 | `PreToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Adds **approved memories that cite the file** or its symbols (decisions, constraints, known bugs) before the edit; at most 2,500 characters. Never allows, denies or asks: the permission flow is unchanged ([ADR 0016](../decisions/0016-edit-time-context.md)) |
-| `SessionStart` (startup, resume, clear, compact, fork) | Records the session. If a task is focused, adds its **recovery brief** to the session context: latest checkpoint and next steps, files changed since, how the repositories moved, task memories. At most 9,000 characters (Claude Code caps hook context at 10,000) |
+| `SessionStart` (startup, resume, clear, compact, fork) | Records the session. If a task is focused, adds its **recovery brief** to the session context: latest checkpoint and next steps, files changed since, how the repositories moved, task memories. At most 9,000 characters (Claude Code caps hook context at 10,000). After `compact`, memories given earlier in the session are given again at the next edit (ADR 0024) |
 | `PostToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Records the file path, attributed to the focused task, re-indexes the file, and adds **what depends on it**: importers, callers of the symbols whose definition changed, HTTP clients of its routes; at most 3,000 characters. Paths outside registered repositories are ignored |
 | `PostToolUse` for `Read` | Adds the file path to the [activity timeline](../decisions/0012-agent-activity.md) (never its contents) |
 | `PostToolUse` for `Grep`, `Glob` | Adds the directory searched to the timeline (never the pattern) |

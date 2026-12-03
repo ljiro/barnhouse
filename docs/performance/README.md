@@ -23,11 +23,15 @@ Published measurements:
   after-edit dependents name the other files a real commit changed, text
   size, hook latency (offline; agent outcomes not measured).
 
+- [Token efficiency audit and Phase 22](token-efficiency-2026-12-03.md):
+  where packets, MCP results and hook injections spend tokens; real
+  (`o200k_base`) packet sizes before and after honest accounting.
+
 - [Go, Phase 19](go-2026-12-03.md): Go corpus (gin, chi, cobra) before and
   after native Go parsing; TypeScript and Python regression check.
 
-Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py` and
-`scripts/edit-context-benchmark.py`
+Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`,
+`scripts/edit-context-benchmark.py` and `scripts/packet-tokens.py`
 (raw results in `results/`). No other
 performance claims are made.
 

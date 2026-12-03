@@ -90,3 +90,33 @@ Importer lists are given even when only a private function was added.
   2025): results should be re-fetchable by a stable id after compaction.
 
 The resulting work is Phases 22–25 in [ROADMAP.md](../architecture/ROADMAP.md).
+
+## Phase 22 results
+
+Before: commit `d906282`. After: the Phase 22 changes (ADR 0024) on top of
+it, uncommitted when measured (both result files therefore name
+`d906282`). TypeScript corpus, same machine, same index.
+
+Real tokens of rendered packets, 60 held-out tasks
+(`scripts/packet-tokens.py`, `o200k_base`):
+
+| Budget | Build | Real mean | Real max | Estimate mean | Over budget |
+|---|---|---|---|---|---|
+| 2,000 | before | 2,440 | 2,750 | 1,986 | 59 / 60 |
+| 2,000 | after | 1,929 | 2,215 | 1,971 | 14 / 60 |
+| 8,000 | before | 5,495 | 8,701 | 4,899 | 4 / 60 |
+| 8,000 | after | 5,215 | 7,856 | 5,338 | 0 / 60 |
+
+Retrieval (`scripts/benchmark.sh ts`; grep baseline unchanged):
+
+| Dataset / budget | Recall@10 before → after | MRR before → after | Grep recall@10 |
+|---|---|---|---|
+| held-out / 2,000 | 0.599 → 0.615 | 0.376 → 0.382 | 0.632 |
+| tuning / 2,000 | 0.665 → 0.643 | 0.373 → 0.366 | 0.633 |
+| held-out / 8,000 | 0.660 → 0.660 | 0.401 → 0.402 | 0.632 |
+| tuning / 8,000 | 0.703 → 0.703 | 0.385 → 0.385 | 0.633 |
+
+Packets now hold to their budget at about the same retrieval quality: the
+earlier 2,000-token numbers were achieved with packets 23% over budget. The
+recall gap to grep at 2,000 remains; Phase 23 (signature skeleton) targets
+it. Raw results: `results/2026-12-03-phase22-*.json`.

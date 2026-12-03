@@ -1,0 +1,117 @@
+{
+  "barnhouse": "barnhouse 0.1.0",
+  "barnhouse_commit": "d906282",
+  "machine": {
+    "os": "macOS-27.2.1-arm64-arm-64bit",
+    "cpu": "Apple M5",
+    "memory_bytes": "25769803776"
+  },
+  "corpora": {
+    "ts": {
+      "repositories": [
+        {
+          "id": "hono",
+          "files": 576,
+          "symbols": 4295,
+          "commit": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+        },
+        {
+          "id": "zod",
+          "files": 739,
+          "symbols": 6031,
+          "commit": "d40c329910436e528d3c26cb1b9179e05abebf05"
+        },
+        {
+          "id": "ky",
+          "files": 114,
+          "symbols": 1009,
+          "commit": "3541888878c4d303a8bc2ad61815f4e048f55a5d"
+        }
+      ],
+      "index_seconds": {
+        "cold": 0.82,
+        "no_change": 0.076,
+        "one_file_edit": 0.082
+      },
+      "database_bytes": 13238272,
+      "eval": {
+        "public-ts/2000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.1466666666666667,
+            "recall_at_10": 0.6430555555555555,
+            "mrr": 0.3659806397306397,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 1981.0666666666666,
+            "mean_latency_ms": 91.25554863333333
+          },
+          "baseline": {
+            "precision_at_5": 0.13000000000000006,
+            "recall_at_10": 0.6333333333333334,
+            "mrr": 0.3019568558830896,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 124681.9,
+            "mean_latency_ms": 107.76944178333335
+          }
+        },
+        "public-ts/8000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.15000000000000005,
+            "recall_at_10": 0.7027777777777775,
+            "mrr": 0.3851588438215472,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 5405.766666666666,
+            "mean_latency_ms": 91.46997288333334
+          },
+          "baseline": {
+            "precision_at_5": 0.13000000000000006,
+            "recall_at_10": 0.6333333333333334,
+            "mrr": 0.3019568558830896,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 124681.9,
+            "mean_latency_ms": 107.94723403333334
+          }
+        },
+        "public-ts-holdout/2000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.15666666666666668,
+            "recall_at_10": 0.6152777777777778,
+            "mrr": 0.38169372294372284,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 1971.3166666666666,
+            "mean_latency_ms": 92.52373553333332
+          },
+          "baseline": {
+            "precision_at_5": 0.15333333333333332,
+            "recall_at_10": 0.6319444444444444,
+            "mrr": 0.3685611948427605,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 128715.18333333333,
+            "mean_latency_ms": 108.76395279999998
+          }
+        },
+        "public-ts-holdout/8000": {
+          "cases": 60,
+          "barnhouse": {
+            "precision_at_5": 0.1633333333333333,
+            "recall_at_10": 0.6597222222222222,
+            "mrr": 0.4015915635369992,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 5334.916666666667,
+            "mean_latency_ms": 93.09434516666667
+          },
+          "baseline": {
+            "precision_at_5": 0.15333333333333332,
+            "recall_at_10": 0.6319444444444444,
+            "mrr": 0.3685611948427605,
+            "duplicate_rate": 0.0,
+            "mean_estimated_tokens": 128715.18333333333,
+            "mean_latency_ms": 109.17631604999997
+          }
+        }
+      }
+    }
+  }
+}
