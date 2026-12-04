@@ -1,0 +1,250 @@
+//! SQLite implementation of [`HistoryStore`]: commit history per repository
+//! with a contentless FTS5 index of commit search terms (migration 0015).
+//!
+//! Scoring: a matching commit scores `-bm25(history_fts)` (subject and body
+//! weighted equally) times `0.5^(age_days / half_life_days)`, where the age
+//! is measured from the newest stored commit of the same repository, so
+//! scores do not depend on the wall clock. Each repository keeps its best
+//! `commits` commits (ties: newer first, then sha); every current-snapshot
+//! file they touched becomes a hit with the commit's score. BM25 statistics
+//! are pooled over every stored commit (as for content search), so one
+//! repository's scores move when another's history is replaced; a history
+//! replaced twice scores exactly like one written once.
+
+use std::collections::BTreeMap;
+
+use barnhouse_domain::RepositoryId;
+use barnhouse_domain::history::{HistoryHit, HistoryQuery, StoredCommit};
+use barnhouse_domain::ports::{HistoryStore, StoreError};
+use barnhouse_shared::Timestamp;
+use rusqlite::types::Value;
+use rusqlite::{OptionalExtension, params, params_from_iter};
+
+use crate::store::{SqliteStore, backend};
+
+const SECONDS_PER_DAY: f64 = 86_400.0;
+
+/// Quote a term for an FTS5 MATCH expression (no operators leak through).
+fn fts_term(term: &str) -> String {
+    format!("\"{}\"", term.replace('"', "\"\""))
+}
+
+struct Candidate {
+    id: i64,
+    repository_id: String,
+    sha: String,
+    subject: String,
+    committed_at: i64,
+    newest: i64,
+    relevance: f64,
+}
+
+impl HistoryStore for SqliteStore {
+    fn replace_history(
+        &self,
+        repo: &RepositoryId,
+        head_sha: &str,
+        commits: &[StoredCommit],
+        read_ms: u64,
+    ) -> Result<(), StoreError> {
+        let tx = self.write_tx()?;
+        // Commit files cascade; full-text rows follow through the trigger.
+        tx.execute(
+            "DELETE FROM history_commits WHERE repository_id = ?1",
+            [repo.as_str()],
+        )
+        .map_err(backend)?;
+        {
+            let mut commit = tx
+                .prepare_cached(
+                    "INSERT INTO history_commits (repository_id, sha, committed_at, subject)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (repository_id, sha) DO NOTHING",
+                )
+                .map_err(backend)?;
+            let mut fts = tx
+                .prepare_cached(
+                    "INSERT INTO history_fts (rowid, subject, body) VALUES (?1, ?2, ?3)",
+                )
+                .map_err(backend)?;
+            let mut file = tx
+                .prepare_cached(
+                    "INSERT OR IGNORE INTO history_commit_files (commit_id, path) VALUES (?1, ?2)",
+                )
+                .map_err(backend)?;
+            for c in commits {
+                let inserted = commit
+                    .execute(params![repo.as_str(), c.sha, c.committed_at, c.subject])
+                    .map_err(backend)?;
+                if inserted == 0 {
+                    continue; // a duplicate sha: keep the first
+                }
+                let id = tx.last_insert_rowid();
+                fts.execute(params![id, c.subject_terms, c.body_terms])
+                    .map_err(backend)?;
+                for path in &c.paths {
+                    file.execute(params![id, path]).map_err(backend)?;
+                }
+            }
+        }
+        let count: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM history_commits WHERE repository_id = ?1",
+                [repo.as_str()],
+                |r| r.get(0),
+            )
+            .map_err(backend)?;
+        tx.execute(
+            "INSERT INTO history_state (repository_id, head_sha, commit_count, read_ms, read_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (repository_id) DO UPDATE SET head_sha = excluded.head_sha,
+                 commit_count = excluded.commit_count, read_ms = excluded.read_ms,
+                 read_at = excluded.read_at",
+            params![
+                repo.as_str(),
+                head_sha,
+                count,
+                i64::try_from(read_ms).unwrap_or(i64::MAX),
+                Timestamp::now().to_rfc3339()
+            ],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)
+    }
+
+    fn history_head(&self, repo: &RepositoryId) -> Result<Option<String>, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT head_sha FROM history_state WHERE repository_id = ?1",
+                [repo.as_str()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(backend)
+    }
+
+    fn search_history(&self, q: &HistoryQuery) -> Result<Vec<HistoryHit>, StoreError> {
+        let terms: Vec<String> = q
+            .terms
+            .iter()
+            .filter(|t| !t.trim().is_empty())
+            .map(|t| fts_term(t))
+            .collect();
+        if terms.is_empty() || q.commits == 0 {
+            return Ok(Vec::new());
+        }
+        // The staleness gate: only histories read at the commit of the
+        // repository's current snapshot, and never unregistered repositories.
+        let mut params = vec![Value::Text(terms.join(" OR "))];
+        let mut sql = String::from(
+            "SELECT c.id, c.repository_id, c.sha, c.subject, c.committed_at,
+                    (SELECT MAX(n.committed_at) FROM history_commits n
+                     WHERE n.repository_id = c.repository_id),
+                    -bm25(history_fts)
+             FROM history_fts
+             JOIN history_commits c ON c.id = history_fts.rowid
+             JOIN history_state h ON h.repository_id = c.repository_id
+             JOIN repositories r ON r.id = c.repository_id AND r.status <> 'unregistered'
+             JOIN index_snapshots s ON s.id = r.current_snapshot_id AND s.commit_sha = h.head_sha
+             WHERE history_fts MATCH ?",
+        );
+        if !q.repositories.is_empty() {
+            sql.push_str(&format!(
+                " AND c.repository_id IN ({})",
+                vec!["?"; q.repositories.len()].join(", ")
+            ));
+            params.extend(
+                q.repositories
+                    .iter()
+                    .map(|r| Value::Text(r.as_str().to_owned())),
+            );
+        }
+        let mut stmt = self.conn.prepare_cached(&sql).map_err(backend)?;
+        let rows = stmt
+            .query_map(params_from_iter(params), |r| {
+                Ok(Candidate {
+                    id: r.get(0)?,
+                    repository_id: r.get(1)?,
+                    sha: r.get(2)?,
+                    subject: r.get(3)?,
+                    committed_at: r.get(4)?,
+                    newest: r.get(5)?,
+                    relevance: r.get(6)?,
+                })
+            })
+            .map_err(backend)?;
+        let mut by_repo: BTreeMap<String, Vec<(f64, Candidate)>> = BTreeMap::new();
+        for row in rows {
+            let c = row.map_err(backend)?;
+            let score = c.relevance * decay(c.newest - c.committed_at, q.half_life_days);
+            by_repo
+                .entry(c.repository_id.clone())
+                .or_default()
+                .push((score, c));
+        }
+        drop(stmt);
+
+        let mut paths = self
+            .conn
+            .prepare_cached(
+                "SELECT cf.path FROM history_commit_files cf
+                 JOIN repositories r ON r.id = ?2
+                 JOIN files f ON f.repository_id = r.id AND f.path = cf.path
+                 JOIN snapshot_files sf ON sf.file_id = f.id
+                      AND sf.snapshot_id = r.current_snapshot_id
+                 WHERE cf.commit_id = ?1
+                 ORDER BY cf.path",
+            )
+            .map_err(backend)?;
+        let mut hits = Vec::new();
+        for (repo, mut commits) in by_repo {
+            commits.sort_by(|(a, ca), (b, cb)| {
+                b.total_cmp(a)
+                    .then(cb.committed_at.cmp(&ca.committed_at))
+                    .then_with(|| ca.sha.cmp(&cb.sha))
+            });
+            commits.truncate(q.commits as usize);
+            let repository_id = RepositoryId::new(&repo)
+                .map_err(|_| StoreError::Corrupt(format!("repository id `{repo}`")))?;
+            for (rank, (score, c)) in commits.into_iter().enumerate() {
+                let found = paths
+                    .query_map(params![c.id, repo], |r| r.get::<_, String>(0))
+                    .map_err(backend)?;
+                for path in found {
+                    hits.push(HistoryHit {
+                        repository_id: repository_id.clone(),
+                        path: path.map_err(backend)?,
+                        commit_sha: c.sha.clone(),
+                        subject: c.subject.clone(),
+                        score,
+                        commit_rank: u32::try_from(rank + 1).unwrap_or(u32::MAX),
+                    });
+                }
+            }
+        }
+        hits.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.repository_id.as_str().cmp(b.repository_id.as_str()))
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.commit_rank.cmp(&b.commit_rank))
+        });
+        Ok(hits)
+    }
+}
+
+/// `0.5^(age_days / half_life_days)`; 1 without a (positive) half-life.
+fn decay(age_seconds: i64, half_life_days: Option<f64>) -> f64 {
+    match half_life_days {
+        Some(h) if h > 0.0 => {
+            #[allow(clippy::cast_precision_loss)]
+            let age_days = age_seconds.max(0) as f64 / SECONDS_PER_DAY;
+            0.5_f64.powf(age_days / h)
+        }
+        _ => 1.0,
+    }
+}
+
+#[cfg(test)]
+#[path = "history_store_tests.rs"]
+mod tests;

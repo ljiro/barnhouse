@@ -635,6 +635,7 @@ pub trait AllStores:
     + MemoryStore
     + ContextStore
     + AgentStore
+    + HistoryStore
 {
 }
 
@@ -646,6 +647,7 @@ impl<T> AllStores for T where
         + MemoryStore
         + ContextStore
         + AgentStore
+        + HistoryStore
 {
 }
 
@@ -807,4 +809,28 @@ pub struct ChangeSet {
     /// Commit compared against (the fork point from the base, or HEAD).
     pub compared_to: Option<String>,
     pub files: Vec<ChangedPath>,
+}
+
+/// Commit history per repository (similar past commits as evidence).
+pub trait HistoryStore {
+    /// Replace the repository's whole history in one transaction and record
+    /// that it was read at `head_sha`.
+    fn replace_history(
+        &self,
+        repo: &RepositoryId,
+        head_sha: &str,
+        commits: &[crate::history::StoredCommit],
+        read_ms: u64,
+    ) -> Result<(), StoreError>;
+
+    /// The HEAD the repository's history was last read at.
+    fn history_head(&self, repo: &RepositoryId) -> Result<Option<String>, StoreError>;
+
+    /// Current-snapshot files touched by the best-matching commits of each
+    /// repository whose history was read at its current snapshot's commit.
+    /// Ordered by score (descending), repository, then path.
+    fn search_history(
+        &self,
+        q: &crate::history::HistoryQuery,
+    ) -> Result<Vec<crate::history::HistoryHit>, StoreError>;
 }

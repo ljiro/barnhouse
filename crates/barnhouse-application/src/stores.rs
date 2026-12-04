@@ -3,7 +3,7 @@
 //! implementing the ports of the services it is used with.
 
 use barnhouse_domain::ports::{
-    AgentStore, ContextStore, IndexStore, MemoryStore, RepositoryStore, SearchStore,
+    AgentStore, ContextStore, HistoryStore, IndexStore, MemoryStore, RepositoryStore, SearchStore,
 };
 
 macro_rules! stores {
@@ -16,11 +16,11 @@ macro_rules! stores {
 
 stores!(
     /// Indexing: repositories and their index snapshots.
-    IndexStores: RepositoryStore, IndexStore
+    IndexStores: RepositoryStore, IndexStore, HistoryStore
 );
 stores!(
     /// Knowledge queries (search, trace, impact, map), with freshness sync.
-    KnowledgeStores: RepositoryStore, IndexStore, SearchStore
+    KnowledgeStores: RepositoryStore, IndexStore, SearchStore, HistoryStore
 );
 stores!(
     /// Engineering memory, verified against the index.
@@ -28,7 +28,7 @@ stores!(
 );
 stores!(
     /// Context compilation: knowledge and memory, packets.
-    ContextStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, ContextStore
+    ContextStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, ContextStore, HistoryStore
 );
 stores!(
     /// Tasks, sessions and recovery briefs (which include task memories).
@@ -40,5 +40,6 @@ stores!(
 );
 stores!(
     /// Edit-time context and change checks: every port but the workspace's.
-    EditStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, ContextStore, AgentStore
+    EditStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, ContextStore, AgentStore,
+        HistoryStore
 );

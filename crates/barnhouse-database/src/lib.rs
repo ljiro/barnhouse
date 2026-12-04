@@ -13,6 +13,7 @@
 mod agent_store;
 mod backup;
 mod context_store;
+mod history_store;
 mod index_store;
 mod maintenance;
 mod memory_store;

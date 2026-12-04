@@ -1,5 +1,6 @@
 //! Database maintenance (ADR 0023): release the index of unregistered
-//! repositories, drop index data nothing refers to, then compact. Memories, packets, tasks and activity are never touched.
+//! repositories (with their commit history), drop index data nothing refers
+//! to, then compact. Memories, packets, tasks and activity are never touched.
 
 use std::path::Path;
 
@@ -79,6 +80,21 @@ pub(crate) fn maintain(database: &Path, dry_run: bool) -> Result<MaintenanceRepo
         .map_err(backend)?;
         tx.execute(
             &format!("DELETE FROM snapshot_files WHERE snapshot_id IN ({RELEASED})"),
+            [],
+        )
+        .map_err(backend)?;
+        // Commit history (migration 0015): commit files cascade and the
+        // full-text rows follow through their delete trigger; registering
+        // the repository again reads its history afresh.
+        tx.execute(
+            "DELETE FROM history_commits WHERE repository_id IN
+                 (SELECT id FROM repositories WHERE status = 'unregistered')",
+            [],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "DELETE FROM history_state WHERE repository_id IN
+                 (SELECT id FROM repositories WHERE status = 'unregistered')",
             [],
         )
         .map_err(backend)?;
