@@ -239,6 +239,37 @@ fn acceptance_offline_cross_repository_context_and_memory() {
         .stdout(predicate::str::contains("```ts\nexport async function fetchInvoices"));
 }
 
+/// `--no-store` gives the same packet without keeping it.
+#[test]
+fn unstored_packets_match_and_cannot_be_explained() {
+    let (_tmp, root) = workspace();
+    let task = [
+        "context",
+        "compile",
+        "invoices customer charge",
+        "--budget",
+        "1000",
+    ];
+    let stored = json(barnhouse(&root).args(task), 0);
+    let mut args = task.to_vec();
+    args.push("--no-store");
+    let unstored = json(barnhouse(&root).args(&args), 0);
+    let keys = |v: &serde_json::Value| -> Vec<String> {
+        v["data"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["key"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(keys(&stored), keys(&unstored));
+    let id = unstored["data"]["id"].as_str().unwrap().to_owned();
+    barnhouse(&root)
+        .args(["context", "explain", &id])
+        .assert()
+        .failure();
+}
+
 #[test]
 fn expand_adds_budget_and_links_parent() {
     let (_tmp, root) = workspace();

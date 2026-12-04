@@ -55,7 +55,11 @@ pub fn run(
             req.task_ref = a.task_ref.clone();
             req.session_ref = a.session.clone();
             req.agent_role = a.role.clone();
-            let packet = service().compile(layout, req, cancel)?;
+            let packet = if a.no_store {
+                service().compile_unstored(layout, req, cancel)?
+            } else {
+                service().compile(layout, req, cancel)?
+            };
             out.success(&packet, || render_markdown(&packet));
             Ok(Exit::Success)
         }

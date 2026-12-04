@@ -263,6 +263,10 @@ pub struct ContextCompileArgs {
     /// Recorded with the packet.
     #[arg(long)]
     pub role: Option<String>,
+    /// Do not store the packet (it cannot be explained, expanded or rated
+    /// afterwards).
+    #[arg(long)]
+    pub no_store: bool,
 }
 
 #[derive(Debug, Subcommand)]

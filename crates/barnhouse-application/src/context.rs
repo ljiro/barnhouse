@@ -88,6 +88,14 @@ pub trait ContextService {
         request: ContextRequest,
         cancel: &CancelToken,
     ) -> AppResult<ContextPacket>;
+    /// The same packet without storing it (no explain, expand or feedback
+    /// afterwards); for scripts and evaluation.
+    fn compile_unstored(
+        &self,
+        layout: &WorkspaceLayout,
+        request: ContextRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<ContextPacket>;
     /// Scores, reasons, exclusions and feedback of a stored packet.
     fn explain(&self, layout: &WorkspaceLayout, reference: &str) -> AppResult<PacketExplanation>;
     /// Recompile a stored packet's request with more budget (default: double).
@@ -1116,6 +1124,15 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         cancel: &CancelToken,
     ) -> AppResult<ContextPacket> {
         self.compile_with(layout, request, None, true, None, cancel)
+    }
+
+    fn compile_unstored(
+        &self,
+        layout: &WorkspaceLayout,
+        request: ContextRequest,
+        cancel: &CancelToken,
+    ) -> AppResult<ContextPacket> {
+        self.compile_transient(layout, request, None, cancel)
     }
 
     fn explain(&self, layout: &WorkspaceLayout, reference: &str) -> AppResult<PacketExplanation> {
