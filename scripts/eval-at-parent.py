@@ -19,19 +19,28 @@ found by any system: they are dropped (so recall here is not comparable
 with `barnhouse eval` at the pinned commit), and a task left with none is
 skipped. Both are counted.
 
-Several binaries can be compared on the same checkouts in one pass: each
-gets its own workspace, and every binary sees the same parent commit for a
-task. Other repositories stay at their pinned (later) commit; they only add
-distractors, the same for every system.
+Each task is indexed from scratch by default, so a task's numbers do not
+depend on the tasks before it (an incrementally updated index can rank
+differently: full-text statistics still count the previous snapshot's file
+versions). `--incremental` reuses one index per binary instead, faster but
+history-dependent; `--verify-fresh K` then checks K tasks against a fresh
+index.
+
+Several binaries can be compared on the same checkouts in one pass, and
+several budgets scored from one index. Results depend on which repositories
+the workspace holds (all repositories of the dataset; recorded as
+`workspace_repos`): runs on a subset of a dataset are not comparable with
+full runs. Other repositories stay at their pinned (later) commit; they
+only add distractors, the same for every system.
 
 Usage:
-  eval-at-parent.py --barnhouse BIN [BIN ...] --clones DIR --dataset FILE --budget N
-                    --out PREFIX [--work DIR] [--resume] [--verify-fresh K]
+  eval-at-parent.py --barnhouse BIN [BIN ...] --clones DIR --dataset FILE --budget N [N ...]
+                    --out PREFIX [--work DIR] [--resume] [--incremental [--verify-fresh K]]
 
-Writes PREFIX.<label>.json per binary (label: the binary's file name), and
-PREFIX.<label>.partial.jsonl while running (`--resume` skips tasks already
-there; needs the same --work). `--verify-fresh K` re-indexes K tasks from
-scratch and checks the ranking equals the incremental one.
+Writes PREFIX.<label>.<budget>.json per binary and budget (label: the
+binary's file name), and PREFIX.<label>.<budget>.partial.jsonl while
+running; `--resume` skips tasks already there (rows from another build of
+the same name are refused).
 
 CLONES holds one clone per repository (`<clones>/<repo-id>`), checked out at
 the pinned commit (as made by `scripts/benchmark.sh`); it is never
@@ -159,17 +168,21 @@ def main():
     ap.add_argument("--barnhouse", nargs="+", required=True)
     ap.add_argument("--clones", required=True)
     ap.add_argument("--dataset", required=True)
-    ap.add_argument("--budget", type=int, required=True)
+    ap.add_argument("--budget", type=int, nargs="+", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--work")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--incremental", action="store_true")
     ap.add_argument("--verify-fresh", type=int, default=0)
     a = ap.parse_args()
+    if a.verify_fresh and not a.incremental:
+        raise SystemExit("--verify-fresh applies to --incremental runs")
     started = time.time()
     binaries = [os.path.abspath(b) for b in a.barnhouse]
     labels = [os.path.basename(b) for b in binaries]
     if len(set(labels)) != len(labels):
         raise SystemExit("binaries need distinct file names (they label the outputs)")
+    hashes = {l: sha256(b) for l, b in zip(labels, binaries)}
     cases = sorted(json.load(open(a.dataset))["cases"], key=lambda c: c["id"])
     repos = sorted({c["id"].rsplit("-", 1)[0] for c in cases})
 
@@ -188,37 +201,31 @@ def main():
                  "--reference-if-able", origin, "--dissociate", url, dest],
                 check=True,
             )
-    bhs = [Barnhouse(b, os.path.join(work, f"ws-{sha256(b)[:12]}")) for b in binaries]
+    bhs = [Barnhouse(b, os.path.join(work, f"ws-{hashes[l][:12]}")) for b, l in zip(binaries, labels)]
 
-    done = {l: {} for l in labels}
-    partial = {l: f"{a.out}.{l}.partial.jsonl" for l in labels}
-    for l in labels:
-        if a.resume and os.path.exists(partial[l]):
-            for line in open(partial[l]):
+    runs = [(l, b) for l in labels for b in a.budget]
+    done = {run: {} for run in runs}
+    partial = {run: f"{a.out}.{run[0]}.{run[1]}.partial.jsonl" for run in runs}
+    for run in runs:
+        if a.resume and os.path.exists(partial[run]):
+            for line in open(partial[run]):
                 row = json.loads(line)
-                done[l][row["id"]] = row
-        elif os.path.exists(partial[l]):
-            os.unlink(partial[l])
+                if row.get("binary_sha256") != hashes[run[0]]:
+                    raise SystemExit(f"{partial[run]} holds rows from another build of {run[0]}")
+                done[run][row["id"]] = row
+        elif os.path.exists(partial[run]):
+            os.unlink(partial[run])
 
     skipped, dropped, fresh_checks = [], 0, []
     try:
         for r in repos:
             git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", pinned[r])
-        for bh in bhs:
-            bh.setup(src, repos)
         current = dict(pinned)
         for n, case in enumerate(cases):
-            if all(case["id"] in done[l] for l in labels):
-                continue
             repo_id, short = case["id"].rsplit("-", 1)
             repo = os.path.join(src, repo_id)
             commit = git(repo, "rev-parse", f"{short}^{{commit}}").strip()
             parent = git(repo, "rev-parse", f"{commit}^").strip()
-            for r in repos:  # every other repository back at its pinned commit
-                target = parent if r == repo_id else pinned[r]
-                if current[r] != target:
-                    git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", target)
-                    current[r] = target
 
             relevant, ranges = [], {}
             for ref in case["relevant"]:
@@ -235,50 +242,70 @@ def main():
             if not relevant:
                 skipped.append(case["id"])
                 continue
+            if all(case["id"] in done[run] for run in runs):
+                continue
+
+            for r in repos:  # every other repository back at its pinned commit
+                target = parent if r == repo_id else pinned[r]
+                if current[r] != target:
+                    git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", target)
+                    current[r] = target
 
             for bh in bhs:
-                if case["id"] in done[bh.label]:
+                if all(case["id"] in done[(bh.label, b)] for b in a.budget):
                     continue
+                if not a.incremental:
+                    shutil.rmtree(bh.ws, ignore_errors=True)
+                bh.setup(src, repos)
                 t = time.time()
                 bh.run("index", "-q")
                 index_s = time.time() - t
-                row = {"id": case["id"], "commit": commit, "parent": parent, "relevant": relevant,
-                       **score(bh, case, relevant, ranges, a.budget), "index_seconds": round(index_s, 3)}
-                if n < a.verify_fresh:
-                    fresh = os.path.join(work, f"fresh-{bh.label}-{n}")
-                    bh.setup(src, repos, ws=fresh)
-                    bh.run("index", "-q", ws=fresh)
-                    check = Barnhouse(bh.binary, fresh)
-                    same = score(check, case, relevant, ranges, a.budget)["ranked"] == row["ranked"]
-                    fresh_checks.append({"id": case["id"], "binary": bh.label, "same_ranking": same})
-                    shutil.rmtree(fresh, ignore_errors=True)
-                done[bh.label][case["id"]] = row
-                with open(partial[bh.label], "a") as f:
-                    f.write(json.dumps(row) + "\n")
-                b = row["barnhouse"]
-                print(f"{bh.label} {case['id']}: recall@10 {b['recall_at_10']:.2f} "
-                      f"rr {b['reciprocal_rank']:.2f} snippet {b['snippet_hit']}", file=sys.stderr)
+                for budget in a.budget:
+                    if case["id"] in done[(bh.label, budget)]:
+                        continue
+                    row = {"id": case["id"], "commit": commit, "parent": parent,
+                           "relevant": relevant, **score(bh, case, relevant, ranges, budget),
+                           "index_seconds": round(index_s, 3), "binary_sha256": hashes[bh.label]}
+                    if a.incremental and n < a.verify_fresh:
+                        fresh = os.path.join(work, f"fresh-{bh.label}")
+                        shutil.rmtree(fresh, ignore_errors=True)
+                        bh.setup(src, repos, ws=fresh)
+                        bh.run("index", "-q", ws=fresh)
+                        other = score(Barnhouse(bh.binary, fresh), case, relevant, ranges, budget)
+                        same = other["ranked"] == row["ranked"] and other["barnhouse"] == row["barnhouse"]
+                        fresh_checks.append({"id": case["id"], "binary": bh.label,
+                                             "budget": budget, "same": same})
+                        shutil.rmtree(fresh, ignore_errors=True)
+                    done[(bh.label, budget)][case["id"]] = row
+                    with open(partial[(bh.label, budget)], "a") as f:
+                        f.write(json.dumps(row) + "\n")
+                    b = row["barnhouse"]
+                    print(f"{bh.label} {budget} {case['id']}: recall@10 {b['recall_at_10']:.2f} "
+                          f"rr {b['reciprocal_rank']:.2f} snippet {b['snippet_hit']}", file=sys.stderr)
     finally:
         for r in repos:
             git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", pinned[r], check=False)
 
     meta = {
-        "method": "each task at its parent commit, re-indexed incrementally; relevant files "
-                  "added by the commit dropped; other repositories at their pinned commits",
+        "method": ("each task at its parent commit, "
+                   + ("re-indexed incrementally" if a.incremental else "indexed from scratch")
+                   + "; relevant files added by the commit dropped; other repositories at their pinned commits"),
         "dataset": os.path.basename(a.dataset), "dataset_sha256": sha256(a.dataset),
-        "budget": a.budget, "pinned": pinned, "skipped": skipped, "dropped_relevant": dropped,
-        "fresh_index_checks": fresh_checks,
+        "workspace_repos": repos, "pinned": pinned, "skipped": skipped,
+        "dropped_relevant": dropped, "fresh_index_checks": fresh_checks,
         "git": git(".", "--version").strip(), "python": sys.version.split()[0],
         "platform": platform.platform(), "seconds": round(time.time() - started, 1),
     }
     for bh in bhs:
         version = subprocess.run([bh.binary, "--version"], capture_output=True, text=True).stdout.strip()
-        out = dict(meta, barnhouse=version, binary=bh.label, binary_sha256=sha256(bh.binary),
-                   cases=[done[bh.label][c["id"]] for c in cases if c["id"] in done[bh.label]])
-        with open(f"{a.out}.{bh.label}.json", "w") as f:
-            json.dump(out, f, indent=1)
-    if any(not c["same_ranking"] for c in fresh_checks):
-        print("WARNING: an incremental index ranked differently from a fresh one", file=sys.stderr)
+        for budget in a.budget:
+            rows = done[(bh.label, budget)]
+            out = dict(meta, barnhouse=version, binary=bh.label, binary_sha256=hashes[bh.label],
+                       budget=budget, cases=[rows[c["id"]] for c in cases if c["id"] in rows])
+            with open(f"{a.out}.{bh.label}.{budget}.json", "w") as f:
+                json.dump(out, f, indent=1)
+    if any(not c["same"] for c in fresh_checks):
+        print("WARNING: an incremental index scored differently from a fresh one", file=sys.stderr)
     if not a.work:
         shutil.rmtree(work, ignore_errors=True)
 

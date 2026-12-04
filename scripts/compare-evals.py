@@ -113,6 +113,12 @@ def main():
         values = {json.dumps(r.get(key)) for r in runs}
         if len(values) > 1:
             print(f"WARNING: runs differ in {key}: {', '.join(sorted(values))}")
+    if not ids:
+        raise SystemExit("no task is present in every run")
+    for key in ("workspace_repos",):
+        values = {json.dumps(r.get(key)) for r in runs}
+        if len(values) > 1:
+            print(f"WARNING: runs differ in {key}: results are not comparable")
     if len(ids) < len(all_ids):
         print(f"NOTE: {len(all_ids) - len(ids)} task(s) not present in every run were left out")
     print(f"seeded per metric; {a.resamples} resamples; verdict needs p < 0.05 and an interval excluding 0")
