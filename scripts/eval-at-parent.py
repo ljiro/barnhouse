@@ -36,6 +36,11 @@ only add distractors, the same for every system.
 Usage:
   eval-at-parent.py --barnhouse BIN [BIN ...] --clones DIR --dataset FILE --budget N [N ...]
                     --out PREFIX [--work DIR] [--resume] [--incremental [--verify-fresh K]]
+                    [--config-append FILE]
+
+`--config-append FILE` appends FILE's text to every new workspace's
+config.toml (e.g. `[context]` with a setting to compare); run once with and
+once without, under different --out prefixes.
 
 Writes PREFIX.<label>.<budget>.json per binary and budget (label: the
 binary's file name), and PREFIX.<label>.<budget>.partial.jsonl while
@@ -81,6 +86,9 @@ def sha256(path):
 
 
 class Barnhouse:
+    # Text appended to each new workspace's config.toml (--config-append).
+    config_append = ""
+
     def __init__(self, binary, ws):
         self.binary, self.ws = binary, ws
         self.label = os.path.basename(binary)
@@ -102,6 +110,9 @@ class Barnhouse:
             return
         os.makedirs(ws, exist_ok=True)
         self.run("init", "--id", "eval-parent", "-q", ws=ws)
+        if self.config_append:
+            with open(os.path.join(ws, ".barnhouse", "config.toml"), "a") as f:
+                f.write("\n" + self.config_append + "\n")
         for r in repos:
             self.run("repo", "add", os.path.join(src, r), "--id", r, "-q", ws=ws)
 
@@ -175,7 +186,11 @@ def main():
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--incremental", action="store_true")
     ap.add_argument("--verify-fresh", type=int, default=0)
+    ap.add_argument("--config-append", help="file whose text is appended to every new workspace's "
+                    "config.toml (e.g. a [context] table); recorded in the results")
     a = ap.parse_args()
+    if a.config_append:
+        Barnhouse.config_append = open(a.config_append).read().strip()
     if a.verify_fresh and not a.incremental:
         raise SystemExit("--verify-fresh applies to --incremental runs")
     if a.incremental and a.resume:
@@ -319,6 +334,7 @@ def run_all(a, binaries, labels, hashes, dataset_sha, cases, repos, work, starte
                    + ("re-indexed incrementally" if a.incremental else "indexed from scratch")
                    + "; relevant files added by the commit dropped; other repositories at their pinned commits"),
         "dataset": os.path.basename(a.dataset), "dataset_sha256": sha256(a.dataset),
+        "config_append": Barnhouse.config_append,
         "workspace_repos": repos, "pinned": pinned, "skipped": skipped,
         "dropped_relevant": dropped, "fresh_index_checks": fresh_checks,
         "git": git(".", "--version").strip(), "python": sys.version.split()[0],
