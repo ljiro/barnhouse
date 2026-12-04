@@ -69,20 +69,21 @@ fn task_statuses(_: &mut SchemaGenerator) -> Schema {
     many_of(names(TaskStatus::ALL, TaskStatus::as_str))
 }
 
+// First calls are small; results say how to page or widen (ADR 0029).
 fn default_task_limit() -> u32 {
-    50
-}
-
-fn default_limit() -> u32 {
     20
 }
 
+fn default_limit() -> u32 {
+    10
+}
+
 fn default_trace_limit() -> u32 {
-    50
+    20
 }
 
 fn default_depth() -> u8 {
-    3
+    2
 }
 
 fn outgoing() -> Direction {
@@ -188,8 +189,10 @@ pub struct TraceArgs {
 pub struct ImpactArgs {
     /// Files or symbols that change (same syntax as `barnhouse_dependency_trace`).
     pub targets: Vec<String>,
+    /// Hops to follow (1-5).
     #[serde(default = "default_depth")]
     pub depth: u8,
+    /// Maximum steps (1-200).
     #[serde(default = "default_trace_limit")]
     pub limit: u32,
 }
@@ -442,24 +445,105 @@ pub struct TaskCheckpointArgs {
     pub next_steps: Vec<String>,
 }
 
-/// The input schema of `T`: an object schema without generator metadata.
+/// The input schema of `T`: an object schema without generator metadata,
+/// trimmed for the tool list every session loads (ADR 0029).
 pub(crate) fn schema<T: JsonSchema>() -> Value {
     let mut v = serde_json::to_value(schemars::schema_for!(T)).unwrap_or_default();
     if let Some(obj) = v.as_object_mut() {
         obj.remove("$schema");
         obj.remove("title");
         obj.remove("description");
-        // `Option` fields: absence is the default; `null` would contradict
-        // enum schemas.
         if let Some(Value::Object(props)) = obj.get_mut("properties") {
             for prop in props.values_mut() {
-                if let Some(p) = prop.as_object_mut()
-                    && p.get("default") == Some(&Value::Null)
-                {
-                    p.remove("default");
+                if let Some(p) = prop.as_object_mut() {
+                    tidy_property(p);
                 }
             }
         }
     }
     v
+}
+
+/// `Option` fields: absence is the default, so `null` is not offered (it
+/// would contradict enum schemas); empty-list defaults and number formats
+/// say nothing; a documented range `(1-200)` becomes `minimum`/`maximum`.
+fn tidy_property(p: &mut serde_json::Map<String, Value>) {
+    if let Some(Value::Array(types)) = p.get("type") {
+        let named: Vec<Value> = types.iter().filter(|t| *t != "null").cloned().collect();
+        if named.len() == 1 {
+            p.insert("type".into(), named[0].clone());
+        }
+    }
+    let empty_default = match p.get("default") {
+        Some(Value::Null) => true,
+        Some(Value::Array(a)) => a.is_empty(),
+        _ => false,
+    };
+    if empty_default {
+        p.remove("default");
+    }
+    p.remove("format");
+    let range = p
+        .get("description")
+        .and_then(Value::as_str)
+        .and_then(range_in);
+    if let Some((min, max, rest)) = range {
+        p.insert("minimum".into(), min.into());
+        p.insert("maximum".into(), max.into());
+        if rest.is_empty() {
+            p.remove("description");
+        } else {
+            p.insert("description".into(), rest.into());
+        }
+    }
+}
+
+/// `Page size (1-200).` → (1, 200, "Page size."); `1-200.` → (1, 200, "").
+fn range_in(text: &str) -> Option<(u64, u64, String)> {
+    let start = text.find(|c: char| c.is_ascii_digit())?;
+    let tail = &text[start..];
+    let dash = tail.find('-')?;
+    let min: u64 = tail[..dash].parse().ok()?;
+    let digits = tail[dash + 1..]
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(tail.len() - dash - 1);
+    let max: u64 = tail[dash + 1..dash + 1 + digits].parse().ok()?;
+    let end = start + dash + 1 + digits;
+    let before = text[..start].trim_end_matches('(').trim_end();
+    let after = text[end..].trim_start_matches(')');
+    let rest = format!("{before}{after}").trim().to_owned();
+    let rest = if rest == "." { String::new() } else { rest };
+    Some((min, max, rest))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges_move_from_descriptions_to_bounds() {
+        assert_eq!(
+            range_in("Page size (1-200)."),
+            Some((1, 200, "Page size.".into()))
+        );
+        assert_eq!(range_in("1-200."), Some((1, 200, String::new())));
+        assert_eq!(
+            range_in("Hops to follow (1-5)."),
+            Some((1, 5, "Hops to follow.".into()))
+        );
+        assert_eq!(range_in("A memory id."), None);
+    }
+
+    #[test]
+    fn schemas_carry_no_nullable_unions_formats_or_empty_defaults() {
+        let s = schema::<SearchSymbolsArgs>();
+        let text = s.to_string();
+        assert!(!text.contains("\"null\""), "{text}");
+        assert!(!text.contains("format"), "{text}");
+        assert!(!text.contains("\"default\":[]"), "{text}");
+        assert_eq!(s["properties"]["limit"]["minimum"], 1);
+        assert_eq!(s["properties"]["limit"]["maximum"], 200);
+        assert_eq!(s["properties"]["limit"]["default"], 10);
+        assert_eq!(s["properties"]["path_prefix"]["type"], "string");
+    }
 }

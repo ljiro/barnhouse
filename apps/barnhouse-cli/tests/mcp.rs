@@ -190,6 +190,18 @@ fn an_agent_session_over_stdio() {
         r["structuredContent"]["steps"][0]["to"]["path"], "src/audit.ts",
         "{r}"
     );
+    // With structuredContent, the text is one line per step, not JSON.
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("billing:src/charges.ts -> billing:src/audit.ts IMPORTS d1"),
+        "{text}"
+    );
+    let r = c.call("barnhouse_search_symbols", json!({ "query": "charge" }));
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("billing:src/charges.ts#chargeInvoice "),
+        "{text}"
+    );
 
     // Malicious input is refused, never resolved outside the repository.
     for target in [

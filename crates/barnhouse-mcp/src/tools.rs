@@ -49,8 +49,8 @@ pub struct ToolDef {
 impl ToolDef {
     pub fn to_json(&self) -> Value {
         let read = self.access == Access::Read;
+        // The title is given once, at the top level.
         let mut annotations = json!({
-            "title": self.title,
             "readOnlyHint": read,
             "openWorldHint": false,
         });
@@ -125,14 +125,14 @@ pub static TOOLS: &[ToolDef] = &[
         "Workspace map",
         Read,
         NoArgs,
-        "Registered repositories and the links between them: package imports matched to the repository declaring the package, and HTTP calls matched to routes by method and path. Links are inferred and carry file and line evidence."
+        "Links between registered repositories: package imports and HTTP calls matched to routes. Inferred, with file and line evidence."
     ),
     tool!(
         "barnhouse_search_symbols",
         "Search symbols",
         Read,
         SearchSymbolsArgs,
-        "Search symbol definitions across all registered repositories. Each repository is served by the best backend that has it indexed. Results carry evidence class and freshness."
+        "Search symbol definitions (functions, classes, types, routes) across registered repositories, by the best backend for each."
     ),
     tool!(
         "barnhouse_search_files",
@@ -153,7 +153,7 @@ pub static TOOLS: &[ToolDef] = &[
         "Dependency trace",
         Read,
         TraceArgs,
-        "Follow import or call relationships from a file or symbol. Each step states how it is known (observed, derived, inferred) and with what confidence."
+        "Follow imports or calls from a file or symbol; each step says how it is known (derived, inferred)."
     ),
     tool!(
         "barnhouse_impact_analysis",
@@ -167,7 +167,7 @@ pub static TOOLS: &[ToolDef] = &[
         "Context for a file",
         Read,
         FileContextArgs,
-        "Before editing a file: approved memories (decisions, constraints, known bugs) citing it or its symbols. After editing: what depends on it — importers, callers of symbols whose definition changed since the previous index, and HTTP clients of routes it defines in other repositories."
+        "For a file: approved memories (decisions, constraints, known bugs) citing it, and what depends on it (importers, callers of changed symbols, HTTP clients of its routes)."
     ),
     tool!(
         "barnhouse_memory_search",
@@ -202,7 +202,7 @@ pub static TOOLS: &[ToolDef] = &[
         "Compile task context",
         Record,
         ContextCompileArgs,
-        "Build a bounded, ranked context packet for a task: relevant code with snippets, related files and approved engineering memory, within a token budget. The packet is stored so it can be explained, expanded and rated."
+        "Context for a task within a token budget: ranked code with snippets, related files and approved engineering memory. Stored for explain, expand and feedback."
     ),
     tool!(
         "barnhouse_context_expand",
@@ -321,6 +321,14 @@ impl Output {
             }
             Err(e) => Output::failure("internal", &format!("cannot encode result: {e}")),
         }
+    }
+
+    /// Append a hint to the terse text.
+    fn with_hint(mut self, hint: Option<String>) -> Output {
+        if let (Some(h), Some(t)) = (hint, &self.terse) {
+            self.terse = Some(format!("{t}{h}").into_boxed_str());
+        }
+        self
     }
 
     /// A projection built in the adapter, with optional terse text.
@@ -561,13 +569,19 @@ where
                 let a: TraceArgs = parse(a)?;
                 self.knowledge
                     .trace(l, &a.target, a.direction, a.depth, a.limit, cancel)
-                    .map(|v| Output::evidence(&v))
+                    .map(|v| {
+                        let hint = crate::terse::limit_hint(v.steps.len(), a.limit, a.depth);
+                        Output::evidence(&v).with_hint(hint)
+                    })
             }
             "barnhouse_impact_analysis" => {
                 let a: ImpactArgs = parse(a)?;
                 self.knowledge
                     .impact(l, &a.targets, a.depth, a.limit, cancel)
-                    .map(|v| Output::evidence(&v))
+                    .map(|v| {
+                        let hint = crate::terse::limit_hint(v.steps.len(), a.limit, a.depth);
+                        Output::evidence(&v).with_hint(hint)
+                    })
             }
             "barnhouse_file_context" => {
                 use barnhouse_application::edit_context::EditContextService;

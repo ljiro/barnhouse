@@ -93,22 +93,36 @@ fn node(v: &Value) -> String {
     }
 }
 
-/// Trace and impact: `from -> to RELATIONSHIP d1 L3 (marks)`.
+/// Trace and impact: `from -> to RELATIONSHIP d1 L3, L5 (marks)`; steps that
+/// differ only by line share a line.
 pub fn trace(v: &Value) -> String {
     let mut s = String::new();
     let steps = v.get("steps").and_then(Value::as_array);
+    // (edge, its lines) in first-seen order.
+    let mut edges: Vec<(String, String, Vec<String>)> = Vec::new();
     for step in steps.into_iter().flatten() {
         let e = step.get("evidence").cloned().unwrap_or(Value::Null);
-        let lines = lines_of(&e).map(|l| format!(" {l}")).unwrap_or_default();
-        let _ = writeln!(
-            s,
-            "{} -> {} {} d{}{lines}{}",
+        let edge = format!(
+            "{} -> {} {} d{}",
             node(&step["from"]),
             node(&step["to"]),
             str_of(step, "relationship").unwrap_or_default(),
             step.get("depth").and_then(Value::as_u64).unwrap_or(0),
-            marks(&e)
         );
+        let m = marks(&e);
+        let line = lines_of(&e);
+        match edges.iter_mut().find(|(ed, mk, _)| *ed == edge && *mk == m) {
+            Some((_, _, lines)) => lines.extend(line),
+            None => edges.push((edge, m, line.into_iter().collect())),
+        }
+    }
+    for (edge, m, lines) in edges {
+        let at = if lines.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", lines.join(", "))
+        };
+        let _ = writeln!(s, "{edge}{at}{m}");
     }
     footer(&mut s, v, steps.map_or(0, Vec::len), "steps");
     for n in v
@@ -121,6 +135,15 @@ pub fn trace(v: &Value) -> String {
         let _ = writeln!(s, "note: {n}");
     }
     s
+}
+
+/// Said when a trace stopped at its step limit.
+pub fn limit_hint(steps: usize, limit: u32, depth: u8) -> Option<String> {
+    (steps >= limit as usize).then(|| {
+        format!(
+            "limit reached ({limit} steps at depth {depth}): pass a higher `limit` (up to 200), a lower `depth`, or a narrower target\n"
+        )
+    })
 }
 
 /// A memory source in `memory propose --source` syntax.
@@ -269,11 +292,22 @@ mod tests {
             "to": { "kind": "symbol", "repository_id": "r", "path": "b.ts", "qualified_name": "B.f" },
             "relationship": "CALLS", "depth": 1,
             "evidence": { "lines": [4, 4], "evidence": "inferred" }
+        }, {
+            "from": { "kind": "file", "repository_id": "r", "path": "a.ts" },
+            "to": { "kind": "symbol", "repository_id": "r", "path": "b.ts", "qualified_name": "B.f" },
+            "relationship": "CALLS", "depth": 1,
+            "evidence": { "lines": [9, 9], "evidence": "inferred" }
         }]});
         assert_eq!(
             trace(&report),
-            "r:a.ts -> r:b.ts#B.f CALLS d1 L4 (inferred)\nsteps: 1\n"
+            "r:a.ts -> r:b.ts#B.f CALLS d1 L4, L9 (inferred)\nsteps: 2\n"
         );
+        assert!(
+            limit_hint(2, 2, 1)
+                .unwrap()
+                .contains("limit reached (2 steps at depth 1)")
+        );
+        assert!(limit_hint(1, 2, 1).is_none());
     }
 
     #[test]
