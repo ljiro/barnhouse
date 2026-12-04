@@ -108,11 +108,12 @@ class Barnhouse:
 
 def changed_lines(repo, parent, commit, path):
     """Line ranges of `path` at `parent` that the commit changed. A pure
-    insertion counts as the line it follows; a deleted or renamed file
-    counts as changed throughout."""
+    insertion counts as the line it follows; a file the commit deleted or
+    renamed away counts as changed throughout."""
     status = git(repo, "diff", "--no-color", "--no-ext-diff", "-M", "--name-status",
                  parent, commit, "--", path).split()
-    if status and status[0][0] in "DR":
+    # A pathspec of the old path cannot pair a rename: it shows as deleted.
+    if status and status[0][0] == "D":
         return WHOLE_FILE
     diff = git(repo, "diff", "--no-color", "--no-ext-diff", "-U0", parent, commit, "--", path)
     ranges = []
@@ -177,16 +178,27 @@ def main():
     a = ap.parse_args()
     if a.verify_fresh and not a.incremental:
         raise SystemExit("--verify-fresh applies to --incremental runs")
+    if a.incremental and a.resume:
+        raise SystemExit("--resume needs fresh indexes: an incremental index depends on earlier tasks")
     started = time.time()
     binaries = [os.path.abspath(b) for b in a.barnhouse]
     labels = [os.path.basename(b) for b in binaries]
     if len(set(labels)) != len(labels):
         raise SystemExit("binaries need distinct file names (they label the outputs)")
     hashes = {l: sha256(b) for l, b in zip(labels, binaries)}
+    dataset_sha = sha256(a.dataset)
     cases = sorted(json.load(open(a.dataset))["cases"], key=lambda c: c["id"])
     repos = sorted({c["id"].rsplit("-", 1)[0] for c in cases})
 
     work = a.work or tempfile.mkdtemp(prefix="barnhouse-eval-parent-")
+    try:
+        run_all(a, binaries, labels, hashes, dataset_sha, cases, repos, work, started)
+    finally:
+        if not a.work:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def run_all(a, binaries, labels, hashes, dataset_sha, cases, repos, work, started):
     src = os.path.join(work, "src")
     os.makedirs(src, exist_ok=True)
     pinned = {}
@@ -209,9 +221,13 @@ def main():
     for run in runs:
         if a.resume and os.path.exists(partial[run]):
             for line in open(partial[run]):
-                row = json.loads(line)
-                if row.get("binary_sha256") != hashes[run[0]]:
-                    raise SystemExit(f"{partial[run]} holds rows from another build of {run[0]}")
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue  # a line cut short by an interrupted run
+                key = (row.get("binary_sha256"), row.get("dataset_sha256"))
+                if key != (hashes[run[0]], dataset_sha):
+                    raise SystemExit(f"{partial[run]} holds rows from another build or dataset")
                 done[run][row["id"]] = row
         elif os.path.exists(partial[run]):
             os.unlink(partial[run])
@@ -221,6 +237,7 @@ def main():
         for r in repos:
             git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", pinned[r])
         current = dict(pinned)
+        step = max(1, len(cases) // max(a.verify_fresh, 1))
         for n, case in enumerate(cases):
             repo_id, short = case["id"].rsplit("-", 1)
             repo = os.path.join(src, repo_id)
@@ -238,12 +255,14 @@ def main():
                     dropped += 1
                     continue
                 relevant.append(ref)
-                ranges[ref] = changed_lines(os.path.join(src, r), parent, commit, path)
             if not relevant:
                 skipped.append(case["id"])
                 continue
             if all(case["id"] in done[run] for run in runs):
                 continue
+            for ref in relevant:
+                r, path = ref.split(":", 1)
+                ranges[ref] = changed_lines(os.path.join(src, r), parent, commit, path)
 
             for r in repos:  # every other repository back at its pinned commit
                 target = parent if r == repo_id else pinned[r]
@@ -256,7 +275,13 @@ def main():
                     continue
                 if not a.incremental:
                     shutil.rmtree(bh.ws, ignore_errors=True)
+                    if os.path.exists(bh.ws):
+                        raise SystemExit(f"could not remove {bh.ws}")
                 bh.setup(src, repos)
+                # Incremental runs: check spread-out tasks (the first index
+                # of a workspace is fresh anyway) against a fresh index.
+                verify = a.incremental and n > 0 and n % step == 0
+                fresh = None
                 t = time.time()
                 bh.run("index", "-q")
                 index_s = time.time() - t
@@ -265,23 +290,26 @@ def main():
                         continue
                     row = {"id": case["id"], "commit": commit, "parent": parent,
                            "relevant": relevant, **score(bh, case, relevant, ranges, budget),
-                           "index_seconds": round(index_s, 3), "binary_sha256": hashes[bh.label]}
-                    if a.incremental and n < a.verify_fresh:
-                        fresh = os.path.join(work, f"fresh-{bh.label}")
-                        shutil.rmtree(fresh, ignore_errors=True)
-                        bh.setup(src, repos, ws=fresh)
-                        bh.run("index", "-q", ws=fresh)
+                           "index_seconds": round(index_s, 3), "binary_sha256": hashes[bh.label],
+                           "dataset_sha256": dataset_sha}
+                    if verify:
+                        if fresh is None:
+                            fresh = os.path.join(work, f"fresh-{bh.label}")
+                            shutil.rmtree(fresh, ignore_errors=True)
+                            bh.setup(src, repos, ws=fresh)
+                            bh.run("index", "-q", ws=fresh)
                         other = score(Barnhouse(bh.binary, fresh), case, relevant, ranges, budget)
                         same = other["ranked"] == row["ranked"] and other["barnhouse"] == row["barnhouse"]
                         fresh_checks.append({"id": case["id"], "binary": bh.label,
                                              "budget": budget, "same": same})
-                        shutil.rmtree(fresh, ignore_errors=True)
                     done[(bh.label, budget)][case["id"]] = row
                     with open(partial[(bh.label, budget)], "a") as f:
                         f.write(json.dumps(row) + "\n")
                     b = row["barnhouse"]
                     print(f"{bh.label} {budget} {case['id']}: recall@10 {b['recall_at_10']:.2f} "
                           f"rr {b['reciprocal_rank']:.2f} snippet {b['snippet_hit']}", file=sys.stderr)
+                if fresh is not None:
+                    shutil.rmtree(fresh, ignore_errors=True)
     finally:
         for r in repos:
             git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", pinned[r], check=False)
@@ -294,20 +322,21 @@ def main():
         "workspace_repos": repos, "pinned": pinned, "skipped": skipped,
         "dropped_relevant": dropped, "fresh_index_checks": fresh_checks,
         "git": git(".", "--version").strip(), "python": sys.version.split()[0],
-        "platform": platform.platform(), "seconds": round(time.time() - started, 1),
+        "platform": platform.platform(),
+        "session_seconds": round(time.time() - started, 1),
     }
     for bh in bhs:
         version = subprocess.run([bh.binary, "--version"], capture_output=True, text=True).stdout.strip()
         for budget in a.budget:
             rows = done[(bh.label, budget)]
+            chosen = [rows[c["id"]] for c in cases if c["id"] in rows]
             out = dict(meta, barnhouse=version, binary=bh.label, binary_sha256=hashes[bh.label],
-                       budget=budget, cases=[rows[c["id"]] for c in cases if c["id"] in rows])
+                       budget=budget, cases=chosen,
+                       measured_seconds=round(sum(c["index_seconds"] + c["eval_seconds"] for c in chosen), 1))
             with open(f"{a.out}.{bh.label}.{budget}.json", "w") as f:
                 json.dump(out, f, indent=1)
     if any(not c["same"] for c in fresh_checks):
         print("WARNING: an incremental index scored differently from a fresh one", file=sys.stderr)
-    if not a.work:
-        shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == "__main__":
