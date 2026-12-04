@@ -3,7 +3,10 @@
 use std::time::{Duration, Instant};
 
 use barnhouse_config::{self as config, Config, RepositoryEntry};
-use barnhouse_domain::ports::{GitInspector, IndexStore, OpenMode, StoreProvider};
+use barnhouse_domain::history::StoredCommit;
+use barnhouse_domain::ports::{
+    CommitLogRequest, CommitRecord, GitInspector, HistoryStore, IndexStore, OpenMode, StoreProvider,
+};
 use barnhouse_domain::{
     IndexCounters, LanguageCoverage, NewSnapshot, RepositoryId, RepositoryStatus, SnapshotSummary,
 };
@@ -155,6 +158,15 @@ const SYNC_MAX_TARGETED: usize = 256;
 const SYNC_MAX_CHECKED: usize = 200_000;
 /// More untracked files than this are left to `barnhouse index` / `watch`.
 const SYNC_MAX_UNTRACKED: usize = 1_000;
+/// Commits read into the history (`[context] similar_commits`).
+const HISTORY_COMMITS: u32 = 2_000;
+/// A budgeted history read needs at least this much time left, and 1.5×
+/// the previous read's duration.
+const HISTORY_MIN_BUDGET: Duration = Duration::from_millis(300);
+/// Stored commit subjects are cut to this many characters.
+const HISTORY_SUBJECT_CHARS: usize = 72;
+/// Distinct body search terms stored per commit.
+const HISTORY_BODY_TERMS: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -288,141 +300,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         cancel: &CancelToken,
         progress: &(dyn Fn(&str, IndexProgress) + Sync),
     ) -> AppResult<IndexReport> {
-        let cfg = config::load(&layout.config_path())?;
-        let targets = select(&cfg, &request.repositories)?;
-        let ws = workspace_id(&cfg)?;
-        let store = self.repos.open(layout, &cfg, OpenMode::ExistingOnly)?;
-        let opts = options(&cfg, request.full_rebuild);
-        let mut results = Vec::with_capacity(targets.len());
-
-        for entry in targets {
-            let start = Instant::now();
-            let skipped = |outcome, message: String| RepositoryIndexResult {
-                repository_id: entry.id.clone(),
-                outcome,
-                snapshot: None,
-                counters: IndexCounters::default(),
-                duration_ms: elapsed_ms(start),
-                message: Some(message),
-            };
-            if cancel.is_cancelled() {
-                results.push(skipped(
-                    IndexOutcome::Skipped,
-                    "cancelled before start".into(),
-                ));
-                continue;
-            }
-
-            // Wait out edit refreshes from hooks; a running index still refuses.
-            let lock =
-                match layout.lock_index_waiting(&entry.id, barnhouse_workspace::INDEX_LOCK_WAIT) {
-                    Ok(lock) => lock,
-                    Err(e) => {
-                        results.push(skipped(IndexOutcome::Failed, e.to_string()));
-                        continue;
-                    }
-                };
-            // Refresh the repository record (also guarantees it exists).
-            let view = self.repos.refresh_entry(layout, &store, &ws, entry)?;
-            let git = match (view.status, view.git) {
-                (RepositoryStatus::Active, Some(git)) => git,
-                (_, _) => {
-                    let why = view
-                        .problem
-                        .unwrap_or_else(|| format!("repository is {}", view.status));
-                    results.push(skipped(IndexOutcome::Skipped, why));
-                    continue;
-                }
-            };
-
-            let id = RepositoryId::new(entry.id.clone())
-                .map_err(|e| AppError::Internal(e.to_string()))?;
-            let snapshot = NewSnapshot {
-                id: Uid::new(),
-                job_id: Uid::new(),
-                repository_id: id,
-                commit_sha: git.head_commit.clone(),
-                branch: git.branch.clone(),
-                dirty: !git.changes.is_clean(),
-                parser_version: PARSER_VERSION.to_owned(),
-                full_rebuild: request.full_rebuild,
-                started_at: Timestamp::now(),
-            };
-            let on_progress = |p: IndexProgress| progress(&entry.id, p);
-            // Paths queued before the walk starts are observed by it.
-            let queued_through = store
-                .queued_refresh(&snapshot.repository_id, u32::MAX)?
-                .last()
-                .map(|(id, _)| *id);
-            tracing::info!(repository = %entry.id, "indexing");
-            match index_repository(&store, &git.root, &snapshot, &opts, cancel, &on_progress) {
-                Ok(run) => {
-                    if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, queued_through) {
-                        store.dequeue_refresh_through(&snapshot.repository_id, max)?;
-                    }
-                    let (outcome, snap, message) = match run.outcome {
-                        RunOutcome::Completed(s) => (IndexOutcome::Completed, Some(s), None),
-                        RunOutcome::Cancelled => (
-                            IndexOutcome::Cancelled,
-                            None,
-                            Some("cancelled; the previous snapshot remains current".into()),
-                        ),
-                    };
-                    let mut message = message;
-                    if run.discovery.excluded_secrets > 0 && message.is_none() {
-                        message = Some(format!(
-                            "{} secret-like file(s) excluded",
-                            run.discovery.excluded_secrets
-                        ));
-                    }
-                    results.push(RepositoryIndexResult {
-                        repository_id: entry.id.clone(),
-                        outcome,
-                        snapshot: snap,
-                        counters: run.counters,
-                        duration_ms: elapsed_ms(start),
-                        message,
-                    });
-                }
-                Err(e) => {
-                    tracing::warn!(repository = %entry.id, error = %e, "indexing failed");
-                    results.push(skipped(IndexOutcome::Failed, e.to_string()));
-                }
-            }
-            // Edit refreshes that found the lock held during the walk left
-            // their paths for this run ("deferred"); refresh them now, as
-            // any other lock holder does after releasing it.
-            drop(lock);
-            if !cancel.is_cancelled() {
-                let mut drained = RepositoryRefresh {
-                    repository_id: entry.id.clone(),
-                    outcome: RefreshOutcome::Idle,
-                    refreshed: Vec::new(),
-                    removed: Vec::new(),
-                    queued: 0,
-                    duration_ms: 0,
-                    message: None,
-                };
-                let stop = || cancel.is_cancelled();
-                if let Err(e) = self.drain(
-                    layout,
-                    &cfg,
-                    &ws,
-                    &store,
-                    entry,
-                    &snapshot.repository_id,
-                    cancel,
-                    &stop,
-                    &mut drained,
-                ) {
-                    tracing::warn!(repository = %entry.id, error = %e, "refresh after indexing failed");
-                }
-            }
-        }
-        Ok(IndexReport {
-            cancelled: cancel.is_cancelled(),
-            results,
-        })
+        self.run_index(layout, request, cancel, progress, None)
     }
 
     fn refresh(
@@ -471,6 +349,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             cancel,
         );
         let budget = &deadline.token;
+        let ends = request.budget.map(|b| start + b);
         let stop = || budget.is_cancelled();
 
         let mut repositories = Vec::with_capacity(targets.len());
@@ -495,6 +374,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 entry,
                 &id,
                 budget,
+                ends,
                 &stop,
                 &mut result,
             ) {
@@ -632,6 +512,168 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
 impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspector + Clone>
     LocalIndexService<P, G>
 {
+    /// [`IndexService::index`]; with a `deadline`, history reads are
+    /// skipped when too little time is left.
+    fn run_index(
+        &self,
+        layout: &WorkspaceLayout,
+        request: &IndexRequest,
+        cancel: &CancelToken,
+        progress: &(dyn Fn(&str, IndexProgress) + Sync),
+        deadline: Option<Instant>,
+    ) -> AppResult<IndexReport> {
+        let cfg = config::load(&layout.config_path())?;
+        let targets = select(&cfg, &request.repositories)?;
+        let ws = workspace_id(&cfg)?;
+        let store = self.repos.open(layout, &cfg, OpenMode::ExistingOnly)?;
+        let opts = options(&cfg, request.full_rebuild);
+        let mut results = Vec::with_capacity(targets.len());
+
+        for entry in targets {
+            let start = Instant::now();
+            let skipped = |outcome, message: String| RepositoryIndexResult {
+                repository_id: entry.id.clone(),
+                outcome,
+                snapshot: None,
+                counters: IndexCounters::default(),
+                duration_ms: elapsed_ms(start),
+                message: Some(message),
+            };
+            if cancel.is_cancelled() {
+                results.push(skipped(
+                    IndexOutcome::Skipped,
+                    "cancelled before start".into(),
+                ));
+                continue;
+            }
+
+            // Wait out edit refreshes from hooks; a running index still refuses.
+            let lock =
+                match layout.lock_index_waiting(&entry.id, barnhouse_workspace::INDEX_LOCK_WAIT) {
+                    Ok(lock) => lock,
+                    Err(e) => {
+                        results.push(skipped(IndexOutcome::Failed, e.to_string()));
+                        continue;
+                    }
+                };
+            // Refresh the repository record (also guarantees it exists).
+            let view = self.repos.refresh_entry(layout, &store, &ws, entry)?;
+            let git = match (view.status, view.git) {
+                (RepositoryStatus::Active, Some(git)) => git,
+                (_, _) => {
+                    let why = view
+                        .problem
+                        .unwrap_or_else(|| format!("repository is {}", view.status));
+                    results.push(skipped(IndexOutcome::Skipped, why));
+                    continue;
+                }
+            };
+
+            let id = RepositoryId::new(entry.id.clone())
+                .map_err(|e| AppError::Internal(e.to_string()))?;
+            let snapshot = NewSnapshot {
+                id: Uid::new(),
+                job_id: Uid::new(),
+                repository_id: id,
+                commit_sha: git.head_commit.clone(),
+                branch: git.branch.clone(),
+                dirty: !git.changes.is_clean(),
+                parser_version: PARSER_VERSION.to_owned(),
+                full_rebuild: request.full_rebuild,
+                started_at: Timestamp::now(),
+            };
+            let on_progress = |p: IndexProgress| progress(&entry.id, p);
+            // Paths queued before the walk starts are observed by it.
+            let queued_through = store
+                .queued_refresh(&snapshot.repository_id, u32::MAX)?
+                .last()
+                .map(|(id, _)| *id);
+            tracing::info!(repository = %entry.id, "indexing");
+            match index_repository(&store, &git.root, &snapshot, &opts, cancel, &on_progress) {
+                Ok(run) => {
+                    if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, queued_through) {
+                        store.dequeue_refresh_through(&snapshot.repository_id, max)?;
+                    }
+                    let (outcome, snap, message) = match run.outcome {
+                        RunOutcome::Completed(s) => (IndexOutcome::Completed, Some(s), None),
+                        RunOutcome::Cancelled => (
+                            IndexOutcome::Cancelled,
+                            None,
+                            Some("cancelled; the previous snapshot remains current".into()),
+                        ),
+                    };
+                    let mut message = message;
+                    if run.discovery.excluded_secrets > 0 && message.is_none() {
+                        message = Some(format!(
+                            "{} secret-like file(s) excluded",
+                            run.discovery.excluded_secrets
+                        ));
+                    }
+                    if outcome == IndexOutcome::Completed
+                        && let Some(note) = sync_history(
+                            &store,
+                            &self.git,
+                            &cfg,
+                            &snapshot.repository_id,
+                            &git.root,
+                            snapshot.commit_sha.as_deref(),
+                            cancel,
+                            deadline,
+                        )
+                    {
+                        add_note(&mut message, note);
+                    }
+                    results.push(RepositoryIndexResult {
+                        repository_id: entry.id.clone(),
+                        outcome,
+                        snapshot: snap,
+                        counters: run.counters,
+                        duration_ms: elapsed_ms(start),
+                        message,
+                    });
+                }
+                Err(e) => {
+                    tracing::warn!(repository = %entry.id, error = %e, "indexing failed");
+                    results.push(skipped(IndexOutcome::Failed, e.to_string()));
+                }
+            }
+            // Edit refreshes that found the lock held during the walk left
+            // their paths for this run ("deferred"); refresh them now, as
+            // any other lock holder does after releasing it.
+            drop(lock);
+            if !cancel.is_cancelled() {
+                let mut drained = RepositoryRefresh {
+                    repository_id: entry.id.clone(),
+                    outcome: RefreshOutcome::Idle,
+                    refreshed: Vec::new(),
+                    removed: Vec::new(),
+                    queued: 0,
+                    duration_ms: 0,
+                    message: None,
+                };
+                let stop = || cancel.is_cancelled();
+                if let Err(e) = self.drain(
+                    layout,
+                    &cfg,
+                    &ws,
+                    &store,
+                    entry,
+                    &snapshot.repository_id,
+                    cancel,
+                    deadline,
+                    &stop,
+                    &mut drained,
+                ) {
+                    tracing::warn!(repository = %entry.id, error = %e, "refresh after indexing failed");
+                }
+            }
+        }
+        Ok(IndexReport {
+            cancelled: cancel.is_cancelled(),
+            results,
+        })
+    }
+
     /// Drain one repository's refresh queue. Holding the lock, take batches
     /// until the queue is empty; after releasing it, look once more, because
     /// a path queued while the lock was held was left for this holder.
@@ -645,6 +687,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         entry: &RepositoryEntry,
         id: &RepositoryId,
         budget: &CancelToken,
+        deadline: Option<Instant>,
         stop: &dyn Fn() -> bool,
         result: &mut RepositoryRefresh,
     ) -> AppResult<()> {
@@ -701,6 +744,18 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, through) {
                     store.dequeue_refresh_through(id, max)?;
                     result.outcome = RefreshOutcome::FullIndex;
+                    if let Some(note) = sync_history(
+                        store,
+                        &self.git,
+                        cfg,
+                        id,
+                        &git.root,
+                        git.head_commit.as_deref(),
+                        budget,
+                        deadline,
+                    ) {
+                        add_note(&mut result.message, note);
+                    }
                 } else {
                     result.outcome = RefreshOutcome::Pending;
                     return Ok(());
@@ -777,8 +832,9 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             skip(result, "repository could not be inspected");
             return Ok(());
         };
+        let ends = Instant::now() + budget;
         let walk = |result: &mut RepositorySync| -> AppResult<()> {
-            let report = self.index(
+            let report = self.run_index(
                 layout,
                 &IndexRequest {
                     repositories: vec![entry.id.clone()],
@@ -786,6 +842,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 },
                 &Deadline::new(Some(budget), cancel).token,
                 &|_, _| {},
+                Some(ends),
             )?;
             let r = &report.results[0];
             match r.outcome {
@@ -793,6 +850,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     result.outcome = SyncOutcome::FullIndex;
                     result.changed = r.counters.parsed + r.counters.deleted;
                     result.verified = true;
+                    result.message = r.message.clone();
                 }
                 _ => {
                     result.outcome = SyncOutcome::Pending;
@@ -861,6 +919,134 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         }
         Ok(())
     }
+}
+
+/// Append a non-fatal note to a result message.
+fn add_note(message: &mut Option<String>, note: String) {
+    *message = Some(match message.take() {
+        Some(m) => format!("{m}; {note}"),
+        None => note,
+    });
+}
+
+/// Re-read a repository's commit history (`[context] similar_commits`)
+/// when it was read at another HEAD than `head`, the commit of the snapshot
+/// just completed. At an unchanged HEAD this costs one `history_head`
+/// lookup. With a `deadline`, the read is skipped unless at least
+/// `max(300 ms, 1.5 × the last read)` is left. Never fails: a skipped or
+/// failed read keeps the old history (ignored by searches, which only use a
+/// history read at the current snapshot's commit) and returns a note.
+#[allow(clippy::too_many_arguments)]
+fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
+    store: &S,
+    git: &G,
+    cfg: &Config,
+    id: &RepositoryId,
+    root: &std::path::Path,
+    head: Option<&str>,
+    cancel: &CancelToken,
+    deadline: Option<Instant>,
+) -> Option<String> {
+    if !cfg.context.as_ref().is_some_and(|c| c.similar_commits) {
+        return None;
+    }
+    let head = head?;
+    match store.history_head(id) {
+        Ok(Some(h)) if h == head => return None,
+        Ok(_) => {}
+        Err(e) => {
+            tracing::warn!(repository = %id, error = %e, "commit history not checked");
+            return Some(format!("commit history not checked: {e}"));
+        }
+    }
+    if cancel.is_cancelled() {
+        return Some("commit history not read: cancelled".into());
+    }
+    let timeout = match deadline {
+        None => None,
+        Some(d) => {
+            let left = d.saturating_duration_since(Instant::now());
+            let last = store.history_read_ms(id).ok().flatten().unwrap_or(0);
+            let need = HISTORY_MIN_BUDGET.max(Duration::from_millis(last.saturating_mul(3) / 2));
+            if left < need {
+                return Some(
+                    "commit history not read: too little time left; the next index reads it".into(),
+                );
+            }
+            Some(left)
+        }
+    };
+    let start = Instant::now();
+    let records = match git.recent_commits(
+        root,
+        &CommitLogRequest {
+            limit: HISTORY_COMMITS,
+            timeout,
+        },
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(repository = %id, error = %e, "commit history not read");
+            return Some(format!("commit history not read: {e}"));
+        }
+    };
+    let read_ms = elapsed_ms(start);
+    if cancel.is_cancelled() {
+        return Some("commit history not stored: cancelled".into());
+    }
+    let commits: Vec<StoredCommit> = records.into_iter().map(stored_commit).collect();
+    match store.replace_history(id, head, &commits, read_ms) {
+        Ok(()) => None,
+        Err(e) => {
+            tracing::warn!(repository = %id, error = %e, "commit history not stored");
+            Some(format!("commit history not stored: {e}"))
+        }
+    }
+}
+
+/// A commit as stored: a bounded, screened subject and search terms only
+/// (never the raw body). A subject that looks like a credential is stored
+/// as `[withheld]` without terms; a body that does keeps no terms.
+fn stored_commit(c: CommitRecord) -> StoredCommit {
+    let summary = barnhouse_domain::activity::summarize(&c.subject);
+    let withheld = summary.as_deref() == Some("[withheld]");
+    let subject = match summary {
+        Some(s) if !withheld && s.chars().count() > HISTORY_SUBJECT_CHARS => {
+            let cut: String = s.chars().take(HISTORY_SUBJECT_CHARS - 1).collect();
+            format!("{cut}…")
+        }
+        Some(s) => s,
+        None => String::new(),
+    };
+    let subject_terms = if withheld {
+        String::new()
+    } else {
+        history_terms(&c.subject, usize::MAX)
+    };
+    let body_terms = if barnhouse_shared::secrets::find_secrets(&c.body).is_empty() {
+        history_terms(&c.body, HISTORY_BODY_TERMS)
+    } else {
+        String::new()
+    };
+    StoredCommit {
+        sha: c.sha,
+        committed_at: c.committed_at,
+        subject,
+        subject_terms,
+        body_terms,
+        paths: c.paths,
+    }
+}
+
+/// Distinct search tokens (the full-text index's tokenizer), space separated.
+fn history_terms(text: &str, max: usize) -> String {
+    let mut seen = std::collections::HashSet::new();
+    barnhouse_domain::search::search_tokens(text)
+        .into_iter()
+        .filter(|t| seen.insert(t.clone()))
+        .take(max)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Indexed files whose size or modification time changed (or that are gone)

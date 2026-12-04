@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use barnhouse_database::{SqliteStore, SqliteStoreProvider};
-use barnhouse_domain::ports::{IndexStore, OpenMode};
+use barnhouse_domain::ports::{HistoryStore, IndexStore, OpenMode};
 use barnhouse_domain::{RepositoryId, SymbolKind};
 use barnhouse_repositories::GitCli;
 use barnhouse_shared::CancelToken;
@@ -537,4 +537,309 @@ fn hold_lock(f: &Fx, repo: &str) -> barnhouse_workspace::IndexLock {
             Err(_) => std::thread::sleep(Duration::from_millis(20)),
         }
     }
+}
+
+// --- Commit history (`[context] similar_commits`) ---
+
+/// `GitCli` counting `recent_commits` calls.
+#[derive(Clone)]
+struct CountingGit {
+    inner: GitCli,
+    reads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl CountingGit {
+    fn new() -> Self {
+        Self {
+            inner: GitCli::new(),
+            reads: Default::default(),
+        }
+    }
+
+    fn reads(&self) -> usize {
+        self.reads.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl GitInspector for CountingGit {
+    fn version(&self) -> Result<String, barnhouse_domain::ports::GitError> {
+        self.inner.version()
+    }
+    fn discover_root(&self, path: &Path) -> Result<PathBuf, barnhouse_domain::ports::GitError> {
+        self.inner.discover_root(path)
+    }
+    fn inspect(
+        &self,
+        root: &Path,
+    ) -> Result<barnhouse_domain::GitSnapshot, barnhouse_domain::ports::GitError> {
+        self.inner.inspect(root)
+    }
+    fn working_state(
+        &self,
+        root: &Path,
+    ) -> Result<
+        (Option<String>, barnhouse_domain::WorkingTreeChanges),
+        barnhouse_domain::ports::GitError,
+    > {
+        self.inner.working_state(root)
+    }
+    fn untracked_paths(
+        &self,
+        root: &Path,
+        limit: usize,
+    ) -> Result<Vec<String>, barnhouse_domain::ports::GitError> {
+        self.inner.untracked_paths(root, limit)
+    }
+    fn changed_since(
+        &self,
+        root: &Path,
+        base: Option<&str>,
+    ) -> Result<barnhouse_domain::ports::ChangeSet, barnhouse_domain::ports::GitError> {
+        self.inner.changed_since(root, base)
+    }
+    fn recent_commits(
+        &self,
+        root: &Path,
+        req: &CommitLogRequest,
+    ) -> Result<Vec<CommitRecord>, barnhouse_domain::ports::GitError> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.recent_commits(root, req)
+    }
+}
+
+fn counting_svc(git: &CountingGit) -> LocalIndexService<SqliteStoreProvider, CountingGit> {
+    LocalIndexService::new(SqliteStoreProvider, git.clone())
+}
+
+fn index_with(git: &CountingGit, f: &Fx) -> IndexReport {
+    counting_svc(git)
+        .index(
+            &f.layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap()
+}
+
+/// Turn on `[context] similar_commits` (generated configurations have no
+/// `[context]` table).
+fn enable_similar_commits(f: &Fx) {
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("[context]"), "{text}");
+    fs::write(
+        &path,
+        format!("{text}\n[context]\nsimilar_commits = true\n"),
+    )
+    .unwrap();
+}
+
+fn head_sha(dir: &Path) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "HEAD"])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+fn history_head(f: &Fx, repo: &str) -> Option<String> {
+    store(f)
+        .history_head(&RepositoryId::new(repo.to_owned()).unwrap())
+        .unwrap()
+}
+
+fn history_paths(f: &Fx, term: &str) -> Vec<String> {
+    store(f)
+        .search_history(&barnhouse_domain::history::HistoryQuery {
+            terms: vec![term.to_owned()],
+            repositories: Vec::new(),
+            commits: 10,
+            half_life_days: None,
+        })
+        .unwrap()
+        .into_iter()
+        .map(|h| h.path)
+        .collect()
+}
+
+#[test]
+fn history_is_not_read_when_similar_commits_is_off() {
+    let f = fixture(&["api"]);
+    let git = CountingGit::new();
+    let report = index_with(&git, &f);
+    assert_eq!(report.results[0].outcome, IndexOutcome::Completed);
+    assert_eq!(git.reads(), 0);
+    assert_eq!(history_head(&f, "api"), None);
+}
+
+#[test]
+fn history_is_read_once_per_head() {
+    let f = fixture(&["api"]);
+    enable_similar_commits(&f);
+    let git = CountingGit::new();
+    let report = index_with(&git, &f);
+    assert_eq!(report.results[0].outcome, IndexOutcome::Completed);
+    assert_eq!(report.results[0].message, None);
+    assert_eq!(git.reads(), 1);
+    let dir = f.root.join("api");
+    assert_eq!(history_head(&f, "api"), Some(head_sha(&dir)));
+    index_with(&git, &f);
+    assert_eq!(git.reads(), 1, "same HEAD: nothing read");
+
+    // An edit without a commit (the hook path) only compares heads.
+    fs::write(dir.join("src/index.ts"), "export function edited() {}\n").unwrap();
+    let report = counting_svc(&git)
+        .refresh(
+            &f.layout,
+            &RefreshRequest {
+                paths: vec!["api:src/index.ts".into()],
+                budget: Some(Duration::from_secs(5)),
+                ..Default::default()
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(report.repositories[0].outcome, RefreshOutcome::Refreshed);
+    assert_eq!(git.reads(), 1);
+}
+
+#[test]
+fn history_follows_head_through_commits_and_checkouts() {
+    let f = fixture(&["api"]);
+    enable_similar_commits(&f);
+    let git = CountingGit::new();
+    index_with(&git, &f);
+    assert!(history_paths(&f, "pagination").is_empty());
+
+    let dir = f.root.join("api");
+    fs::write(dir.join("src/pages.ts"), "export const pages = 1;\n").unwrap();
+    commit_all(&dir, "Add pagination to listings");
+    index_with(&git, &f);
+    assert_eq!(git.reads(), 2);
+    assert_eq!(history_paths(&f, "pagination"), vec!["src/pages.ts"]);
+
+    git_checkout_parent(&dir);
+    index_with(&git, &f);
+    assert_eq!(git.reads(), 3);
+    assert_eq!(history_head(&f, "api"), Some(head_sha(&dir)));
+    assert!(history_paths(&f, "pagination").is_empty());
+}
+
+fn git_checkout_parent(dir: &Path) {
+    git(dir, &["checkout", "-q", "HEAD~1"]);
+}
+
+#[test]
+fn pre_query_sync_reads_history_when_head_moved() {
+    let f = fixture(&["api"]);
+    enable_similar_commits(&f);
+    let git = CountingGit::new();
+    index_with(&git, &f);
+    let dir = f.root.join("api");
+    fs::write(dir.join("src/pages.ts"), "export const pages = 1;\n").unwrap();
+    commit_all(&dir, "Add pagination to listings");
+    let out = counting_svc(&git)
+        .sync(&f.layout, &[], Duration::from_secs(30), &CancelToken::new())
+        .unwrap();
+    assert_eq!(out[0].outcome, SyncOutcome::FullIndex);
+    assert_eq!(git.reads(), 2);
+    assert_eq!(history_paths(&f, "pagination"), vec!["src/pages.ts"]);
+}
+
+#[test]
+fn cancelled_or_out_of_budget_history_reads_keep_the_old_history() {
+    let f = fixture(&["api"]);
+    enable_similar_commits(&f);
+    let git = CountingGit::new();
+    index_with(&git, &f);
+    let dir = f.root.join("api");
+    let old = head_sha(&dir);
+    fs::write(dir.join("src/pages.ts"), "export const pages = 1;\n").unwrap();
+    commit_all(&dir, "Add pagination to listings");
+    let new = head_sha(&dir);
+
+    let cfg = config::load(&f.layout.config_path()).unwrap();
+    let db = SqliteStore::open(
+        &f.layout.state_dir().join("state/barnhouse.db"),
+        OpenMode::ExistingOnly,
+    )
+    .unwrap();
+    let id = RepositoryId::new("api".to_owned()).unwrap();
+    let cancelled = CancelToken::new();
+    cancelled.cancel();
+    let note = sync_history(&db, &git, &cfg, &id, &dir, Some(&new), &cancelled, None);
+    assert!(note.unwrap().contains("cancelled"));
+    let note = sync_history(
+        &db,
+        &git,
+        &cfg,
+        &id,
+        &dir,
+        Some(&new),
+        &CancelToken::new(),
+        Some(Instant::now()),
+    );
+    assert!(note.unwrap().contains("too little time"));
+    assert_eq!(git.reads(), 1);
+    assert_eq!(history_head(&f, "api"), Some(old.clone()));
+
+    // Whole runs with a cancelled token or no budget do not fail either.
+    let report = counting_svc(&git)
+        .index(&f.layout, &IndexRequest::default(), &cancelled, &|_, _| {})
+        .unwrap();
+    assert!(!report.any_failed());
+    let out = counting_svc(&git)
+        .sync(&f.layout, &[], Duration::ZERO, &CancelToken::new())
+        .unwrap();
+    assert_ne!(out[0].outcome, SyncOutcome::Failed);
+    let report = counting_svc(&git)
+        .refresh(
+            &f.layout,
+            &RefreshRequest {
+                paths: vec!["api:src/pages.ts".into()],
+                budget: Some(Duration::ZERO),
+                ..Default::default()
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_ne!(report.repositories[0].outcome, RefreshOutcome::Failed);
+    assert_eq!(git.reads(), 1);
+    assert_eq!(history_head(&f, "api"), Some(old));
+}
+
+#[test]
+fn stored_commits_keep_screened_subjects_and_terms_only() {
+    let record = |subject: &str, body: &str| CommitRecord {
+        sha: "a".repeat(40),
+        committed_at: 1,
+        subject: subject.to_owned(),
+        body: body.to_owned(),
+        paths: vec!["src/a.ts".into()],
+    };
+    let c = stored_commit(record(
+        "Add pagination to UserService",
+        "Uses the cursorToken param.\n\nSee notes.",
+    ));
+    assert_eq!(c.subject, "Add pagination to UserService");
+    assert!(c.subject_terms.split(' ').any(|t| t == "pagination"));
+    assert!(c.subject_terms.split(' ').any(|t| t == "user"));
+    assert!(c.body_terms.split(' ').any(|t| t == "cursor"));
+    assert!(!c.body_terms.contains('.'), "{}", c.body_terms);
+    assert_eq!(c.paths, vec!["src/a.ts"]);
+
+    let long = stored_commit(record(&"word ".repeat(40), ""));
+    assert_eq!(long.subject.chars().count(), HISTORY_SUBJECT_CHARS);
+    assert_eq!(long.subject_terms, "word");
+
+    let key = format!("Rotate AKIA{}", "Q".repeat(16));
+    let secret = stored_commit(record(&key, &key));
+    assert_eq!(secret.subject, "[withheld]");
+    assert_eq!(secret.subject_terms, "");
+    assert_eq!(secret.body_terms, "");
 }

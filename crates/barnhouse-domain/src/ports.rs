@@ -826,6 +826,10 @@ pub trait HistoryStore {
     /// The HEAD the repository's history was last read at.
     fn history_head(&self, repo: &RepositoryId) -> Result<Option<String>, StoreError>;
 
+    /// How long the last history read took (milliseconds), for budgeting
+    /// the next one.
+    fn history_read_ms(&self, repo: &RepositoryId) -> Result<Option<u64>, StoreError>;
+
     /// Current-snapshot files touched by the best-matching commits of each
     /// repository whose history was read at its current snapshot's commit.
     /// Ordered by score (descending), repository, then path.

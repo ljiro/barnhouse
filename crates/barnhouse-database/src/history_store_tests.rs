@@ -207,6 +207,8 @@ fn search_returns_current_files_of_matching_commits() {
         store.history_head(&rid("backend")).unwrap().as_deref(),
         Some("head-b")
     );
+    assert_eq!(store.history_read_ms(&rid("backend")).unwrap(), Some(5));
+    assert_eq!(store.history_read_ms(&rid("nobody")).unwrap(), None);
     let hits = store.search_history(&query("user", 10)).unwrap();
     let got = shas(&hits);
     // `src/gone.ts` is not in the current snapshot: dropped.

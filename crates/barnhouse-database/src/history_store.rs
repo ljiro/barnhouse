@@ -123,6 +123,19 @@ impl HistoryStore for SqliteStore {
             .map_err(backend)
     }
 
+    fn history_read_ms(&self, repo: &RepositoryId) -> Result<Option<u64>, StoreError> {
+        let ms: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT read_ms FROM history_state WHERE repository_id = ?1",
+                [repo.as_str()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(backend)?;
+        Ok(ms.map(|m| u64::try_from(m).unwrap_or(0)))
+    }
+
     fn search_history(&self, q: &HistoryQuery) -> Result<Vec<HistoryHit>, StoreError> {
         let terms: Vec<String> = q
             .terms
