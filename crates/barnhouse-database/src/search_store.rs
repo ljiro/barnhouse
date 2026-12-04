@@ -23,9 +23,9 @@ const MIN_FTS_TERM: usize = 3;
 const CONTENT_CANDIDATES: usize = 5000;
 
 /// Rows of every repository's current snapshot. The full-text tables hold
-/// current file versions only (migration 0014), but this join still supplies
-/// the snapshot columns and excludes unregistered repositories, whose rows
-/// stay until maintenance releases them.
+/// current file versions of registered repositories only (migration 0014),
+/// but this join still supplies the snapshot columns and keeps unregistered
+/// repositories out of the tables that are not full-text (e.g. `files`).
 const CURRENT: &str = "JOIN snapshot_files sf ON sf.file_id = f.id
      JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id AND r.status <> 'unregistered'
      JOIN index_snapshots s ON s.id = sf.snapshot_id";

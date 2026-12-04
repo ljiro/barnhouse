@@ -680,3 +680,45 @@ fn upserting_without_a_searchability_change_skips_the_search_sync() {
         "registered again: synced"
     );
 }
+
+/// A repository unregistered while it was being indexed does not enter the
+/// full-text index when the snapshot completes (its rows would count in
+/// ranking statistics until maintenance); registering it again brings them.
+#[test]
+fn a_repository_unregistered_during_indexing_stays_out_of_the_search_index() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(
+            &s1,
+            &[
+                file("src/a.ts", "ha", Some(extraction("a"))),
+                file("src/b.ts", "hb", Some(extraction("b"))),
+            ],
+        )
+        .unwrap();
+    let mut rec = store.get_repository(&repo).unwrap().unwrap();
+    rec.status = RepositoryStatus::Unregistered;
+    store.upsert_repository(&rec, None).unwrap();
+    store.complete_snapshot(&s1, &counters(2)).unwrap();
+    let tables = [
+        "file_terms_fts",
+        "paths_search_fts",
+        "symbols_search_fts",
+        "search_current",
+    ];
+    let counts = |s: &SqliteStore| tables.map(|t| count(s, t));
+    assert_eq!(counts(&store), [0, 0, 0, 0], "unregistered: not indexed");
+    assert_eq!(
+        count(&store, "file_terms"),
+        2,
+        "terms are kept for a return"
+    );
+
+    rec.status = RepositoryStatus::Active;
+    store.upsert_repository(&rec, None).unwrap();
+    let back = counts(&store);
+    assert!(back.iter().all(|n| *n > 0), "registered again: {back:?}");
+    assert_eq!(count(&store, "search_current"), 2);
+}

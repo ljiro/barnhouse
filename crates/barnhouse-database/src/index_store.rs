@@ -7,7 +7,7 @@ use barnhouse_domain::{
     BaselineFile, ExportKind, ExtractedApiCall, ExtractedCall, ExtractedExport, ExtractedImport,
     ExtractedSymbol, Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind,
     IndexCounters, IndexedFile, Language, LanguageCoverage, NewSnapshot, RepositoryId,
-    SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
+    RepositoryStatus, SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
 };
 use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -722,11 +722,11 @@ impl IndexStore for SqliteStore {
             .map_err(backend)?;
 
         let now = Timestamp::now().to_rfc3339();
-        let previous: Option<String> = tx
+        let (previous, status): (Option<String>, String) = tx
             .query_row(
-                "SELECT current_snapshot_id FROM repositories WHERE id = ?1",
+                "SELECT current_snapshot_id, status FROM repositories WHERE id = ?1",
                 [repo],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(backend)?;
         tx.execute(
@@ -743,7 +743,14 @@ impl IndexStore for SqliteStore {
         )
         .map_err(backend)?;
         finish_job(&tx, s, "complete", None, counters, &now)?;
-        sync_search_rows(&tx, repo, &snapshot_id)?;
+        // A repository unregistered while it was being indexed stays out of
+        // the full-text index; registering it again brings the rows back.
+        let searchable = if status == RepositoryStatus::Unregistered.as_str() {
+            ""
+        } else {
+            snapshot_id.as_str()
+        };
+        sync_search_rows(&tx, repo, searchable)?;
 
         // Prune: keep file memberships only for the new and previous current
         // snapshots, then drop file versions nothing references.
