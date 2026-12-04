@@ -1087,7 +1087,8 @@ fn files_found_by_search_and_history_rank_above_either_alone() {
 }
 
 /// With the switch off, stored history changes nothing: the packet is the
-/// same, byte for byte, as before any history existed.
+/// same, byte for byte, as before any history existed — both its JSON and
+/// its rendered Markdown above the footer (which carries the packet id).
 #[test]
 fn similar_commits_off_leaves_packets_unchanged() {
     let f = fixture();
@@ -1097,15 +1098,21 @@ fn similar_commits_off_leaves_packets_unchanged() {
         let p = svc()
             .compile_unstored(&f.layout, req, &CancelToken::new())
             .unwrap();
-        serde_json::to_string(&packet_json(&p)).unwrap()
+        let md = render_markdown(&p);
+        let body = md[..md.rfind("\nPacket `").unwrap()].to_owned();
+        (serde_json::to_string(&packet_json(&p)).unwrap(), body)
     };
     let without = before(&f);
     seed_history(&f, "backend", None, &[PAGINATION_COMMIT]);
     set_similar_commits(&f, false);
-    assert_eq!(before(&f), without);
-    // And on, it does change them (the comparison is not vacuous).
+    let off = before(&f);
+    assert_eq!(off.0, without.0, "packet JSON");
+    assert_eq!(off.1, without.1, "rendered Markdown");
+    // And on, it does change both (the comparisons are not vacuous).
     set_similar_commits(&f, true);
-    assert_ne!(before(&f), without);
+    let on = before(&f);
+    assert_ne!(on.0, without.0, "packet JSON");
+    assert_ne!(on.1, without.1, "rendered Markdown");
 }
 
 #[test]
