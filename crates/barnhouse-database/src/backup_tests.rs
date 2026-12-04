@@ -469,6 +469,13 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
                 fixture.display()
             );
         }
+        // Full-text rows exist for current file versions only (0014).
+        assert_eq!(
+            non_current_search_rows(&store.conn),
+            (0, 0),
+            "{}",
+            fixture.display()
+        );
         // Search indexes cover rows that existed before migration 0004.
         let hits = barnhouse_domain::ports::SearchStore::search_symbols(
             &store,
@@ -487,4 +494,223 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
             fixture.display()
         );
     }
+}
+
+/// Rows of the full-text tables that do not belong to a current file
+/// version (or one of its symbols), and the number of current versions
+/// without a path row.
+fn non_current_search_rows(conn: &Connection) -> (i64, i64) {
+    let current = "SELECT sf.file_id FROM snapshot_files sf
+         JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id
+                            AND r.status <> 'unregistered'";
+    let count = |sql: String| -> i64 { conn.query_row(&sql, [], |r| r.get(0)).unwrap() };
+    let stray = count(format!(
+        "SELECT (SELECT COUNT(*) FROM file_terms_fts WHERE rowid NOT IN ({current}))
+              + (SELECT COUNT(*) FROM paths_search_fts WHERE rowid NOT IN ({current}))
+              + (SELECT COUNT(*) FROM search_current WHERE file_id NOT IN ({current}))
+              + (SELECT COUNT(*) FROM symbols_search_fts WHERE rowid NOT IN (
+                     SELECT id FROM symbols WHERE file_id IN ({current})))"
+    ));
+    let missing = count(format!(
+        "SELECT (SELECT COUNT(*) FROM ({current}))
+              - (SELECT COUNT(*) FROM paths_search_fts)
+              + (SELECT COUNT(*) FROM symbols WHERE file_id IN ({current}))
+              - (SELECT COUNT(*) FROM symbols_search_fts)"
+    ));
+    (stray, missing)
+}
+
+/// Migration 0014 keeps full-text rows only for current file versions: a
+/// version kept for a previous snapshot loses its rows, current ones keep
+/// theirs, and later snapshots keep the tables in step.
+#[test]
+fn migration_14_keeps_search_rows_of_current_files_only() {
+    use barnhouse_domain::ports::{IndexStore, SearchStore};
+    use barnhouse_domain::search::{ContentQuery, StoreSearch};
+
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/databases/schema-v13-sample.db");
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("state/barnhouse.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::copy(&fixture, &db).unwrap();
+    {
+        // A file version kept only for backend's previous snapshot, with
+        // rows in all three v13 full-text tables (two through triggers).
+        let conn = Connection::open(&db).unwrap();
+        let previous: String = conn
+            .query_row(
+                "SELECT s.id FROM index_snapshots s JOIN repositories r ON r.id = s.repository_id
+                 WHERE r.id = 'backend' AND s.id <> r.current_snapshot_id",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        conn.execute(
+            "INSERT INTO files (repository_id, snapshot_id, path, language, content_hash,
+                 size_bytes, status, parser_version, last_indexed_at)
+             VALUES ('backend', ?1, 'src/stale.ts', 'typescript', 'stale', 1, 'parsed', 'old',
+                 '2026-01-01T00:00:00Z')",
+            [&previous],
+        )
+        .unwrap();
+        let file = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO snapshot_files (snapshot_id, file_id, size_bytes) VALUES (?1, ?2, 1)",
+            params![previous, file],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO symbols (repository_id, file_id, snapshot_id, name, qualified_name, kind,
+                 start_line, end_line, content_hash, extraction_method, confidence)
+             VALUES ('backend', ?1, ?2, 'StaleWidget', 'StaleWidget', 'class', 1, 2, 'h',
+                 'syntactic', 1.0)",
+            params![file, previous],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO file_terms_fts (rowid, path, symbols, body)
+             VALUES (?1, 'src stale ts', 'stale widget', 'stalewidget')",
+            [file],
+        )
+        .unwrap();
+        let stale: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM symbols_fts WHERE symbols_fts MATCH '\"StaleWidget\"'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stale, 1, "the fixture now has a non-current search row");
+    }
+
+    let store = SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+    assert_eq!(schema_version(&db), LATEST_VERSION);
+    assert_eq!(non_current_search_rows(&store.conn), (0, 0));
+    let count = |sql: &str| -> i64 { store.conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+    assert_eq!(
+        count("SELECT COUNT(*) FROM files WHERE path = 'src/stale.ts'"),
+        1,
+        "the version itself is kept for the previous snapshot"
+    );
+    assert_eq!(
+        count("SELECT COUNT(*) FROM file_terms"),
+        0,
+        "terms of existing versions cannot be recovered"
+    );
+    for table in ["symbols_search_fts", "paths_search_fts", "file_terms_fts"] {
+        store
+            .conn
+            .execute(
+                &format!("INSERT INTO {table} ({table}) VALUES ('integrity-check')"),
+                [],
+            )
+            .unwrap_or_else(|e| panic!("{table}: {e}"));
+    }
+
+    // Search works on the migrated rows and no longer sees the stale version.
+    let symbols = |text: &str| {
+        store
+            .search_symbols(&StoreSearch {
+                terms: vec![text.into()],
+                exact: text.into(),
+                limit: 10,
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        symbols("UserServ").first().map(|h| h.name.as_str()),
+        Some("UserService")
+    );
+    assert!(symbols("StaleWidget").is_empty());
+    let content = |term: &str| {
+        store
+            .search_content(&ContentQuery {
+                terms: vec![term.into()],
+                repositories: vec![],
+                limit: 5,
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        content("userservice").first().map(|h| h.file.path.as_str()),
+        Some("src/index.ts")
+    );
+    assert!(content("stalewidget").is_empty());
+    assert_eq!(
+        count("SELECT COUNT(*) FROM file_terms_fts WHERE file_terms_fts MATCH 'stalewidget'"),
+        0
+    );
+    let files = store
+        .search_files(&StoreSearch {
+            terms: vec!["index".into()],
+            exact: "index".into(),
+            limit: 10,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(files.len(), 2, "{files:?}");
+
+    // The next snapshot keeps the tables in step: the first one's versions
+    // are pruned and the new file's rows are added.
+    let backend = RepositoryId::new("backend").unwrap();
+    let mut entries: Vec<barnhouse_domain::SnapshotEntry> = store
+        .current_versions(&backend)
+        .unwrap()
+        .into_iter()
+        .map(|b| barnhouse_domain::SnapshotEntry::Reused {
+            file_id: b.file_id,
+            size_bytes: b.size_bytes,
+            mtime_ns: b.mtime_ns,
+        })
+        .collect();
+    entries.push(barnhouse_domain::SnapshotEntry::New(
+        barnhouse_domain::IndexedFile {
+            path: "src/fresh.ts".into(),
+            language: barnhouse_domain::Language::TypeScript,
+            content_hash: "fresh".into(),
+            size_bytes: 1,
+            mtime_ns: None,
+            status: barnhouse_domain::FileStatus::Parsed,
+            parser_version: "pv".into(),
+            error: None,
+            extraction: Some(barnhouse_domain::Extraction {
+                terms: "freshterm".into(),
+                ..Default::default()
+            }),
+        },
+    ));
+    let s = barnhouse_domain::NewSnapshot {
+        id: barnhouse_shared::Uid::new(),
+        job_id: barnhouse_shared::Uid::new(),
+        repository_id: backend,
+        commit_sha: None,
+        branch: None,
+        dirty: false,
+        parser_version: "pv".into(),
+        full_rebuild: false,
+        started_at: Timestamp::now(),
+    };
+    store.begin_snapshot(&s).unwrap();
+    store.write_entries(&s, &entries).unwrap();
+    store
+        .complete_snapshot(
+            &s,
+            &barnhouse_domain::IndexCounters {
+                seen: entries.len() as u64,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(non_current_search_rows(&store.conn), (0, 0));
+    assert_eq!(
+        content("freshterm").first().map(|h| h.file.path.as_str()),
+        Some("src/fresh.ts")
+    );
+    assert_eq!(
+        count("SELECT COUNT(*) FROM files WHERE path = 'src/stale.ts'"),
+        0,
+        "pruned with the first snapshot"
+    );
 }

@@ -368,7 +368,7 @@ fn only_current_snapshots_are_searched_and_fts_stays_consistent() {
     );
     // A third snapshot prunes the first; FTS must not hold dangling rows.
     index(&store, "backend", vec![file("src/x.ts", "x", vec![], &[])]);
-    for table in ["symbols_fts", "files_path_fts"] {
+    for table in ["symbols_search_fts", "paths_search_fts", "file_terms_fts"] {
         store
             .conn
             .execute(
@@ -377,6 +377,194 @@ fn only_current_snapshots_are_searched_and_fts_stays_consistent() {
             )
             .unwrap_or_else(|e| panic!("{table}: {e}"));
     }
+    assert_fts_rows_are_current(&store);
+}
+
+fn count(store: &SqliteStore, sql: &str) -> i64 {
+    store.conn.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+/// Each full-text table holds one row per current file version (or symbol).
+fn assert_fts_rows_are_current(store: &SqliteStore) {
+    let current_files = "SELECT f.id FROM files f JOIN snapshot_files sf ON sf.file_id = f.id
+         JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id";
+    let files = count(store, &format!("SELECT COUNT(*) FROM ({current_files})"));
+    let symbols = count(
+        store,
+        &format!("SELECT COUNT(*) FROM symbols WHERE file_id IN ({current_files})"),
+    );
+    assert!(count(store, "SELECT COUNT(*) FROM files") >= files);
+    for (table, expected) in [
+        ("file_terms_fts", files),
+        ("paths_search_fts", files),
+        ("search_current", files),
+        ("symbols_search_fts", symbols),
+    ] {
+        assert_eq!(
+            count(store, &format!("SELECT COUNT(*) FROM {table}")),
+            expected,
+            "{table}"
+        );
+    }
+    // The rows are those of current versions, not just as many.
+    for (table, ids) in [
+        ("file_terms_fts", current_files.to_owned()),
+        ("paths_search_fts", current_files.to_owned()),
+        (
+            "symbols_search_fts",
+            format!("SELECT id FROM symbols WHERE file_id IN ({current_files})"),
+        ),
+    ] {
+        let stray = count(
+            store,
+            &format!("SELECT COUNT(*) FROM {table} WHERE rowid NOT IN ({ids})"),
+        );
+        assert_eq!(stray, 0, "{table}");
+    }
+}
+
+/// Every search result of a store, with exact content scores and without
+/// store-specific ids (snapshot ids, row ids).
+#[allow(clippy::type_complexity)]
+fn search_results(
+    store: &SqliteStore,
+) -> (
+    Vec<(String, String, f64)>,
+    Vec<(String, String, String, u32)>,
+    Vec<(String, String)>,
+) {
+    use barnhouse_domain::search::ContentQuery;
+    let mut content = Vec::new();
+    let mut symbols = Vec::new();
+    let mut files = Vec::new();
+    for text in ["user", "service", "stack parse", "words", "account find"] {
+        let terms: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
+        for h in store
+            .search_content(&ContentQuery {
+                terms: terms.clone(),
+                repositories: vec![],
+                limit: 50,
+            })
+            .unwrap()
+        {
+            let repo = h.file.snapshot.repository_id.as_str().to_owned();
+            content.push((repo, h.file.path, h.score));
+        }
+        for h in store.search_symbols(&q(text)).unwrap() {
+            let repo = h.snapshot.repository_id.as_str().to_owned();
+            symbols.push((repo, h.path, h.qualified_name, h.start_line));
+        }
+        for h in store.search_files(&q(text)).unwrap() {
+            files.push((h.snapshot.repository_id.as_str().to_owned(), h.path));
+        }
+    }
+    (content, symbols, files)
+}
+
+#[test]
+fn incremental_and_fresh_indexes_search_identically() {
+    let with_terms = |path: &str, hash: &str, syms: Vec<ExtractedSymbol>, terms: &str| {
+        let mut entry = file(path, hash, syms, &[]);
+        if let SnapshotEntry::New(f) = &mut entry {
+            f.extraction.as_mut().unwrap().terms = terms.into();
+        }
+        entry
+    };
+    let service = |hash: &str, edited: bool| {
+        let mut syms = vec![
+            sym(0, None, "UserService", "UserService", SymbolKind::Class),
+            sym(
+                1,
+                Some(0),
+                "findUser",
+                "UserService.findUser",
+                SymbolKind::Method,
+            ),
+        ];
+        let mut terms = "user service find stack".to_owned();
+        if edited {
+            syms.push(sym(
+                2,
+                Some(0),
+                "parseUser",
+                "UserService.parseUser",
+                SymbolKind::Method,
+            ));
+            syms.push(sym(
+                3,
+                None,
+                "AccountService",
+                "AccountService",
+                SymbolKind::Class,
+            ));
+            terms.push_str(" parse parse stack stack words words account find user user");
+        }
+        with_terms("src/users/service.ts", hash, syms, &terms)
+    };
+    let others = || {
+        vec![
+            with_terms(
+                "src/users/repo.ts",
+                "repo",
+                vec![sym(0, None, "User", "User", SymbolKind::Interface)],
+                "user repo words",
+            ),
+            with_terms(
+                "src/core/stack.ts",
+                "stack",
+                vec![sym(
+                    0,
+                    None,
+                    "parseStack",
+                    "parseStack",
+                    SymbolKind::Function,
+                )],
+                "stack parse unwind words service",
+            ),
+        ]
+    };
+    let snapshot = |edited: bool| {
+        let mut entries = others();
+        entries.push(service(if edited { "svc-b" } else { "svc-a" }, edited));
+        entries
+    };
+    let frontend = || {
+        vec![with_terms(
+            "src/api/users.ts",
+            "front",
+            vec![sym(0, None, "fetchUser", "fetchUser", SymbolKind::Function)],
+            "fetch user service",
+        )]
+    };
+
+    // X: A, then B (service.ts edited), then C (the edit reverted: A's
+    // version of service.ts is current again).
+    let (_dx, x) = store();
+    index(&x, "frontend", frontend());
+    index(&x, "backend", snapshot(false));
+    index(&x, "backend", snapshot(true));
+    index(&x, "backend", snapshot(false));
+    // Y: C only.
+    let (_dy, y) = store();
+    index(&y, "frontend", frontend());
+    index(&y, "backend", snapshot(false));
+
+    // The edited version is still stored in X (for `changes`).
+    assert_eq!(
+        count(
+            &x,
+            "SELECT COUNT(*) FROM files WHERE content_hash = 'svc-b'"
+        ),
+        1
+    );
+    assert_fts_rows_are_current(&x);
+    assert_fts_rows_are_current(&y);
+    let (xc, xs, xf) = search_results(&x);
+    let (yc, ys, yf) = search_results(&y);
+    assert!(!xc.is_empty() && !xs.is_empty() && !xf.is_empty());
+    assert_eq!(xc, yc, "content hits and scores");
+    assert_eq!(xs, ys, "symbol hits");
+    assert_eq!(xf, yf, "file hits");
 }
 
 #[test]

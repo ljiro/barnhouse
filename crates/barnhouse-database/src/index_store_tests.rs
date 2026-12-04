@@ -566,11 +566,19 @@ fn maintenance_releases_removed_repositories_only() {
         })
         .unwrap();
     assert_eq!(fk, 0);
-    let fts: i64 = store
-        .conn
-        .query_row("SELECT COUNT(*) FROM symbols_fts", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(fts, 0, "search index follows deletions");
+    for table in [
+        "symbols_search_fts",
+        "paths_search_fts",
+        "file_terms_fts",
+        "file_terms",
+        "search_current",
+    ] {
+        assert_eq!(
+            count(&store, table),
+            0,
+            "{table}: search index follows deletions"
+        );
+    }
     let after = crate::maintenance::size_report(&db).unwrap();
     assert_eq!(after.free_bytes, 0, "compacted");
     assert!(done.bytes_after <= done.bytes_before);

@@ -152,8 +152,9 @@ fn upsert_file(
     Ok(file_id)
 }
 
-/// Index the file's search terms (path, symbol names, body terms). The FTS
-/// table is contentless: only terms and positions are kept.
+/// Store the file version's search terms (path, symbol names, body terms).
+/// They enter the full-text index only while the version is current
+/// ([`sync_search_rows`]).
 fn insert_terms(
     tx: &Transaction<'_>,
     file_id: i64,
@@ -173,11 +174,63 @@ fn insert_terms(
         .unwrap_or_default();
     let body = x.map(|x| x.terms.as_str()).unwrap_or_default();
     tx.prepare_cached(
-        "INSERT INTO file_terms_fts (rowid, path, symbols, body) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO file_terms (file_id, path, symbols, body) VALUES (?1, ?2, ?3, ?4)",
     )
     .map_err(backend)?
     .execute(params![file_id, path_terms, symbol_terms, body])
     .map_err(backend)?;
+    Ok(())
+}
+
+/// Make the full-text tables hold exactly the file versions of the
+/// repository's new current snapshot (migration 0014). FTS5 ranks with
+/// statistics over all rows, so rows of versions kept only for the previous
+/// snapshot would make an incremental index rank differently from a fresh
+/// one. Runs in the completion transaction, after the switch and before
+/// pruning.
+fn sync_search_rows(tx: &Transaction<'_>, repo: &str, snapshot: &str) -> Result<(), StoreError> {
+    // (a) Versions that left the current snapshot.
+    let stale = "SELECT c.file_id FROM search_current c
+                 WHERE c.repository_id = ?1 AND NOT EXISTS (
+                     SELECT 1 FROM snapshot_files sf
+                     WHERE sf.snapshot_id = ?2 AND sf.file_id = c.file_id)";
+    for sql in [
+        format!("DELETE FROM file_terms_fts WHERE rowid IN ({stale})"),
+        format!("DELETE FROM paths_search_fts WHERE rowid IN ({stale})"),
+        format!(
+            "DELETE FROM symbols_search_fts WHERE rowid IN (
+                 SELECT y.id FROM symbols y WHERE y.file_id IN ({stale}))"
+        ),
+        format!("DELETE FROM search_current WHERE file_id IN ({stale})"),
+    ] {
+        tx.execute(&sql, params![repo, snapshot]).map_err(backend)?;
+    }
+    // (b) Versions that became current.
+    let fresh = "SELECT sf.file_id FROM snapshot_files sf
+                 WHERE sf.snapshot_id = ?1 AND NOT EXISTS (
+                     SELECT 1 FROM search_current c WHERE c.file_id = sf.file_id)";
+    for sql in [
+        format!(
+            "INSERT INTO file_terms_fts (rowid, path, symbols, body)
+             SELECT t.file_id, t.path, t.symbols, t.body FROM file_terms t
+             WHERE t.file_id IN ({fresh}) ORDER BY t.file_id"
+        ),
+        format!(
+            "INSERT INTO paths_search_fts (rowid, path)
+             SELECT f.id, f.path FROM files f WHERE f.id IN ({fresh}) ORDER BY f.id"
+        ),
+        format!(
+            "INSERT INTO symbols_search_fts (rowid, name, qualified_name, signature)
+             SELECT y.id, y.name, y.qualified_name, y.signature FROM symbols y
+             WHERE y.file_id IN ({fresh}) ORDER BY y.id"
+        ),
+        format!(
+            "INSERT INTO search_current (file_id, repository_id)
+             SELECT f.id, f.repository_id FROM files f WHERE f.id IN ({fresh}) ORDER BY f.id"
+        ),
+    ] {
+        tx.execute(&sql, [snapshot]).map_err(backend)?;
+    }
     Ok(())
 }
 
@@ -686,6 +739,7 @@ impl IndexStore for SqliteStore {
         )
         .map_err(backend)?;
         finish_job(&tx, s, "complete", None, counters, &now)?;
+        sync_search_rows(&tx, repo, &snapshot_id)?;
 
         // Prune: keep file memberships only for the new and previous current
         // snapshots, then drop file versions nothing references.

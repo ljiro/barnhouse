@@ -22,8 +22,9 @@ pub use go::package_name as go_package_name;
 /// Update when bumping a grammar crate or changing extraction output or what
 /// is persisted from it (ecma-4: HTTP client calls are now stored; ecma-5:
 /// content terms; ecma-6/py-1: call sites and the Python extractor; go-1:
-/// the Go extractor and `go.mod`).
-pub const PARSER_VERSION: &str = "ecma-6+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0";
+/// the Go extractor and `go.mod`; ecma-7: content terms are kept per file
+/// version so full-text rows can be re-added, migration 0014).
+pub const PARSER_VERSION: &str = "ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0";
 
 /// Maximum characters kept for a symbol signature.
 pub const MAX_SIGNATURE_CHARS: usize = 200;

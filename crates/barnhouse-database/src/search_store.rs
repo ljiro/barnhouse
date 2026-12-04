@@ -22,7 +22,10 @@ const MIN_FTS_TERM: usize = 3;
 /// work for very common terms.
 const CONTENT_CANDIDATES: usize = 5000;
 
-/// Rows of every repository's current snapshot.
+/// Rows of every repository's current snapshot. The full-text tables hold
+/// current file versions only (migration 0014), but this join still supplies
+/// the snapshot columns and excludes unregistered repositories, whose rows
+/// stay until maintenance releases them.
 const CURRENT: &str = "JOIN snapshot_files sf ON sf.file_id = f.id
      JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id AND r.status <> 'unregistered'
      JOIN index_snapshots s ON s.id = sf.snapshot_id";
@@ -171,15 +174,15 @@ impl SearchStore for SqliteStore {
                     .join(" "),
             ));
             (
-                "FROM symbols_fts JOIN symbols y ON y.id = symbols_fts.rowid
+                "FROM symbols_search_fts JOIN symbols y ON y.id = symbols_search_fts.rowid
                  JOIN files f ON f.id = y.file_id"
                     .to_owned(),
-                "bm25(symbols_fts), ",
+                "bm25(symbols_search_fts), ",
             )
         };
         let mut sql = format!("SELECT {SYMBOL_COLUMNS} {from} {CURRENT} WHERE 1 = 1");
         if !long.is_empty() {
-            sql.push_str(" AND symbols_fts MATCH ?");
+            sql.push_str(" AND symbols_search_fts MATCH ?");
         }
         for t in short {
             sql.push_str(" AND instr(lower(y.qualified_name), lower(?)) > 0");
@@ -219,13 +222,13 @@ impl SearchStore for SqliteStore {
                     .join(" "),
             ));
             (
-                "FROM files_path_fts JOIN files f ON f.id = files_path_fts.rowid".to_owned(),
-                "bm25(files_path_fts), ",
+                "FROM paths_search_fts JOIN files f ON f.id = paths_search_fts.rowid".to_owned(),
+                "bm25(paths_search_fts), ",
             )
         };
         let mut sql = format!("SELECT {FILE_COLUMNS} {from} {CURRENT} WHERE 1 = 1");
         if !long.is_empty() {
-            sql.push_str(" AND files_path_fts MATCH ?");
+            sql.push_str(" AND paths_search_fts MATCH ?");
         }
         for t in short {
             sql.push_str(" AND instr(lower(f.path), lower(?)) > 0");
