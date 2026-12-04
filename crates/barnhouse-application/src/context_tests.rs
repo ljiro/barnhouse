@@ -814,3 +814,107 @@ fn content_terms_affinity_and_tests_shape_ranking() {
         web.reasons
     );
 }
+
+/// An index updated step by step (a committed edit, an untracked file, then
+/// a checkout of the older commit, so earlier file versions become current
+/// again) gives the same packets as a fresh index of the same files: same
+/// items, scores and sizes, with content search contributing (migration
+/// 0014). This fixture is too small for stale full-text statistics to flip
+/// a ranking; exact scores are compared in
+/// `search_store::tests::incremental_and_fresh_indexes_search_identically`.
+#[test]
+fn incremental_and_fresh_indexes_compile_the_same_packets() {
+    let f = fixture();
+    let backend = f.root.join("backend");
+    let index = |layout: &WorkspaceLayout| {
+        LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+            .index(
+                layout,
+                &IndexRequest::default(),
+                &CancelToken::new(),
+                &|_, _| {},
+            )
+            .unwrap();
+    };
+    fs::write(
+        backend.join("src/users/service.ts"),
+        "import { UserRepository } from './repository';\nexport class UserService {\n  constructor(private repo: UserRepository) {}\n  listUsers() {\n    return this.repo.findPage(0, 1000);\n  }\n  countUsers() { return 0; }\n}\n",
+    )
+    .unwrap();
+    git(&backend, &["commit", "-q", "-am", "count users"]);
+    index(&f.layout);
+    fs::write(
+        backend.join("src/users/pagination.ts"),
+        "export function pageOfUsers(page: number) { return page * 20; }\n",
+    )
+    .unwrap();
+    index(&f.layout);
+    git(&backend, &["checkout", "-q", "HEAD~1"]);
+    index(&f.layout);
+
+    // A fresh workspace over the same working trees.
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("fresh");
+    fs::create_dir_all(&root).unwrap();
+    LocalWorkspaceService::new(SqliteStoreProvider)
+        .initialize(InitializeWorkspace {
+            root: root.clone(),
+            id: Some("fresh".into()),
+            name: None,
+        })
+        .unwrap();
+    let fresh = WorkspaceLayout::open_existing(&root).unwrap();
+    for (name, _) in REPOS {
+        LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
+            .register(
+                &fresh,
+                RegisterRepository {
+                    path: f.root.join(name),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+    }
+    index(&fresh);
+
+    let summary = |layout: &WorkspaceLayout, task: &str, budget: u32| {
+        let mut req = ContextRequest::new(task);
+        req.token_budget = Some(budget);
+        let p = svc()
+            .compile_unstored(layout, req, &CancelToken::new())
+            .unwrap();
+        let items: Vec<(String, String, bool)> = p
+            .items
+            .iter()
+            .map(|i| (i.key.clone(), format!("{:.12}", i.score.total), i.outline))
+            .collect();
+        (items, p.estimated_tokens)
+    };
+    // Content search reaches the files that became current again.
+    for layout in [&f.layout, &fresh] {
+        let mut req = ContextRequest::new("paginate users page");
+        req.token_budget = Some(8_000);
+        let p = svc()
+            .compile_unstored(layout, req, &CancelToken::new())
+            .unwrap();
+        assert!(
+            p.items
+                .iter()
+                .any(|i| i.reasons.iter().any(|r| r == "content matches the task")),
+            "{:?}",
+            p.items
+                .iter()
+                .map(|i| (&i.key, &i.reasons))
+                .collect::<Vec<_>>()
+        );
+    }
+    for task in [TASK, "paginate users page", "charge invoice billing"] {
+        for budget in [300, 2_000, 8_000] {
+            assert_eq!(
+                summary(&f.layout, task, budget),
+                summary(&fresh, task, budget),
+                "{task} at {budget}"
+            );
+        }
+    }
+}
