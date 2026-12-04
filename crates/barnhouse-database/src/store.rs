@@ -452,6 +452,21 @@ impl RepositoryStore for SqliteStore {
             }
             Err(e) => return Err(backend(e)),
         }
+        // An unregistered repository leaves the full-text index (its rows
+        // would still count in ranking statistics); registered again, its
+        // current snapshot's rows come back.
+        let current: Option<String> = tx
+            .query_row(
+                "SELECT current_snapshot_id FROM repositories WHERE id = ?1",
+                [repository.id.as_str()],
+                |r| r.get(0),
+            )
+            .map_err(backend)?;
+        let searchable = match (repository.status, current) {
+            (RepositoryStatus::Unregistered, _) | (_, None) => String::new(),
+            (_, Some(snapshot)) => snapshot,
+        };
+        crate::index_store::sync_search_rows(&tx, repository.id.as_str(), &searchable)?;
         if let Some(event) = event {
             let payload = serde_json::to_string(&event.payload)
                 .map_err(|e| StoreError::Backend(e.to_string()))?;

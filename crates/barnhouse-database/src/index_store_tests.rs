@@ -583,3 +583,53 @@ fn maintenance_releases_removed_repositories_only() {
     assert_eq!(after.free_bytes, 0, "compacted");
     assert!(done.bytes_after <= done.bytes_before);
 }
+
+/// Unregistering a repository removes its rows from the full-text index at
+/// once (they would still count in ranking statistics); registering it again
+/// brings its current snapshot's rows back from the stored terms.
+#[test]
+fn unregistering_leaves_the_search_index_and_registering_returns() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(
+            &s1,
+            &[
+                file("src/a.ts", "ha", Some(extraction("a"))),
+                file("src/b.ts", "hb", Some(extraction("b"))),
+            ],
+        )
+        .unwrap();
+    store.complete_snapshot(&s1, &counters(2)).unwrap();
+    let tables = [
+        "file_terms_fts",
+        "paths_search_fts",
+        "symbols_search_fts",
+        "search_current",
+    ];
+    let counts = |s: &SqliteStore| tables.map(|t| count(s, t));
+    let indexed = counts(&store);
+    assert!(indexed.iter().all(|n| *n > 0), "{indexed:?}");
+
+    let mut rec = store.get_repository(&repo).unwrap().unwrap();
+    rec.status = RepositoryStatus::Unregistered;
+    store.upsert_repository(&rec, None).unwrap();
+    assert_eq!(
+        counts(&store),
+        [0, 0, 0, 0],
+        "unregistered: out of the index"
+    );
+    assert_eq!(
+        count(&store, "file_terms"),
+        2,
+        "terms are kept for a return"
+    );
+
+    rec.status = RepositoryStatus::Active;
+    store.upsert_repository(&rec, None).unwrap();
+    assert_eq!(counts(&store), indexed, "registered again: rows are back");
+    // Refreshing an unchanged repository changes nothing.
+    store.upsert_repository(&rec, None).unwrap();
+    assert_eq!(counts(&store), indexed);
+}

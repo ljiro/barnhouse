@@ -188,7 +188,11 @@ fn insert_terms(
 /// snapshot would make an incremental index rank differently from a fresh
 /// one. Runs in the completion transaction, after the switch and before
 /// pruning.
-fn sync_search_rows(tx: &Transaction<'_>, repo: &str, snapshot: &str) -> Result<(), StoreError> {
+pub(crate) fn sync_search_rows(
+    tx: &Transaction<'_>,
+    repo: &str,
+    snapshot: &str,
+) -> Result<(), StoreError> {
     // (a) Versions that left the current snapshot.
     let stale = "SELECT c.file_id FROM search_current c
                  WHERE c.repository_id = ?1 AND NOT EXISTS (
