@@ -43,8 +43,11 @@ change is one or two tasks).
 ## Consequences
 
 - Phases 22–25 re-measured ([report](../performance/honest-eval-2026-12-04.md)):
-  every claim holds in direction, mostly smaller; Phase 22 and 23a cost
-  snippet coverage at 2,000 tokens, won back by 23b and 23c.
+  every claimed gain holds in direction, mostly smaller; the MRR dips
+  reported for 23b were noise; Phase 22 and 23a cost snippet coverage at
+  2,000 tokens, won back by 23b and 23c.
+- Leakage did not favour one system throughout: it inflated grep's recall
+  on most sets and Barnhouse's MRR on all of them.
 - Earlier absolute numbers (pinned commit) remain in their reports but are
   not comparable with parent-commit numbers.
 - A full run (6 builds, 540 tasks, two budgets) takes about 45 minutes on

@@ -459,11 +459,11 @@ them.
 ### Phase 26 — Honest evaluation (done)
 
 Result ([report](../performance/honest-eval-2026-12-04.md), ADR 0033): every
-Phase 22–25 claim holds in direction at the parent commit, mostly smaller;
-Phase 22 and 23a cost snippet coverage at 2,000 tokens, won back by 23b and
-23c. On the frozen sets (178 tasks, run once) Barnhouse leads grep by
-recall@10 +0.145 and MRR +0.245 at 2,000 tokens (p < 0.001); leakage had
-favoured grep more than Barnhouse.
+claimed Phase 22–25 gain holds in direction at the parent commit, mostly
+smaller; Phase 22 and 23a cost snippet coverage at 2,000 tokens, won back by
+23b and 23c. On the frozen sets (178 tasks, run once) Barnhouse leads grep by
+recall@10 +0.145 and MRR +0.245 at 2,000 tokens (p < 0.001). Leakage had
+inflated grep's recall on most sets and Barnhouse's MRR on all of them.
 
 - Evaluate each task at its parent commit (`commit^`), so the change's own
   names cannot match the task.

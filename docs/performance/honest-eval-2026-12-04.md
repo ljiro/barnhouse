@@ -16,8 +16,10 @@ Binaries: before Phase 22 (`d906282`), after 22 (`aaaca2e`), 23a
 (25c, `00b3e30`; Phases 24–25 changed no ranking). Datasets: the tuning
 and held-out sets (TypeScript, Python, Go; 360 tasks) and the new **frozen**
 sets (180 tasks, run once). Relevant files a commit added cannot exist at
-its parent and are dropped (two frozen tasks lost all their files and were
-skipped). `estimated_tokens` is not comparable across Phase 22, which
+its parent and are dropped: 8 files in the tuning and held-out sets
+(TypeScript held-out 5, Go tuning 2, Go held-out 1) and 5 in the frozen
+sets (Python 3, Go 2); two frozen tasks lost all their files and were
+skipped (`chi-80d8da2a`, `flask-a64588f8`). `estimated_tokens` is not comparable across Phase 22, which
 changed the estimator.
 
 ## Does each change hold up? (tuning + held-out pooled, 360 tasks)
@@ -37,15 +39,15 @@ changed the estimator.
 | **All (before 22 → now)** | 2,000 | **+0.081** | **+0.145** | **+0.021** | no change |
 | | 8,000 | **+0.030** | **+0.141** | **+0.012** | no change |
 
-Every earlier claim holds in direction; effects are smaller than reported
-where they were measured at the pinned commit. Two costs the old metrics
-could not see: Phase 22 and 23a each cost snippet coverage at 2,000 tokens
+Every claimed gain holds in direction; effects are smaller than reported
+where they were measured at the pinned commit, and the MRR dips reported
+for 23b (ADR 0026) were noise. Two costs the old metrics could not see: Phase 22 and 23a each cost snippet coverage at 2,000 tokens
 (packets hold less full code), which 23b and 23c won back. 23c's benefit,
 reported as unmeasurable, shows here.
 
 ## Barnhouse against grep, current build
 
-| Dataset | Budget | Recall@10 Barnhouse / grep | MRR Barnhouse / grep | Snippet hit | Before (pinned commit) |
+| Dataset | Budget | Recall@10 Barnhouse / grep | MRR Barnhouse / grep | Snippet hit | Recall@10 Barnhouse / grep before (pinned commit) |
 |---|---|---|---|---|---|
 | TypeScript tuning | 2,000 | 0.715 / 0.464 | 0.572 / 0.298 | 0.233 | 0.753 / 0.633 |
 | TypeScript held-out | 2,000 | 0.631 / 0.581 | 0.503 / 0.338 | 0.300 | 0.733 / 0.632 |
@@ -58,18 +60,26 @@ reported as unmeasurable, shows here.
 | Go frozen | 2,000 | 0.815 / 0.709 | 0.641 / 0.342 | 0.441 | — |
 
 At 8,000 tokens recall is equal or slightly higher (TypeScript held-out
-0.681) and snippet hit higher (e.g. TypeScript frozen 0.350, Go frozen
-0.508).
+0.681) except Python held-out (0.758), and snippet hit equal or higher (e.g.
+TypeScript frozen 0.350, Go frozen 0.508; Go held-out equal at 0.367).
 
 **Frozen sets, pooled (178 tasks), Barnhouse − grep:** recall@10 +0.145
 [+0.079, +0.209] at 2,000 and +0.150 at 8,000; MRR +0.245 [+0.183, +0.305]
 and +0.254; P@5 +0.052 and +0.058; all p < 0.001. Before Phase 22 → now on
 the frozen sets: MRR better in every language and budget (+0.11 to
-+0.14); recall better for Python at 2,000 (+0.144); otherwise no change.
++0.14); recall@10 better for Python at 2,000 (+0.144) and pooled at 2,000
+(+0.065 [+0.028, +0.106]); P@5 better for TypeScript at both budgets and
+pooled at both budgets; other per-language recall changes not significant.
 
-Leakage inflated both systems, grep more than Barnhouse: grep's recall on
-the TypeScript tuning set falls from 0.633 to 0.464 at the parent commit.
-Barnhouse's lead over grep is larger than previously reported.
+Leakage inflated both systems, but not evenly. For recall@10 it favoured
+grep on four of six sets (TypeScript tuning: grep 0.633 → 0.464, Barnhouse
+0.753 → 0.715), so Barnhouse's recall lead there is larger than reported;
+on TypeScript and Go held-out the lead is smaller (+0.101 → +0.050, +0.105
+→ +0.044). For MRR leakage favoured Barnhouse: its MRR lead is smaller at
+the parent commit on all six sets (e.g. TypeScript tuning +0.298 → +0.274,
+Python tuning +0.280 → +0.237), though still large. (The pinned-commit runs
+also included the files dropped here, so the two are not exactly
+comparable.)
 
 ## Bug found: incremental and fresh indexes rank differently
 
