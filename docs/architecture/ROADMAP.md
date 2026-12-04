@@ -27,6 +27,13 @@ tests before claims.
 | 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e open, needs a commit-replay benchmark) |
 | 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (**done**: ADR 0029) |
 | 25 | Tool surface and long sessions (25a–d) | Tokens | L | 24 | — (**done**: ADRs 0030–0032; 25d measured, not adopted) |
+| 26 | Honest evaluation | Evidence | S–M | — | — |
+| 27 | Live-agent A/B | Evidence | M | 26 | Model, task count and API budget |
+| 28 | Scale and robustness | Platform | M–L | — | Which large public repositories |
+| 29 | Retrieval from history and tuning | Retrieval | M | 26 | — |
+| 30 | Agent-facing result contracts | Tokens | M | — | — |
+| 31 | Memory quality | Team | M | — | — |
+| 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -441,3 +448,97 @@ listed) for one release with a deprecation warning.
   (decided with the user: off-task content distracts and its benefit could
   not be measured). Raw results:
   `docs/performance/results/2026-12-04-phase25d-not-adopted.json`.
+
+## Track: Next (proposed 2026-12-04)
+
+From the [research and review of 2026-12-04](RESEARCH_2026-12-04.md).
+Nothing here is approved. Order: make measurement honest first (26), then
+measure agents (27) and scale (28), because every later claim depends on
+them.
+
+### Phase 26 — Honest evaluation
+
+- Evaluate each task at its parent commit (`commit^`), so the change's own
+  names cannot match the task.
+- Paired bootstrap 95% intervals for every metric; effects inside the
+  interval are reported as "no change".
+- A new held-out set, frozen and run once per phase; tune only on tuning
+  sets.
+- Re-run the Phase 22–25 results under the new method and correct ADRs
+  where needed.
+- Add a separate metric: whether shown snippets cover the changed lines.
+
+### Phase 27 — Live-agent A/B
+
+- Headless Claude Code on ~30 bug-fix tasks at their parent commits; arms:
+  no Barnhouse, MCP only, MCP + hooks; Barnhouse's CLI blocked in all arms;
+  3 runs per arm.
+- Measure test pass rate (with intervals), tokens, tool calls, time and
+  context left; a checklist of live-unverified features (edit-time context,
+  attribution, terse text, merged tools, `PreCompact`) with observed
+  transcripts.
+- Calibrate token estimates to Claude's counts from API usage.
+- Benchmark scripts only; calls the model API (needs approval and budget).
+
+### Phase 28 — Scale and robustness
+
+- 100k+-file benchmark on two public repositories: index time, size,
+  query and hook latency (p50/p95).
+- Edit refresh proportional to the change, not the repository (copy
+  unchanged file rows inside SQLite, or overlay snapshots).
+- Skip the per-query freshness stat when HEAD and the Git index are
+  unchanged; parallel stats otherwise.
+- Windows: separator-safe hook paths, a hook test, a green Windows CI run.
+- Retention for packets, events, file changes, deliveries and sessions;
+  expire crashed sessions.
+- Regression test that Git calls cannot take options from input.
+
+### Phase 29 — Retrieval from history and tuning
+
+Each measured with Phase 26's method on its own:
+
+- Similar past commits (read-only `git log`, BM25 over messages → files),
+  using only history older than each task's commit.
+- Change-frequency prior.
+- Feature weights tuned on tuning sets, reported on the frozen held-out
+  set.
+- Test-to-source links (a matching test passes score to its source).
+- Files and symbols decided in one pass; combine scores instead of the
+  per-feature maximum (replaces 25c's fix if it measures at least as well).
+
+### Phase 30 — Agent-facing result contracts
+
+- `max_tokens` on search, trace, impact and file context: whole items
+  trimmed, `shown`/`total` reported, warnings and freshness never trimmed.
+- Ambiguous names return ranked candidates with exact ids; trace paths
+  carry the confidence of their weakest hop.
+- Affected tests for a diff, with "run everything, because …" when the
+  graph cannot tell.
+- Dependents of removed and renamed code (inferred, from stored call sites
+  and imports); a commit-replay mode for the edit-context benchmark, then
+  decide 23e.
+
+### Phase 31 — Memory quality
+
+- Duplicate and conflict hints when a memory is proposed (shared citations
+  and terms); the human decides.
+- `barnhouse memory audit` (read-only): stale citations, near-duplicates,
+  conflicts with captured docs, vague entries.
+- Deterministic lint of proposals (missing citation, unscoped
+  "always/never", derivable from code).
+- Optional path-glob scope for memories.
+- Compact memory index in packets and hooks (full text by id), if it
+  measures smaller without losing what agents use.
+
+### Phase 32 — Later
+
+- First release (tag 0.1.0); remove the old MCP tool names in 0.2.0.
+- Background watcher inside `mcp serve` (OS file events, per-file pending
+  notice).
+- Optional backend reading user-generated SCIP indexes.
+- Change-intelligence events and automatic stale marking (Target
+  Architecture §E); validity windows for memories.
+- Contracts as records (OpenAPI, protobuf).
+- Optional local embeddings fused with BM25 (opt-in download).
+- Split the largest modules when next touched; more languages by demand.
+
