@@ -406,16 +406,10 @@ JSON text.
 - **24a — Slim evidence (done, ADR 0029).** Provenance once per
   repository per page; no null or default fields; the capability note only
   when relevant. Search, trace and impact results 54–61% smaller.
-- **24b — Terse text (next; design only).** One line per hit or step with a
-  footer (counts, cursor, warnings); compact memory projection in
-  `memory_search` (full record in `memory_get`); trimmed
-  `workspace_overview` (schema `13/13` instead of the migration list, no
-  absolute paths). Plan: `Output` gains an optional terse text that the
-  server sends instead of JSON text only when `era.structured()`
-  (`server.rs`, `STRUCTURED_SINCE`); format from the slimmed JSON so both
-  agree; `file_context` can reuse `render_before_edit`/`render_after_edit`.
-  Baseline sizes after 24a: `scripts/mcp-result-sizes.py` (search 1,853,
-  trace 2,033, impact 4,841, overview 619 tokens).
+- **24b — Terse text (done, ADR 0029).** One line per hit or step with a
+  footer for structured-era clients; memory search projection; trimmed
+  overview; `file_context` as the hooks' text. Text tokens vs 24a: search
+  1,853 → 770, trace 2,033 → 491, impact 4,841 → 1,204.
 - **24c — Defaults and schemas.** Search 10, trace depth 2 and 20 steps,
   with truncation hints; tighter schemas and shorter descriptions in
   `tools/list`.

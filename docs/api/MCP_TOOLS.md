@@ -124,6 +124,17 @@ Leaner than the CLI's `--json` ([ADR 0029](../decisions/0029-lean-mcp-results.md
 - `notes` (what traces can resolve) appear only when a trace found nothing
   or a step is inferred.
 
+### Text content
+
+Clients that receive `structuredContent` (2025-06-18 and later) get terse
+text: one line per result (`ref L3-9 summary`, `from -> to IMPORTS d1 L2`),
+a count, the cursor for more, warnings; `file_context` gives the edit
+hooks' text; memory search one line per memory. Older clients get the JSON
+as text. `memory_search` returns a projection (id, type, status, title,
+content, sources as references; lineage, verification and confidence when
+informative); `memory_get` the full record. `workspace_overview` returns
+id, name, repository count, schema `current/latest` and warnings.
+
 ## Deliberately not exposed
 
 Agent sessions (reported by hooks or `barnhouse events ingest`; MCP has
