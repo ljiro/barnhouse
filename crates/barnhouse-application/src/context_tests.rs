@@ -918,3 +918,267 @@ fn incremental_and_fresh_indexes_compile_the_same_packets() {
         }
     }
 }
+
+// ---- similar past commits (`context.similar_commits`) ----
+
+fn set_similar_commits(f: &Fx, on: bool) {
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    let text = match text.find("\n[context]\nsimilar_commits = ") {
+        Some(at) => text[..at].to_owned(),
+        None => text,
+    };
+    fs::write(
+        &path,
+        format!("{text}\n[context]\nsimilar_commits = {on}\n"),
+    )
+    .unwrap();
+}
+
+/// Replace `repo`'s history with `commits` (subject, terms, paths), read at
+/// the current snapshot's commit unless `head` is given.
+fn seed_history(f: &Fx, repo: &str, head: Option<&str>, commits: &[(&str, &str, &[&str])]) {
+    use barnhouse_domain::history::StoredCommit;
+    use barnhouse_domain::ports::{HistoryStore, IndexStore};
+    let cfg = config::load(&f.layout.config_path()).unwrap();
+    let store = SqliteStoreProvider
+        .open(&f.layout.database_path(&cfg), OpenMode::ExistingOnly)
+        .unwrap();
+    let id = repo.parse_repo();
+    let current = store
+        .current_snapshot(&id)
+        .unwrap()
+        .and_then(|s| s.commit_sha)
+        .unwrap();
+    let commits: Vec<StoredCommit> = commits
+        .iter()
+        .enumerate()
+        .map(|(i, (subject, terms, paths))| StoredCommit {
+            sha: format!("{:040x}", i + 1),
+            committed_at: 1_700_000_000 - i64::try_from(i).unwrap() * 86_400,
+            subject: (*subject).to_owned(),
+            subject_terms: (*terms).to_owned(),
+            body_terms: String::new(),
+            paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+        })
+        .collect();
+    store
+        .replace_history(&id, head.unwrap_or(&current), &commits, 1)
+        .unwrap();
+}
+
+const PAGINATION_COMMIT: (&str, &str, &[&str]) = (
+    "Paginate invoices like users",
+    "paginate invoices users pagination",
+    &["src/billing.ts", "src/users/service.ts"],
+);
+
+/// The packet as JSON without what differs between any two compiles (id
+/// and time).
+fn packet_json(p: &ContextPacket) -> serde_json::Value {
+    let mut v = serde_json::to_value(p).unwrap();
+    let o = v.as_object_mut().unwrap();
+    o.remove("id");
+    o.remove("created_at");
+    v
+}
+
+fn history_reasons(i: &ContextItem) -> Vec<&String> {
+    i.reasons
+        .iter()
+        .filter(|r| r.starts_with("changed with similar past commits: "))
+        .collect()
+}
+
+#[test]
+fn similar_commits_bring_in_files_with_a_reason() {
+    let f = fixture();
+    seed_history(&f, "backend", None, &[PAGINATION_COMMIT]);
+    set_similar_commits(&f, true);
+    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
+    let billing = p
+        .items
+        .iter()
+        .find(|i| i.key == "file:backend:src/billing.ts")
+        .unwrap_or_else(|| panic!("history-only file in packet: {:?}", keys(&p)));
+    assert_eq!(
+        billing.reasons,
+        vec!["changed with similar past commits: Paginate invoices like users"]
+    );
+    assert!(billing.matched_terms.is_empty(), "history adds no terms");
+    assert_eq!(billing.score.dependency_proximity, HISTORY_PROXIMITY);
+    let ev = billing.evidence.as_ref().unwrap();
+    assert!(ev.problems().is_empty(), "{:?}", ev.problems());
+    assert_eq!(ev.method, "history");
+    assert_eq!(ev.native_ref.as_deref(), Some("backend:src/billing.ts"));
+    // Symbols already found in a history file inherit the reason.
+    let list = p
+        .items
+        .iter()
+        .find(|i| i.key.ends_with("#UserService.listUsers"))
+        .unwrap();
+    assert_eq!(history_reasons(list).len(), 1, "{:?}", list.reasons);
+    // One reason per file, from its best commit.
+    seed_history(
+        &f,
+        "backend",
+        None,
+        &[
+            PAGINATION_COMMIT,
+            (
+                "Billing page size",
+                "billing pagination",
+                &["src/billing.ts"],
+            ),
+        ],
+    );
+    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
+    let billing = p
+        .items
+        .iter()
+        .find(|i| i.key == "file:backend:src/billing.ts")
+        .unwrap();
+    assert_eq!(history_reasons(billing).len(), 1, "{:?}", billing.reasons);
+}
+
+/// Files are compared by their best item: a file covered by its symbols is
+/// represented by them (the packet keeps the strongest features of both).
+#[test]
+fn files_found_by_search_and_history_rank_above_either_alone() {
+    let f = fixture();
+    seed_history(&f, "backend", None, &[PAGINATION_COMMIT]);
+    set_similar_commits(&f, true);
+    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
+    // Best (first) item per file, with whether history found the file.
+    let mut best: BTreeMap<String, (&ContextItem, bool)> = BTreeMap::new();
+    for i in &p.items {
+        let Some(ev) = &i.evidence else { continue };
+        let file = format!("{}:{}", ev.repository_id, ev.path.as_deref().unwrap());
+        let historic = !history_reasons(i).is_empty();
+        let entry = best.entry(file).or_insert((i, historic));
+        entry.1 |= historic;
+    }
+    let both = &best["backend:src/users/service.ts"];
+    assert!(both.1, "{:?}", both.0.reasons);
+    assert!(
+        both.0
+            .reasons
+            .iter()
+            .any(|r| r.starts_with("symbol search")),
+        "{:?}",
+        both.0.reasons
+    );
+    let singles: Vec<_> = best
+        .iter()
+        .filter(|(k, _)| *k != "backend:src/users/service.ts")
+        .collect();
+    assert!(singles.iter().any(|(_, (_, h))| *h), "a history-only file");
+    assert!(singles.iter().any(|(_, (_, h))| !*h), "a search-only file");
+    for (file, (item, _)) in singles {
+        assert!(
+            both.0.score.relevance > item.score.relevance && both.0.rank < item.rank,
+            "service.ts ({}, #{}) vs {file} ({}, #{})",
+            both.0.score.relevance,
+            both.0.rank,
+            item.score.relevance,
+            item.rank
+        );
+    }
+}
+
+/// With the switch off, stored history changes nothing: the packet is the
+/// same, byte for byte, as before any history existed.
+#[test]
+fn similar_commits_off_leaves_packets_unchanged() {
+    let f = fixture();
+    let before = |f: &Fx| {
+        let mut req = ContextRequest::new(TASK);
+        req.token_budget = Some(2_000);
+        let p = svc()
+            .compile_unstored(&f.layout, req, &CancelToken::new())
+            .unwrap();
+        serde_json::to_string(&packet_json(&p)).unwrap()
+    };
+    let without = before(&f);
+    seed_history(&f, "backend", None, &[PAGINATION_COMMIT]);
+    set_similar_commits(&f, false);
+    assert_eq!(before(&f), without);
+    // And on, it does change them (the comparison is not vacuous).
+    set_similar_commits(&f, true);
+    assert_ne!(before(&f), without);
+}
+
+#[test]
+fn history_read_at_another_commit_adds_nothing() {
+    let f = fixture();
+    let off = packet_json(&compile(&f, ContextRequest::new(TASK)).unwrap());
+    seed_history(
+        &f,
+        "backend",
+        Some("0123456789abcdef0123456789abcdef01234567"),
+        &[PAGINATION_COMMIT],
+    );
+    set_similar_commits(&f, true);
+    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
+    assert!(
+        p.items.iter().all(|i| history_reasons(i).is_empty()),
+        "{:?}",
+        keys(&p)
+    );
+    assert_eq!(packet_json(&p), off);
+}
+
+#[test]
+fn long_commit_subjects_are_cut_in_reasons() {
+    let f = fixture();
+    let subject = format!("Paginate invoices {}", "and more words ".repeat(10));
+    seed_history(
+        &f,
+        "backend",
+        None,
+        &[(&subject, "paginate pagination", &["src/billing.ts"])],
+    );
+    set_similar_commits(&f, true);
+    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
+    let billing = p
+        .items
+        .iter()
+        .find(|i| i.key == "file:backend:src/billing.ts")
+        .unwrap();
+    let reason = history_reasons(billing)[0];
+    let quoted = reason
+        .strip_prefix("changed with similar past commits: ")
+        .unwrap();
+    assert!(quoted.chars().count() <= HISTORY_SUBJECT_CHARS, "{quoted}");
+    assert!(
+        quoted.starts_with("Paginate invoices and more") && quoted.ends_with('…'),
+        "{quoted}"
+    );
+}
+
+#[test]
+fn similar_commit_packets_are_stable_and_explained() {
+    let f = fixture();
+    seed_history(&f, "backend", None, &[PAGINATION_COMMIT]);
+    set_similar_commits(&f, true);
+    let a = compile(&f, ContextRequest::new(TASK)).unwrap();
+    let b = compile(&f, ContextRequest::new(TASK)).unwrap();
+    let body = |p: &ContextPacket| {
+        let md = render_markdown(p);
+        md[..md.rfind("\nPacket `").unwrap()].to_owned()
+    };
+    assert_eq!(body(&a), body(&b));
+    assert!(body(&a).contains("src/billing.ts"), "{}", body(&a));
+
+    let ex = svc().explain(&f.layout, &a.id.to_string()).unwrap();
+    let billing = ex
+        .packet
+        .items
+        .iter()
+        .find(|i| i.key == "file:backend:src/billing.ts")
+        .unwrap();
+    assert_eq!(
+        history_reasons(billing),
+        vec!["changed with similar past commits: Paginate invoices like users"]
+    );
+}
