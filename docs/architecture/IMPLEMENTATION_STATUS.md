@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-03 · 473 tests passing.
+Last updated: 2026-12-04 (Phase 29a) · test count last recorded 2026-12-04: 563.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -64,6 +64,7 @@ Last updated: 2026-12-03 · 473 tests passing.
 | Explain, expand, feedback; packets stored without source text | Implemented |
 | Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000; re-measured at each task's parent commit with paired intervals (ADR 0033, [report](../performance/honest-eval-2026-12-04.md)): frozen sets recall@10 0.729 vs grep 0.584, MRR 0.543 vs 0.298 at 2,000 tokens |
 | Ranking with content matches, repository affinity and test down-weighting, each shown as a reason | Implemented (ADR 0013) |
+| Similar past commits: files changed by past commits whose messages match the task, fused with search, reason "changed with similar past commits: …"; history read with `git log` at the snapshot's commit, search terms and screened subjects stored (migration 0015) | Implemented (ADR 0035), **opt-in** (`[context] similar_commits`, default off): better on tuning and held-out sets, no significant pooled change on the frozen sets ([report](../performance/similar-commits-2026-12-04.md)); +~340 tokens per packet at 8,000 |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
 ## E. Change Intelligence — partial
@@ -100,7 +101,9 @@ says so); change events and stale marking from them are not started.
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
 | Full-text index of current file versions only, so incremental and fresh indexes rank identically | Implemented (ADR 0034, migration 0014) | automatic |
-| Migrations tested against committed real databases (schemas v3–v14, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Git calls ignore inherited redirecting variables (`GIT_DIR`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF` …), never fetch objects in partial clones (`GIT_NO_LAZY_FETCH=1`); tests that option-like revisions and paths are not options | Implemented (ADR 0035) | automatic |
+| Commit history per repository (migration 0015), compacted by `db maintain` with the other full-text tables | Implemented (ADR 0035) | `db maintain` |
+| Migrations tested against committed real databases (schemas v3–v15, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Workflow committed (ADR 0020); **not yet run on GitHub** | `.github/workflows/release.yml` |
 | Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py` |
 

@@ -32,6 +32,11 @@ Published measurements:
   held-out sets. **Supersedes the absolute retrieval numbers of earlier
   reports**, which were measured at a commit containing each change.
 
+- [Similar past commits, Phase 29a](similar-commits-2026-12-04.md):
+  ranking files changed by past commits whose messages match the task.
+  Better on tuning and held-out sets; no significant pooled change on the
+  frozen sets (TypeScript better); off by default.
+
 - [Go, Phase 19](go-2026-12-03.md): Go corpus (gin, chi, cobra) before and
   after native Go parsing; TypeScript and Python regression check.
 

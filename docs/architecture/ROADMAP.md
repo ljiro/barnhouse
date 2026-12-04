@@ -30,7 +30,7 @@ tests before claims.
 | 26 | Honest evaluation | Evidence | S–M | — | — (**done**: ADR 0033, [report](../performance/honest-eval-2026-12-04.md)) |
 | 27 | Live-agent A/B | Evidence | M | 26 | Skipped for now (user, 2026-12-04) |
 | 28 | Scale and robustness | Platform | M–L | — | Skipped for now (user, 2026-12-04) |
-| 29 | Retrieval from history and tuning | Retrieval | M | 26 | — |
+| 29 | Retrieval from history and tuning | Retrieval | M | 26 | — (**29a built, opt-in, not default**: ADR 0035, [report](../performance/similar-commits-2026-12-04.md)) |
 | 30 | Agent-facing result contracts | Tokens | M | — | — |
 | 31 | Memory quality | Team | M | — | — |
 | 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
@@ -510,14 +510,27 @@ checks differ, was 26).
 - Windows: separator-safe hook paths, a hook test, a green Windows CI run.
 - Retention for packets, events, file changes, deliveries and sessions;
   expire crashed sessions.
-- Regression test that Git calls cannot take options from input.
+- Regression test that Git calls cannot take options from input (**done
+  in Phase 29a**, with inherited Git variables removed; ADR 0035).
 
 ### Phase 29 — Retrieval from history and tuning
 
 Each measured with Phase 26's method on its own:
 
-- Similar past commits (read-only `git log`, BM25 over messages → files),
-  using only history older than each task's commit.
+- **29a — Similar past commits (built, opt-in, not default).** Read-only
+  `git log` at the snapshot's commit, BM25 over stored message terms →
+  files, fused with search (ADR 0035, migration 0015,
+  `[context] similar_commits`, default off;
+  [report](../performance/similar-commits-2026-12-04.md)). Tuning +
+  held-out (360 tasks): recall@10 +0.079 at 2,000 and +0.075 at 8,000, MRR
+  +0.052 and +0.053 (all p < 0.05); packets +342 tokens at 8,000. Frozen
+  sets (178 tasks, run once): pooled recall@10 +0.042 (p = 0.090) and
+  +0.046 (p = 0.062), MRR +0.039 and +0.030 — **no change**; TypeScript
+  better (recall +0.104, MRR +0.136), Python no change, Go MRR −0.04
+  (not significant). Task texts are commit subjects, which likely flatters
+  the feature. Open: per-repository or per-language weighting,
+  down-weighting generic maintenance queries, the memory-versus-code shift,
+  shared BM25 statistics across repositories.
 - Change-frequency prior.
 - Feature weights tuned on tuning sets, reported on the frozen held-out
   set.

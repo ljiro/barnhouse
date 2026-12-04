@@ -4,7 +4,7 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 14)
+### Current schema (version 15)
 
 | Migration | Tables |
 |---|---|
@@ -22,6 +22,7 @@ How existing workspaces move to the target architecture without data loss.
 | 0012 context_deliveries | `context_deliveries` (item key and fingerprint given per agent session; ADR 0016) |
 | 0013 session_processes | `agent_session_processes` (client process ids of a session, to attribute MCP calls; ADR 0022) |
 | 0014 current_search | `file_terms`, `search_current`, `symbols_search_fts`, `paths_search_fts` (contentless) replacing `symbols_fts` and `files_path_fts`; full-text rows only for current file versions. Drops the two old search tables (rebuildable, no data lost); `file_terms` filled by the next index run after the parser-version bump |
+| 0015 commit_history | `history_state`, `history_commits`, `history_commit_files`, `history_fts` (contentless; search terms of subjects and bodies, never raw bodies). Additive; empty until `context.similar_commits` is on and an index run reads history; each repository's history is replaced in full when HEAD changes (ADR 0035) |
 
 Every migration was additive, except that 0014 replaces two derived search
 indexes (rebuilt from `symbols` and `files` in the migration). The schema as of version 3 is assessed in
@@ -96,7 +97,7 @@ Configuration is never rewritten automatically.
 | `indexing.watch_files = true` | Not implemented (no background daemon) | Warning; use `barnhouse watch` or `indexing.auto_refresh` |
 | `context.edit_time` (new, default `true`), `context.prompt_time` (new, default `false`) | Context around edits; prompt-matched context | Absent keys use the defaults; prompt context stays off unless set |
 | `context.session_end_nudge` (new, default `false`) | Opt-in `Stop` hook asking the agent to propose memories | Absent key means off |
-| `context.similar_commits` (new, default `false`) | Rank files changed by past commits whose messages match the task (read with `git log` from HEAD; search terms and short subjects stored locally) | Absent key means off until measured |
+| `context.similar_commits` (new, default `false`) | Rank files changed by past commits whose messages match the task (read with `git log` at the current snapshot's commit; search terms and short screened subjects stored locally in migration 0015's tables; ADR 0035) | Absent key means off. Measured: no significant pooled gain on the frozen sets, so the default stays off |
 | `indexing.auto_refresh` (new, default `true`) | Re-index edited and changed files on hooks and before queries | Absent key means `true`; set `false` to keep queries read-only |
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 

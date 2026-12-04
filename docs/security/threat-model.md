@@ -14,7 +14,7 @@ Spec §10 lists the security requirements. Status per requirement:
 | 8 | Exclude secrets; redact logs | **M3**: no source content logged; remote URL credentials redacted; secret-like files (`.env*` except templates, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfvars`, `id_rsa`-style keys, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `credentials(.json)`, `secrets.*`) are never read, hashed or stored |
 | 9 | Validate every MCP request | **Phase 6**: see below |
 | 10 | No network listeners by default | **M1**: none exist; the MCP server (Phase 6) is stdio only |
-| 11 | No shell string execution | **M2**: `git` is executed with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse). **Phase 5**: the only other program is the user-configured codebase-memory-mcp executable (see below) |
+| 11 | No shell string execution | **M2**: `git` is executed with an argument vector, no shell, no stdin, a timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, and `core.fsmonitor=false` (a repository's config cannot run programs through Barnhouse). **Phase 29a**: inherited variables that redirect Git are removed and `GIT_NO_LAZY_FETCH=1` is set (see below). **Phase 5**: the only other program is the user-configured codebase-memory-mcp executable (see below) |
 | 12b | Agent settings | **Phase 18**: written only by `barnhouse setup`, after printing the diff and a confirmation (`--yes` for scripts; refused without a terminal), with backups in `.barnhouse/backups/setup/`; only Barnhouse's own entries change; unparseable files and workspace paths escaping through symlinks are refused; `~/.claude.json` is never edited |
 | 12a | Network use | **Phase 16**: only `memory capture reviews`, on explicit request, through the user's `gh` (`gh api` GET, argument vector, no shell, prompts disabled, 60 s timeout, 16 MiB cap); reviewer identities are not stored; comment text is credential-screened before it is proposed |
 | 12 | No source upload via sync | **Not applicable yet**: no sync exists; nothing is uploaded |
@@ -50,6 +50,21 @@ Spec §10 lists the security requirements. Status per requirement:
 | Storing source code | Contentless FTS5: terms and positions only, never text; snippets are still read from disk | `content_search_ranks_files_by_their_terms` |
 | Indexing secrets | Only identifiers and comments (never string literals); long digit-heavy tokens dropped; secret files are never read | `search_terms_come_from_identifiers_and_comments_only`, `random_looking_tokens_are_dropped`, `text_search_ranks_files_by_content_terms` |
 | Unbounded index growth | 20,000 terms per file; rows deleted with their file version | — |
+
+## Commit history (Phase 29a, ADR 0035)
+
+Read only when `[context] similar_commits` is on (default off), locally,
+with one `git log` per HEAD change per repository.
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Inherited environment redirecting Git (another repository, config, object store, diff or pager program, SSH or askpass command) | Every Git call removes `GIT_DIR`, `GIT_WORK_TREE`, `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`, `GIT_EXTERNAL_DIFF`, `GIT_DIFF_OPTS`, `GIT_PAGER`, `GIT_EDITOR`, `GIT_ASKPASS`, `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_PROXY_COMMAND` and similar; `HOME`, `PATH` and the user's global-config choices stay | `inherited_git_environment_does_not_redirect_calls` |
+| Network access from a partial clone | `GIT_NO_LAZY_FETCH=1` on every call: missing objects are an error, never fetched | `partial_clones_never_fetch_missing_objects` |
+| Input read as Git options | Fixed argument vectors; the revision must be a full commit id and follows `--end-of-options`; paths follow `--` | `option_like_revisions_are_refused_without_side_effects`, `option_like_paths_are_not_options`, `rejects_revisions_that_are_not_full_commit_ids` |
+| Repository config running programs during `git log` | Signatures (`log.showSignature=false`, `--no-show-signature`), notes, external diff and textconv off; no merges; output forced to UTF-8 | `signature_verification_program_never_runs`, `log_output_is_utf8_whatever_the_repository_configures` |
+| Storing secrets or personal data from messages | Raw bodies are never stored, only up to 256 search terms; a body with a detected secret keeps no terms; subjects are screened (`[withheld]`, no terms, when credential-shaped) and cut to 72 characters; trailer lines naming a person by email (`Signed-off-by:`, `Co-authored-by:` …) are removed before tokenizing; secret-like file names are dropped from changed paths | `stored_commits_keep_screened_subjects_and_terms_only`, `identity_trailers_are_not_history_terms`, `drops_invalid_and_secret_paths` |
+| Newer or foreign history leaking into results | History is read at the snapshot's commit and counts only while its recorded commit equals the current snapshot's, and only for current files of registered repositories; unregistered repositories return nothing | `history_is_read_at_the_snapshot_commit_when_head_moved_after_it`, `history_read_at_another_head_never_counts`, `unregistered_repositories_return_nothing_and_maintenance_releases_them` |
+| Unbounded cost | At most 2,000 commits per read; commits touching more than 100 paths keep no paths; reads skipped when the time budget is short; a failed read never fails indexing | `large_commits_keep_message_but_no_paths`, `cancelled_or_out_of_budget_history_reads_keep_the_old_history` |
 
 ## Agent activity timeline (Phase 9)
 
