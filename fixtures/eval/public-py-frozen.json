@@ -1,0 +1,497 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "click-93ba0075",
+      "task": "Strip ANSI from `confirm()` and `prompt()` when the stream don't support them",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/termui.py"
+      ]
+    },
+    {
+      "id": "click-6f85d26d",
+      "task": "Do not trigger a `BytesWarning` under `python -bb`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/types.py"
+      ]
+    },
+    {
+      "id": "click-1ac08db9",
+      "task": "Fix ruff E501 line-too-long in PowerShell template",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/shell_completion.py"
+      ]
+    },
+    {
+      "id": "click-27b3ee26",
+      "task": "Add built-in PowerShell shell completion support",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/shell_completion.py"
+      ]
+    },
+    {
+      "id": "click-748a34d0",
+      "task": "optimize split_arg_string with extend(...) instead of a for loop system.",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/shell_completion.py"
+      ]
+    },
+    {
+      "id": "click-bec59289",
+      "task": "Fix `package_name` resolution when top-level module differs from distribution name",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/decorators.py"
+      ]
+    },
+    {
+      "id": "click-762c97ee",
+      "task": "Fix double-bracketing of choices in synopsis",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-051bb0f3",
+      "task": "Do not let the GC close a borrowed `stdout`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py",
+        "click:src/click/utils.py"
+      ]
+    },
+    {
+      "id": "click-399919f7",
+      "task": "Support incremental output in the pager",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/termui.py"
+      ]
+    },
+    {
+      "id": "click-bff780ff",
+      "task": "Fix layout, align full version",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_termui_impl.py"
+      ]
+    },
+    {
+      "id": "click-684b3f5b",
+      "task": "Add help parameter to arguments",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-665736bc",
+      "task": "Mark commands as optional in the synopsis",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-88b8e313",
+      "task": "platform-dependent `testing.CaptureMode` type alias",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/testing.py"
+      ]
+    },
+    {
+      "id": "click-7eb57cff",
+      "task": "Fix pager test race by raising before yield",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/_compat.py"
+      ]
+    },
+    {
+      "id": "click-aef225df",
+      "task": "Add type annotations for instance attributes in `formatting`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/formatting.py"
+      ]
+    },
+    {
+      "id": "click-9207bdc0",
+      "task": "Add type annotations for instance attributes in `exceptions`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/exceptions.py"
+      ]
+    },
+    {
+      "id": "click-ea76281c",
+      "task": "Add type annotations for instance attributes in `shell_completion`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/shell_completion.py"
+      ]
+    },
+    {
+      "id": "click-bb0cd175",
+      "task": "Static typing improvements in `click.shell_completion`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/shell_completion.py"
+      ]
+    },
+    {
+      "id": "click-d5da6358",
+      "task": "Add type annotations for instance attributes in `click.core`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/core.py"
+      ]
+    },
+    {
+      "id": "click-e39679ab",
+      "task": "Add type annotations for instance attributes in `testing`",
+      "repositories": [],
+      "relevant": [
+        "click:src/click/testing.py"
+      ]
+    },
+    {
+      "id": "httpx-59df8190",
+      "task": "Raise ValueError on `Response.encoding` being set after `Response.text` has been accessed",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_models.py"
+      ]
+    },
+    {
+      "id": "httpx-88e84314",
+      "task": "Add cookies to the retried request when performing digest authentication.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_auth.py"
+      ]
+    },
+    {
+      "id": "httpx-18d7721c",
+      "task": "Use Mozilla documentation instead of `httpstatuses.com` for HTTP error reference",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_models.py"
+      ]
+    },
+    {
+      "id": "httpx-920333ea",
+      "task": "Always encode forward slashes as `%2F` in query parameters",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-73359503",
+      "task": "Add `socket_options` argument to `httpx.HTTPTransport` class",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_transports/default.py"
+      ]
+    },
+    {
+      "id": "httpx-a682f6f1",
+      "task": "Fix exception suppression in asgi transport",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_transports/asgi.py"
+      ]
+    },
+    {
+      "id": "httpx-abb994c0",
+      "task": "Ensure all WSGITransport environs have a SERVER_PROTOCOL",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_transports/wsgi.py"
+      ]
+    },
+    {
+      "id": "httpx-ee432c0d",
+      "task": "Fix for gen-delims escaping behaviour in path/query/fragment",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-32e25497",
+      "task": "Fix ruff error and script",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-472597fb",
+      "task": "More robust check for upload files in binary mode",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_multipart.py"
+      ]
+    },
+    {
+      "id": "httpx-26dc3921",
+      "task": "Additional context in InvalidURL exceptions",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-9ae170a9",
+      "task": "Fix optional percent encoding behaviour.",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "httpx-15d09a3b",
+      "task": "NO_PROXY should support IPv4, IPv6 and localhost",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-c1cc6b24",
+      "task": "Fixes #2666: None is the default value of file for httpx.NetRCAuth",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_auth.py"
+      ]
+    },
+    {
+      "id": "httpx-4b5a92e8",
+      "task": "set logging request lines to INFO level for async method also",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-daec2bdc",
+      "task": "Use ruff instead of flake8, autoflake and isort",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urls.py"
+      ]
+    },
+    {
+      "id": "httpx-f1157dbc",
+      "task": "Use standard logging style",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py",
+        "httpx:httpx/_config.py",
+        "httpx:httpx/_utils.py"
+      ]
+    },
+    {
+      "id": "httpx-85c5898d",
+      "task": "Change LineDecoder to match stdlib splitlines, resulting in significant speed up",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_decoders.py"
+      ]
+    },
+    {
+      "id": "httpx-c5e9c82c",
+      "task": "Add sslcontext to the asynclient docstring",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_client.py"
+      ]
+    },
+    {
+      "id": "httpx-a934c36a",
+      "task": "Drop private imports from test_urlparse.py",
+      "repositories": [],
+      "relevant": [
+        "httpx:httpx/_urlparse.py"
+      ]
+    },
+    {
+      "id": "flask-8fdab74c",
+      "task": "[pre-commit.ci] auto fixes from pre-commit.com hooks",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/helpers.py"
+      ]
+    },
+    {
+      "id": "flask-1d5abfad",
+      "task": "Fixing issue 5342: 'The double quote is missing in the string'",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py"
+      ]
+    },
+    {
+      "id": "flask-4104f299",
+      "task": "type hint fix for flask.send_file",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/helpers.py"
+      ]
+    },
+    {
+      "id": "flask-438edcdf",
+      "task": "Allow self as an argument to url_for",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py"
+      ]
+    },
+    {
+      "id": "flask-65271c10",
+      "task": "Remove print left in by accident",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py"
+      ]
+    },
+    {
+      "id": "flask-80cf589a",
+      "task": "Correct the error handler typing",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/typing.py"
+      ]
+    },
+    {
+      "id": "flask-cc80a47f",
+      "task": "Widen the response typing",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/typing.py"
+      ]
+    },
+    {
+      "id": "flask-3f6b243c",
+      "task": "Support async template context processors",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/typing.py"
+      ]
+    },
+    {
+      "id": "flask-72c85e80",
+      "task": "Provide an extendable merge blueprint funcs method",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/blueprints.py"
+      ]
+    },
+    {
+      "id": "flask-a64588f8",
+      "task": "Move file to sansio",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sansio/app.py",
+        "flask:src/flask/sansio/blueprints.py",
+        "flask:src/flask/sansio/scaffold.py"
+      ]
+    },
+    {
+      "id": "flask-17e146ad",
+      "task": "Pass maxsplit via kwarg to re.split",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py"
+      ]
+    },
+    {
+      "id": "flask-2abb7513",
+      "task": "Allow for PathLike types for config file variables",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/config.py"
+      ]
+    },
+    {
+      "id": "flask-8646edca",
+      "task": "set `Vary: Cookie` header consistently for session",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-8705dd39",
+      "task": "set `Vary: Cookie` header consistently for session",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-0ec9192c",
+      "task": "fix importing Markup from flask",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/__init__.py"
+      ]
+    },
+    {
+      "id": "flask-2e8fe7b2",
+      "task": "drop support for python 3.7",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/helpers.py",
+        "flask:src/flask/sessions.py"
+      ]
+    },
+    {
+      "id": "flask-84c007d3",
+      "task": "show subdomain or host in routes output",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/cli.py"
+      ]
+    },
+    {
+      "id": "flask-8239765a",
+      "task": "allow async signal receivers",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/app.py",
+        "flask:src/flask/ctx.py",
+        "flask:src/flask/helpers.py",
+        "flask:src/flask/templating.py"
+      ]
+    },
+    {
+      "id": "flask-9cb1a7a5",
+      "task": "blinker is required, signals are always available",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/__init__.py",
+        "flask:src/flask/signals.py"
+      ]
+    },
+    {
+      "id": "flask-b626a938",
+      "task": "Allow Response subclasses to set default_mimetype as None",
+      "repositories": [],
+      "relevant": [
+        "flask:src/flask/wrappers.py"
+      ]
+    }
+  ]
+}

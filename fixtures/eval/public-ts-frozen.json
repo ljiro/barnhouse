@@ -1,0 +1,516 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "hono-456fe463",
+      "task": "cookie: match the __Secure- and __Host- prefixes case-insensitively in CookieConstraint",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/cookie.ts"
+      ]
+    },
+    {
+      "id": "hono-98b35afc",
+      "task": "accepts: preserve exact media type quality over subtype wildcards",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/accepts/accepts.ts"
+      ]
+    },
+    {
+      "id": "hono-b3f12720",
+      "task": "etag: preserve commas within quoted entity tags",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/etag/index.ts"
+      ]
+    },
+    {
+      "id": "hono-28e7498e",
+      "task": "timing: escape double quotes and backslashes in Server-Timing descriptions",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/timing/timing.ts"
+      ]
+    },
+    {
+      "id": "hono-e44d0a53",
+      "task": "utils/mime,ssg: match media types case-insensitively",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/ssg/ssg.ts",
+        "hono:src/utils/mime.ts"
+      ]
+    },
+    {
+      "id": "hono-edae2bf7",
+      "task": "timing: honor an explicit precision of 0 in setMetric",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/timing/timing.ts"
+      ]
+    },
+    {
+      "id": "hono-c0fd46eb",
+      "task": "client: detect the JSON media type with whitespace before a parameter",
+      "repositories": [],
+      "relevant": [
+        "hono:src/client/fetch-result-please.ts"
+      ]
+    },
+    {
+      "id": "hono-a512ba4f",
+      "task": "etag,pretty-json: cancel the discarded response body",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/etag/index.ts",
+        "hono:src/middleware/pretty-json/index.ts"
+      ]
+    },
+    {
+      "id": "hono-846e9525",
+      "task": "utils/url: do not match a query key across separators",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/url.ts"
+      ]
+    },
+    {
+      "id": "hono-f98dcc9c",
+      "task": "cookie: match the __Secure- and __Host- prefixes case-insensitively",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/cookie.ts"
+      ]
+    },
+    {
+      "id": "hono-e1dd5885",
+      "task": "jwt: reject a signature segment outside the base64url alphabet and a header with crit",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/jwt/jwt.ts"
+      ]
+    },
+    {
+      "id": "hono-17ad0e21",
+      "task": "context: allow `c.header()` after the response body is consumed",
+      "repositories": [],
+      "relevant": [
+        "hono:src/context.ts"
+      ]
+    },
+    {
+      "id": "hono-ed1d5f72",
+      "task": "auth: escape backslashes in the WWW-Authenticate realm",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/basic-auth/index.ts",
+        "hono:src/middleware/bearer-auth/index.ts",
+        "hono:src/middleware/jwk/jwk.ts",
+        "hono:src/middleware/jwt/jwt.ts"
+      ]
+    },
+    {
+      "id": "hono-eb78ecaa",
+      "task": "utils/url: preserve encoded duplicate query order",
+      "repositories": [],
+      "relevant": [
+        "hono:src/utils/url.ts"
+      ]
+    },
+    {
+      "id": "hono-06a45bc3",
+      "task": "bearer-auth: allow MessageFunction to return a Response",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/bearer-auth/index.ts"
+      ]
+    },
+    {
+      "id": "hono-5ca49b07",
+      "task": "css: Fix multiline CSS handling in style replacement",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/css/index.ts"
+      ]
+    },
+    {
+      "id": "hono-e9c01079",
+      "task": "hono-base: disallow `getPath` when `strict` is `false`",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/factory/index.ts",
+        "hono:src/hono-base.ts"
+      ]
+    },
+    {
+      "id": "hono-08807ce1",
+      "task": "trie-router: keep first value for duplicate path params (#5422)",
+      "repositories": [],
+      "relevant": [
+        "hono:src/router/trie-router/node.ts"
+      ]
+    },
+    {
+      "id": "hono-e77c7c8e",
+      "task": "helper/route: match regex params in basePath() the same way as the router",
+      "repositories": [],
+      "relevant": [
+        "hono:src/helper/route/index.ts"
+      ]
+    },
+    {
+      "id": "hono-d54720da",
+      "task": "serve-static: respect q-values in Accept-Encoding for precompressed files",
+      "repositories": [],
+      "relevant": [
+        "hono:src/middleware/serve-static/index.ts"
+      ]
+    },
+    {
+      "id": "zod-dcbcf052",
+      "task": "compile: unwind the doc indent when a child generator throws",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/doc.ts"
+      ]
+    },
+    {
+      "id": "zod-741981ff",
+      "task": "compile: for-in record walk, cheaper issue finalization, and a generative compile differential",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/compile.ts",
+        "zod:packages/zod/src/v4/core/errors.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-804e0f52",
+      "task": "seal the CommonJS exports so require(\"zod\") stops reading through a getter",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/resolution/src/index.cts"
+      ]
+    },
+    {
+      "id": "zod-e4d67f3e",
+      "task": "Migrate development and CI to Nub",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/resolution/test-resolution.ts",
+        "zod:packages/tsc/bisect.ts",
+        "zod:vitest.compile.config.ts"
+      ]
+    },
+    {
+      "id": "zod-7a002366",
+      "task": "v4: don't let format checks overwrite tighter min/max bounds",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/checks.ts"
+      ]
+    },
+    {
+      "id": "zod-764ac59f",
+      "task": "v4: settle z.validate on the first failure in parse order",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/parse.ts",
+        "zod:packages/zod/src/v4/core/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-62e6624b",
+      "task": "v4: add .validate() and .validateAsync() to Zod Classic",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/classic/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-90269c60",
+      "task": "Keep a numeric TS enum's reverse-mapping keys out of `.options`",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/classic/schemas.ts",
+        "zod:packages/zod/src/v4/mini/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-18e71c71",
+      "task": "Rename the JSON Schema `process` helper so bundler polyfills cannot collide",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/json-schema-generator.ts",
+        "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+        "zod:packages/zod/src/v4/core/to-json-schema.ts"
+      ]
+    },
+    {
+      "id": "zod-eca96871",
+      "task": "v4: enforce the six JSON Schema keywords fromJSONSchema silently dropped",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/classic/from-json-schema.ts"
+      ]
+    },
+    {
+      "id": "zod-81ded991",
+      "task": "answer z.validate from the compiled fast path on invalid input",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/compile.ts",
+        "zod:packages/zod/src/v4/core/parse.ts"
+      ]
+    },
+    {
+      "id": "zod-51caf010",
+      "task": "collapse cachedInternal back into cached",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/schemas.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-69f2a7ff",
+      "task": "Collapse toZod's normalizer and move its docs to the API reference",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-bf990216",
+      "task": "move util.cached's accessor to a prototype",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/schemas.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-bec73bea",
+      "task": "v4: build the safeParse error on first read",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/parse.ts",
+        "zod:packages/zod/src/v4/core/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-07c43e2a",
+      "task": "Keep the runtime base64 regexes linear so composed parse paths cannot overflow",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/json-schema-processors.ts",
+        "zod:packages/zod/src/v4/core/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-2ec972ec",
+      "task": "collapse toZod's enum leaf normalizer to a dummy union",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-68a609ac",
+      "task": "Widen literal inputs in property check types",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/api.ts",
+        "zod:packages/zod/src/v4/core/util.ts"
+      ]
+    },
+    {
+      "id": "zod-84dd3b0f",
+      "task": "build literal and enum pattern regexes lazily",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/schemas.ts"
+      ]
+    },
+    {
+      "id": "zod-f83ab511",
+      "task": "v4: reject component-only strings from z.emoji()",
+      "repositories": [],
+      "relevant": [
+        "zod:packages/zod/src/v4/core/regexes.ts"
+      ]
+    },
+    {
+      "id": "ky-f87efe6f",
+      "task": "Preserve request referrer options",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/body.ts"
+      ]
+    },
+    {
+      "id": "ky-8cf26e0e",
+      "task": "Fix stale array entries when merging JSON objects",
+      "repositories": [],
+      "relevant": [
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-85460807",
+      "task": "Fix UTF-8 decoding of JSON error responses",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-6520f642",
+      "task": "Fix retry abort propagation and uploads without request stream support",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-88e24329",
+      "task": "Fix `init` hook mutations to nested `json` and `context` values leaking across requests",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-0e2501bc",
+      "task": "Fix `init` hooks receiving `undefined` for `headers` when no headers were provided",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-91ea8a94",
+      "task": "Fix a search parameter removed with `undefined` staying in the input URL when a later layer re-adds it",
+      "repositories": [],
+      "relevant": [
+        "ky:source/types/options.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-7c1272ba",
+      "task": "Fix a user abort in Chromium being reported as `NetworkError` and retried",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-92ef60e2",
+      "task": "Fix `fetch: window.fetch` throwing \"Illegal invocation\" in browsers",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/timeout.ts"
+      ]
+    },
+    {
+      "id": "ky-0f2e2817",
+      "task": "Fix a stale timeout timer aborting the retried attempt when a custom `fetch` throws synchronously",
+      "repositories": [],
+      "relevant": [
+        "ky:source/utils/timeout.ts"
+      ]
+    },
+    {
+      "id": "ky-e1b088e3",
+      "task": "Fix timeouts and user aborts not cancelling a `Request` returned from `beforeRequest` or `beforeRetry` hooks",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/types/hooks.ts"
+      ]
+    },
+    {
+      "id": "ky-ee3dec1a",
+      "task": "Fix extending an object `retry` with a number dropping the other retry options",
+      "repositories": [],
+      "relevant": [
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-0655b9d5",
+      "task": "Fix header overrides and removals in `.extend()` ignoring header name case with plain objects",
+      "repositories": [],
+      "relevant": [
+        "ky:source/types/ky.ts",
+        "ky:source/types/options.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-b99fb794",
+      "task": "Document that `null` is intentionally rejected by the `searchParams` type",
+      "repositories": [],
+      "relevant": [
+        "ky:source/types/options.ts",
+        "ky:test-d/normalized-options.ts"
+      ]
+    },
+    {
+      "id": "ky-e087b0ce",
+      "task": "Fix `beforeError` hooks running again when a body fails after the body read timed out",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-178767e4",
+      "task": "Fix `shouldRetry` type rejecting functions that return nothing",
+      "repositories": [],
+      "relevant": [
+        "ky:source/types/retry.ts",
+        "ky:test-d/normalized-options.ts"
+      ]
+    },
+    {
+      "id": "ky-224034d1",
+      "task": "Fix headers set to `undefined` in `init` hooks being sent as the string `\"undefined\"`",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/utils/merge.ts"
+      ]
+    },
+    {
+      "id": "ky-50c38104",
+      "task": "Fix a connection dropped while reading the body through shortcuts surfacing as a raw `TypeError`",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts",
+        "ky:source/errors/NetworkError.ts"
+      ]
+    },
+    {
+      "id": "ky-4e0bf0bd",
+      "task": "Fix `searchParams` dropping request options inherited from a `Request` input",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    },
+    {
+      "id": "ky-fa9f6a73",
+      "task": "Fix `context` being `undefined` in `init` hooks",
+      "repositories": [],
+      "relevant": [
+        "ky:source/core/Ky.ts"
+      ]
+    }
+  ]
+}

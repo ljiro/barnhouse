@@ -1,0 +1,508 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "gin-39858a08",
+      "task": "binding: use maps.Copy for cleaner map handling",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/form_mapping.go"
+      ]
+    },
+    {
+      "id": "gin-234a6d4c",
+      "task": "response: refine hijack behavior for response lifecycle",
+      "repositories": [],
+      "relevant": [
+        "gin:response_writer.go"
+      ]
+    },
+    {
+      "id": "gin-59e9d4a7",
+      "task": "ginS: use sync.OnceValue to simplify engine function",
+      "repositories": [],
+      "relevant": [
+        "gin:ginS/gins.go"
+      ]
+    },
+    {
+      "id": "gin-e198f6e8",
+      "task": "render: remove headers parameter from writeHeader",
+      "repositories": [],
+      "relevant": [
+        "gin:render/reader.go"
+      ]
+    },
+    {
+      "id": "gin-9b1e3533",
+      "task": "tree: replace string(/) with \"/\" in node.insertChild",
+      "repositories": [],
+      "relevant": [
+        "gin:tree.go"
+      ]
+    },
+    {
+      "id": "gin-f9bd00a6",
+      "task": "context: optimize getMapFromFormData performance",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-45b805f6",
+      "task": "recovery: optimize the log output of CustomRecoveryWithWriter",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go"
+      ]
+    },
+    {
+      "id": "gin-e4c2a276",
+      "task": "context: remove unused Context dependency in get method",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-dbd8a251",
+      "task": "added `AbortWithStatusPureJSON()` in `Context`",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go"
+      ]
+    },
+    {
+      "id": "gin-cf477528",
+      "task": "chroe: migrate yaml package to github.com/goccy/go-yaml",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/yaml.go",
+        "gin:render/yaml.go"
+      ]
+    },
+    {
+      "id": "gin-e30123ad",
+      "task": "recovery: extract Authorization header masking into maskAuthorization func",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go"
+      ]
+    },
+    {
+      "id": "gin-3c12d2a8",
+      "task": "recover: replace bytes with strings in function for better performance",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go"
+      ]
+    },
+    {
+      "id": "gin-41d8591e",
+      "task": "context: refactor `Keys` type to `map[any]any`",
+      "repositories": [],
+      "relevant": [
+        "gin:context.go",
+        "gin:logger.go"
+      ]
+    },
+    {
+      "id": "gin-848e1cdd",
+      "task": "replace interface{} with any in type declarations",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/plain.go",
+        "gin:debug.go"
+      ]
+    },
+    {
+      "id": "gin-674522db",
+      "task": "time: binding time with empty value",
+      "repositories": [],
+      "relevant": [
+        "gin:binding/form_mapping.go"
+      ]
+    },
+    {
+      "id": "gin-3d8e288c",
+      "task": "all: use strings.Cut to replace strings.SplitN",
+      "repositories": [],
+      "relevant": [
+        "gin:recovery.go",
+        "gin:tree.go"
+      ]
+    },
+    {
+      "id": "gin-b38c59de",
+      "task": "errors: change Unwrap method receiver to value type",
+      "repositories": [],
+      "relevant": [
+        "gin:errors.go"
+      ]
+    },
+    {
+      "id": "gin-67c9d4ee",
+      "task": "replace magic number 128 with unicode.MaxASCII in AsciiJSON Render",
+      "repositories": [],
+      "relevant": [
+        "gin:render/json.go"
+      ]
+    },
+    {
+      "id": "gin-71496abe",
+      "task": "fs: Implement loading HTML from http.FileSystem",
+      "repositories": [],
+      "relevant": [
+        "gin:gin.go",
+        "gin:ginS/gins.go",
+        "gin:internal/fs/fs.go",
+        "gin:render/html.go"
+      ]
+    },
+    {
+      "id": "gin-0eb99493",
+      "task": "optimize AsciiJSON.Render method by using fmt.Appendf and reusing temp buffer",
+      "repositories": [],
+      "relevant": [
+        "gin:render/json.go"
+      ]
+    },
+    {
+      "id": "chi-0265fcd7",
+      "task": "iterative wildcard collapsing and add test for consecutive wildcards",
+      "repositories": [],
+      "relevant": [
+        "chi:context.go"
+      ]
+    },
+    {
+      "id": "chi-cf537d40",
+      "task": "Optimize throttle middleware by avoiding unnecessary timer creation",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/throttle.go"
+      ]
+    },
+    {
+      "id": "chi-1c2d011f",
+      "task": "Avoid potential nil dereference",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/url_format.go"
+      ]
+    },
+    {
+      "id": "chi-78591377",
+      "task": "Allow multiple whitespace between method & pattern",
+      "repositories": [],
+      "relevant": [
+        "chi:mux.go"
+      ]
+    },
+    {
+      "id": "chi-80d8da2a",
+      "task": "Add pathvalue example to README and implement PathValue handler.",
+      "repositories": [],
+      "relevant": [
+        "chi:_examples/pathvalue/main.go"
+      ]
+    },
+    {
+      "id": "chi-e235052c",
+      "task": "Make use of strings.Cut",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/content_charset.go",
+        "chi:middleware/content_type.go",
+        "chi:mux.go"
+      ]
+    },
+    {
+      "id": "chi-d7034fdf",
+      "task": "Exclude profiler when use tinygo",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/profiler.go"
+      ]
+    },
+    {
+      "id": "chi-e846b830",
+      "task": "Apply fieldalignment fixes to optimize struct memory layout",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/throttle.go",
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-877e8762",
+      "task": "Use strings.Cut in a few places",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/compress.go",
+        "chi:middleware/realip.go",
+        "chi:middleware/route_headers.go",
+        "chi:tree.go"
+      ]
+    },
+    {
+      "id": "chi-d9d5e318",
+      "task": "allow multiple informational status",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-6ceb498b",
+      "task": "Fix `Mux.Find` not correctly handling nested routes",
+      "repositories": [],
+      "relevant": [
+        "chi:mux.go"
+      ]
+    },
+    {
+      "id": "chi-1f927a8e",
+      "task": "Ability to specify response HTTP status code for Throttle middleware",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/throttle.go"
+      ]
+    },
+    {
+      "id": "chi-df0303d6",
+      "task": "Fixed incorrect comment about routing",
+      "repositories": [],
+      "relevant": [
+        "chi:chi.go"
+      ]
+    },
+    {
+      "id": "chi-1089a7c6",
+      "task": "Add `Find` to `Routes` interface",
+      "repositories": [],
+      "relevant": [
+        "chi:chi.go",
+        "chi:mux.go"
+      ]
+    },
+    {
+      "id": "chi-67be7d9c",
+      "task": "middleware: add Discard method to WrapResponseWriter",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/wrap_writer.go"
+      ]
+    },
+    {
+      "id": "chi-f10dc4a9",
+      "task": "middleware: Close created writer in the compressor middleware",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/compress.go"
+      ]
+    },
+    {
+      "id": "chi-ef31c0bf",
+      "task": "reduce context struct size from 216 bytes to 208 bytes",
+      "repositories": [],
+      "relevant": [
+        "chi:context.go"
+      ]
+    },
+    {
+      "id": "chi-c1f2a7a1",
+      "task": "middleware: fix typo in RealIP doc",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/realip.go"
+      ]
+    },
+    {
+      "id": "chi-60b4f5f5",
+      "task": "update HTTP method parsing in patterns for `Handle` and `HandleFunc`",
+      "repositories": [],
+      "relevant": [
+        "chi:mux.go"
+      ]
+    },
+    {
+      "id": "chi-bec368ab",
+      "task": "Fix a typo in maybe middleware doc",
+      "repositories": [],
+      "relevant": [
+        "chi:middleware/maybe.go"
+      ]
+    },
+    {
+      "id": "cobra-284f4101",
+      "task": "Fix typo in fish completions",
+      "repositories": [],
+      "relevant": [
+        "cobra:fish_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-45360a55",
+      "task": "Allow sourcing zsh completion script",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go",
+        "cobra:zsh_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-567ea8eb",
+      "task": "Add support for PowerShell 7.2+",
+      "repositories": [],
+      "relevant": [
+        "cobra:powershell_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-b4f979ae",
+      "task": "completions: do not detect arguments with dash as 2nd char as flag",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-bf11ab63",
+      "task": "func name in doc strings",
+      "repositories": [],
+      "relevant": [
+        "cobra:args.go",
+        "cobra:bash_completions.go",
+        "cobra:command.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-f25a3c6e",
+      "task": "conflict import name with variable",
+      "repositories": [],
+      "relevant": [
+        "cobra:cobra.go"
+      ]
+    },
+    {
+      "id": "cobra-c6b99719",
+      "task": "force ForEach-Object to return array in pwsh completion",
+      "repositories": [],
+      "relevant": [
+        "cobra:powershell_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-6b0bd307",
+      "task": "don't remove flag value that matches subcommand name",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-10cf7be9",
+      "task": "Check for group presence after full initialization",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-2169adb5",
+      "task": "Add groups for commands in help",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-212ea407",
+      "task": "Include --help and --version flag in completion",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go",
+        "cobra:completions.go"
+      ]
+    },
+    {
+      "id": "cobra-d4040ad8",
+      "task": "Allow user to add completion for powershell alias",
+      "repositories": [],
+      "relevant": [
+        "cobra:powershell_completions.go"
+      ]
+    },
+    {
+      "id": "cobra-7039e1fa",
+      "task": "Add '--version' flag to Help output",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-fce8d8ae",
+      "task": "Expose ValidateRequiredFlags and ValidateFlagGroups",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go",
+        "cobra:flag_groups.go"
+      ]
+    },
+    {
+      "id": "cobra-d689184a",
+      "task": "Support for case-insensitive command names",
+      "repositories": [],
+      "relevant": [
+        "cobra:cobra.go",
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-70e53f62",
+      "task": "Deprecate ExactValidArgs() and test combinations of args validators",
+      "repositories": [],
+      "relevant": [
+        "cobra:args.go"
+      ]
+    },
+    {
+      "id": "cobra-22b61791",
+      "task": "show flags that shadow parent persistent flag in child help",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    },
+    {
+      "id": "cobra-f911c0b8",
+      "task": "bash-v2: activeHelp length check syntax",
+      "repositories": [],
+      "relevant": [
+        "cobra:bash_completionsV2.go"
+      ]
+    },
+    {
+      "id": "cobra-5f2ec3c8",
+      "task": "Update shell completion to respect flag groups",
+      "repositories": [],
+      "relevant": [
+        "cobra:completions.go",
+        "cobra:flag_groups.go"
+      ]
+    },
+    {
+      "id": "cobra-b9ca5949",
+      "task": "use errors.Is() to check for errors",
+      "repositories": [],
+      "relevant": [
+        "cobra:command.go"
+      ]
+    }
+  ]
+}

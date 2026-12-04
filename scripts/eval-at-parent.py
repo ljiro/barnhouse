@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Evaluate retrieval with each task at its parent commit (Phase 26).
+
+`barnhouse eval` scores every task against one pinned index, which already
+contains each task's change, so the change's own new names can match the
+task. Here each task is scored with its repository checked out at the
+task commit's parent and re-indexed (incrementally), so neither Barnhouse
+nor the grep baseline can see the change.
+
+Per task and binary it records, for Barnhouse and the baseline, recall@10,
+reciprocal rank, precision@5 and estimated tokens (from `barnhouse eval` on
+that one task), and for Barnhouse `snippet_hit`: whether a snippet in the
+packet (not a signature-only line) covers a line the commit changed in a
+relevant file. A relevant file the commit deleted or renamed counts as
+changed throughout.
+
+Relevant files the commit added do not exist at the parent and cannot be
+found by any system: they are dropped (so recall here is not comparable
+with `barnhouse eval` at the pinned commit), and a task left with none is
+skipped. Both are counted.
+
+Several binaries can be compared on the same checkouts in one pass: each
+gets its own workspace, and every binary sees the same parent commit for a
+task. Other repositories stay at their pinned (later) commit; they only add
+distractors, the same for every system.
+
+Usage:
+  eval-at-parent.py --barnhouse BIN [BIN ...] --clones DIR --dataset FILE --budget N
+                    --out PREFIX [--work DIR] [--resume] [--verify-fresh K]
+
+Writes PREFIX.<label>.json per binary (label: the binary's file name), and
+PREFIX.<label>.partial.jsonl while running (`--resume` skips tasks already
+there; needs the same --work). `--verify-fresh K` re-indexes K tasks from
+scratch and checks the ranking equals the incremental one.
+
+CLONES holds one clone per repository (`<clones>/<repo-id>`), checked out at
+the pinned commit (as made by `scripts/benchmark.sh`); it is never
+modified: each repository is cloned again into WORK (default: a temporary
+directory, removed afterwards), from the same public URL with CLONES'
+objects copied in. Blobs missing from a blobless clone are fetched from the
+public repository while running.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@", re.M)
+WHOLE_FILE = [(1, 10**9)]
+
+
+def git(repo, *args, check=True):
+    return subprocess.run(
+        ["git", "-C", repo, *args], capture_output=True, text=True, check=check
+    ).stdout
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+class Barnhouse:
+    def __init__(self, binary, ws):
+        self.binary, self.ws = binary, ws
+        self.label = os.path.basename(binary)
+        # Builds before Phase 26 have no `context compile --no-store`; they
+        # store the packet (same content, the database just grows).
+        help_text = subprocess.run([binary, "context", "compile", "--help"],
+                                   capture_output=True, text=True).stdout
+        self.no_store = "--no-store" in help_text
+
+    def run(self, *args, ws=None):
+        p = subprocess.run([self.binary, *args], cwd=ws or self.ws, capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError(f"{self.label} {' '.join(args)} failed ({p.returncode}): {p.stderr.strip()}")
+        return p.stdout
+
+    def setup(self, src, repos, ws=None):
+        ws = ws or self.ws
+        if os.path.isdir(os.path.join(ws, ".barnhouse")):
+            return
+        os.makedirs(ws, exist_ok=True)
+        self.run("init", "--id", "eval-parent", "-q", ws=ws)
+        for r in repos:
+            self.run("repo", "add", os.path.join(src, r), "--id", r, "-q", ws=ws)
+
+
+def changed_lines(repo, parent, commit, path):
+    """Line ranges of `path` at `parent` that the commit changed. A pure
+    insertion counts as the line it follows; a deleted or renamed file
+    counts as changed throughout."""
+    status = git(repo, "diff", "--no-color", "--no-ext-diff", "-M", "--name-status",
+                 parent, commit, "--", path).split()
+    if status and status[0][0] in "DR":
+        return WHOLE_FILE
+    diff = git(repo, "diff", "--no-color", "--no-ext-diff", "-U0", parent, commit, "--", path)
+    ranges = []
+    for m in HUNK.finditer(diff):
+        start = max(int(m.group(1)), 1)
+        count = int(m.group(2)) if m.group(2) is not None else 1
+        ranges.append((start, start + max(count, 1) - 1))
+    return ranges
+
+
+def snippet_hit(packet, relevant_ranges):
+    for item in packet["items"]:
+        e = item.get("evidence")
+        if item.get("outline") or not item.get("snippet") or not e or not e.get("lines"):
+            continue
+        ranges = relevant_ranges.get(f"{e['repository_id']}:{e.get('path')}")
+        a, b = e["lines"]
+        if ranges and any(a <= hi and lo <= b for lo, hi in ranges):
+            return True
+    return False
+
+
+def metrics(s):
+    return {k: s[k] for k in ("recall_at_10", "reciprocal_rank", "precision_at_5", "estimated_tokens")}
+
+
+def score(bh, case, relevant, ranges, budget):
+    one = dict(case, relevant=relevant)
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({"version": 1, "cases": [one]}, f)
+        path = f.name
+    try:
+        t = time.time()
+        ev = json.loads(bh.run("eval", path, "--budget", str(budget), "--json"))
+        eval_s = time.time() - t
+    finally:
+        os.unlink(path)
+    row = ev["data"]["cases"][0]
+    args = ["context", "compile", case["task"], "--budget", str(budget), "--json"]
+    if bh.no_store:
+        args.append("--no-store")
+    for r in case.get("repositories", []):
+        args += ["--repo", r]
+    packet = json.loads(bh.run(*args))["data"]
+    b = metrics(row["barnhouse"])
+    b["snippet_hit"] = snippet_hit(packet, ranges)
+    return {"barnhouse": b, "baseline": metrics(row["baseline"]),
+            "ranked": row["barnhouse"]["ranked"], "eval_seconds": round(eval_s, 3)}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--barnhouse", nargs="+", required=True)
+    ap.add_argument("--clones", required=True)
+    ap.add_argument("--dataset", required=True)
+    ap.add_argument("--budget", type=int, required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--work")
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--verify-fresh", type=int, default=0)
+    a = ap.parse_args()
+    started = time.time()
+    binaries = [os.path.abspath(b) for b in a.barnhouse]
+    labels = [os.path.basename(b) for b in binaries]
+    if len(set(labels)) != len(labels):
+        raise SystemExit("binaries need distinct file names (they label the outputs)")
+    cases = sorted(json.load(open(a.dataset))["cases"], key=lambda c: c["id"])
+    repos = sorted({c["id"].rsplit("-", 1)[0] for c in cases})
+
+    work = a.work or tempfile.mkdtemp(prefix="barnhouse-eval-parent-")
+    src = os.path.join(work, "src")
+    os.makedirs(src, exist_ok=True)
+    pinned = {}
+    for r in repos:
+        origin = os.path.join(a.clones, r)
+        pinned[r] = git(origin, "rev-parse", "HEAD").strip()
+        dest = os.path.join(src, r)
+        if not os.path.isdir(dest):
+            url = git(origin, "remote", "get-url", "origin").strip()
+            subprocess.run(
+                ["git", "clone", "-q", "--no-checkout", "--filter=blob:none",
+                 "--reference-if-able", origin, "--dissociate", url, dest],
+                check=True,
+            )
+    bhs = [Barnhouse(b, os.path.join(work, f"ws-{sha256(b)[:12]}")) for b in binaries]
+
+    done = {l: {} for l in labels}
+    partial = {l: f"{a.out}.{l}.partial.jsonl" for l in labels}
+    for l in labels:
+        if a.resume and os.path.exists(partial[l]):
+            for line in open(partial[l]):
+                row = json.loads(line)
+                done[l][row["id"]] = row
+        elif os.path.exists(partial[l]):
+            os.unlink(partial[l])
+
+    skipped, dropped, fresh_checks = [], 0, []
+    try:
+        for r in repos:
+            git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", pinned[r])
+        for bh in bhs:
+            bh.setup(src, repos)
+        current = dict(pinned)
+        for n, case in enumerate(cases):
+            if all(case["id"] in done[l] for l in labels):
+                continue
+            repo_id, short = case["id"].rsplit("-", 1)
+            repo = os.path.join(src, repo_id)
+            commit = git(repo, "rev-parse", f"{short}^{{commit}}").strip()
+            parent = git(repo, "rev-parse", f"{commit}^").strip()
+            for r in repos:  # every other repository back at its pinned commit
+                target = parent if r == repo_id else pinned[r]
+                if current[r] != target:
+                    git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", target)
+                    current[r] = target
+
+            relevant, ranges = [], {}
+            for ref in case["relevant"]:
+                r, path = ref.split(":", 1)
+                exists = subprocess.run(
+                    ["git", "-C", os.path.join(src, r), "cat-file", "-e", f"{parent}:{path}"],
+                    capture_output=True,
+                ).returncode == 0
+                if not exists:
+                    dropped += 1
+                    continue
+                relevant.append(ref)
+                ranges[ref] = changed_lines(os.path.join(src, r), parent, commit, path)
+            if not relevant:
+                skipped.append(case["id"])
+                continue
+
+            for bh in bhs:
+                if case["id"] in done[bh.label]:
+                    continue
+                t = time.time()
+                bh.run("index", "-q")
+                index_s = time.time() - t
+                row = {"id": case["id"], "commit": commit, "parent": parent, "relevant": relevant,
+                       **score(bh, case, relevant, ranges, a.budget), "index_seconds": round(index_s, 3)}
+                if n < a.verify_fresh:
+                    fresh = os.path.join(work, f"fresh-{bh.label}-{n}")
+                    bh.setup(src, repos, ws=fresh)
+                    bh.run("index", "-q", ws=fresh)
+                    check = Barnhouse(bh.binary, fresh)
+                    same = score(check, case, relevant, ranges, a.budget)["ranked"] == row["ranked"]
+                    fresh_checks.append({"id": case["id"], "binary": bh.label, "same_ranking": same})
+                    shutil.rmtree(fresh, ignore_errors=True)
+                done[bh.label][case["id"]] = row
+                with open(partial[bh.label], "a") as f:
+                    f.write(json.dumps(row) + "\n")
+                b = row["barnhouse"]
+                print(f"{bh.label} {case['id']}: recall@10 {b['recall_at_10']:.2f} "
+                      f"rr {b['reciprocal_rank']:.2f} snippet {b['snippet_hit']}", file=sys.stderr)
+    finally:
+        for r in repos:
+            git(os.path.join(src, r), "checkout", "-q", "--detach", "--force", pinned[r], check=False)
+
+    meta = {
+        "method": "each task at its parent commit, re-indexed incrementally; relevant files "
+                  "added by the commit dropped; other repositories at their pinned commits",
+        "dataset": os.path.basename(a.dataset), "dataset_sha256": sha256(a.dataset),
+        "budget": a.budget, "pinned": pinned, "skipped": skipped, "dropped_relevant": dropped,
+        "fresh_index_checks": fresh_checks,
+        "git": git(".", "--version").strip(), "python": sys.version.split()[0],
+        "platform": platform.platform(), "seconds": round(time.time() - started, 1),
+    }
+    for bh in bhs:
+        version = subprocess.run([bh.binary, "--version"], capture_output=True, text=True).stdout.strip()
+        out = dict(meta, barnhouse=version, binary=bh.label, binary_sha256=sha256(bh.binary),
+                   cases=[done[bh.label][c["id"]] for c in cases if c["id"] in done[bh.label]])
+        with open(f"{a.out}.{bh.label}.json", "w") as f:
+            json.dump(out, f, indent=1)
+    if any(not c["same_ranking"] for c in fresh_checks):
+        print("WARNING: an incremental index ranked differently from a fresh one", file=sys.stderr)
+    if not a.work:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
