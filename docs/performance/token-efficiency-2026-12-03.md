@@ -174,3 +174,12 @@ Dependents grouped by directory and capped per session (ADR 0028),
 | Python | 587 → 312 chars | 2,885 → 1,501 | 0.37 → 0.37 |
 
 Raw results: `results/2026-12-03-phase23d-*-edit-context.json`.
+
+## Phase 25c results (2026-12-04)
+
+Not a token change: deduplication let a weak symbol demote its strong file
+(ADR 0032). With the fix, MRR rose on all 12 dataset/budget pairs (e.g.
+TypeScript held-out 0.401 → 0.559 at 2,000 and 0.581 at 8,000; Go tuning
+0.538 → 0.757) and recall@10 rose or held (TypeScript held-out 0.689 →
+0.733 at 2,000, 0.660 → 0.750 at 8,000). Doubling the candidate limits
+changed nothing and was dropped.

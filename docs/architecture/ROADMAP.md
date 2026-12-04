@@ -427,5 +427,13 @@ listed) for one release with a deprecation warning.
 - **25b — Compaction (done, ADR 0031).** A `PreCompact` hook tells the
   summary which Barnhouse ids to keep (task, memories given, packets, files
   edited); each is re-fetchable by id.
-- **25c — Ranked repository skeleton.** Definitions ranked by references,
-  offered as a packet section that shrinks with the budget.
+- **25c — Candidate limits and the 8,000-token gap (done, ADR 0032).** The
+  gap came from deduplication, not the limits: a covered file lost its
+  rank to a weaker symbol of the same file. Fixed (MRR up on every
+  dataset, e.g. TypeScript held-out 0.401 → 0.559/0.581; recall@10 0.689 →
+  0.733 at 2,000, 0.660 → 0.750 at 8,000). Scaling the limits changed
+  nothing and was not adopted.
+- **25d — Graph-ranked candidates.** How central a file is in the import
+  and call graph around the task's strongest hits, as a ranking signal.
+  Replaces the planned repository-wide outline (decided with the user:
+  off-task content distracts and its benefit could not be measured).
