@@ -44,7 +44,19 @@ pub struct ToolDef {
     pub description: &'static str,
     pub access: Access,
     schema: fn() -> Value,
+    /// A name kept callable for one release after a merge (ADR 0030): not
+    /// listed, and results point to the tool that replaces it.
+    pub replaced_by: Option<&'static str>,
 }
+
+/// Tools Claude Code loads upfront instead of through tool search: the
+/// entry point and the lookups agents reach for first.
+const ALWAYS_LOAD: [&str; 4] = [
+    "barnhouse_context_compile",
+    "barnhouse_search",
+    "barnhouse_trace",
+    "barnhouse_file_context",
+];
 
 impl ToolDef {
     pub fn to_json(&self) -> Value {
@@ -58,14 +70,27 @@ impl ToolDef {
             annotations["destructiveHint"] = false.into();
             annotations["idempotentHint"] = false.into();
         }
-        json!({
+        let mut v = json!({
             "name": self.name,
             "title": self.title,
             "description": self.description,
             "inputSchema": (self.schema)(),
             "annotations": annotations,
-        })
+        });
+        if ALWAYS_LOAD.contains(&self.name) {
+            v["_meta"] = json!({ "anthropic/alwaysLoad": true });
+        }
+        v
     }
+
+    pub fn listed(&self) -> bool {
+        self.replaced_by.is_none()
+    }
+}
+
+/// The tools `tools/list` shows, in catalogue order.
+pub fn listed() -> impl Iterator<Item = &'static ToolDef> {
+    TOOLS.iter().filter(|t| t.listed())
 }
 
 macro_rules! tool {
@@ -76,6 +101,21 @@ macro_rules! tool {
             description: $description,
             access: Access::$access,
             schema: args::schema::<$args>,
+            replaced_by: None,
+        }
+    };
+}
+
+/// A merged tool's old name: callable, not listed.
+macro_rules! alias {
+    ($name:literal, $access:ident, $args:ty, $by:literal) => {
+        ToolDef {
+            name: $name,
+            title: $name,
+            description: concat!("Deprecated: use ", $by, "."),
+            access: Access::$access,
+            schema: args::schema::<$args>,
+            replaced_by: Some($by),
         }
     };
 }
@@ -86,39 +126,11 @@ macro_rules! tool {
 /// deliberately not exposed: they are for the local human via the CLI.
 pub static TOOLS: &[ToolDef] = &[
     tool!(
-        "barnhouse_workspace_overview",
-        "Workspace overview",
+        "barnhouse_status",
+        "Workspace status",
         Read,
-        NoArgs,
-        "The Barnhouse workspace this server serves: id, schema version, number of registered repositories and warnings."
-    ),
-    tool!(
-        "barnhouse_repository_list",
-        "List repositories",
-        Read,
-        NoArgs,
-        "Registered repositories with branch, head commit, working-tree changes and the commit last indexed."
-    ),
-    tool!(
-        "barnhouse_repository_status",
-        "Repository status",
-        Read,
-        RepositoryArgs,
-        "Git state of one registered repository: branch, upstream, remotes (credentials redacted), changes and the commit last indexed."
-    ),
-    tool!(
-        "barnhouse_index_status",
-        "Index status",
-        Read,
-        IndexStatusArgs,
-        "Native index snapshot, language coverage and freshness (fresh, dirty, stale, not indexed) per repository. Re-indexing is done by the user with `barnhouse index`."
-    ),
-    tool!(
-        "barnhouse_backend_status",
-        "Knowledge backends",
-        Read,
-        NoArgs,
-        "Code-intelligence backends in priority order (native, and codebase-memory-mcp when configured) with health, capabilities and the repositories each has indexed."
+        StatusArgs,
+        "Status of the workspace (id, schema, repositories, warnings), its repositories' Git state, index freshness and coverage, or the code-intelligence backends. Re-indexing is done by the user with `barnhouse index`."
     ),
     tool!(
         "barnhouse_workspace_map",
@@ -128,39 +140,18 @@ pub static TOOLS: &[ToolDef] = &[
         "Links between registered repositories: package imports and HTTP calls matched to routes. Inferred, with file and line evidence."
     ),
     tool!(
-        "barnhouse_search_symbols",
-        "Search symbols",
+        "barnhouse_search",
+        "Search code",
         Read,
-        SearchSymbolsArgs,
-        "Search symbol definitions (functions, classes, types, routes) across registered repositories, by the best backend for each."
+        SearchArgs,
+        "Search symbol definitions (functions, classes, types, routes) or file paths across registered repositories, or look up a symbol by exact qualified name."
     ),
     tool!(
-        "barnhouse_search_files",
-        "Search files",
+        "barnhouse_trace",
+        "Trace dependencies and impact",
         Read,
-        SearchFilesArgs,
-        "Search file paths across all registered repositories."
-    ),
-    tool!(
-        "barnhouse_lookup_symbol",
-        "Look up a symbol",
-        Read,
-        LookupSymbolArgs,
-        "Definitions of a symbol by exact qualified name, across repositories unless one is given."
-    ),
-    tool!(
-        "barnhouse_dependency_trace",
-        "Dependency trace",
-        Read,
-        TraceArgs,
-        "Follow imports or calls from a file or symbol; each step says how it is known (derived, inferred)."
-    ),
-    tool!(
-        "barnhouse_impact_analysis",
-        "Impact analysis",
-        Read,
-        ImpactArgs,
-        "What depends on the given files or symbols, transitively, up to a depth."
+        TraceToolArgs,
+        "Follow imports or calls from a file or symbol (outgoing, incoming, both), or find what depends on files or symbols transitively (impact); each step says how it is known."
     ),
     tool!(
         "barnhouse_file_context",
@@ -240,18 +231,11 @@ pub static TOOLS: &[ToolDef] = &[
         "Record a task to work on. With start, it becomes the focused task that hook-reported work is attributed to."
     ),
     tool!(
-        "barnhouse_task_start",
-        "Start a task",
-        Record,
-        TaskIdArgs,
-        "Mark a task in progress and focus it."
-    ),
-    tool!(
         "barnhouse_task_update",
         "Update a task",
         Record,
         TaskUpdateArgs,
-        "Change a task's title, description, status or outcome. Closing the focused task clears the focus."
+        "Change a task's title, description, status or outcome, or start it (in progress and focused). Closing the focused task clears the focus."
     ),
     tool!(
         "barnhouse_task_checkpoint",
@@ -273,6 +257,68 @@ pub static TOOLS: &[ToolDef] = &[
         Record,
         ContextFeedbackArgs,
         "Record whether a packet item was useful or irrelevant, or what was missing. Feedback is used by retrieval evaluation."
+    ),
+    // Merged in ADR 0030; callable for one release.
+    alias!(
+        "barnhouse_workspace_overview",
+        Read,
+        NoArgs,
+        "barnhouse_status"
+    ),
+    alias!(
+        "barnhouse_repository_list",
+        Read,
+        NoArgs,
+        "barnhouse_status"
+    ),
+    alias!(
+        "barnhouse_repository_status",
+        Read,
+        RepositoryArgs,
+        "barnhouse_status"
+    ),
+    alias!(
+        "barnhouse_index_status",
+        Read,
+        IndexStatusArgs,
+        "barnhouse_status"
+    ),
+    alias!("barnhouse_backend_status", Read, NoArgs, "barnhouse_status"),
+    alias!(
+        "barnhouse_search_symbols",
+        Read,
+        SearchSymbolsArgs,
+        "barnhouse_search"
+    ),
+    alias!(
+        "barnhouse_search_files",
+        Read,
+        SearchFilesArgs,
+        "barnhouse_search"
+    ),
+    alias!(
+        "barnhouse_lookup_symbol",
+        Read,
+        LookupSymbolArgs,
+        "barnhouse_search"
+    ),
+    alias!(
+        "barnhouse_dependency_trace",
+        Read,
+        TraceArgs,
+        "barnhouse_trace"
+    ),
+    alias!(
+        "barnhouse_impact_analysis",
+        Read,
+        ImpactArgs,
+        "barnhouse_trace"
+    ),
+    alias!(
+        "barnhouse_task_start",
+        Record,
+        TaskIdArgs,
+        "barnhouse_task_update"
     ),
 ];
 
@@ -389,6 +435,14 @@ pub struct Tools<P, G> {
     edit_context: barnhouse_application::edit_context::LocalEditContextService<P, G>,
 }
 
+/// Leave out `null` arguments so the target's defaults apply.
+fn strip_nulls(mut v: Value) -> Value {
+    if let Some(obj) = v.as_object_mut() {
+        obj.retain(|_, x| !x.is_null());
+    }
+    v
+}
+
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, Output> {
     serde_json::from_value(arguments)
         .map_err(|e| Output::failure("invalid_arguments", &e.to_string()))
@@ -490,6 +544,86 @@ where
         cancel: &CancelToken,
     ) -> Result<AppResult<Output>, Output> {
         let l = &self.layout;
+        // Merged tools (ADR 0030) run the handlers of the tools they replace.
+        match name {
+            "barnhouse_status" => {
+                let a: StatusArgs = parse(a)?;
+                let (tool, args) = match (a.about, a.repository) {
+                    (StatusAbout::Workspace, _) => ("barnhouse_workspace_overview", json!({})),
+                    (StatusAbout::Repositories, None) => ("barnhouse_repository_list", json!({})),
+                    (StatusAbout::Repositories, Some(r)) => {
+                        ("barnhouse_repository_status", json!({ "repository": r }))
+                    }
+                    (StatusAbout::Index, _) => (
+                        "barnhouse_index_status",
+                        json!({ "repositories": a.repositories }),
+                    ),
+                    (StatusAbout::Backends, _) => ("barnhouse_backend_status", json!({})),
+                };
+                return self.dispatch(tool, args, agent, cancel);
+            }
+            "barnhouse_search" => {
+                let a: SearchArgs = parse(a)?;
+                let call = if a.exact {
+                    if a.repositories.len() > 1 {
+                        return Ok(Err(AppError::InvalidInput(
+                            "an exact lookup takes at most one repository".into(),
+                        )));
+                    }
+                    (
+                        "barnhouse_lookup_symbol",
+                        json!({ "qualified_name": a.query, "repository": a.repositories.first() }),
+                    )
+                } else if a.files {
+                    if !a.kinds.is_empty() || !a.languages.is_empty() {
+                        return Ok(Err(AppError::InvalidInput(
+                            "`kinds` and `languages` apply to symbol search, not `files`".into(),
+                        )));
+                    }
+                    (
+                        "barnhouse_search_files",
+                        json!({ "query": a.query, "repositories": a.repositories,
+                                "path_prefix": a.path_prefix, "limit": a.limit, "cursor": a.cursor }),
+                    )
+                } else {
+                    (
+                        "barnhouse_search_symbols",
+                        json!({ "query": a.query, "repositories": a.repositories, "kinds": a.kinds,
+                                "languages": a.languages, "path_prefix": a.path_prefix,
+                                "limit": a.limit, "cursor": a.cursor }),
+                    )
+                };
+                return self.dispatch(call.0, strip_nulls(call.1), agent, cancel);
+            }
+            "barnhouse_trace" => {
+                let a: TraceToolArgs = parse(a)?;
+                let call = match a.direction {
+                    TraceDirection::Impact => (
+                        "barnhouse_impact_analysis",
+                        json!({ "targets": a.targets, "depth": a.depth, "limit": a.limit }),
+                    ),
+                    direction => {
+                        let [target] = a.targets.as_slice() else {
+                            return Ok(Err(AppError::InvalidInput(
+                                "give one target, or several with `direction: impact`".into(),
+                            )));
+                        };
+                        let direction = match direction {
+                            TraceDirection::Incoming => "incoming",
+                            TraceDirection::Both => "both",
+                            _ => "outgoing",
+                        };
+                        (
+                            "barnhouse_dependency_trace",
+                            json!({ "target": target, "direction": direction,
+                                    "depth": a.depth, "limit": a.limit }),
+                        )
+                    }
+                };
+                return self.dispatch(call.0, call.1, agent, cancel);
+            }
+            _ => {}
+        }
         Ok(match name {
             "barnhouse_workspace_overview" => {
                 parse::<NoArgs>(a)?;
@@ -688,6 +822,16 @@ where
             }
             "barnhouse_task_update" => {
                 let a: TaskUpdateArgs = parse(a)?;
+                let changes = a.title.is_some()
+                    || a.description.is_some()
+                    || a.status.is_some()
+                    || a.outcome.is_some();
+                if a.start {
+                    let started = self.agent.start_task(l, agent, &a.task_id);
+                    if !changes || started.is_err() {
+                        return Ok(started.map(|v| Output::data(&v)));
+                    }
+                }
                 self.agent
                     .update_task(
                         l,

@@ -130,7 +130,7 @@ fn mcp_session(root: &Path, i: usize) -> Vec<Value> {
             "clientInfo": { "name": format!("agent-{i}"), "version": "1" } } }),
         json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
-            "name": "barnhouse_search_symbols", "arguments": { "query": "before" } } }),
+            "name": "barnhouse_search", "arguments": { "query": "before" } } }),
         json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
             "name": "barnhouse_memory_propose", "arguments": {
                 "memory_type": "repository_convention", "title": format!("Convention from agent {i}"),

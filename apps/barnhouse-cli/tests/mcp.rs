@@ -433,3 +433,142 @@ fn tool_calls_are_attributed_to_the_hook_session() {
     let v: Value = serde_json::from_slice(&out).unwrap();
     assert!(v["data"][0]["session_id"].is_null(), "{v}");
 }
+
+/// The merged tools (ADR 0030) cover what the old ones did; old names still
+/// work, unlisted, and say what replaces them.
+#[test]
+fn merged_tools_and_their_old_names() {
+    let (_tmp, root) = workspace();
+    let mut c = Client::start(&root, &[]);
+    c.request(
+        "initialize",
+        json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "e2e", "version": "1" } }),
+    );
+    let tools = c.request("tools/list", json!({}))["result"]["tools"].clone();
+    let names: Vec<&str> = tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"barnhouse_search") && !names.contains(&"barnhouse_lookup_symbol"));
+    let always: Vec<&str> = tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["_meta"]["anthropic/alwaysLoad"] == true)
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        always,
+        vec![
+            "barnhouse_search",
+            "barnhouse_trace",
+            "barnhouse_file_context",
+            "barnhouse_context_compile"
+        ]
+    );
+
+    // Status, by topic.
+    let r = c.call("barnhouse_status", json!({}));
+    assert_eq!(r["structuredContent"]["workspace"]["id"], "ws", "{r}");
+    let r = c.call("barnhouse_status", json!({ "about": "repositories" }));
+    assert_eq!(
+        r["structuredContent"]["repositories"][0]["id"], "billing",
+        "{r}"
+    );
+    let r = c.call(
+        "barnhouse_status",
+        json!({ "about": "repositories", "repository": "billing" }),
+    );
+    assert_eq!(r["isError"], false, "{r}");
+    let r = c.call("barnhouse_status", json!({ "about": "index" }));
+    assert_eq!(
+        r["structuredContent"]["repositories"][0]["repository_id"], "billing",
+        "{r}"
+    );
+    let r = c.call("barnhouse_status", json!({ "about": "backends" }));
+    assert!(r["structuredContent"]["backends"].is_array(), "{r}");
+
+    // Search: symbols, files, exact.
+    let r = c.call("barnhouse_search", json!({ "query": "charge" }));
+    assert_eq!(
+        r["structuredContent"]["items"][0]["native_ref"],
+        "billing:src/charges.ts#chargeInvoice"
+    );
+    let r = c.call(
+        "barnhouse_search",
+        json!({ "query": "audit", "files": true }),
+    );
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("billing:src/audit.ts"),
+        "{r}"
+    );
+    let r = c.call(
+        "barnhouse_search",
+        json!({ "query": "chargeInvoice", "exact": true }),
+    );
+    assert_eq!(
+        r["structuredContent"]["items"][0]["path"], "src/charges.ts",
+        "{r}"
+    );
+    let r = c.call(
+        "barnhouse_search",
+        json!({ "query": "x", "files": true, "kinds": ["function"] }),
+    );
+    assert_eq!(r["isError"], true);
+
+    // Trace and impact.
+    let r = c.call(
+        "barnhouse_trace",
+        json!({ "targets": ["billing:src/charges.ts"] }),
+    );
+    assert_eq!(
+        r["structuredContent"]["steps"][0]["to"]["path"], "src/audit.ts",
+        "{r}"
+    );
+    let r = c.call(
+        "barnhouse_trace",
+        json!({ "targets": ["billing:src/audit.ts"], "direction": "impact" }),
+    );
+    assert_eq!(
+        r["structuredContent"]["steps"][0]["from"]["path"], "src/charges.ts",
+        "{r}"
+    );
+    let r = c.call(
+        "barnhouse_trace",
+        json!({ "targets": ["billing:src/audit.ts", "billing:src/charges.ts"] }),
+    );
+    assert_eq!(r["isError"], true, "several targets need impact");
+
+    // Tasks: start through update.
+    let t = c.call(
+        "barnhouse_task_create",
+        json!({ "title": "Charge in cents" }),
+    );
+    let id = t["structuredContent"]["id"].as_str().unwrap().to_owned();
+    let r = c.call(
+        "barnhouse_task_update",
+        json!({ "task_id": id, "start": true }),
+    );
+    assert_eq!(r["structuredContent"]["status"], "in_progress", "{r}");
+
+    // Old names: same result, a pointer to the new tool.
+    let r = c.call("barnhouse_search_symbols", json!({ "query": "charge" }));
+    assert_eq!(r["isError"], false);
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("note: `barnhouse_search_symbols` is deprecated; use `barnhouse_search`"),
+        "{r}"
+    );
+    assert_eq!(
+        r["_meta"]["barnhouse/deprecated"],
+        "`barnhouse_search_symbols` is deprecated; use `barnhouse_search`"
+    );
+    assert!(c.close().success());
+}

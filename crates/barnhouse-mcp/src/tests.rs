@@ -197,7 +197,15 @@ fn serves_per_request_versioning() {
     let l = request(&mut s, "tools/list", modern(json!({})));
     assert_eq!(l["result"]["resultType"], "complete");
     assert_eq!(l["result"]["cacheScope"], "private");
-    assert_eq!(l["result"]["tools"].as_array().unwrap().len(), TOOLS.len());
+    // Old names of merged tools are callable but not listed (ADR 0030).
+    let listed = l["result"]["tools"].as_array().unwrap();
+    assert_eq!(listed.len(), crate::listed().count());
+    assert_eq!(listed.len(), 19);
+    assert!(
+        listed
+            .iter()
+            .all(|t| t["name"] != "barnhouse_search_symbols")
+    );
 
     let c = request(
         &mut s,

@@ -29,6 +29,14 @@ fn direction(_: &mut SchemaGenerator) -> Schema {
     s
 }
 
+fn status_about(_: &mut SchemaGenerator) -> Schema {
+    one_of(vec!["workspace", "repositories", "index", "backends"])
+}
+
+fn trace_direction(_: &mut SchemaGenerator) -> Schema {
+    one_of(vec!["outgoing", "incoming", "both", "impact"])
+}
+
 fn memory_type(_: &mut SchemaGenerator) -> Schema {
     one_of(names(MemoryType::ALL, MemoryType::as_str))
 }
@@ -101,6 +109,91 @@ fn learned() -> MemoryCategory {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NoArgs {}
+
+/// What `barnhouse_status` reports.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum StatusAbout {
+    #[default]
+    Workspace,
+    Repositories,
+    Index,
+    Backends,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatusArgs {
+    /// `workspace` (default), `repositories` (one with `repository`), `index` or `backends`.
+    #[serde(default)]
+    #[schemars(schema_with = "status_about")]
+    pub about: StatusAbout,
+    /// With `repositories`: one repository's full Git status.
+    #[serde(default)]
+    pub repository: Option<String>,
+    /// With `index`: these repository ids only.
+    #[serde(default)]
+    pub repositories: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SearchArgs {
+    /// Words to match (all must), or with `exact` a qualified name such as `UserService.create`.
+    pub query: String,
+    /// Match file paths instead of symbols.
+    #[serde(default)]
+    pub files: bool,
+    /// Exact, case-sensitive qualified-name lookup.
+    #[serde(default)]
+    pub exact: bool,
+    #[serde(default)]
+    pub repositories: Vec<String>,
+    /// Symbol kinds, e.g. `function`, `class`.
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    /// Languages, e.g. `typescript`.
+    #[serde(default)]
+    pub languages: Vec<String>,
+    /// Repository-relative path prefix.
+    #[serde(default)]
+    pub path_prefix: Option<String>,
+    /// Page size (1-200).
+    #[serde(default = "default_limit")]
+    pub limit: u32,
+    /// `next_cursor` from a previous page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+}
+
+/// `barnhouse_trace` directions; `impact` is what depends on the targets,
+/// transitively.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TraceDirection {
+    #[default]
+    Outgoing,
+    Incoming,
+    Both,
+    Impact,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TraceToolArgs {
+    /// `repo:path`, `repo:path#Symbol`, `repo#Symbol` or an unambiguous `Symbol`; several only with `impact`.
+    pub targets: Vec<String>,
+    /// `outgoing` (default: what it uses), `incoming`, `both`, or `impact` (what depends on it, transitively).
+    #[serde(default)]
+    #[schemars(schema_with = "trace_direction")]
+    pub direction: TraceDirection,
+    /// Hops to follow (1-5).
+    #[serde(default = "default_depth")]
+    pub depth: u8,
+    /// Maximum steps (1-200).
+    #[serde(default = "default_trace_limit")]
+    pub limit: u32,
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -430,6 +523,9 @@ pub struct TaskUpdateArgs {
     /// What came of the task (at most 4000 characters).
     #[serde(default)]
     pub outcome: Option<String>,
+    /// Mark it in progress and focus it (hook-reported work is attributed to the focused task).
+    #[serde(default)]
+    pub start: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

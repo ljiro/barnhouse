@@ -36,11 +36,15 @@ const QUEUE: usize = 64;
 /// Remembered cancellations of requests not yet seen.
 const MAX_PENDING_CANCELLATIONS: usize = 1024;
 
-pub const INSTRUCTIONS: &str = "Barnhouse serves one local workspace of registered Git repositories. \
-Call barnhouse_context_compile at the start of a task to get ranked code, related files and approved \
-engineering memory within a token budget; use the search, lookup and trace tools to dig further. \
-Memories you propose or revise are proposals: only a human can approve them, and approved decisions \
-stay in force until then. No tool modifies source files, Git state or configuration.";
+/// Read before tools are searched (Claude Code defers most tools): name the
+/// entry points and what each is for.
+pub const INSTRUCTIONS: &str = "Barnhouse: code intelligence and approved engineering memory for one local \
+workspace of Git repositories. Start a task with barnhouse_context_compile (ranked code, related files \
+and memories within a token budget). Dig further with barnhouse_search (symbols, files, exact names) and \
+barnhouse_trace (imports, calls, impact). Before editing a file, barnhouse_file_context gives the \
+decisions and constraints citing it and what depends on it. Record progress with barnhouse_task_checkpoint; \
+propose what you learned with barnhouse_memory_propose: only a human can approve it. No tool modifies source files, \
+Git state or configuration.";
 
 #[derive(Debug, Clone, Default)]
 pub struct ServerOptions {
@@ -288,7 +292,7 @@ where
     ) -> Value {
         match method {
             "tools/list" => {
-                let list: Vec<Value> = tools::TOOLS.iter().map(tools::ToolDef::to_json).collect();
+                let list: Vec<Value> = tools::listed().map(tools::ToolDef::to_json).collect();
                 let mut result = json!({ "tools": list });
                 if era.modern {
                     result["ttlMs"] = TTL_MS.into();
@@ -353,16 +357,27 @@ where
         // With `structuredContent`, the text block may be terse: the JSON is
         // already there (ADR 0029).
         let structured = era.structured() && out.structured.is_object();
-        let text = match (structured, out.terse) {
+        let mut text = match (structured, out.terse) {
             (true, Some(terse)) => terse.into_string(),
             _ => out.text,
         };
+        // Old names of merged tools still work for one release; say so where
+        // it does not break JSON text.
+        let deprecated = tool
+            .replaced_by
+            .map(|by| format!("`{}` is deprecated; use `{by}`", tool.name));
+        if let (true, Some(note)) = (structured, &deprecated) {
+            text.push_str(&format!("note: {note}\n"));
+        }
         let mut result = json!({
             "content": [{ "type": "text", "text": text }],
             "isError": out.is_error,
         });
         if structured {
             result["structuredContent"] = out.structured;
+        }
+        if let Some(note) = deprecated {
+            result["_meta"] = json!({ "barnhouse/deprecated": note });
         }
         jsonrpc::result(id, era.complete(result))
     }

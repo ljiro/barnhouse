@@ -20,7 +20,7 @@ mod tools;
 pub use server::{
     INSTRUCTIONS, LEGACY_VERSIONS, MODERN_VERSIONS, Server, ServerOptions, agent_id, serve,
 };
-pub use tools::{Access, MAX_RESULT_BYTES, TOOLS, ToolDef, Tools};
+pub use tools::{Access, MAX_RESULT_BYTES, TOOLS, ToolDef, Tools, listed};
 
 #[cfg(test)]
 mod tests;
