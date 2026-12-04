@@ -255,6 +255,45 @@ fn filters_by_kind_repository_language_and_path() {
 }
 
 #[test]
+fn equal_symbol_hits_are_ordered_by_location_not_insertion() {
+    // Same name everywhere, so hits tie on everything but the tie-breaker.
+    let entries = |reversed: bool| {
+        let handle = |line: u32| sym(line, None, "handle", "handle", SymbolKind::Function);
+        let mut out: Vec<SnapshotEntry> = ["src/a.ts", "src/b.ts", "src/c.ts"]
+            .iter()
+            .map(|p| {
+                let mut syms = vec![handle(0), handle(4)];
+                if reversed {
+                    syms.reverse();
+                }
+                file(p, p, syms, &[])
+            })
+            .collect();
+        if reversed {
+            out.reverse();
+        }
+        out
+    };
+    let order = |reversed: bool| {
+        let (_d, store) = store();
+        index(&store, "backend", entries(reversed));
+        store
+            .search_symbols(&q("handle"))
+            .unwrap()
+            .into_iter()
+            .map(|h| (h.path, h.start_line))
+            .collect::<Vec<_>>()
+    };
+    let forward = order(false);
+    assert_eq!(forward, order(true));
+    let expected: Vec<(String, u32)> = ["src/a.ts", "src/b.ts", "src/c.ts"]
+        .iter()
+        .flat_map(|p| [((*p).to_owned(), 1), ((*p).to_owned(), 5)])
+        .collect();
+    assert_eq!(forward, expected);
+}
+
+#[test]
 fn multiple_terms_short_terms_and_paging() {
     let (_d, store) = store();
     seed(&store);

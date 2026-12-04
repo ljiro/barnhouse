@@ -192,8 +192,12 @@ impl SearchStore for SqliteStore {
             params.extend(q.kinds.iter().map(|k| Value::Text(k.as_str().to_owned())));
         }
         sql.push_str(&scope_filters(q, &mut params));
+        // Ties are broken by location, not row id: row ids depend on the
+        // indexing history, so an incremental index would order equal hits
+        // differently from a fresh one.
         sql.push_str(&format!(
-            " ORDER BY lower(y.name) = lower(?) DESC, {rank}length(y.qualified_name), y.id
+            " ORDER BY lower(y.name) = lower(?) DESC, {rank}length(y.qualified_name),
+                f.path, y.start_line, y.qualified_name, r.id
               LIMIT ? OFFSET ?"
         ));
         params.push(Value::Text(q.exact.clone()));
@@ -229,7 +233,8 @@ impl SearchStore for SqliteStore {
         }
         sql.push_str(&scope_filters(q, &mut params));
         sql.push_str(&format!(
-            " ORDER BY lower(f.path) = lower(?) DESC, {rank}length(f.path), f.path LIMIT ? OFFSET ?"
+            " ORDER BY lower(f.path) = lower(?) DESC, {rank}length(f.path), f.path, r.id
+              LIMIT ? OFFSET ?"
         ));
         params.push(Value::Text(q.exact.clone()));
         params.push(Value::Integer(i64::from(q.limit)));
@@ -305,7 +310,8 @@ impl SearchStore for SqliteStore {
         let mut params = vec![Value::Text(terms.join(" OR "))];
         let mut sql = format!(
             "SELECT * FROM (
-               SELECT {FILE_COLUMNS}, -bm25(file_terms_fts, 4.0, 2.0, 1.0) AS score
+               SELECT {FILE_COLUMNS}, -bm25(file_terms_fts, 4.0, 2.0, 1.0) AS score,
+                      r.id AS tie_repository
                FROM file_terms_fts JOIN files f ON f.id = file_terms_fts.rowid {CURRENT}
                WHERE file_terms_fts MATCH ?"
         );
@@ -320,9 +326,12 @@ impl SearchStore for SqliteStore {
                     .map(|r| Value::Text(r.as_str().to_owned())),
             );
         }
+        // Equal scores are broken by path and repository, not row id, so the
+        // same candidates survive the limit in incremental and fresh indexes.
         sql.push_str(&format!(
-            " ORDER BY bm25(file_terms_fts, 4.0, 2.0, 1.0) LIMIT {CONTENT_CANDIDATES}) t
-             ORDER BY t.score DESC, t.path LIMIT ?"
+            " ORDER BY bm25(file_terms_fts, 4.0, 2.0, 1.0), f.path, r.id
+               LIMIT {CONTENT_CANDIDATES}) t
+             ORDER BY t.score DESC, t.path, t.tie_repository LIMIT ?"
         ));
         params.push(Value::Integer(i64::from(q.limit)));
         self.collect(&sql, params, |row| {
