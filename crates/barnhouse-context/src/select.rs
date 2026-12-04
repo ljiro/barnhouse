@@ -144,18 +144,34 @@ pub fn select<T>(
     }
     for c in deferred_files {
         let covered = c.location.as_ref().and_then(|loc| {
-            included.iter().find(|i| {
+            included.iter().position(|i| {
                 i.kind == ItemKind::Symbol
                     && i.location
                         .as_ref()
                         .is_some_and(|l| l.repository == loc.repository && l.path == loc.path)
             })
         });
-        if let Some(cover) = covered {
+        if let Some(at) = covered {
             excluded.push(exclusion(
                 &c,
-                format!("duplicate: covered by {}", cover.key),
+                format!("duplicate: covered by {}", included[at].key),
             ));
+            // The symbol now stands for its file: it keeps the file's
+            // stronger evidence, so covering never ranks the file lower.
+            let cover = &mut included[at];
+            let f = &mut cover.features;
+            let o = &c.features;
+            f.relevance = f.relevance.max(o.relevance);
+            f.dependency_proximity = f.dependency_proximity.max(o.dependency_proximity);
+            f.freshness = f.freshness.max(o.freshness);
+            f.memory_relevance = f.memory_relevance.max(o.memory_relevance);
+            f.source_confidence = f.source_confidence.max(o.source_confidence);
+            cover.features = cover.features.weighted(weights);
+            for r in &c.reasons {
+                if !cover.reasons.contains(r) {
+                    cover.reasons.push(r.clone());
+                }
+            }
         } else if used.saturating_add(c.estimated_tokens) <= budget {
             used = used.saturating_add(c.estimated_tokens);
             included.push(c);
@@ -331,6 +347,39 @@ mod tests {
                 .all(|r| r.starts_with("duplicate: covered by symbol:Class")),
             "{reasons:?}"
         );
+    }
+
+    /// A file covered by one of its symbols must not fall in the ranking: the
+    /// symbol takes the file's stronger evidence and reasons.
+    #[test]
+    fn a_covering_symbol_ranks_where_its_file_did() {
+        let mut file = cand("file:a.ts", ItemKind::File, 0.9, 10, Some(("a.ts", None)));
+        file.reasons = vec!["imported by b.ts".into()];
+        let cs = vec![
+            file,
+            cand(
+                "symbol:other",
+                ItemKind::Symbol,
+                0.7,
+                10,
+                Some(("c.ts", Some((1, 3)))),
+            ),
+            cand(
+                "symbol:a#f",
+                ItemKind::Symbol,
+                0.5,
+                10,
+                Some(("a.ts", Some((1, 3)))),
+            ),
+        ];
+        let s = select(cs, &W, 1000);
+        assert_eq!(keys(&s), vec!["symbol:a#f", "symbol:other"]);
+        assert!(
+            s.included[0]
+                .reasons
+                .contains(&"imported by b.ts".to_owned())
+        );
+        assert_eq!(s.excluded[0].reason, "duplicate: covered by symbol:a#f");
     }
 
     #[test]
