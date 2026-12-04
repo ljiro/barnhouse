@@ -1,6 +1,6 @@
 //! Database maintenance (ADR 0023): release the index of unregistered
 //! repositories (with their commit history), drop index data nothing refers
-//! to, then compact. Memories, packets, tasks and activity are never touched.
+//! to, then compact (full-text indexes merged, then `VACUUM`). Memories, packets, tasks and activity are never touched.
 
 use std::path::Path;
 
@@ -17,6 +17,17 @@ const RELEASED: &str = "SELECT s.id FROM index_snapshots s
      WHERE r.status = 'unregistered' AND s.status <> 'running'
        AND (EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.snapshot_id = s.id)
             OR r.current_snapshot_id = s.id)";
+
+/// Full-text tables. Deletes leave records behind until segments merge
+/// (contentless `history_fts` gets a full set on every history
+/// replacement); `optimize` merges each into one segment.
+const FTS_TABLES: [&str; 5] = [
+    "file_terms_fts",
+    "symbols_search_fts",
+    "paths_search_fts",
+    "history_fts",
+    "memories_fts",
+];
 
 /// File versions no snapshot refers to.
 const UNREFERENCED: &str = "SELECT f.id FROM files f
@@ -128,6 +139,15 @@ pub(crate) fn maintain(database: &Path, dry_run: bool) -> Result<MaintenanceRepo
         }
     }
     if !dry_run {
+        let tx = store.write_tx()?;
+        for table in FTS_TABLES {
+            tx.execute(
+                &format!("INSERT INTO {table} ({table}) VALUES ('optimize')"),
+                [],
+            )
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)?;
         store
             .conn
             .execute_batch(

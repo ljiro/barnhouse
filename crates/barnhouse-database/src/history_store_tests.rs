@@ -549,3 +549,62 @@ fn many_matching_commits_score_in_order() {
     assert_eq!(got, ["c0000", "c0001", "c0002", "c0003", "c0004"]);
     assert!(hits.windows(2).all(|w| w[0].score > w[1].score), "{hits:?}");
 }
+
+#[test]
+fn maintenance_compacts_the_history_index_without_changing_results() {
+    let (dir, store) = store();
+    seed(&store);
+    let h = backend_history();
+    for commits in [&h[..1], &h[1..], &h[..]] {
+        store
+            .replace_history(&rid("backend"), "head-b", commits, 1)
+            .unwrap();
+    }
+    let queries = ["user", "billing cache", "users error", "profile"];
+    let search = |store: &SqliteStore| -> Vec<Vec<HistoryHit>> {
+        queries
+            .iter()
+            .map(|t| {
+                let mut q = query(t, 10);
+                q.half_life_days = Some(14.0);
+                store.search_history(&q).unwrap()
+            })
+            .collect()
+    };
+    let before = search(&store);
+    assert!(before.iter().all(|hits| !hits.is_empty()));
+    let segments =
+        |store: &SqliteStore| count(store, "SELECT COUNT(*) FROM history_fts_data WHERE id > 10");
+    let fragmented = segments(&store);
+
+    // A dry run changes nothing.
+    crate::maintenance::maintain(&dir.path().join("b.db"), true).unwrap();
+    assert_eq!(segments(&store), fragmented);
+
+    crate::maintenance::maintain(&dir.path().join("b.db"), false).unwrap();
+    assert!(
+        segments(&store) < fragmented,
+        "{fragmented} segment rows before"
+    );
+    assert_eq!(search(&store), before);
+    let ok: String = store
+        .conn
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(ok, "ok");
+    for table in [
+        "file_terms_fts",
+        "symbols_search_fts",
+        "paths_search_fts",
+        "history_fts",
+        "memories_fts",
+    ] {
+        store
+            .conn
+            .execute(
+                &format!("INSERT INTO {table} ({table}) VALUES ('integrity-check')"),
+                [],
+            )
+            .unwrap();
+    }
+}
