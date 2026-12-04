@@ -398,7 +398,8 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         Translation::Event { cwd, .. }
         | Translation::BeforeEdit { cwd, .. }
         | Translation::Prompt { cwd, .. }
-        | Translation::Stop { cwd, .. } => cwd.clone(),
+        | Translation::Stop { cwd, .. }
+        | Translation::PreCompact { cwd, .. } => cwd.clone(),
         Translation::Ignore(_) => return Ok(()),
     };
     // The configured workspace, else the one containing the session directory.
@@ -433,6 +434,16 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         Ok(())
     };
     match translation {
+        // Plain stdout: Claude Code uses it as instructions for the summary.
+        Translation::PreCompact { session_id, .. } => {
+            if let Some(notes) = edit_context()
+                .compaction_notes(&layout, &client, &session_id)
+                .map_err(|e| e.to_string())?
+            {
+                print!("{notes}");
+            }
+            Ok(())
+        }
         Translation::BeforeEdit {
             session_id, path, ..
         } => give(session_id, Moment::BeforeEdit(vec![path]), "PreToolUse"),

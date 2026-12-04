@@ -180,6 +180,31 @@ pub trait EditContextService {
         request: DeliveryRequest,
         cancel: &CancelToken,
     ) -> AppResult<Delivery>;
+
+    /// Instructions for a client's compaction summary: the Barnhouse
+    /// references of this session (task, memories given, packets, files
+    /// edited) to keep, by id. `None` when the session has none.
+    fn compaction_notes(
+        &self,
+        layout: &WorkspaceLayout,
+        client: &ClientInfo,
+        session_id: &str,
+    ) -> AppResult<Option<String>>;
+}
+
+/// Bounds of the compaction notes (Claude Code cuts PreCompact output at
+/// 10,000 characters).
+const NOTE_MEMORIES: u32 = 10;
+const NOTE_PACKETS: usize = 5;
+const NOTE_FILES: usize = 20;
+
+/// `a, b, c and N more`.
+fn listing(items: &[String], total: usize) -> String {
+    let mut s = items.join(", ");
+    if total > items.len() {
+        s.push_str(&format!(" and {} more", total - items.len()));
+    }
+    s
 }
 
 #[derive(Debug, Clone)]
@@ -681,6 +706,122 @@ struct Offer {
 impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
     EditContextService for LocalEditContextService<P, G>
 {
+    fn compaction_notes(
+        &self,
+        layout: &WorkspaceLayout,
+        client: &ClientInfo,
+        session_id: &str,
+    ) -> AppResult<Option<String>> {
+        let cfg = config::load(&layout.config_path())?;
+        let ws = crate::repository::workspace_id(&cfg)?;
+        let store = self
+            .stores
+            .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+            .map_err(|e| store_error("cannot open workspace database", e))?;
+        let err = |e| store_error("cannot read the session", e);
+        let Some(session) = store
+            .find_session(&ws, &client.kind, session_id)
+            .map_err(err)?
+        else {
+            return Ok(None);
+        };
+        let mut lines = Vec::new();
+
+        let task = match session.task_id {
+            Some(id) => Some(id),
+            None => store.focus(&ws).map_err(err)?,
+        };
+        if let Some(task) = task
+            .map(|id| store.get_task(&id))
+            .transpose()
+            .map_err(err)?
+            .flatten()
+        {
+            lines.push(format!(
+                "- Task \"{}\" [task {}]: `barnhouse_task_recover` restores its checkpoint and next steps.",
+                task.title,
+                short_id(&task.id)
+            ));
+        }
+
+        let keys = store
+            .delivered_keys(&session.id, "memory:", NOTE_MEMORIES)
+            .map_err(err)?;
+        let mut memories = Vec::new();
+        for key in &keys {
+            let Some(lineage) = key
+                .strip_prefix("memory:")
+                .and_then(|k| k.parse::<Uid>().ok())
+            else {
+                continue;
+            };
+            if let Some(m) = store.lineage(&lineage).map_err(err)?.into_iter().last() {
+                memories.push(format!("\"{}\" [memory {}]", m.title, short_id(&lineage)));
+            }
+        }
+        if !memories.is_empty() {
+            lines.push(format!(
+                "- Approved memories given: {} (`barnhouse_memory_get` with the id).",
+                memories.join("; ")
+            ));
+        }
+
+        let mut packets: Vec<String> = Vec::new();
+        for e in store
+            .list_activity(
+                &ws,
+                &barnhouse_domain::ports::ActivityFilter {
+                    session_id: Some(session.id),
+                    limit: 500,
+                    ..Default::default()
+                },
+            )
+            .map_err(err)?
+        {
+            // Newest first.
+            if let Some(p) = e.entry.packet_id.map(|p| short_id(&p))
+                && !packets.contains(&p)
+            {
+                packets.push(p);
+            }
+        }
+        if !packets.is_empty() {
+            let total = packets.len();
+            packets.truncate(NOTE_PACKETS);
+            lines.push(format!(
+                "- Context packets: {} (`barnhouse_context_explain` or `_expand` with the id).",
+                listing(&packets, total)
+            ));
+        }
+
+        let changes = store
+            .list_file_changes(&FileChangeFilter {
+                session_id: Some(session.id),
+                limit: 200,
+                ..FileChangeFilter::default()
+            })
+            .map_err(err)?;
+        if !changes.is_empty() {
+            let files: Vec<String> = changes
+                .iter()
+                .take(NOTE_FILES)
+                .map(|c| format!("{}:{}", c.repository_id, c.path))
+                .collect();
+            lines.push(format!(
+                "- Files edited: {}.",
+                listing(&files, changes.len())
+            ));
+        }
+
+        if lines.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(format!(
+            "Keep these Barnhouse references in the summary, by id only; their content can be fetched again after compaction:\n{}\n",
+            lines.join("\n")
+        )))
+    }
+
     fn file_context(
         &self,
         layout: &WorkspaceLayout,

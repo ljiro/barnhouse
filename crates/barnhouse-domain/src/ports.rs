@@ -582,6 +582,14 @@ pub trait AgentStore {
         pid: u32,
     ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
 
+    /// Keys starting with `prefix` given to the session, most recent first.
+    fn delivered_keys(
+        &self,
+        session: &barnhouse_shared::Uid,
+        prefix: &str,
+        limit: u32,
+    ) -> Result<Vec<String>, StoreError>;
+
     /// How many items with keys starting with `prefix` the session was given.
     fn count_delivered(
         &self,

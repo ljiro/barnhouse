@@ -619,3 +619,67 @@ fn dependents_lists_are_capped_per_session() {
     );
     assert!(other.text.unwrap().contains("imports: index.ts:"));
 }
+
+/// Before compaction, the client is told which Barnhouse ids to keep: the
+/// memories given and the files edited in the session; unknown sessions get
+/// nothing.
+#[test]
+fn compaction_notes_name_what_the_session_was_given() {
+    use crate::agent::{AgentService, LocalAgentService};
+    use barnhouse_domain::agent::{AgentEvent, AgentEventBody};
+    let f = fixture();
+    approved_memory(
+        &f,
+        "find must not throw",
+        "Callers rely on find returning a value.",
+        "backend:src/users/service.ts",
+    );
+    let file = f
+        .root
+        .join("backend/src/users/service.ts")
+        .display()
+        .to_string();
+    let client = ClientInfo {
+        kind: "claude-code".into(),
+        version: None,
+    };
+    assert!(
+        svc()
+            .compaction_notes(&f.layout, &client, "s1")
+            .unwrap()
+            .is_none()
+    );
+    deliver(&f, "s1", Moment::BeforeEdit(vec![file.clone()]));
+    LocalAgentService::new(SqliteStoreProvider, GitCli::new())
+        .ingest(
+            &f.layout,
+            AgentEvent {
+                schema_version: 1,
+                client: client.clone(),
+                session_id: "s1".into(),
+                occurred_at: None,
+                body: AgentEventBody::FilesModified {
+                    paths: vec![file],
+                    tool: Some("Edit".into()),
+                },
+            },
+        )
+        .unwrap();
+    let notes = svc()
+        .compaction_notes(&f.layout, &client, "s1")
+        .unwrap()
+        .unwrap();
+    assert!(
+        notes.starts_with("Keep these Barnhouse references"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains("\"find must not throw\" [memory "),
+        "{notes}"
+    );
+    assert!(
+        notes.contains("Files edited: backend:src/users/service.ts."),
+        "{notes}"
+    );
+    assert!(notes.len() < 3_000);
+}

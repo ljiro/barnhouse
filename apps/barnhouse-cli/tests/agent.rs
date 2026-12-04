@@ -179,6 +179,49 @@ fn claude_code_hooks_carry_work_across_compaction() {
     assert!(!root.join("api/pwned").exists());
 }
 
+/// PreCompact: plain stdout naming the session's task and edited files,
+/// which Claude Code uses as instructions for the compaction summary.
+#[test]
+fn pre_compact_names_what_to_keep() {
+    let (_tmp, root) = workspace();
+    barnhouse(&root)
+        .args([
+            "task", "create", "Paginate", "users", "--repo", "api", "--start", "-q",
+        ])
+        .assert()
+        .success();
+    let file = root.join("api/src/users.ts");
+    for input in [
+        json!({ "session_id": "s-pc", "cwd": root.join("api"), "hook_event_name": "SessionStart", "source": "startup" }),
+        json!({ "session_id": "s-pc", "cwd": root.join("api"), "hook_event_name": "PostToolUse",
+                "tool_name": "Edit", "tool_input": { "file_path": file } }),
+    ] {
+        assert_eq!(hook(&root, &input.to_string()).2, 0);
+    }
+    let pre = json!({ "session_id": "s-pc", "cwd": root.join("api"), "hook_event_name": "PreCompact",
+        "trigger": "auto", "custom_instructions": null });
+    let (stdout, stderr, code) = hook(&root, &pre.to_string());
+    assert_eq!((code, stderr.as_str()), (0, ""));
+    assert!(
+        stdout.starts_with("Keep these Barnhouse references"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Task \"Paginate users\" [task "),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Files edited: api:src/users.ts."),
+        "{stdout}"
+    );
+    // A session Barnhouse never saw: nothing to add.
+    let other = json!({ "session_id": "unknown", "cwd": root.join("api"), "hook_event_name": "PreCompact", "trigger": "manual" });
+    assert_eq!(
+        hook(&root, &other.to_string()),
+        (String::new(), String::new(), 0)
+    );
+}
+
 #[test]
 fn hooks_fail_open() {
     let (_tmp, root) = workspace();

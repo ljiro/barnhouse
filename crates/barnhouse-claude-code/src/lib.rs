@@ -119,6 +119,12 @@ pub enum Translation {
         session_id: String,
         cwd: Option<String>,
     },
+    /// The client is about to compact the conversation (`PreCompact`):
+    /// stdout becomes instructions for the summary.
+    PreCompact {
+        session_id: String,
+        cwd: Option<String>,
+    },
     /// Nothing to record (another event or tool).
     Ignore(String),
 }
@@ -177,6 +183,12 @@ pub fn translate(input: &[u8]) -> Result<Translation, String> {
                 ));
             }
             return Ok(Translation::Stop {
+                session_id: h.session_id,
+                cwd: h.cwd,
+            });
+        }
+        "PreCompact" => {
+            return Ok(Translation::PreCompact {
                 session_id: h.session_id,
                 cwd: h.cwd,
             });
@@ -292,6 +304,7 @@ pub fn settings(
         "PreToolUse": [{ "matcher": FILE_TOOLS.join("|"), "hooks": [handler(10)] }],
         "PostToolUse": [{ "matcher": tool_matcher(), "hooks": [handler(10)] }],
         "SessionEnd": [{ "hooks": [handler(5)] }],
+        "PreCompact": [{ "hooks": [handler(10)] }],
     });
     if prompt_context {
         hooks["UserPromptSubmit"] = json!([{ "hooks": [handler(10)] }]);

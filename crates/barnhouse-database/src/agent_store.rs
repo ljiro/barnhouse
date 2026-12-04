@@ -617,6 +617,28 @@ impl AgentStore for SqliteStore {
         Ok(out)
     }
 
+    fn delivered_keys(
+        &self,
+        session: &Uid,
+        prefix: &str,
+        limit: u32,
+    ) -> Result<Vec<String>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT item_key FROM context_deliveries
+                 WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2
+                 ORDER BY delivered_at DESC, item_key LIMIT ?3",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map(params![session.to_string(), prefix, limit], |r| {
+                r.get::<_, String>(0)
+            })
+            .map_err(backend)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(backend)
+    }
+
     fn count_delivered(&self, session: &Uid, prefix: &str) -> Result<usize, StoreError> {
         let n: i64 = self
             .conn
