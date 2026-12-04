@@ -1,0 +1,130 @@
+# Changelog
+
+Notable changes to Barnhouse. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Barnhouse has no
+tagged releases yet; the crates are at version 0.1.0.
+
+## Unreleased
+
+### Upgrade notes
+
+Read these before you upgrade.
+
+- **MCP tools were merged: 27 → 19** ([ADR 0030](docs/decisions/0030-merged-tools.md)).
+  The 11 old names still work in this release. They are no longer listed,
+  and their results carry `_meta["barnhouse/deprecated"]`. **They will be
+  removed in the next release.** Update tool allowlists
+  (`mcp__barnhouse__…`) and scripts to the new names:
+
+  | Old name | New name |
+  |---|---|
+  | `barnhouse_workspace_overview` | `barnhouse_status` |
+  | `barnhouse_repository_list` | `barnhouse_status` |
+  | `barnhouse_repository_status` | `barnhouse_status` |
+  | `barnhouse_index_status` | `barnhouse_status` |
+  | `barnhouse_backend_status` | `barnhouse_status` |
+  | `barnhouse_search_symbols` | `barnhouse_search` |
+  | `barnhouse_search_files` | `barnhouse_search` |
+  | `barnhouse_lookup_symbol` | `barnhouse_search` |
+  | `barnhouse_dependency_trace` | `barnhouse_trace` |
+  | `barnhouse_impact_analysis` | `barnhouse_trace` |
+  | `barnhouse_task_start` | `barnhouse_task_update` (with `start`) |
+
+  Arguments of the new tools are in [MCP_TOOLS.md](docs/api/MCP_TOOLS.md).
+- **Re-run `barnhouse setup claude-code`** to install the new `PreCompact`
+  hook. Existing settings keep working without it.
+- **Two database migrations run automatically** on first use: 0014
+  (full-text index of current file versions only) and 0015 (commit
+  history). A pre-migration backup is written to
+  `.barnhouse/state/backups/` first.
+  - The first `barnhouse index` after upgrading re-parses every file
+    (migration 0014 bumps the parser version).
+  - On large databases, migration 0014 can hold the write lock for a while.
+    Other agents' Barnhouse calls may fail until it finishes.
+  - An older binary refuses the upgraded database. To go back, restore the
+    pre-migration backup with `barnhouse db restore <SRC> --yes`.
+- **New configuration keys** (all optional; defaults apply when omitted):
+  - `[activity] retention_days` (default 14, 1–365) and `max_entries`
+    (default 50,000, 1,000–1,000,000).
+  - `[context] similar_commits` (default `false`). See below.
+
+  A `config.toml` that uses these keys does not load in older binaries.
+
+### Added
+
+- `barnhouse changes [--repo REPO]... [--dependents]`: file and symbol
+  changes between a repository's previous and current index, with the
+  importers and callers of modified code
+  ([ADR 0023](docs/decisions/0023-change-intelligence.md)).
+- `barnhouse db maintain [--dry-run]`: removes index data nothing refers to
+  (old file versions, abandoned snapshots, removed repositories) and
+  compacts the database. Memories, tasks, packets and activity are kept.
+  `doctor` gained a database size check.
+- `barnhouse context compile --no-store`: compiles a packet without keeping
+  it (for scripts and evaluation).
+- `PreCompact` hook for Claude Code. Before compaction it asks the summary
+  to keep the session's Barnhouse ids: task, memories, packets and edited
+  files ([ADR 0031](docs/decisions/0031-compaction-notes.md)).
+- `[context] similar_commits` (opt-in, off by default): ranks files changed
+  by past commits whose messages match the task. Commit history is read
+  locally with `git log` and stored as search terms and short subjects
+  (migration 0015). On 360 tuning and held-out tasks recall@10 rose about
+  0.08; on the frozen sets the gain was not significant, so it stays off
+  ([ADR 0035](docs/decisions/0035-similar-past-commits.md)).
+- `[activity]` settings for the activity timeline's retention and cap.
+- Parent-commit evaluation with paired intervals and permutation tests
+  (`scripts/eval-at-parent.py`, `scripts/compare-evals.py`) and frozen
+  held-out task sets ([ADR 0033](docs/decisions/0033-honest-evaluation.md)).
+- Concurrency tests for parallel hooks, MCP servers and `index`.
+
+### Changed
+
+- **MCP results are smaller** ([ADR 0029](docs/decisions/0029-lean-mcp-results.md)):
+  provenance once per repository, no null or default fields, trace notes
+  only when useful. Clients that receive `structuredContent` (protocol
+  2025-06-18 and later) get terse text; older clients still get JSON text.
+  The CLI `--json` output stays complete.
+- First-call MCP defaults are smaller: search 10 results, trace depth 2 and
+  20 steps, task list 20. Results that stop at a limit say how to widen
+  them. The CLI keeps its own defaults.
+- `barnhouse_search`, `barnhouse_trace`, `barnhouse_file_context` and
+  `barnhouse_context_compile` are loaded upfront in Claude Code
+  (`anthropic/alwaysLoad`); the other tools are found through tool search.
+- Packet token estimates now cover the rendered packet, and packets are
+  trimmed to their budget. Output above the footer is identical across
+  compiles, for prompt caching ([ADR 0024](docs/decisions/0024-token-accounting.md)).
+- Code that does not fit the budget is kept as signature lines; such items
+  have `outline: true` in the packet JSON
+  ([ADR 0025](docs/decisions/0025-signature-skeleton.md)).
+- Packet Markdown is grouped by file with one-line items; scores and
+  reasons are left to the JSON
+  ([ADR 0026](docs/decisions/0026-compact-packet-rendering.md)).
+- Long, highly ranked symbols are shortened before they are skipped
+  ([ADR 0027](docs/decisions/0027-shortened-symbols.md)).
+- A symbol that covers its whole file keeps the file's rank
+  ([ADR 0032](docs/decisions/0032-covering-symbols-keep-their-files-rank.md)).
+- After-edit context groups dependents by directory. A session gets full
+  lists for its first 12 edited files, then one line with a count
+  ([ADR 0028](docs/decisions/0028-denser-after-edit-context.md)).
+- `barnhouse check` marks dependents found by name only with "(inferred)".
+- The full-text index holds current file versions only, so incremental and
+  fresh indexes rank identically. The database grows (about +46% on the
+  TypeScript corpus) ([ADR 0034](docs/decisions/0034-current-only-search-index.md)).
+- Search ties are broken by path, line, name and repository, not row id.
+- Git calls drop inherited variables that redirect Git (`GIT_DIR`,
+  `GIT_WORK_TREE`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF`,
+  `GIT_PAGER`, `GIT_SSH_COMMAND` and others) and set
+  `GIT_NO_LAZY_FETCH=1`.
+- `barnhouse index` waits up to 5 s for edit refreshes from hooks, and picks
+  up paths queued while it ran.
+
+### Fixed
+
+- Memories are given again after compaction. Dependents fingerprints no
+  longer include line numbers, so moved lines don't resend context.
+- Content search filters to current files before its candidate limit.
+- Full-text rows are dropped when a repository is unregistered and restored
+  when it returns.
+- Git timeouts under a second are reported in milliseconds (were reported as 0 seconds).
+- Commit history is read with UTF-8 output whatever the repository
+  configures.

@@ -95,6 +95,7 @@ Every command supports `--json` (machine-readable output on stdout),
 - [Target architecture](docs/architecture/TARGET_ARCHITECTURE.md) — subsystems and principles
 - [Roadmap](docs/architecture/ROADMAP.md) — proposed next phases · [Trail-code assessment](docs/architecture/COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)
 - [Implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) — what works today
+- [Changelog](CHANGELOG.md) — changes and upgrade notes
 - [Architecture overview](docs/architecture/overview.md) — crates and dependency rules
 - [Module contracts](docs/architecture/MODULE_CONTRACTS.md) · [Migration plan](docs/architecture/MIGRATION_PLAN.md)
 - [Original specification](docs/BARNHOUSE-SPECIFICATION.md) — partly superseded (see target architecture)
