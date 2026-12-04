@@ -96,6 +96,7 @@ Configuration is never rewritten automatically.
 | `indexing.watch_files = true` | Not implemented (no background daemon) | Warning; use `barnhouse watch` or `indexing.auto_refresh` |
 | `context.edit_time` (new, default `true`), `context.prompt_time` (new, default `false`) | Context around edits; prompt-matched context | Absent keys use the defaults; prompt context stays off unless set |
 | `context.session_end_nudge` (new, default `false`) | Opt-in `Stop` hook asking the agent to propose memories | Absent key means off |
+| `context.similar_commits` (new, default `false`) | Rank files changed by past commits whose messages match the task (read with `git log` from HEAD; search terms and short subjects stored locally) | Absent key means off until measured |
 | `indexing.auto_refresh` (new, default `true`) | Re-index edited and changed files on hooks and before queries | Absent key means `true`; set `false` to keep queries read-only |
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 

@@ -140,6 +140,10 @@ pub struct ContextConfig {
     /// for what it learned. The agent writes them; a human approves.
     /// Off unless set.
     pub session_end_nudge: bool,
+    /// Rank files changed by past commits whose messages match the task
+    /// (read with `git log` from HEAD; stored locally as search terms and
+    /// short subjects). Off by default until measured.
+    pub similar_commits: bool,
 }
 
 /// How much agent activity is kept. Older entries, and entries beyond the
@@ -177,6 +181,7 @@ impl Default for ContextConfig {
             edit_time: true,
             prompt_time: false,
             session_end_nudge: false,
+            similar_commits: false,
         }
     }
 }

@@ -246,6 +246,11 @@
           "description": "When an agent that changed files is about to stop (Claude Code\n`Stop`), ask it once per session to checkpoint and propose memories\nfor what it learned. The agent writes them; a human approves.\nOff unless set.",
           "type": "boolean",
           "default": false
+        },
+        "similar_commits": {
+          "description": "Rank files changed by past commits whose messages match the task\n(read with `git log` from HEAD; stored locally as search terms and\nshort subjects). Off by default until measured.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false
