@@ -260,6 +260,50 @@ fn shorten(text: &str, max: usize) -> String {
     format!("{cut}…")
 }
 
+/// Characters that could start a new line or otherwise act as markup
+/// when a stored value (title, path) is put into text for an agent.
+fn breaks_line(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+/// `text` on one line: each run of control characters (newlines, tabs,
+/// Unicode line/paragraph separators) becomes one space, so a planted
+/// title or file name cannot add lines to hook text. Values without such
+/// characters are returned unchanged.
+fn one_line(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.chars().any(breaks_line) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut in_run = false;
+    for c in text.chars() {
+        if breaks_line(c) {
+            if !in_run {
+                out.push(' ');
+            }
+            in_run = true;
+        } else {
+            out.push(c);
+            in_run = false;
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// [`one_line`], capped at `max` characters.
+fn note_value(text: &str, max: usize) -> String {
+    let flat = one_line(text);
+    if flat.chars().count() <= max {
+        return flat.into_owned();
+    }
+    let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
+    format!("{cut}…")
+}
+
+/// Caps of a title and a file path in the compaction notes.
+const NOTE_TITLE_CHARS: usize = 200;
+const NOTE_PATH_CHARS: usize = 300;
+
 fn short_id(id: &Uid) -> String {
     let s = id.to_string();
     s[s.len().saturating_sub(8)..].to_owned()
@@ -294,7 +338,7 @@ fn memory_line(m: &CitedMemory) -> String {
     };
     format!(
         "- {} ({}{unverified}, memory {}): {}",
-        m.title,
+        one_line(&m.title),
         m.memory_type.replace('_', " "),
         short_id(&m.lineage_id),
         shorten(&m.content, MEMORY_TEXT_CHARS)
@@ -304,7 +348,7 @@ fn memory_line(m: &CitedMemory) -> String {
 /// Text asking an agent that changed `files` to record what it learned.
 /// Barnhouse never summarises the session itself.
 pub fn render_session_end(files: &[String]) -> String {
-    let shown: Vec<&str> = files.iter().take(8).map(String::as_str).collect();
+    let shown: Vec<std::borrow::Cow<'_, str>> = files.iter().take(8).map(|f| one_line(f)).collect();
     let more = files.len().saturating_sub(shown.len());
     let mut listing = shown.join(", ");
     if more > 0 {
@@ -321,6 +365,7 @@ pub fn render_session_end(files: &[String]) -> String {
 /// Text given before editing `file` (memories only), and how many of the
 /// memories fit.
 pub fn render_before_edit(file: &str, memories: &[CitedMemory], max: usize) -> (String, usize) {
+    let file = one_line(file);
     fit(
         format!("Barnhouse: approved team knowledge that cites {file}:"),
         memories.iter().map(memory_line).collect(),
@@ -337,9 +382,10 @@ fn dependent_groups(file_path: &str, deps: &[Dependent]) -> Vec<String> {
     type Labelled = (String, Vec<String>);
     let mut groups: Vec<(String, Vec<Labelled>)> = Vec::new();
     for d in deps {
-        let (dir, name) = match d.path.rsplit_once('/') {
+        let path = one_line(&d.path);
+        let (dir, name) = match path.rsplit_once('/') {
             Some((dir, name)) => (format!("{}:{dir}/", d.repository_id), name),
-            None => (format!("{}:", d.repository_id), d.path.as_str()),
+            None => (format!("{}:", d.repository_id), path.as_ref()),
         };
         let label = match d.relationship.as_str() {
             "calls" => format!("calls {}", d.target),
@@ -397,6 +443,7 @@ pub fn render_after_edit_count(file: &str, ctx: &FileContext) -> String {
         .iter()
         .map(|d| (d.repository_id.as_str(), d.path.as_str()))
         .collect();
+    let file = one_line(file);
     format!(
         "Barnhouse: {} place(s) in {} file(s) depend on {file}; `barnhouse impact {file}` lists them \
          (full lists stop after {FULL_DEPENDENTS_PER_SESSION} files per session).",
@@ -407,6 +454,7 @@ pub fn render_after_edit_count(file: &str, ctx: &FileContext) -> String {
 
 /// Text given after editing `file`, and how many dependents it shows.
 pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, usize) {
+    let file = one_line(file);
     let changed = if ctx.changed_symbols.is_empty() {
         String::new()
     } else {
@@ -739,7 +787,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         {
             lines.push(format!(
                 "- Task \"{}\" [task {}]: `barnhouse_task_recover` restores its checkpoint and next steps.",
-                task.title,
+                note_value(&task.title, NOTE_TITLE_CHARS),
                 short_id(&task.id)
             ));
         }
@@ -756,7 +804,11 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 continue;
             };
             if let Some(m) = store.lineage(&lineage).map_err(err)?.into_iter().last() {
-                memories.push(format!("\"{}\" [memory {}]", m.title, short_id(&lineage)));
+                memories.push(format!(
+                    "\"{}\" [memory {}]",
+                    note_value(&m.title, NOTE_TITLE_CHARS),
+                    short_id(&lineage)
+                ));
             }
         }
         if !memories.is_empty() {
@@ -805,7 +857,13 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             let files: Vec<String> = changes
                 .iter()
                 .take(NOTE_FILES)
-                .map(|c| format!("{}:{}", c.repository_id, c.path))
+                .map(|c| {
+                    format!(
+                        "{}:{}",
+                        c.repository_id,
+                        note_value(&c.path, NOTE_PATH_CHARS)
+                    )
+                })
                 .collect();
             lines.push(format!(
                 "- Files edited: {}.",
@@ -957,7 +1015,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                             format!("memory:{}", m.lineage_id),
                             format!(
                                 "- {} ({}, memory {}): {}",
-                                m.title,
+                                one_line(&m.title),
                                 m.memory_type.as_str().replace('_', " "),
                                 short_id(&m.lineage_id),
                                 shorten(&m.content, MEMORY_TEXT_CHARS)
