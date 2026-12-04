@@ -7,6 +7,9 @@
 //! - `GIT_OPTIONAL_LOCKS=0` so `status` never takes the index lock the user's
 //!   own Git operations need; `core.fsmonitor=false` so a repository's config
 //!   cannot make Barnhouse execute an arbitrary fsmonitor program.
+//! - User-supplied revisions are validated (`valid_revision`) and follow
+//!   `--end-of-options`; inherited variables that redirect Git to another
+//!   repository or program are removed (`REDIRECTING_ENV`).
 //! - No terminal prompts (`GIT_TERMINAL_PROMPT=0`), bounded runtime.
 //! - Remote URLs are credential-redacted before leaving this crate.
 
@@ -28,6 +31,41 @@ pub use gh::{GhCli, parse_review_comments};
 pub use porcelain::parse_status_v2;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Inherited variables that would make Barnhouse's Git calls read another
+/// repository, index or object store, inject configuration, or run an
+/// external program. Git's own `rev-parse --local-env-vars` list plus the
+/// diff/pager/editor hooks. `HOME`, `PATH`, `GIT_CONFIG_GLOBAL`/`NOSYSTEM`,
+/// `GIT_CEILING_DIRECTORIES` and `GIT_EXEC_PATH` stay: they are the user's
+/// normal setup, and the risky config keys are overridden or disabled per
+/// call (`core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv`).
+const REDIRECTING_ENV: &[&str] = &[
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_DIFF_OPTS",
+    "GIT_PAGER",
+    "GIT_EDITOR",
+    "GIT_SEQUENCE_EDITOR",
+    "GIT_ASKPASS",
+    "GIT_SSH",
+    "GIT_SSH_COMMAND",
+    "GIT_PROXY_COMMAND",
+];
 
 /// [`GitInspector`] backed by the `git` executable.
 #[derive(Debug, Clone)]
@@ -85,6 +123,9 @@ impl GitCli {
         cmd.args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"]);
         if let Some(dir) = cwd {
             cmd.arg("-C").arg(dir);
+        }
+        for var in REDIRECTING_ENV {
+            cmd.env_remove(var);
         }
         cmd.args(&args)
             .env("GIT_OPTIONAL_LOCKS", "0")

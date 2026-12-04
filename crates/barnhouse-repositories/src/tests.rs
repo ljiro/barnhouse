@@ -229,3 +229,143 @@ fn changes_since_the_fork_point_include_the_working_tree() {
     assert!(g.changed_since(&repo, Some("no-such-branch")).is_err());
     assert!(valid_revision("origin/main") && valid_revision("HEAD~3"));
 }
+
+/// Option-like revisions are refused before reaching Git and have no side
+/// effect (cf. Git-option injection in a diff command, published 2026-11-17).
+#[test]
+fn option_like_revisions_are_refused_without_side_effects() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    let out = tmp.path().join("out.txt");
+    let marker = tmp.path().join("pwned");
+    let touch = format!("touch {}", marker.display());
+    let g = GitCli::new();
+    for bad in [
+        format!("--output={}", out.display()),
+        "-n1".to_owned(),
+        "-".to_owned(),
+        "-c".to_owned(),
+        format!("--exec={touch}"),
+        format!("--upload-pack={touch}"),
+        format!("-ccore.pager={touch}"),
+        format!("--output {}", out.display()),
+    ] {
+        assert!(!valid_revision(&bad), "{bad}");
+        assert!(g.changed_since(&repo, Some(&bad)).is_err(), "{bad}");
+    }
+    // Option text after a valid start is a (nonexistent) revision, not an
+    // option: `--end-of-options` precedes it.
+    let embedded = format!("HEAD@{{--output={}}}", out.display());
+    assert!(valid_revision(&embedded));
+    assert!(g.changed_since(&repo, Some(&embedded)).is_err());
+    assert!(!out.exists(), "--output must not create a file");
+    assert!(!marker.exists(), "no injected command may run");
+}
+
+/// Repository paths go after `-C` (always its value); file paths in the
+/// repository come back as data and never become arguments.
+#[test]
+fn option_like_paths_are_not_options() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("out.txt");
+    let g = GitCli::new();
+    for bad in [format!("--output={}", out.display()), "--version".into()] {
+        assert!(g.discover_root(Path::new(&bad)).is_err(), "{bad}");
+        assert!(g.inspect(Path::new(&bad)).is_err(), "{bad}");
+    }
+    assert!(!out.exists());
+
+    // A repository whose directory and files look like options.
+    let repo = tmp
+        .path()
+        .join(format!("--output={}", out.display()).replace('/', "_"));
+    repo_with_commit(&repo);
+    fs::write(repo.join("-n1"), "x").unwrap();
+    git(&repo, &["add", "--", "-n1"]);
+    git(&repo, &["commit", "-q", "-m", "dash"]);
+    fs::write(repo.join("-n1"), "changed").unwrap();
+    fs::write(repo.join("--output=x"), "new").unwrap();
+    assert_eq!(
+        g.discover_root(&repo).unwrap(),
+        fs::canonicalize(&repo).unwrap()
+    );
+    let set = g.changed_since(&repo, Some("HEAD~1")).unwrap();
+    let paths: Vec<&str> = set.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, vec!["--output=x", "-n1"]);
+    assert!(!out.exists());
+    assert!(!repo.join("x").exists());
+}
+
+/// Inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, config and
+/// external-diff variables must not redirect Barnhouse's Git calls. The
+/// environment is process-wide, so the check runs in a child test process.
+#[test]
+fn inherited_git_environment_does_not_redirect_calls() {
+    const CHILD: &str = "BARNHOUSE_TEST_GIT_ENV_CHILD";
+    if let Some(dirs) = std::env::var_os(CHILD) {
+        let dirs = std::path::PathBuf::from(dirs);
+        let (repo, other, marker) = (dirs.join("r"), dirs.join("other"), dirs.join("pwned"));
+        let g = GitCli::new();
+        assert_eq!(
+            g.discover_root(&repo).unwrap(),
+            fs::canonicalize(&repo).unwrap()
+        );
+        let snap = g.inspect(&repo).unwrap();
+        assert_eq!(snap.branch.as_deref(), Some("main"));
+        assert_eq!(snap.changes.unstaged, 1, "{snap:?}");
+        let set = g.changed_since(&repo, Some("main")).unwrap();
+        let paths: Vec<&str> = set.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, vec!["a.txt"]);
+        assert!(!marker.exists(), "no external program may run");
+        assert!(!other.join("index.bh").exists(), "no foreign index");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    fs::write(repo.join("a.txt"), "dirty").unwrap();
+    let other = tmp.path().join("other");
+    repo_with_commit(&other);
+    git(&other, &["checkout", "-q", "-b", "elsewhere"]);
+    fs::write(other.join("o.txt"), "o").unwrap();
+    git(&other, &["add", "o.txt"]);
+    git(&other, &["commit", "-q", "-m", "o"]);
+    let marker = tmp.path().join("pwned");
+    let script = tmp.path().join("ext.sh");
+    fs::write(
+        &script,
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let script = script.to_str().unwrap();
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "tests::inherited_git_environment_does_not_redirect_calls",
+            "--nocapture",
+        ])
+        .env(CHILD, tmp.path())
+        .env("GIT_DIR", other.join(".git"))
+        .env("GIT_WORK_TREE", &other)
+        .env("GIT_INDEX_FILE", other.join("index.bh"))
+        .env("GIT_OBJECT_DIRECTORY", other.join(".git/objects"))
+        .env("GIT_EXTERNAL_DIFF", script)
+        .env("GIT_PAGER", script)
+        .env(
+            "GIT_CONFIG_PARAMETERS",
+            format!("'diff.external'='{script}'"),
+        )
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "core.fsmonitor")
+        .env("GIT_CONFIG_VALUE_0", script)
+        .status()
+        .unwrap();
+    assert!(status.success(), "child check failed");
+    assert!(!marker.exists());
+}
