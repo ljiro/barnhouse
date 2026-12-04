@@ -633,3 +633,50 @@ fn unregistering_leaves_the_search_index_and_registering_returns() {
     store.upsert_repository(&rec, None).unwrap();
     assert_eq!(counts(&store), indexed);
 }
+
+/// Upserting a repository whose searchability is unchanged (e.g. the
+/// after-edit hook's refresh) leaves the full-text rows alone: no scan of
+/// the repository's rows under the write lock. Observed by removing a
+/// `search_current` row behind the store's back: a sync would restore it.
+#[test]
+fn upserting_without_a_searchability_change_skips_the_search_sync() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(
+            &s1,
+            &[
+                file("src/a.ts", "ha", Some(extraction("a"))),
+                file("src/b.ts", "hb", Some(extraction("b"))),
+            ],
+        )
+        .unwrap();
+    store.complete_snapshot(&s1, &counters(2)).unwrap();
+    assert_eq!(count(&store, "search_current"), 2);
+    store
+        .conn
+        .execute(
+            "DELETE FROM search_current WHERE file_id = (SELECT MIN(file_id) FROM search_current)",
+            [],
+        )
+        .unwrap();
+
+    let mut rec = store.get_repository(&repo).unwrap().unwrap();
+    rec.head_commit = Some("c2".into());
+    store.upsert_repository(&rec, None).unwrap();
+    rec.status = RepositoryStatus::Missing;
+    store.upsert_repository(&rec, None).unwrap();
+    assert_eq!(count(&store, "search_current"), 1, "no sync ran");
+
+    rec.status = RepositoryStatus::Unregistered;
+    store.upsert_repository(&rec, None).unwrap();
+    assert_eq!(count(&store, "search_current"), 0, "unregistered: synced");
+    rec.status = RepositoryStatus::Active;
+    store.upsert_repository(&rec, None).unwrap();
+    assert_eq!(
+        count(&store, "search_current"),
+        2,
+        "registered again: synced"
+    );
+}

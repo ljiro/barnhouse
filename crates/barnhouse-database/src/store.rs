@@ -405,6 +405,14 @@ impl RepositoryStore for SqliteStore {
     ) -> Result<(), StoreError> {
         let path = utf8_path(&repository.path)?;
         let tx = self.write_tx()?;
+        // Whether the repository was searchable before (None: a new row).
+        let was_searchable: Option<bool> = tx
+            .prepare_cached("SELECT status FROM repositories WHERE id = ?1")
+            .map_err(backend)?
+            .query_row([repository.id.as_str()], |r| r.get::<_, String>(0))
+            .optional()
+            .map_err(backend)?
+            .map(|status| status != RepositoryStatus::Unregistered.as_str());
         // `created_at` is preserved on update.
         let result = tx
             .prepare_cached(
@@ -454,19 +462,26 @@ impl RepositoryStore for SqliteStore {
         }
         // An unregistered repository leaves the full-text index (its rows
         // would still count in ranking statistics); registered again, its
-        // current snapshot's rows come back.
-        let current: Option<String> = tx
-            .query_row(
-                "SELECT current_snapshot_id FROM repositories WHERE id = ?1",
-                [repository.id.as_str()],
-                |r| r.get(0),
-            )
-            .map_err(backend)?;
-        let searchable = match (repository.status, current) {
-            (RepositoryStatus::Unregistered, _) | (_, None) => String::new(),
-            (_, Some(snapshot)) => snapshot,
-        };
-        crate::index_store::sync_search_rows(&tx, repository.id.as_str(), &searchable)?;
+        // current snapshot's rows come back. The upsert never changes
+        // `current_snapshot_id`, so the rows need syncing only when the
+        // repository is new or its searchability changed: the after-edit
+        // hook upserts on every edit, and a sync scans all of the
+        // repository's rows under the write lock.
+        let searchable = repository.status != RepositoryStatus::Unregistered;
+        if was_searchable != Some(searchable) {
+            let current: Option<String> = tx
+                .query_row(
+                    "SELECT current_snapshot_id FROM repositories WHERE id = ?1",
+                    [repository.id.as_str()],
+                    |r| r.get(0),
+                )
+                .map_err(backend)?;
+            let snapshot = match current {
+                Some(snapshot) if searchable => snapshot,
+                _ => String::new(),
+            };
+            crate::index_store::sync_search_rows(&tx, repository.id.as_str(), &snapshot)?;
+        }
         if let Some(event) = event {
             let payload = serde_json::to_string(&event.payload)
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
