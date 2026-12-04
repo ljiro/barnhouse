@@ -80,7 +80,7 @@ says so); change events and stale marking from them are not started.
 
 | Capability | Status |
 |---|---|
-| MCP server over stdio (`mcp serve`): handshake versions 2024-11-05 to 2025-11-25 and per-request 2026-07-28; 27 tools over workspace, knowledge, memory, context and tasks ([MCP_TOOLS.md](../api/MCP_TOOLS.md)) | Implemented; checked by hand with the official TypeScript (1.32.2) and Python (2.3.0) SDK clients and Claude Code 2.1.331 (headless); per-request mode covered by Barnhouse's own tests only |
+| MCP server over stdio (`mcp serve`): handshake versions 2024-11-05 to 2025-11-25 and per-request 2026-07-28; 27 tools over workspace, knowledge, memory, context and tasks ([MCP_TOOLS.md](../api/MCP_TOOLS.md)); lean results and terse text with `structuredContent` (ADR 0029) | Implemented; checked by hand with the official TypeScript (1.32.2) and Python (2.3.0) SDK clients and Claude Code 2.1.331 (headless); per-request mode covered by Barnhouse's own tests only; the terse text of ADR 0029 not yet re-checked with those clients |
 | Tasks, focus, checkpoints with Git state, recovery briefs (`task`, MCP task tools) | Implemented |
 | Agent-agnostic events (`SESSION_STARTED`, `FILES_MODIFIED`, `SESSION_ENDED`; `events ingest`), agent sessions, reported file changes | Implemented ([agent-events.md](../api/agent-events.md)) |
 | Claude Code hooks adapter (SessionStart context, PostToolUse file writes, SessionEnd; fail-open; printed settings) | Implemented against the documented hook format (read 2026-11-30); run live with Claude Code 2.1.331 in headless mode (interactive sessions not yet tested) ([guide](../integrations/claude-code.md)) |

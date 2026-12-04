@@ -25,7 +25,7 @@ tests before claims.
 | 21 | Hardening | Platform | S–M | — | — (**done**: ADR 0023; concurrency tests) |
 | 22 | Honest token accounting | Tokens | S–M | — | — (**done**: ADR 0024, [report](../performance/token-efficiency-2026-12-03.md#phase-22-results)) |
 | 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e open, needs a commit-replay benchmark) |
-| 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (decided: terse text content, JSON in `structuredContent`) |
+| 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (**done**: ADR 0029) |
 | 25 | Tool surface and long sessions (25a–c) | Tokens | L | 24 | — (decided: merged tools, old names as aliases for one release) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
@@ -410,9 +410,9 @@ JSON text.
   footer for structured-era clients; memory search projection; trimmed
   overview; `file_context` as the hooks' text. Text tokens vs 24a: search
   1,853 → 770, trace 2,033 → 491, impact 4,841 → 1,204.
-- **24c — Defaults and schemas.** Search 10, trace depth 2 and 20 steps,
-  with truncation hints; tighter schemas and shorter descriptions in
-  `tools/list`.
+- **24c — Defaults and schemas (done, ADR 0029).** Search 10, trace depth
+  2 and 20 steps, with truncation hints and merged duplicate steps; tighter
+  schemas and shorter descriptions (`tools/list` 3,528 → 3,282 tokens).
 
 ### Phase 25 — Tool surface and long sessions
 

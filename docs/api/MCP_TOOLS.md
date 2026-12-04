@@ -84,20 +84,20 @@ changes repositories, configuration or approved memories.
 | `barnhouse_index_status` | read | repositories | `{repositories: [...]}` as `index status --json` |
 | `barnhouse_backend_status` | read | — | `{backends: [...]}` as `backends --json` |
 | `barnhouse_workspace_map` | read | — | repositories and inferred links (package imports, HTTP calls) with evidence |
-| `barnhouse_search_symbols` | read | **query**, repositories, kinds, languages, path_prefix, limit (20), cursor | evidence page, routed per repository (ADR 0008) |
-| `barnhouse_search_files` | read | **query**, repositories, path_prefix, limit (20), cursor | evidence page |
+| `barnhouse_search_symbols` | read | **query**, repositories, kinds, languages, path_prefix, limit (10), cursor | evidence page, routed per repository (ADR 0008) |
+| `barnhouse_search_files` | read | **query**, repositories, path_prefix, limit (10), cursor | evidence page |
 | `barnhouse_lookup_symbol` | read | **qualified_name**, repository | evidence page |
-| `barnhouse_dependency_trace` | read | **target**, direction (`outgoing`), depth (3), limit (50) | trace report |
-| `barnhouse_impact_analysis` | read | **targets**, depth (3), limit (50) | trace report |
+| `barnhouse_dependency_trace` | read | **target**, direction (`outgoing`), depth (2), limit (20) | trace report |
+| `barnhouse_impact_analysis` | read | **targets**, depth (2), limit (20) | trace report |
 | `barnhouse_file_context` | read | **path** (`repo:path` or absolute), dependents (true) | approved memories citing the file or its symbols; importers, callers of symbols changed since the previous index, HTTP clients of its routes |
-| `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (20), cursor | memory page |
+| `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (10), cursor | memory page (projection) |
 | `barnhouse_memory_get` | read | **id** | memory with sources and history |
 | `barnhouse_memory_propose` | record | **memory_type**, **title**, **content**, category (`learned`), scope, repository, package_path, task, session, sources, note, confidence, supersedes | the new **proposed** memory, authored by the agent |
 | `barnhouse_memory_update` | record | **id**, title, content, category, confidence, clear_confidence, sources | a new **proposed** version; the approved version stays in force |
 | `barnhouse_context_compile` | record | **task**, repositories, token_budget, seeds, include_code / include_memories / include_dependencies (true), task_ref, session_ref, agent_role | Markdown packet; `structuredContent`: packet id, tokens, item keys, warnings |
 | `barnhouse_context_expand` | record | **packet_id**, extra_tokens | expanded packet (as compile) plus `added` keys |
 | `barnhouse_context_explain` | read | **packet_id** | scores, reasons, exclusions, feedback |
-| `barnhouse_task_list` | read | statuses (open, in_progress, blocked), limit (50) | `{items, focused_task_id}` |
+| `barnhouse_task_list` | read | statuses (open, in_progress, blocked), limit (20) | `{items, focused_task_id}` |
 | `barnhouse_task_get` | read | task_id (focused) | task with checkpoints, sessions, changed files |
 | `barnhouse_task_create` | record | **title**, description, repositories, start | the task, authored by the agent |
 | `barnhouse_task_start` | record | **task_id** | the task, now in progress and focused |
@@ -134,6 +134,11 @@ as text. `memory_search` returns a projection (id, type, status, title,
 content, sources as references; lineage, verification and confidence when
 informative); `memory_get` the full record. `workspace_overview` returns
 id, name, repository count, schema `current/latest` and warnings.
+
+Defaults are small for first calls (search and memory 10, traces depth 2
+and 20 steps, tasks 20); a page with more results gives its cursor, and a
+trace that stops at its limit says how to widen it. Input schemas give
+ranges as `minimum`/`maximum` and do not offer `null`.
 
 ## Deliberately not exposed
 

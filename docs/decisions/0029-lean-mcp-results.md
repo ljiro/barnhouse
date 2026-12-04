@@ -52,22 +52,42 @@ text). Older clients still get JSON text.
    schema as `current/latest` and warnings; no absolute paths or migration
    list.
 
+### 24c — Defaults and schemas
+
+1. First-call defaults: search and memory search 10 (was 20), trace and
+   impact depth 2 (was 3) and 20 steps (was 50), task list 20 (was 50).
+   The CLI keeps its own defaults.
+2. A trace or impact that stops at its limit ends its text with how to
+   widen it; steps between the same two nodes that differ only by line
+   share one text line (`L1, L2, L3`).
+3. Input schemas: no `null` in type unions, no empty-list defaults, no
+   number formats; documented ranges become `minimum`/`maximum`. The title
+   is given once (top level, not repeated in annotations); the five
+   longest descriptions are shorter, keywords first.
+
 ## Consequences
 
 `scripts/mcp-result-sizes.py` on the TypeScript benchmark workspace
 (hono, zod, ky), `o200k_base` tokens of the text content, defaults:
 
-| Call | Before | 24a | 24b (terse text) |
-|---|---|---|---|
-| `search_symbols` (`secureHeaders`, 20 hits) | 4,305 | 1,853 | 770 |
-| `search_files` | 789 | 363 | 83 |
-| `lookup_symbol` | 237 | 231 | 46 |
-| `dependency_trace` (depth 3) | 5,017 | 2,033 | 491 |
-| `impact_analysis` | 12,482 | 4,841 | 1,204 |
-| `file_context` | 220 | 220 | 77 |
-| `workspace_overview` | 619 | 618 | 24 |
+| Call | Before | 24a | 24b (terse text) | 24c (defaults) |
+|---|---|---|---|---|
+| `search_symbols` (`secureHeaders`) | 4,305 | 1,853 | 770 | 359 (10 hits, was 20) |
+| `search_files` | 789 | 363 | 83 | 83 |
+| `lookup_symbol` | 237 | 231 | 46 | 46 |
+| `dependency_trace` | 5,017 | 2,033 | 491 | 167 (depth 2, was 3) |
+| `impact_analysis` | 12,482 | 4,841 | 1,204 | 533 (20 steps, was 50) |
+| `file_context` | 220 | 220 | 77 | 77 |
+| `workspace_overview` | 619 | 618 | 24 | 24 |
+| `tools/list` (model-visible) | 3,528 | 3,528 | 3,528 | 3,282 |
 
-`structuredContent` of evidence results is as in 24a.
+24c's reductions on search, trace and impact come from returning less on a
+first call, not from denser text; agents page or widen when they need
+more.
+
+`structuredContent` of evidence results is as in 24a. The `tools/list`
+saving (7%) is smaller than the audit's estimate: most of the list is
+descriptions and enum values agents need.
 
 Clients reading `backend`, `backend_version`, `source_state`, `freshness`
 or `notes` from MCP evidence must read `provenance` or treat absence as the
