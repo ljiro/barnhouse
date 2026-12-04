@@ -20,11 +20,11 @@ with `barnhouse eval` at the pinned commit), and a task left with none is
 skipped. Both are counted.
 
 Each task is indexed from scratch by default, so a task's numbers do not
-depend on the tasks before it (an incrementally updated index can rank
-differently: full-text statistics still count the previous snapshot's file
-versions). `--incremental` reuses one index per binary instead, faster but
-history-dependent; `--verify-fresh K` then checks K tasks against a fresh
-index.
+depend on the tasks before it. Builds before ADR 0034 rank differently in
+an incrementally updated index (full-text statistics counted the previous
+snapshot's file versions); from ADR 0034 on, `--incremental` (one index per
+binary, faster) should score identically, which `--verify-fresh K` checks
+on K tasks.
 
 Several binaries can be compared on the same checkouts in one pass, and
 several budgets scored from one index. Results depend on which repositories
