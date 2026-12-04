@@ -3,8 +3,8 @@
 //! Safety properties:
 //! - Executes `git` directly with an argument vector; never through a shell.
 //! - Read-only commands only (`rev-parse`, `status`, `config --get-regexp`,
-//!   `symbolic-ref` reads, `diff`, `log` of HEAD with signatures, notes and
-//!   external diff/textconv disabled).
+//!   `symbolic-ref` reads, `diff`, `log` of a full commit id with signatures,
+//!   notes and external diff/textconv disabled).
 //! - `GIT_OPTIONAL_LOCKS=0` so `status` never takes the index lock the user's
 //!   own Git operations need; `core.fsmonitor=false` so a repository's config
 //!   cannot make Barnhouse execute an arbitrary fsmonitor program.
@@ -455,6 +455,19 @@ impl GitInspector for GitCli {
         root: &Path,
         req: &CommitLogRequest,
     ) -> Result<Vec<CommitRecord>, GitError> {
+        // Only a full commit id: a ref (`HEAD`, a branch) could move between
+        // the caller's snapshot and this read, and an option-like string
+        // must never reach Git.
+        let revision = req.revision.to_ascii_lowercase();
+        if !log::valid_sha(revision.as_bytes()) {
+            return Err(GitError::Failed {
+                command: "log".into(),
+                message: format!(
+                    "revision {:?} is not a full commit id (40 or 64 hex characters)",
+                    req.revision
+                ),
+            });
+        }
         let root = canonical(root)?;
         if req.limit == 0 {
             return Ok(Vec::new());
@@ -463,7 +476,7 @@ impl GitInspector for GitCli {
             Some(t) => self.clone().with_timeout(t),
             None => self.clone(),
         };
-        let args = log::log_args(req.limit);
+        let args = log::log_args(&revision, req.limit);
         let out = git.run(Some(&root), &args)?;
         if out.code == Some(0) {
             return log::parse_log(&out.stdout);

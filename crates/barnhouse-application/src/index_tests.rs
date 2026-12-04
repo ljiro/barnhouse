@@ -546,6 +546,9 @@ fn hold_lock(f: &Fx, repo: &str) -> barnhouse_workspace::IndexLock {
 struct CountingGit {
     inner: GitCli,
     reads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// When set, `inspect` and `working_state` report this commit instead
+    /// of HEAD (as if HEAD moved after the snapshot was taken).
+    stale_head: std::sync::Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl CountingGit {
@@ -553,6 +556,7 @@ impl CountingGit {
         Self {
             inner: GitCli::new(),
             reads: Default::default(),
+            stale_head: Default::default(),
         }
     }
 
@@ -572,7 +576,11 @@ impl GitInspector for CountingGit {
         &self,
         root: &Path,
     ) -> Result<barnhouse_domain::GitSnapshot, barnhouse_domain::ports::GitError> {
-        self.inner.inspect(root)
+        let mut snap = self.inner.inspect(root)?;
+        if let Some(h) = self.stale_head.lock().unwrap().clone() {
+            snap.head_commit = Some(h);
+        }
+        Ok(snap)
     }
     fn working_state(
         &self,
@@ -581,7 +589,9 @@ impl GitInspector for CountingGit {
         (Option<String>, barnhouse_domain::WorkingTreeChanges),
         barnhouse_domain::ports::GitError,
     > {
-        self.inner.working_state(root)
+        let (head, changes) = self.inner.working_state(root)?;
+        let stale = self.stale_head.lock().unwrap().clone();
+        Ok((stale.or(head), changes))
     }
     fn untracked_paths(
         &self,
@@ -728,6 +738,29 @@ fn history_follows_head_through_commits_and_checkouts() {
     assert_eq!(git.reads(), 3);
     assert_eq!(history_head(&f, "api"), Some(head_sha(&dir)));
     assert!(history_paths(&f, "pagination").is_empty());
+}
+
+#[test]
+fn history_is_read_at_the_snapshot_commit_when_head_moved_after_it() {
+    let f = fixture(&["api"]);
+    enable_similar_commits(&f);
+    let dir = f.root.join("api");
+    let a = head_sha(&dir);
+    fs::write(dir.join("src/pages.ts"), "export const pages = 1;\n").unwrap();
+    commit_all(&dir, "Add pagination to listings");
+    assert_ne!(head_sha(&dir), a);
+
+    // The snapshot is taken at A; HEAD is already at B when history is read.
+    let git = CountingGit::new();
+    *git.stale_head.lock().unwrap() = Some(a.clone());
+    let report = index_with(&git, &f);
+    assert_eq!(report.results[0].outcome, IndexOutcome::Completed);
+    assert_eq!(git.reads(), 1);
+    assert_eq!(history_head(&f, "api"), Some(a));
+    assert!(
+        history_paths(&f, "pagination").is_empty(),
+        "B's commit must not count for A's snapshot"
+    );
 }
 
 fn git_checkout_parent(dir: &Path) {

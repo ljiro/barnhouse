@@ -950,7 +950,9 @@ fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
     if !cfg.context.as_ref().is_some_and(|c| c.similar_commits) {
         return None;
     }
-    let head = head?;
+    let Some(head) = head else {
+        return Some("commit history not read: the snapshot has no commit".into());
+    };
     match store.history_head(id) {
         Ok(Some(h)) if h == head => return None,
         Ok(_) => {}
@@ -979,7 +981,10 @@ fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
     let start = Instant::now();
     let records = match git.recent_commits(
         root,
+        // At the snapshot's commit, not HEAD: a commit or checkout since the
+        // snapshot must not put newer commits in its history.
         &CommitLogRequest {
+            revision: head.to_owned(),
             limit: HISTORY_COMMITS,
             timeout,
         },

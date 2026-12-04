@@ -20,8 +20,9 @@ use barnhouse_domain::ports::{COMMIT_PATHS_MAX, CommitRecord, GitError};
 /// The `git log` format; see the module documentation.
 pub const LOG_FORMAT: &str = "--format=%x1e%H%x00%ct%x00%s%x00%b%x00";
 
-/// Arguments after the global `-c` options `run` adds.
-pub fn log_args(limit: u32) -> Vec<String> {
+/// Arguments after the global `-c` options `run` adds; `revision` must be a
+/// full commit id (see [`valid_sha`]).
+pub fn log_args(revision: &str, limit: u32) -> Vec<String> {
     [
         "-c",
         "log.showSignature=false",
@@ -38,7 +39,7 @@ pub fn log_args(limit: u32) -> Vec<String> {
         "-z",
         LOG_FORMAT,
         "--end-of-options",
-        "HEAD",
+        revision,
         "--",
     ]
     .into_iter()
@@ -48,7 +49,8 @@ pub fn log_args(limit: u32) -> Vec<String> {
 
 const RECORD_START: u8 = 0x1e;
 
-fn valid_sha(s: &[u8]) -> bool {
+/// A full commit id: 40 (SHA-1) or 64 (SHA-256) lowercase hex characters.
+pub(crate) fn valid_sha(s: &[u8]) -> bool {
     (s.len() == 40 || s.len() == 64) && s.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 

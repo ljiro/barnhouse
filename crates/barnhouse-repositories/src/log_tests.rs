@@ -221,8 +221,17 @@ fn init(dir: &Path) {
     git(dir, &["init", "-q"]);
 }
 
-fn req(limit: u32) -> CommitLogRequest {
+/// A request at `repo`'s HEAD (all zeros when it has no commit).
+fn req(repo: &Path, limit: u32) -> CommitLogRequest {
+    let head = git_cmd(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
+        .output()
+        .unwrap();
+    let revision = match String::from_utf8(head.stdout).unwrap().trim() {
+        "" => "0".repeat(40),
+        sha => sha.to_owned(),
+    };
     CommitLogRequest {
+        revision,
         limit,
         timeout: Some(Duration::from_secs(20)),
     }
@@ -241,7 +250,7 @@ fn respects_limit_newest_first() {
             1_700_000_000 + i,
         );
     }
-    let commits = GitCli::new().recent_commits(&repo, &req(3)).unwrap();
+    let commits = GitCli::new().recent_commits(&repo, &req(&repo, 3)).unwrap();
     let subjects: Vec<_> = commits.iter().map(|c| c.subject.as_str()).collect();
     assert_eq!(subjects, ["c4", "c3", "c2"]);
     assert_eq!(commits[0].committed_at, 1_700_000_004);
@@ -249,7 +258,7 @@ fn respects_limit_newest_first() {
     assert_eq!(commits[0].sha, git_out(&repo, &["rev-parse", "HEAD"]));
     assert!(
         GitCli::new()
-            .recent_commits(&repo, &req(0))
+            .recent_commits(&repo, &req(&repo, 0))
             .unwrap()
             .is_empty()
     );
@@ -272,12 +281,68 @@ fn reads_only_head_ancestry_without_merges() {
         &["merge", "-q", "--no-ff", "-m", "merge side", "side"],
     );
 
-    let commits = GitCli::new().recent_commits(&repo, &req(50)).unwrap();
+    let commits = GitCli::new()
+        .recent_commits(&repo, &req(&repo, 50))
+        .unwrap();
     let subjects: Vec<_> = commits.iter().map(|c| c.subject.as_str()).collect();
     assert!(subjects.contains(&"side work"));
     assert!(!subjects.contains(&"other branch"), "{subjects:?}");
     assert!(!subjects.contains(&"merge side"), "{subjects:?}");
     assert_eq!(subjects.len(), 3, "{subjects:?}");
+}
+
+#[test]
+fn reads_from_the_requested_revision_not_head() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    init(&repo);
+    commit(&repo, "a.txt", "commit A", 1_700_000_000);
+    let a = git_out(&repo, &["rev-parse", "HEAD"]);
+    commit(&repo, "b.txt", "commit B", 1_700_000_001);
+    let at_a = CommitLogRequest {
+        revision: a.clone(),
+        ..req(&repo, 10)
+    };
+    let commits = GitCli::new().recent_commits(&repo, &at_a).unwrap();
+    let shas: Vec<_> = commits.iter().map(|c| c.sha.as_str()).collect();
+    assert_eq!(shas, [a.as_str()], "HEAD is B, but only A's ancestry");
+    // Upper-case ids are accepted too.
+    let upper = CommitLogRequest {
+        revision: a.to_ascii_uppercase(),
+        ..req(&repo, 10)
+    };
+    assert_eq!(
+        GitCli::new().recent_commits(&repo, &upper).unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn rejects_revisions_that_are_not_full_commit_ids() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    init(&repo);
+    commit(&repo, "a.txt", "commit A", 1_700_000_000);
+    let head = git_out(&repo, &["rev-parse", "HEAD"]);
+    for revision in [
+        "HEAD".to_owned(),
+        "main".to_owned(),
+        "--all".to_owned(),
+        head[..12].to_owned(),
+        format!("{head}0"),
+        "g".repeat(40),
+        String::new(),
+    ] {
+        let r = CommitLogRequest {
+            revision: revision.clone(),
+            ..req(&repo, 10)
+        };
+        let err = GitCli::new().recent_commits(&repo, &r).unwrap_err();
+        assert!(
+            err.to_string().contains("not a full commit id"),
+            "{revision:?}: {err}"
+        );
+    }
 }
 
 #[test]
@@ -287,7 +352,7 @@ fn empty_repository_has_no_commits() {
     init(&repo);
     assert!(
         GitCli::new()
-            .recent_commits(&repo, &req(10))
+            .recent_commits(&repo, &req(&repo, 10))
             .unwrap()
             .is_empty()
     );
@@ -337,7 +402,9 @@ fn signature_verification_program_never_runs() {
     git(&repo, &["config", "log.showSignature", "true"]);
     git(&repo, &["config", "gpg.program", script.to_str().unwrap()]);
 
-    let commits = GitCli::new().recent_commits(&repo, &req(10)).unwrap();
+    let commits = GitCli::new()
+        .recent_commits(&repo, &req(&repo, 10))
+        .unwrap();
     assert_eq!(commits[0].subject, "signed commit");
     assert_eq!(commits.len(), 2);
     assert!(

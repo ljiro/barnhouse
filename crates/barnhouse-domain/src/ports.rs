@@ -743,8 +743,9 @@ pub trait GitInspector {
         })
     }
 
-    /// Up to `req.limit` non-merge commits reachable from HEAD, newest
-    /// first, with the repository-relative paths each one touched. An empty
+    /// Up to `req.limit` non-merge commits reachable from `req.revision`,
+    /// newest first, with the repository-relative paths each one touched.
+    /// A `revision` that is not a full commit id is an error. An empty
     /// repository (no HEAD) has none.
     fn recent_commits(
         &self,
@@ -760,8 +761,12 @@ pub trait GitInspector {
 }
 
 /// What [`GitInspector::recent_commits`] reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitLogRequest {
+    /// Full commit id (40 or 64 hex characters) the walk starts at, never
+    /// a ref such as `HEAD`: history must match the snapshot it belongs to
+    /// even when HEAD moves during the read.
+    pub revision: String,
     /// Maximum number of commits returned.
     pub limit: u32,
     /// Overrides the implementation's default time limit.
