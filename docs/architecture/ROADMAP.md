@@ -26,7 +26,7 @@ tests before claims.
 | 22 | Honest token accounting | Tokens | S–M | — | — (**done**: ADR 0024, [report](../performance/token-efficiency-2026-12-03.md#phase-22-results)) |
 | 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e open, needs a commit-replay benchmark) |
 | 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (**done**: ADR 0029) |
-| 25 | Tool surface and long sessions (25a–c) | Tokens | L | 24 | — (decided: merged tools, old names as aliases for one release) |
+| 25 | Tool surface and long sessions (25a–d) | Tokens | L | 24 | — (**done**: ADRs 0030–0032; 25d measured, not adopted) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -433,7 +433,11 @@ listed) for one release with a deprecation warning.
   dataset, e.g. TypeScript held-out 0.401 → 0.559/0.581; recall@10 0.689 →
   0.733 at 2,000, 0.660 → 0.750 at 8,000). Scaling the limits changed
   nothing and was not adopted.
-- **25d — Graph-ranked candidates.** How central a file is in the import
-  and call graph around the task's strongest hits, as a ranking signal.
-  Replaces the planned repository-wide outline (decided with the user:
-  off-task content distracts and its benefit could not be measured).
+- **25d — Graph-ranked candidates (measured, not adopted).** Files linked
+  to two or more of the five strongest hits got higher proximity and
+  relevance. Changes were within ±0.01 and held-out sets lost slightly
+  (Python held-out P@5 0.177 → 0.167, Go held-out recall@10 0.908 →
+  0.900), so it was reverted. Replaced the planned repository-wide outline
+  (decided with the user: off-task content distracts and its benefit could
+  not be measured). Raw results:
+  `docs/performance/results/2026-12-04-phase25d-not-adopted.json`.

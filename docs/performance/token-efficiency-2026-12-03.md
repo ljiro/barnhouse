@@ -183,3 +183,10 @@ TypeScript held-out 0.401 → 0.559 at 2,000 and 0.581 at 8,000; Go tuning
 0.538 → 0.757) and recall@10 rose or held (TypeScript held-out 0.689 →
 0.733 at 2,000, 0.660 → 0.750 at 8,000). Doubling the candidate limits
 changed nothing and was dropped.
+
+## Phase 25d (not adopted)
+
+Raising proximity and relevance for files linked to two or more of the five
+strongest hits moved results by at most ±0.01 (TypeScript held-out recall@10
+0.733 → 0.738 at 2,000; Python held-out P@5 0.177 → 0.167 at 8,000; Go
+held-out recall@10 0.908 → 0.900), so it was reverted.
