@@ -468,6 +468,17 @@ them.
   where needed.
 - Add a separate metric: whether shown snippets cover the changed lines.
 
+Found while building it (2026-12-04): an incrementally updated index ranks
+differently from a fresh one. Full-text BM25 statistics
+(`file_terms_fts`, `symbols_fts`, `files_path_fts`) count every stored file
+version, including the previous snapshot's, and the content search applies
+`LIMIT 5000` before filtering to the current snapshot
+(`search_store.rs:300`). Users' rankings therefore depend on indexing
+history. Proposed fix (not started; needs a migration): full-text rows only
+for current file versions, with terms stored so a version can be re-added
+when it becomes current again. Until then, evaluation indexes every task
+from scratch.
+
 ### Phase 27 — Live-agent A/B
 
 - Headless Claude Code on ~30 bug-fix tasks at their parent commits; arms:
