@@ -4,7 +4,7 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 13)
+### Current schema (version 14)
 
 | Migration | Tables |
 |---|---|
@@ -21,8 +21,10 @@ How existing workspaces move to the target architecture without data loss.
 | 0011 refresh_queue | `index_refresh_queue` (paths reported changed and not yet re-indexed; ADR 0015) |
 | 0012 context_deliveries | `context_deliveries` (item key and fingerprint given per agent session; ADR 0016) |
 | 0013 session_processes | `agent_session_processes` (client process ids of a session, to attribute MCP calls; ADR 0022) |
+| 0014 current_search | `file_terms`, `search_current`, `symbols_search_fts`, `paths_search_fts` (contentless) replacing `symbols_fts` and `files_path_fts`; full-text rows only for current file versions. Drops the two old search tables (rebuildable, no data lost); `file_terms` filled by the next index run after the parser-version bump |
 
-Every migration was additive. The schema as of version 3 is assessed in
+Every migration was additive, except that 0014 replaces two derived search
+indexes (rebuilt from `symbols` and `files` in the migration). The schema as of version 3 is assessed in
 [ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).
 
 ### Safety net (Stage 1)

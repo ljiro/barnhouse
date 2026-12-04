@@ -481,10 +481,11 @@ differently from a fresh one. Full-text BM25 statistics
 version, including the previous snapshot's, and the content search applies
 `LIMIT 5000` before filtering to the current snapshot
 (`search_store.rs:300`). Users' rankings therefore depend on indexing
-history. Proposed fix (not started; needs a migration): full-text rows only
-for current file versions, with terms stored so a version can be re-added
-when it becomes current again. Until then, evaluation indexes every task
-from scratch.
+history. **Fixed** (ADR 0034, migration 0014): full-text rows only for
+current file versions, with terms stored so a version can be re-added when
+it becomes current again; candidates filtered before the limit; ties
+broken by location. Incremental and fresh now score identically (0 of 42
+checks differ, was 26).
 
 ### Phase 27 — Live-agent A/B
 

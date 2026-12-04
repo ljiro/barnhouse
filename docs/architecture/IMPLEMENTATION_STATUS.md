@@ -99,7 +99,8 @@ says so); change events and stale marking from them are not started.
 | Checksummed, transactional migrations | Implemented | automatic |
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
-| Migrations tested against committed real databases (schemas v3–v13, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Full-text index of current file versions only, so incremental and fresh indexes rank identically | Implemented (ADR 0034, migration 0014) | automatic |
+| Migrations tested against committed real databases (schemas v3–v14, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Workflow committed (ADR 0020); **not yet run on GitHub** | `.github/workflows/release.yml` |
 | Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py` |
 

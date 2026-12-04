@@ -87,9 +87,10 @@ Full-text BM25 statistics count every stored file version, including the
 previous snapshot's, and the content search takes 5,000 matches before
 filtering to the current snapshot (`search_store.rs:300`). After an
 incremental refresh, 3 of 6 sampled tasks scored differently from a fresh
-index. Users' rankings depend on indexing history. The fix needs a
-migration and is recorded in the roadmap; evaluation indexes every task
-from scratch until then.
+index. **Fixed the same day** ([ADR 0034](../decisions/0034-current-only-search-index.md)):
+0 of 42 checked tasks differ, fresh-index retrieval unchanged, database
++46% (TypeScript corpus 13.3 → 19.4 MB). Raw results:
+[`results/2026-12-04-search-index-fix.json`](results/2026-12-04-search-index-fix.json).
 
 ## Not measured
 
