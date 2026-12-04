@@ -424,7 +424,8 @@ listed) for one release with a deprecation warning.
   release; four core tools `alwaysLoad`; instructions written for tool
   search. `tools/list` 3,282 → 2,921 tokens; ~1,000 upfront under tool
   search.
-- **25b — Compaction.** A `PreCompact` hook tells the summary which
-  Barnhouse ids to keep; results re-fetchable by id after compaction.
+- **25b — Compaction (done, ADR 0031).** A `PreCompact` hook tells the
+  summary which Barnhouse ids to keep (task, memories given, packets, files
+  edited); each is re-fetchable by id.
 - **25c — Ranked repository skeleton.** Definitions ranked by references,
   offered as a packet section that shrinks with the budget.
