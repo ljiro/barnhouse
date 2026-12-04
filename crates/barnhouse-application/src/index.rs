@@ -1029,7 +1029,7 @@ fn stored_commit(c: CommitRecord) -> StoredCommit {
         history_terms(&c.subject, usize::MAX)
     };
     let body_terms = if barnhouse_shared::secrets::find_secrets(&c.body).is_empty() {
-        history_terms(&c.body, HISTORY_BODY_TERMS)
+        history_terms(&without_identity_trailers(&c.body), HISTORY_BODY_TERMS)
     } else {
         String::new()
     };
@@ -1041,6 +1041,35 @@ fn stored_commit(c: CommitRecord) -> StoredCommit {
         body_terms,
         paths: c.paths,
     }
+}
+
+/// `body` without trailer lines that name a person by email
+/// (`Signed-off-by: Name <a@b>`, `Co-authored-by:`, `Reviewed-by:` and so
+/// on): names and addresses are not search terms and are not stored.
+fn without_identity_trailers(body: &str) -> String {
+    body.lines()
+        .filter(|line| !is_identity_trailer(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whether `line` matches `^[A-Za-z][A-Za-z-]*: .*<[^>]*@[^>]*>\s*$`.
+fn is_identity_trailer(line: &str) -> bool {
+    let Some((key, value)) = line.split_once(": ") else {
+        return false;
+    };
+    let key_ok = key.starts_with(|c: char| c.is_ascii_alphabetic())
+        && key.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
+    let Some(rest) = value.trim_end().strip_suffix('>') else {
+        return false;
+    };
+    // `<[^>]*@[^>]*` before the final `>`: after the last other `>`, some
+    // `<` followed by text holding an `@`.
+    let tail = rest.rsplit_once('>').map_or(rest, |(_, t)| t);
+    let Some((_, addr)) = tail.split_once('<') else {
+        return false;
+    };
+    key_ok && addr.contains('@')
 }
 
 /// Distinct search tokens (the full-text index's tokenizer), space separated.

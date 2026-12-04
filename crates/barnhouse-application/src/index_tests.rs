@@ -763,6 +763,71 @@ fn history_is_read_at_the_snapshot_commit_when_head_moved_after_it() {
     );
 }
 
+#[test]
+fn identity_trailers_are_not_history_terms() {
+    let body = "Retry the upload when the gateway resets.\n\
+                \n\
+                Signed-off-by: Alice Zephyr <alice.zephyr@example.com>\n\
+                Co-authored-by: Bob Quill <bob@quillmail.org>\n\
+                Reviewed-by: Carol Vance <cvance@corp.example.net>  \n\
+                Fixes: upload stall";
+    let stored = stored_commit(CommitRecord {
+        sha: "a".repeat(40),
+        committed_at: 1_700_000_000,
+        subject: "Fix uploads".into(),
+        body: body.into(),
+        paths: vec!["src/upload.ts".into()],
+    });
+    let terms: Vec<&str> = stored.body_terms.split(' ').collect();
+    for kept in ["retry", "upload", "gateway", "resets", "fixes", "stall"] {
+        assert!(terms.contains(&kept), "{kept} missing: {terms:?}");
+    }
+    for gone in [
+        "signed",
+        "alice",
+        "zephyr",
+        "example",
+        "com",
+        "co",
+        "authored",
+        "bob",
+        "quill",
+        "quillmail",
+        "org",
+        "reviewed",
+        "carol",
+        "vance",
+        "cvance",
+        "corp",
+        "net",
+    ] {
+        assert!(!terms.contains(&gone), "{gone} stored: {terms:?}");
+    }
+}
+
+#[test]
+fn identity_trailer_lines_match_the_documented_pattern() {
+    for line in [
+        "Signed-off-by: A B <a@b.c>",
+        "Co-authored-by: x <x@y>  ",
+        "Acked-by: Team <team@x> and <y@z>",
+    ] {
+        assert!(is_identity_trailer(line), "{line}");
+    }
+    for line in [
+        "Fixes: #12",
+        "Note: mail <someone> please",
+        "1Signed-off-by: A <a@b>",
+        "Signed off by: A <a@b>",
+        "Signed-off-by:A <a@b>",
+        "Signed-off-by: A <a@b> later",
+        "Signed-off-by: A <ab>",
+        "  Signed-off-by: A <a@b>",
+    ] {
+        assert!(!is_identity_trailer(line), "{line}");
+    }
+}
+
 fn git_checkout_parent(dir: &Path) {
     git(dir, &["checkout", "-q", "HEAD~1"]);
 }
