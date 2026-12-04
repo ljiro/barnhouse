@@ -78,17 +78,10 @@ changes repositories, configuration or approved memories.
 
 | Tool | Access | Arguments (required in bold) | Result |
 |---|---|---|---|
-| `barnhouse_workspace_overview` | read | — | workspace, schema, repository count, warnings |
-| `barnhouse_repository_list` | read | — | `{repositories: [...]}` as `repo list --json` |
-| `barnhouse_repository_status` | read | **repository** | as `repo status --json` (remote credentials redacted) |
-| `barnhouse_index_status` | read | repositories | `{repositories: [...]}` as `index status --json` |
-| `barnhouse_backend_status` | read | — | `{backends: [...]}` as `backends --json` |
+| `barnhouse_status` | read | about (`workspace`, `repositories`, `index`, `backends`), repository, repositories | workspace: id, name, repository count, schema `current/latest`, warnings; repositories: as `repo list --json`, or one as `repo status --json` with `repository`; index: as `index status --json`; backends: as `backends --json` |
 | `barnhouse_workspace_map` | read | — | repositories and inferred links (package imports, HTTP calls) with evidence |
-| `barnhouse_search_symbols` | read | **query**, repositories, kinds, languages, path_prefix, limit (10), cursor | evidence page, routed per repository (ADR 0008) |
-| `barnhouse_search_files` | read | **query**, repositories, path_prefix, limit (10), cursor | evidence page |
-| `barnhouse_lookup_symbol` | read | **qualified_name**, repository | evidence page |
-| `barnhouse_dependency_trace` | read | **target**, direction (`outgoing`), depth (2), limit (20) | trace report |
-| `barnhouse_impact_analysis` | read | **targets**, depth (2), limit (20) | trace report |
+| `barnhouse_search` | read | **query**, files, exact, repositories, kinds, languages, path_prefix, limit (10), cursor | evidence page: symbols (default, routed per repository, ADR 0008), file paths with `files`, or an exact qualified-name lookup with `exact` (at most one repository) |
+| `barnhouse_trace` | read | **targets**, direction (`outgoing`, `incoming`, `both`, `impact`), depth (2), limit (20) | trace report; one target unless `impact` (what depends on the targets, transitively) |
 | `barnhouse_file_context` | read | **path** (`repo:path` or absolute), dependents (true) | approved memories citing the file or its symbols; importers, callers of symbols changed since the previous index, HTTP clients of its routes |
 | `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (10), cursor | memory page (projection) |
 | `barnhouse_memory_get` | read | **id** | memory with sources and history |
@@ -100,8 +93,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_task_list` | read | statuses (open, in_progress, blocked), limit (20) | `{items, focused_task_id}` |
 | `barnhouse_task_get` | read | task_id (focused) | task with checkpoints, sessions, changed files |
 | `barnhouse_task_create` | record | **title**, description, repositories, start | the task, authored by the agent |
-| `barnhouse_task_start` | record | **task_id** | the task, now in progress and focused |
-| `barnhouse_task_update` | record | **task_id**, title, description, status, outcome | the task |
+| `barnhouse_task_update` | record | **task_id**, title, description, status, outcome, start | the task; `start` marks it in progress and focuses it |
 | `barnhouse_task_checkpoint` | record | task_id (focused), **summary**, next_steps | the checkpoint with current Git state |
 | `barnhouse_task_recover` | read | task_id (focused) | Markdown recovery brief; `structuredContent`: the full brief |
 | `barnhouse_context_feedback` | record | **packet_id**, **item_key**, **rating** (`useful`, `irrelevant`, `missing`), note | the feedback record, attributed to the agent |
@@ -109,6 +101,26 @@ changes repositories, configuration or approved memories.
 Targets and seeds use the CLI syntax (`repo:path`, `repo:path#Symbol`,
 `repo#Symbol`, `Symbol`); paths must be repository-relative without `..`.
 Memory sources use the `memory propose --source` syntax.
+
+`barnhouse_search`, `barnhouse_trace`, `barnhouse_file_context` and
+`barnhouse_context_compile` carry `_meta["anthropic/alwaysLoad"]: true`, so
+Claude Code (2.1.285 and later) loads them upfront; the others are found
+through tool search.
+
+### Deprecated names (one release)
+
+Merged in [ADR 0030](../decisions/0030-merged-tools.md). These are no longer
+listed but still work, with the arguments above them in earlier versions;
+results carry `_meta["barnhouse/deprecated"]` and, in terse text, a note
+naming the replacement. Update client permission allowlists to the new
+names.
+
+| Old name | Use |
+|---|---|
+| `barnhouse_workspace_overview`, `barnhouse_repository_list`, `barnhouse_repository_status`, `barnhouse_index_status`, `barnhouse_backend_status` | `barnhouse_status` |
+| `barnhouse_search_symbols`, `barnhouse_search_files`, `barnhouse_lookup_symbol` | `barnhouse_search` |
+| `barnhouse_dependency_trace`, `barnhouse_impact_analysis` | `barnhouse_trace` |
+| `barnhouse_task_start` | `barnhouse_task_update` with `start: true` |
 
 ### Evidence results (search, lookup, trace, impact)
 

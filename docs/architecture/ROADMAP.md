@@ -419,8 +419,10 @@ JSON text.
 Decided: merged tools are listed; the old names are still accepted (not
 listed) for one release with a deprecation warning.
 
-- **25a — Merged tools.** 27 → about 17 workflow-shaped tools with aliases;
-  `alwaysLoad` for the core tools; server instructions written for tool
+- **25a — Merged tools (done, ADR 0030).** 27 → 19 listed tools (`status`,
+  `search`, `trace`, `task_update` with `start`); old names callable for one
+  release; four core tools `alwaysLoad`; instructions written for tool
+  search. `tools/list` 3,282 → 2,921 tokens; ~1,000 upfront under tool
   search.
 - **25b — Compaction.** A `PreCompact` hook tells the summary which
   Barnhouse ids to keep; results re-fetchable by id after compaction.
