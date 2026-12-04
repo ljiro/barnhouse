@@ -68,7 +68,8 @@ always exits 0 and reports problems on stderr.
          "args": ["hooks", "claude-code", "run", "--workspace", "/path/to/workspace"], "timeout": 15 }] }],
        "PreToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
        "PostToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
-       "SessionEnd": [{ "hooks": [{ "…": "same handler", "timeout": 5 }] }]
+       "SessionEnd": [{ "hooks": [{ "…": "same handler", "timeout": 5 }] }],
+       "PreCompact": [{ "hooks": [{ "…": "same handler", "timeout": 10 }] }]
      }
    }
    ```
