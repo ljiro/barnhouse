@@ -740,7 +740,51 @@ pub trait GitInspector {
             message: "comparing revisions is not supported by this Git implementation".into(),
         })
     }
+
+    /// Up to `req.limit` non-merge commits reachable from HEAD, newest
+    /// first, with the repository-relative paths each one touched. An empty
+    /// repository (no HEAD) has none.
+    fn recent_commits(
+        &self,
+        root: &Path,
+        req: &CommitLogRequest,
+    ) -> Result<Vec<CommitRecord>, GitError> {
+        let _ = (root, req);
+        Err(GitError::Failed {
+            command: "log".into(),
+            message: "reading history is not supported by this Git implementation".into(),
+        })
+    }
 }
+
+/// What [`GitInspector::recent_commits`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommitLogRequest {
+    /// Maximum number of commits returned.
+    pub limit: u32,
+    /// Overrides the implementation's default time limit.
+    pub timeout: Option<std::time::Duration>,
+}
+
+/// One commit read from history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitRecord {
+    /// Full commit id (40 or 64 lowercase hex characters).
+    pub sha: String,
+    /// Committer date, Unix seconds.
+    pub committed_at: i64,
+    pub subject: String,
+    /// Message after the subject, trailing whitespace removed.
+    pub body: String,
+    /// Repository-relative, `/` separated paths the commit touched, without
+    /// secret-like file names; empty when it touched more than
+    /// [`COMMIT_PATHS_MAX`] paths.
+    pub paths: Vec<String>,
+}
+
+/// Commits touching more paths than this keep their message but no paths
+/// (bulk renames and vendoring say little about which files belong together).
+pub const COMMIT_PATHS_MAX: usize = 100;
 
 /// How a file changed relative to a base revision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -16,6 +16,8 @@ tracing.workspace = true
 wait-timeout.workspace = true
 
 [dev-dependencies]
+# Only to check that the copied path and secret-name rules stay identical.
+barnhouse-indexer.workspace = true
 tempfile.workspace = true
 
 [lints]
