@@ -149,13 +149,18 @@ impl HistoryStore for SqliteStore {
         // The staleness gate: only histories read at the commit of the
         // repository's current snapshot, and never unregistered repositories.
         let mut params = vec![Value::Text(terms.join(" OR "))];
+        // Each repository's newest commit time is computed once (one pass
+        // over `history_commits`), not once per matching row.
         let mut sql = String::from(
-            "SELECT c.id, c.repository_id, c.sha, c.subject, c.committed_at,
-                    (SELECT MAX(n.committed_at) FROM history_commits n
-                     WHERE n.repository_id = c.repository_id),
-                    -bm25(history_fts)
+            "WITH newest (repository_id, committed_at) AS MATERIALIZED (
+                 SELECT repository_id, MAX(committed_at) FROM history_commits
+                 GROUP BY repository_id
+             )
+             SELECT c.id, c.repository_id, c.sha, c.subject, c.committed_at,
+                    n.committed_at, -bm25(history_fts)
              FROM history_fts
              JOIN history_commits c ON c.id = history_fts.rowid
+             JOIN newest n ON n.repository_id = c.repository_id
              JOIN history_state h ON h.repository_id = c.repository_id
              JOIN repositories r ON r.id = c.repository_id AND r.status <> 'unregistered'
              JOIN index_snapshots s ON s.id = r.current_snapshot_id AND s.commit_sha = h.head_sha

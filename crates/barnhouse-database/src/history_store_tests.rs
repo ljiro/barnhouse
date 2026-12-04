@@ -526,3 +526,26 @@ fn upgrades_from_the_v14_fixture() {
         vec![("backend".into(), "report.py".into(), "c".into())]
     );
 }
+
+/// A common term matches many commits per repository; the newest commit
+/// time is computed once per repository and the order is newest first among
+/// equally relevant commits. Correctness only: a timing bound loose enough
+/// for loaded CI machines would not separate the quadratic query (about
+/// 260 ms in a debug build) from the linear one (about 4 ms).
+#[test]
+fn many_matching_commits_score_in_order() {
+    let (_d, store) = store();
+    index(&store, "backend", "h", &["a.ts"]);
+    let history: Vec<StoredCommit> = (0..1_500)
+        .map(|i| commit(&format!("c{i:04}"), i, "widget fix", "", &["a.ts"]))
+        .collect();
+    store
+        .replace_history(&rid("backend"), "h", &history, 1)
+        .unwrap();
+    let mut q = query("widget", 5);
+    q.half_life_days = Some(30.0);
+    let hits = store.search_history(&q).unwrap();
+    let got: Vec<&str> = hits.iter().map(|h| h.commit_sha.as_str()).collect();
+    assert_eq!(got, ["c0000", "c0001", "c0002", "c0003", "c0004"]);
+    assert!(hits.windows(2).all(|w| w[0].score > w[1].score), "{hits:?}");
+}
