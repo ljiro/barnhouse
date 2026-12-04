@@ -39,7 +39,8 @@ Rules:
   repository are not recorded.
 - Work is attributed to the task focused at the time (`barnhouse task start`).
 - Every event also adds entries to the activity timeline (`barnhouse activity`),
-  kept for 14 days.
+  kept for 14 days, at most 50,000 entries. Change both with
+  `[activity] retention_days` and `max_entries` in `config.toml`.
 - Events carry labels and paths only. Never send prompts, transcripts, file
   contents, search patterns, command text or credentials; there is no field
   for them.

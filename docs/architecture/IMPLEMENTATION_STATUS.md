@@ -101,7 +101,7 @@ says so); change events and stale marking from them are not started.
 | Automatic pre-migration backups | Implemented | automatic |
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
 | Full-text index of current file versions only, so incremental and fresh indexes rank identically | Implemented (ADR 0034, migration 0014) | automatic |
-| Git calls ignore inherited redirecting variables (`GIT_DIR`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF` …), never fetch objects in partial clones (`GIT_NO_LAZY_FETCH=1`); tests that option-like revisions and paths are not options | Implemented (ADR 0035) | automatic |
+| Git calls ignore inherited redirecting variables (`GIT_DIR`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF` …), set `GIT_NO_LAZY_FETCH=1` so partial clones don't fetch missing objects (honoured by Git 2.45+; older Git may still fetch); tests that option-like revisions and paths are not options | Implemented (ADR 0035) | automatic |
 | Commit history per repository (migration 0015), compacted by `db maintain` with the other full-text tables | Implemented (ADR 0035) | `db maintain` |
 | Migrations tested against committed real databases (schemas v3–v15, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Workflow committed (ADR 0020); **not yet run on GitHub** | `.github/workflows/release.yml` |

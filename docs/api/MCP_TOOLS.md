@@ -65,7 +65,8 @@ agent name, tool, the main input in one line (query, task description or
 memory title; at most 200 characters, `[withheld]` if credential-shaped), the
 target, the number of results, the context packet handed over, timing and
 whether it failed. Nothing else from arguments or results is kept, and entries
-are deleted after 14 days. Recording never affects the call. Read-only tools
+are deleted after 14 days or beyond 50,000 entries (configurable with
+`[activity] retention_days` and `max_entries`). Recording never affects the call. Read-only tools
 keep `readOnlyHint: true`: the timeline entry is Barnhouse's own audit record.
 
 ## Tools

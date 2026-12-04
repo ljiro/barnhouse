@@ -73,7 +73,8 @@ comes from message matching, not recency.
    inherited variables that redirect Git (`GIT_DIR`, `GIT_WORK_TREE`,
    `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF`, `GIT_PAGER`, `GIT_SSH_COMMAND`
    and others) are removed; `GIT_NO_LAZY_FETCH=1` keeps partial clones from
-   fetching missing objects over the network; tests check that option-like
+   fetching missing objects over the network (Git 2.45 and later; older
+   Git ignores the variable and may still fetch); tests check that option-like
    revisions and paths are not read as options.
 
 ## Measurements

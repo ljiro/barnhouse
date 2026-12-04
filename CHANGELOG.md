@@ -114,7 +114,8 @@ Read these before you upgrade.
 - Git calls drop inherited variables that redirect Git (`GIT_DIR`,
   `GIT_WORK_TREE`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF`,
   `GIT_PAGER`, `GIT_SSH_COMMAND` and others) and set
-  `GIT_NO_LAZY_FETCH=1`.
+  `GIT_NO_LAZY_FETCH=1`. Only Git 2.45 and later honour that variable;
+  older Git may still fetch missing objects in a partial clone.
 - `barnhouse index` waits up to 5 s for edit refreshes from hooks, and picks
   up paths queued while it ran.
 
