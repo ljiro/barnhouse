@@ -17,6 +17,11 @@ use crate::store::{SqliteStore, backend};
 /// The trigram tokenizer needs at least this many characters per term.
 const MIN_FTS_TERM: usize = 3;
 
+/// Content search ranks at most this many best-scoring current files (in the
+/// requested repositories) before the final sort and limit; it bounds the
+/// work for very common terms.
+const CONTENT_CANDIDATES: usize = 5000;
+
 /// Rows of every repository's current snapshot.
 const CURRENT: &str = "JOIN snapshot_files sf ON sf.file_id = f.id
      JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id AND r.status <> 'unregistered'
@@ -293,15 +298,16 @@ impl SearchStore for SqliteStore {
         if terms.is_empty() || q.limit == 0 {
             return Ok(Vec::new());
         }
-        // Path matches weigh most, then symbol names, then body terms.
+        // Path matches weigh most, then symbol names, then body terms. The
+        // current-snapshot join and the repository filter sit inside the
+        // limited subquery, so file versions kept only for a previous
+        // snapshot cannot use up the candidate limit.
         let mut params = vec![Value::Text(terms.join(" OR "))];
         let mut sql = format!(
-            "SELECT {FILE_COLUMNS}, t.score
-             FROM (SELECT rowid AS id, -bm25(file_terms_fts, 4.0, 2.0, 1.0) AS score
-                   FROM file_terms_fts WHERE file_terms_fts MATCH ?
-                   ORDER BY bm25(file_terms_fts, 4.0, 2.0, 1.0) LIMIT 5000) t
-             JOIN files f ON f.id = t.id {CURRENT}
-             WHERE 1 = 1"
+            "SELECT * FROM (
+               SELECT {FILE_COLUMNS}, -bm25(file_terms_fts, 4.0, 2.0, 1.0) AS score
+               FROM file_terms_fts JOIN files f ON f.id = file_terms_fts.rowid {CURRENT}
+               WHERE file_terms_fts MATCH ?"
         );
         if !q.repositories.is_empty() {
             sql.push_str(&format!(
@@ -314,7 +320,10 @@ impl SearchStore for SqliteStore {
                     .map(|r| Value::Text(r.as_str().to_owned())),
             );
         }
-        sql.push_str(" ORDER BY t.score DESC, f.path LIMIT ?");
+        sql.push_str(&format!(
+            " ORDER BY bm25(file_terms_fts, 4.0, 2.0, 1.0) LIMIT {CONTENT_CANDIDATES}) t
+             ORDER BY t.score DESC, t.path LIMIT ?"
+        ));
         params.push(Value::Integer(i64::from(q.limit)));
         self.collect(&sql, params, |row| {
             Ok(ContentHit {

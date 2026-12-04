@@ -493,6 +493,45 @@ fn content_search_ranks_files_by_their_terms() {
 }
 
 #[test]
+fn content_search_candidates_are_current_files_only() {
+    use barnhouse_domain::search::ContentQuery;
+    let (_d, store) = store();
+    // More matching files than the candidate limit, all scoring higher
+    // (the term is in their paths) than the file indexed next.
+    let stale: Vec<SnapshotEntry> = (0..=super::CONTENT_CANDIDATES)
+        .map(|i| file(&format!("needle/n{i}.ts"), &format!("s{i}"), vec![], &[]))
+        .collect();
+    index(&store, "backend", stale);
+    // The next snapshot replaces them with one weaker match; the old
+    // versions stay in the database for the previous snapshot.
+    let mut current = file("src/a.ts", "c", vec![], &[]);
+    if let SnapshotEntry::New(f) = &mut current {
+        f.extraction.as_mut().unwrap().terms = "one needle among words".into();
+    }
+    index(&store, "backend", vec![current]);
+    let stale_rows: i64 = store
+        .conn
+        .query_row(
+            "SELECT count(*) FROM files WHERE path LIKE 'needle/%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(stale_rows > super::CONTENT_CANDIDATES as i64);
+    for repos in [vec![], vec![RepositoryId::new("backend").unwrap()]] {
+        let hits = store
+            .search_content(&ContentQuery {
+                terms: vec!["needle".into()],
+                repositories: repos,
+                limit: 10,
+            })
+            .unwrap();
+        let paths: Vec<&str> = hits.iter().map(|h| h.file.path.as_str()).collect();
+        assert_eq!(paths, vec!["src/a.ts"]);
+    }
+}
+
+#[test]
 fn calls_symbols_and_import_bindings_of_the_current_snapshot() {
     let (_d, store) = store();
     let entry = file(
