@@ -357,16 +357,16 @@ where
         // With `structuredContent`, the text block may be terse: the JSON is
         // already there (ADR 0029).
         let structured = era.structured() && out.structured.is_object();
-        let mut text = match (structured, out.terse) {
-            (true, Some(terse)) => terse.into_string(),
-            _ => out.text,
+        let (mut text, terse) = match (structured, out.terse) {
+            (true, Some(terse)) => (terse.into_string(), true),
+            _ => (out.text, false),
         };
-        // Old names of merged tools still work for one release; say so where
-        // it does not break JSON text.
+        // Old names of merged tools still work for one release; say so in
+        // terse text only, since a note would break JSON text.
         let deprecated = tool
             .replaced_by
             .map(|by| format!("`{}` is deprecated; use `{by}`", tool.name));
-        if let (true, Some(note)) = (structured, &deprecated) {
+        if let (true, Some(note)) = (terse, &deprecated) {
             text.push_str(&format!("note: {note}\n"));
         }
         let mut result = json!({

@@ -570,5 +570,45 @@ fn merged_tools_and_their_old_names() {
         r["_meta"]["barnhouse/deprecated"],
         "`barnhouse_search_symbols` is deprecated; use `barnhouse_search`"
     );
+    // Without terse text the text block stays JSON: the note is in `_meta` only.
+    let r = c.call("barnhouse_repository_list", json!({}));
+    assert_eq!(r["isError"], false, "{r}");
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(serde_json::from_str::<Value>(text).is_ok(), "{text}");
+    assert!(!text.contains("note:"), "{text}");
+    assert_eq!(
+        r["_meta"]["barnhouse/deprecated"],
+        "`barnhouse_repository_list` is deprecated; use `barnhouse_status`"
+    );
+    assert!(c.close().success());
+}
+
+/// Clients before `structuredContent` get JSON text, never a note line.
+#[test]
+fn old_names_keep_json_text_for_older_clients() {
+    let (_tmp, root) = workspace();
+    let mut c = Client::start(&root, &[]);
+    c.request(
+        "initialize",
+        json!({ "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": { "name": "e2e", "version": "1" } }),
+    );
+    for (name, args) in [
+        ("barnhouse_repository_list", json!({})),
+        ("barnhouse_search_symbols", json!({ "query": "charge" })),
+    ] {
+        let r = c.call(name, args);
+        assert_eq!(r["isError"], false, "{r}");
+        assert!(r.get("structuredContent").is_none(), "{r}");
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(serde_json::from_str::<Value>(text).is_ok(), "{text}");
+        assert!(!text.contains("note:"), "{text}");
+        assert!(
+            r["_meta"]["barnhouse/deprecated"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("`{name}` is deprecated")),
+            "{r}"
+        );
+    }
     assert!(c.close().success());
 }
