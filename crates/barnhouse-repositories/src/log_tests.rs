@@ -346,6 +346,21 @@ fn rejects_revisions_that_are_not_full_commit_ids() {
 }
 
 #[test]
+fn log_output_is_utf8_whatever_the_repository_configures() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    init(&repo);
+    commit(&repo, "a.txt", "Fix naïve façade wörk", 1_700_000_000);
+    git(&repo, &["config", "i18n.logOutputEncoding", "UTF-16"]);
+    let commits = GitCli::new()
+        .recent_commits(&repo, &req(&repo, 10))
+        .unwrap();
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].subject, "Fix naïve façade wörk");
+    assert_eq!(commits[0].paths, ["a.txt"]);
+}
+
+#[test]
 fn empty_repository_has_no_commits() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("r");

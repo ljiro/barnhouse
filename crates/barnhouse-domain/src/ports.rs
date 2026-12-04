@@ -651,6 +651,17 @@ impl<T> AllStores for T where
 {
 }
 
+/// A duration for messages: milliseconds under a second (so short budgets
+/// never read "0s"), else seconds with at most one decimal.
+fn format_millis(ms: u64) -> String {
+    if ms < 1000 {
+        format!("{ms}ms")
+    } else {
+        let s = format!("{:.1}", ms as f64 / 1000.0);
+        format!("{}s", s.strip_suffix(".0").unwrap_or(&s))
+    }
+}
+
 /// Errors from a Git adapter.
 #[derive(Debug, thiserror::Error)]
 pub enum GitError {
@@ -662,8 +673,8 @@ pub enum GitError {
     Bare { path: PathBuf },
     #[error("`{command}` failed: {message}")]
     Failed { command: String, message: String },
-    #[error("`{command}` timed out after {seconds}s")]
-    Timeout { command: String, seconds: u64 },
+    #[error("`{command}` timed out after {}", format_millis(*millis))]
+    Timeout { command: String, millis: u64 },
     #[error("unexpected git output: {0}")]
     InvalidOutput(String),
 }

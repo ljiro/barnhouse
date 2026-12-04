@@ -92,6 +92,36 @@ fn partial_clones_never_fetch_missing_objects() {
     assert!(has_object(&clone, &old_blob), "control: plain Git fetches");
 }
 
+#[cfg(unix)]
+#[test]
+fn sub_second_timeouts_are_reported_in_milliseconds() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let slow = tmp.path().join("slow-git");
+    fs::write(&slow, "#!/bin/sh\nexec sleep 5\n").unwrap();
+    fs::set_permissions(&slow, fs::Permissions::from_mode(0o755)).unwrap();
+    let err = GitCli::with_program(&slow)
+        .with_timeout(Duration::from_millis(200))
+        .version()
+        .unwrap_err();
+    assert!(
+        matches!(err, GitError::Timeout { millis: 200, .. }),
+        "{err}"
+    );
+    assert!(err.to_string().ends_with("timed out after 200ms"), "{err}");
+
+    let at = |millis| {
+        GitError::Timeout {
+            command: "git log".into(),
+            millis,
+        }
+        .to_string()
+    };
+    assert!(at(1500).ends_with("after 1.5s"), "{}", at(1500));
+    assert!(at(30_000).ends_with("after 30s"), "{}", at(30_000));
+}
+
 #[test]
 fn version_is_reported() {
     assert!(GitCli::new().version().unwrap().starts_with("git version"));

@@ -182,7 +182,7 @@ impl GitCli {
                 let _ = child.wait();
                 return Err(GitError::Timeout {
                     command: display_cmd,
-                    seconds: self.timeout.as_secs(),
+                    millis: u64::try_from(self.timeout.as_millis()).unwrap_or(u64::MAX),
                 });
             }
             Err(e) => {

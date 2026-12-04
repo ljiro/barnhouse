@@ -1,6 +1,7 @@
 //! Reading recent commits: `git log` arguments and the output parser.
 //!
-//! Output format (`--name-only -z` with `LOG_FORMAT`), checked on Git 2.56:
+//! Output format (`--name-only -z --encoding=UTF-8` with `LOG_FORMAT`),
+//! checked on Git 2.56:
 //! every field is NUL-terminated, so the stream is a sequence of tokens:
 //!
 //! ```text
@@ -32,6 +33,9 @@ pub fn log_args(revision: &str, limit: u32) -> Vec<String> {
         "--no-show-signature",
         "--no-notes",
         "--no-color",
+        // Re-encode messages to UTF-8 whatever the repository's
+        // `i18n.logOutputEncoding` (UTF-16 would put NULs in the stream).
+        "--encoding=UTF-8",
         "--no-ext-diff",
         "--no-textconv",
         "--no-renames",
