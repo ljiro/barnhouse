@@ -283,9 +283,14 @@ pub fn find(name: &str) -> Option<&'static ToolDef> {
 /// A tool's result before protocol encoding.
 #[derive(Debug)]
 pub struct Output {
+    /// The JSON (or Markdown) text; what clients without
+    /// `structuredContent` read.
     pub text: String,
     pub structured: Value,
     pub is_error: bool,
+    /// Shorter text for clients that also get `structuredContent`
+    /// (ADR 0029).
+    pub terse: Option<Box<str>>,
 }
 
 impl Output {
@@ -295,23 +300,36 @@ impl Output {
                 text: serde_json::to_string(&v).unwrap_or_default(),
                 structured: v,
                 is_error: false,
+                terse: None,
             },
             Err(e) => Output::failure("internal", &format!("cannot encode result: {e}")),
         }
     }
 
-    /// Evidence pages and trace reports in their slim form (ADR 0029).
+    /// Evidence pages and trace reports in their slim form, with terse
+    /// text (ADR 0029).
     fn evidence<T: Serialize>(data: &T) -> Output {
         match serde_json::to_value(data) {
             Ok(mut v) => {
                 crate::slim::evidence(&mut v);
-                Output {
-                    text: serde_json::to_string(&v).unwrap_or_default(),
-                    structured: v,
-                    is_error: false,
-                }
+                let terse = if v.get("steps").is_some() {
+                    crate::terse::trace(&v)
+                } else {
+                    crate::terse::evidence_page(&v)
+                };
+                Output::json(v, Some(terse))
             }
             Err(e) => Output::failure("internal", &format!("cannot encode result: {e}")),
+        }
+    }
+
+    /// A projection built in the adapter, with optional terse text.
+    fn json(v: Value, terse: Option<String>) -> Output {
+        Output {
+            text: serde_json::to_string(&v).unwrap_or_default(),
+            structured: v,
+            is_error: false,
+            terse: terse.map(String::into_boxed_str),
         }
     }
 
@@ -320,6 +338,7 @@ impl Output {
             text: format!("{kind}: {message}"),
             structured: json!({ "error": { "kind": kind, "message": message } }),
             is_error: true,
+            terse: None,
         }
     }
 
@@ -466,7 +485,11 @@ where
         Ok(match name {
             "barnhouse_workspace_overview" => {
                 parse::<NoArgs>(a)?;
-                self.workspace.overview(l).map(|v| Output::data(&v))
+                self.workspace.overview(l).and_then(|v| {
+                    let v = serde_json::to_value(&v)
+                        .map_err(|e| AppError::Internal(format!("cannot encode result: {e}")))?;
+                    Ok(Output::json(crate::terse::overview(&v), None))
+                })
             }
             "barnhouse_repository_list" => {
                 parse::<NoArgs>(a)?;
@@ -551,7 +574,27 @@ where
                 let a: FileContextArgs = parse(a)?;
                 self.edit_context
                     .file_context(l, &a.path, a.dependents, cancel)
-                    .map(|v| Output::data(&v))
+                    .map(|v| {
+                        // The same text the edit hooks give, without caps.
+                        use barnhouse_application::edit_context::{
+                            render_after_edit, render_before_edit,
+                        };
+                        let file = format!("{}:{}", v.repository_id, v.path);
+                        let mut parts = Vec::new();
+                        if !v.memories.is_empty() {
+                            parts.push(render_before_edit(&file, &v.memories, usize::MAX).0);
+                        }
+                        if !v.dependents.is_empty() {
+                            parts.push(render_after_edit(&file, &v, usize::MAX).0);
+                        }
+                        parts.extend(v.warnings.iter().map(|w| format!("warning: {w}")));
+                        if parts.is_empty() {
+                            parts.push(format!("Nothing cites or depends on {file}."));
+                        }
+                        let mut out = Output::data(&v);
+                        out.terse = Some(format!("{}\n", parts.join("\n\n")).into_boxed_str());
+                        out
+                    })
             }
             "barnhouse_memory_search" => {
                 let a: MemorySearchArgs = parse(a)?;
@@ -581,6 +624,7 @@ where
                         text: barnhouse_context::render_markdown(&ex.packet),
                         structured: packet_summary(&ex.packet, Some(&ex.added)),
                         is_error: false,
+                        terse: None,
                     })
             }
             "barnhouse_context_explain" => {
@@ -656,6 +700,7 @@ where
                     text: barnhouse_context::render_recovery(&b, RECOVERY_CHARS),
                     structured: serde_json::to_value(&b).unwrap_or_default(),
                     is_error: false,
+                    terse: None,
                 })
             }
             other => Err(AppError::Internal(format!("tool `{other}` has no handler"))),
@@ -677,9 +722,14 @@ where
             limit: a.limit,
             offset: 0,
         };
-        self.memory
-            .search(&self.layout, query, a.cursor.as_deref())
-            .map(|v| Output::data(&v))
+        let list = self
+            .memory
+            .search(&self.layout, query, a.cursor.as_deref())?;
+        let v = serde_json::to_value(&list)
+            .map_err(|e| AppError::Internal(format!("cannot encode result: {e}")))?;
+        let slim = crate::terse::memory_list(&v);
+        let text = crate::terse::memories(&slim);
+        Ok(Output::json(slim, Some(text)))
     }
 
     fn memory_propose(&self, a: MemoryProposeArgs, agent: &Actor) -> AppResult<Output> {
@@ -746,6 +796,7 @@ where
             text: barnhouse_context::render_markdown(&packet),
             structured: packet_summary(&packet, None),
             is_error: false,
+            terse: None,
         })
     }
 }

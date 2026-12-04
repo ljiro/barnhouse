@@ -350,11 +350,18 @@ where
             ms,
             "mcp tool call"
         );
+        // With `structuredContent`, the text block may be terse: the JSON is
+        // already there (ADR 0029).
+        let structured = era.structured() && out.structured.is_object();
+        let text = match (structured, out.terse) {
+            (true, Some(terse)) => terse.into_string(),
+            _ => out.text,
+        };
         let mut result = json!({
-            "content": [{ "type": "text", "text": out.text }],
+            "content": [{ "type": "text", "text": text }],
             "isError": out.is_error,
         });
-        if era.structured() && out.structured.is_object() {
+        if structured {
             result["structuredContent"] = out.structured;
         }
         jsonrpc::result(id, era.complete(result))

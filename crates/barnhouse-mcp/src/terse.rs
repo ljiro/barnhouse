@@ -1,0 +1,300 @@
+//! Terse text for clients that also receive `structuredContent` (ADR 0029):
+//! one line per result and a footer, written from the same (slimmed) JSON
+//! so the two never disagree. Older clients get the JSON as text.
+
+use std::fmt::Write as _;
+
+use serde_json::{Value, json};
+
+fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(Value::as_str)
+}
+
+fn lines_of(v: &Value) -> Option<String> {
+    let l = v.get("lines")?.as_array()?;
+    let (a, b) = (l.first()?.as_u64()?, l.get(1)?.as_u64()?);
+    Some(if a == b {
+        format!("L{a}")
+    } else {
+        format!("L{a}-{b}")
+    })
+}
+
+/// Marks that change how far to trust an item.
+fn marks(v: &Value) -> String {
+    let mut t = Vec::new();
+    if let Some(class) = str_of(v, "evidence").filter(|c| *c != "observed" && *c != "derived") {
+        t.push(class.to_owned());
+    }
+    if let Some(f) = str_of(v, "freshness") {
+        t.push(f.to_owned());
+    }
+    if let Some(b) = str_of(v, "backend") {
+        t.push(format!("via {b}"));
+    }
+    if t.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", t.join(", "))
+    }
+}
+
+/// Warnings and the cursor for the next page.
+fn footer(s: &mut String, v: &Value, count: usize, noun: &str) {
+    let _ = write!(s, "{noun}: {count}");
+    if let Some(c) = str_of(v, "next_cursor") {
+        let _ = write!(s, "; more with cursor \"{c}\"");
+    }
+    s.push('\n');
+    for w in v
+        .get("warnings")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let _ = writeln!(s, "warning: {w}");
+    }
+}
+
+/// Search and lookup pages: `ref L1-9 summary (marks)`.
+pub fn evidence_page(v: &Value) -> String {
+    let mut s = String::new();
+    let items = v.get("items").and_then(Value::as_array);
+    for item in items.into_iter().flatten() {
+        let at = match (str_of(item, "native_ref"), str_of(item, "repository_id")) {
+            (Some(r), _) => r.to_owned(),
+            (None, Some(repo)) => match str_of(item, "path") {
+                Some(p) => format!("{repo}:{p}"),
+                None => repo.to_owned(),
+            },
+            (None, None) => continue,
+        };
+        let lines = lines_of(item).map(|l| format!(" {l}")).unwrap_or_default();
+        let summary = str_of(item, "summary").unwrap_or_default();
+        let _ = writeln!(s, "{at}{lines} {summary}{}", marks(item));
+    }
+    footer(&mut s, v, items.map_or(0, Vec::len), "results");
+    s
+}
+
+fn node(v: &Value) -> String {
+    let repo = str_of(v, "repository_id").unwrap_or_default();
+    match str_of(v, "kind") {
+        Some("symbol") => match str_of(v, "path") {
+            Some(p) => format!(
+                "{repo}:{p}#{}",
+                str_of(v, "qualified_name").unwrap_or_default()
+            ),
+            None => format!("{repo}#{}", str_of(v, "qualified_name").unwrap_or_default()),
+        },
+        Some("external") => format!("external:{}", str_of(v, "native_ref").unwrap_or_default()),
+        _ => format!("{repo}:{}", str_of(v, "path").unwrap_or_default()),
+    }
+}
+
+/// Trace and impact: `from -> to RELATIONSHIP d1 L3 (marks)`.
+pub fn trace(v: &Value) -> String {
+    let mut s = String::new();
+    let steps = v.get("steps").and_then(Value::as_array);
+    for step in steps.into_iter().flatten() {
+        let e = step.get("evidence").cloned().unwrap_or(Value::Null);
+        let lines = lines_of(&e).map(|l| format!(" {l}")).unwrap_or_default();
+        let _ = writeln!(
+            s,
+            "{} -> {} {} d{}{lines}{}",
+            node(&step["from"]),
+            node(&step["to"]),
+            str_of(step, "relationship").unwrap_or_default(),
+            step.get("depth").and_then(Value::as_u64).unwrap_or(0),
+            marks(&e)
+        );
+    }
+    footer(&mut s, v, steps.map_or(0, Vec::len), "steps");
+    for n in v
+        .get("notes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let _ = writeln!(s, "note: {n}");
+    }
+    s
+}
+
+/// A memory source in `memory propose --source` syntax.
+fn source_ref(src: &Value) -> Option<String> {
+    if let Some(uri) = str_of(src, "uri") {
+        return Some(uri.to_owned());
+    }
+    let repo = str_of(src, "repository_id");
+    let path = str_of(src, "path");
+    let base = match (repo, path) {
+        (Some(r), Some(p)) => format!("{r}:{p}"),
+        (Some(r), None) => r.to_owned(),
+        _ => return str_of(src, "note").map(|n| format!("note: {n}")),
+    };
+    Some(match (str_of(src, "symbol"), lines_of(src)) {
+        (Some(sym), _) => format!("{base}#{sym}"),
+        (None, Some(l)) => format!("{base}:{}", l.trim_start_matches('L')),
+        (None, None) => base,
+    })
+}
+
+/// `memory_search` items reduced to what an agent uses; `memory_get` has
+/// the full record.
+pub fn memory_list(v: &Value) -> Value {
+    let items: Vec<Value> = v
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|m| {
+            // Status always: approved and proposed must never be confused.
+            let mut out = json!({
+                "id": m["id"],
+                "type": m["memory_type"],
+                "status": m["status"],
+                "title": m["title"],
+                "content": m["content"],
+            });
+            if m["lineage_id"] != m["id"] {
+                out["lineage_id"] = m["lineage_id"].clone();
+            }
+            if str_of(m, "verification") != Some("verified") {
+                out["verification"] = m["verification"].clone();
+            }
+            if !m["confidence"].is_null() {
+                out["confidence"] = m["confidence"].clone();
+            }
+            let sources: Vec<String> = m
+                .get("sources")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(source_ref)
+                .collect();
+            if !sources.is_empty() {
+                out["sources"] = json!(sources);
+            }
+            out
+        })
+        .collect();
+    let mut out = json!({ "items": items });
+    if let Some(c) = v.get("next_cursor").filter(|c| !c.is_null()) {
+        out["next_cursor"] = c.clone();
+    }
+    out
+}
+
+/// `- title (type, status, verification) [id]: content · sources`.
+pub fn memories(v: &Value) -> String {
+    let mut s = String::new();
+    let items = v.get("items").and_then(Value::as_array);
+    for m in items.into_iter().flatten() {
+        let mut tags = vec![str_of(m, "type").unwrap_or_default().replace('_', " ")];
+        for k in ["status", "verification"] {
+            if let Some(t) = str_of(m, k) {
+                tags.push(t.to_owned());
+            }
+        }
+        let sources = m
+            .get("sources")
+            .and_then(Value::as_array)
+            .map(|a| {
+                let refs: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+                format!(" · sources: {}", refs.join(", "))
+            })
+            .unwrap_or_default();
+        let _ = writeln!(
+            s,
+            "- {} ({}) [{}]: {}{sources}",
+            str_of(m, "title").unwrap_or_default(),
+            tags.join(", "),
+            str_of(m, "id").unwrap_or_default(),
+            str_of(m, "content").unwrap_or_default().trim()
+        );
+    }
+    footer(&mut s, v, items.map_or(0, Vec::len), "memories");
+    s
+}
+
+/// `workspace_overview` without absolute paths or the migration list.
+pub fn overview(v: &Value) -> Value {
+    let schema = &v["schema"];
+    let mut out = json!({
+        "workspace": { "id": v["workspace"]["id"], "name": v["workspace"]["name"] },
+        "configured_repositories": v["configured_repositories"],
+        "schema": format!(
+            "{}/{}",
+            schema["current_version"].as_u64().unwrap_or(0),
+            schema["latest_version"].as_u64().unwrap_or(0)
+        ),
+    });
+    if v["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
+        out["warnings"] = v["warnings"].clone();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn evidence_lines_and_footer() {
+        let page = json!({
+            "items": [
+                { "native_ref": "r:a.ts#f", "repository_id": "r", "path": "a.ts", "lines": [3, 9],
+                  "evidence": "observed", "summary": "function f — f(x)" },
+                { "repository_id": "r", "path": "b.ts", "evidence": "inferred",
+                  "freshness": "stale", "summary": "file b.ts" }
+            ],
+            "next_cursor": "2", "warnings": ["slow backend"]
+        });
+        assert_eq!(
+            evidence_page(&page),
+            "r:a.ts#f L3-9 function f — f(x)\nr:b.ts file b.ts (inferred, stale)\n\
+             results: 2; more with cursor \"2\"\nwarning: slow backend\n"
+        );
+    }
+
+    #[test]
+    fn trace_steps_as_lines() {
+        let report = json!({ "steps": [{
+            "from": { "kind": "file", "repository_id": "r", "path": "a.ts" },
+            "to": { "kind": "symbol", "repository_id": "r", "path": "b.ts", "qualified_name": "B.f" },
+            "relationship": "CALLS", "depth": 1,
+            "evidence": { "lines": [4, 4], "evidence": "inferred" }
+        }]});
+        assert_eq!(
+            trace(&report),
+            "r:a.ts -> r:b.ts#B.f CALLS d1 L4 (inferred)\nsteps: 1\n"
+        );
+    }
+
+    #[test]
+    fn memories_keep_what_agents_use() {
+        let list = json!({ "items": [{
+            "id": "m1", "lineage_id": "m1", "version": 1, "memory_type": "known_bug",
+            "title": "T", "content": "C", "status": "approved", "verification": "stale",
+            "confidence": null, "author": { "kind": "human" }, "created_at": "x",
+            "sources": [{ "repository_id": "r", "path": "a.ts", "symbol": "f", "content_hash": "h" },
+                        { "repository_id": "r", "path": "b.ts", "lines": [2, 5] }]
+        }], "next_cursor": null });
+        let slim = memory_list(&list);
+        assert_eq!(
+            slim,
+            json!({ "items": [{ "id": "m1", "type": "known_bug", "status": "approved",
+                "title": "T", "content": "C",
+                "verification": "stale", "sources": ["r:a.ts#f", "r:b.ts:2-5"] }] })
+        );
+        assert_eq!(
+            memories(&slim),
+            "- T (known bug, approved, stale) [m1]: C · sources: r:a.ts#f, r:b.ts:2-5\nmemories: 1\n"
+        );
+    }
+}

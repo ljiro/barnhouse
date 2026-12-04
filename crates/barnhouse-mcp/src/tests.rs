@@ -339,9 +339,27 @@ fn structured_content_only_from_2025_06_18() {
         serde_json::from_str::<Value>(text).unwrap()["workspace"]["id"],
         "ws"
     );
+    // Without structured content, results keep JSON text.
+    let r = call(&mut s, "barnhouse_memory_search", json!({}));
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        serde_json::from_str::<Value>(text).unwrap()["items"].is_array(),
+        "{text}"
+    );
+
     initialize(&mut s, "2025-06-18");
     let r = call(&mut s, "barnhouse_workspace_overview", json!({}));
     assert_eq!(r["result"]["structuredContent"]["workspace"]["id"], "ws");
+    assert!(
+        r["result"]["structuredContent"]["schema"]
+            .as_str()
+            .is_some_and(|s| s.contains('/')),
+        "schema as current/latest: {r}"
+    );
+    // With it, the text is terse; the JSON is in structuredContent.
+    let r = call(&mut s, "barnhouse_memory_search", json!({}));
+    assert_eq!(r["result"]["content"][0]["text"], "memories: 0\n");
+    assert!(r["result"]["structuredContent"]["items"].is_array());
 }
 
 #[test]
@@ -420,6 +438,7 @@ fn oversized_results_are_refused_not_cut() {
         text: "x".repeat(MAX_RESULT_BYTES + 1),
         structured: json!({}),
         is_error: false,
+        terse: None,
     }
     .bounded();
     assert!(big.is_error);
