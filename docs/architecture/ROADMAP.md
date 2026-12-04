@@ -27,9 +27,9 @@ tests before claims.
 | 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e open, needs a commit-replay benchmark) |
 | 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (**done**: ADR 0029) |
 | 25 | Tool surface and long sessions (25a–d) | Tokens | L | 24 | — (**done**: ADRs 0030–0032; 25d measured, not adopted) |
-| 26 | Honest evaluation | Evidence | S–M | — | — |
-| 27 | Live-agent A/B | Evidence | M | 26 | Model, task count and API budget |
-| 28 | Scale and robustness | Platform | M–L | — | Which large public repositories |
+| 26 | Honest evaluation | Evidence | S–M | — | — (**done**: ADR 0033, [report](../performance/honest-eval-2026-12-04.md)) |
+| 27 | Live-agent A/B | Evidence | M | 26 | Skipped for now (user, 2026-12-04) |
+| 28 | Scale and robustness | Platform | M–L | — | Skipped for now (user, 2026-12-04) |
 | 29 | Retrieval from history and tuning | Retrieval | M | 26 | — |
 | 30 | Agent-facing result contracts | Tokens | M | — | — |
 | 31 | Memory quality | Team | M | — | — |
@@ -456,7 +456,14 @@ Nothing here is approved. Order: make measurement honest first (26), then
 measure agents (27) and scale (28), because every later claim depends on
 them.
 
-### Phase 26 — Honest evaluation
+### Phase 26 — Honest evaluation (done)
+
+Result ([report](../performance/honest-eval-2026-12-04.md), ADR 0033): every
+Phase 22–25 claim holds in direction at the parent commit, mostly smaller;
+Phase 22 and 23a cost snippet coverage at 2,000 tokens, won back by 23b and
+23c. On the frozen sets (178 tasks, run once) Barnhouse leads grep by
+recall@10 +0.145 and MRR +0.245 at 2,000 tokens (p < 0.001); leakage had
+favoured grep more than Barnhouse.
 
 - Evaluate each task at its parent commit (`commit^`), so the change's own
   names cannot match the task.

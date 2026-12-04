@@ -46,3 +46,10 @@ the file, and it kept its place.
 0.803/0.833.) No value fell; 8,000 now scores at least as well as 2,000.
 Rendered packets hold the same items; only their order changes. Raw
 results: `docs/performance/results/2026-12-04-phase25c-*.json`.
+
+## Re-measured (2026-12-04, parent commit, [ADR 0033](0033-honest-evaluation.md), [report](../performance/honest-eval-2026-12-04.md))
+
+Holds: at 2,000 tokens recall@10 +0.016, MRR +0.133 [+0.104, +0.163], P@5
++0.009; at 8,000 recall@10 +0.030, MRR +0.141, P@5 +0.012; all p < 0.01
+(360 tasks pooled). The 25d graph boost, measured only at the pinned
+commit, showed no measurable effect either way.

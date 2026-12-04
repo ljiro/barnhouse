@@ -27,12 +27,18 @@ Published measurements:
   where packets, MCP results and hook injections spend tokens; real
   (`o200k_base`) packet sizes before and after honest accounting.
 
+- [Honest evaluation, Phase 26](honest-eval-2026-12-04.md): every task at
+  its parent commit with paired intervals; Phases 22–25 re-measured; frozen
+  held-out sets. **Supersedes the absolute retrieval numbers of earlier
+  reports**, which were measured at a commit containing each change.
+
 - [Go, Phase 19](go-2026-12-03.md): Go corpus (gin, chi, cobra) before and
   after native Go parsing; TypeScript and Python regression check.
 
 Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`,
-`scripts/edit-context-benchmark.py`, `scripts/packet-tokens.py` and
-`scripts/mcp-result-sizes.py`
+`scripts/edit-context-benchmark.py`, `scripts/packet-tokens.py`,
+`scripts/mcp-result-sizes.py`, `scripts/eval-at-parent.py` and
+`scripts/compare-evals.py`
 (raw results in `results/`). No other
 performance claims are made.
 

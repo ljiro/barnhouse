@@ -59,3 +59,10 @@ can end before the member that matched; measured at 0.25 items per packet.
   0.643); 8,000 is unchanged ([report](../performance/token-efficiency-2026-12-03.md#phase-22-results)).
 - `token_estimation` reads `approx: ceil(utf8_chars / 3.5) of the rendered
   Markdown`; stored packets keep the method they were compiled with.
+
+## Re-measured (2026-12-04, parent commit, [ADR 0033](0033-honest-evaluation.md), [report](../performance/honest-eval-2026-12-04.md))
+
+Recall@10, MRR and P@5: no change at either budget (360 tasks pooled).
+Snippets covering the changed lines: worse at 2,000 tokens (−0.031; 12
+tasks down, 1 up), as packets now hold less full code; won back by ADRs 0026
+and 0027.

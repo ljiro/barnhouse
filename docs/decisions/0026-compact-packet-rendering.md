@@ -40,3 +40,9 @@ repeated their path and their shared reasons.
   that now fit in full include some ranked above the first relevant file.
 - Agents and humans lose per-item scores in the Markdown; `--json` and
   `explain` keep them.
+
+## Re-measured (2026-12-04, parent commit, [ADR 0033](0033-honest-evaluation.md), [report](../performance/honest-eval-2026-12-04.md))
+
+Ranking metrics: no change at either budget, so the MRR dips reported above
+were noise. Snippets covering changed lines at 2,000: +0.042 (15 tasks up,
+0 down); estimated tokens at 8,000: −1,254 per packet.

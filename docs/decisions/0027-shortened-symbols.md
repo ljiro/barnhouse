@@ -28,3 +28,9 @@ its rendered text (ADR 0024).
   tuning MRR 0.559 → 0.568. The benefit (the start of a body instead of a
   signature for a highly ranked symbol) is not something the offline
   benchmarks measure.
+
+## Re-measured (2026-12-04, parent commit, [ADR 0033](0033-honest-evaluation.md), [report](../performance/honest-eval-2026-12-04.md))
+
+The benefit called unmeasurable above is measured by the new snippet metric:
+snippets covering changed lines at 2,000 tokens +0.019 (7 tasks up, 0 down,
+p = 0.018). Ranking metrics: no change.

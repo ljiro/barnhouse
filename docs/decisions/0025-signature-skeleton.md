@@ -51,3 +51,10 @@ unchanged everywhere):
   budget, so nothing is outlined and recall there can now be lower than at
   2,000 (TypeScript held-out 0.660). Scaling those limits with the budget
   is a separate change.
+
+## Re-measured (2026-12-04, parent commit, [ADR 0033](0033-honest-evaluation.md), [report](../performance/honest-eval-2026-12-04.md))
+
+At 2,000 tokens: recall@10 +0.059 [+0.036, +0.084] (36 tasks up, 3 down),
+MRR +0.014, P@5 +0.009, all p < 0.05; snippets covering changed lines
+−0.031 (the reserve leaves less room for full code). At 8,000: no change.
+The claim holds, smaller than the pinned-commit numbers above.

@@ -62,7 +62,7 @@ Last updated: 2026-12-03 · 473 tests passing.
 | Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented; estimates cover the rendered packet and packets are trimmed to fit, footer-last for prompt caches (ADR 0024); code cut for budget kept as signature lines (ADR 0025); Markdown grouped by file with score detail left to JSON (ADR 0026); a symbol covering its file keeps the file's rank (ADR 0032) |
 | Live, scoped, freshness-checked snippets | Implemented (native and codebase-memory `snippet` capability) |
 | Explain, expand, feedback; packets stored without source text | Implemented |
-| Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000 |
+| Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000; re-measured at each task's parent commit with paired intervals (ADR 0033, [report](../performance/honest-eval-2026-12-04.md)): frozen sets recall@10 0.729 vs grep 0.584, MRR 0.543 vs 0.298 at 2,000 tokens |
 | Ranking with content matches, repository affinity and test down-weighting, each shown as a reason | Implemented (ADR 0013) |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
