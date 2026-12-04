@@ -12,6 +12,8 @@
 //!   `--end-of-options`; inherited variables that redirect Git to another
 //!   repository or program are removed (`REDIRECTING_ENV`).
 //! - No terminal prompts (`GIT_TERMINAL_PROMPT=0`), bounded runtime.
+//! - No lazy fetches of missing objects in partial clones
+//!   (`GIT_NO_LAZY_FETCH=1`).
 //! - Remote URLs are credential-redacted before leaving this crate.
 
 mod gh;
@@ -134,6 +136,10 @@ impl GitCli {
         cmd.args(&args)
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0")
+            // In a partial clone, an object missing locally would otherwise
+            // be fetched from the promisor remote: no network from Barnhouse's
+            // reads (see git(1); checked on Git 2.56, older Git ignores it).
+            .env("GIT_NO_LAZY_FETCH", "1")
             .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

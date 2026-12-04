@@ -39,6 +39,59 @@ fn repo_with_commit(dir: &Path) {
     git(dir, &["commit", "-q", "-m", "init"]);
 }
 
+/// Whether `object` is in `repo`'s local object store (never fetches).
+fn has_object(repo: &Path, object: &str) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["cat-file", "-e", object])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[test]
+fn partial_clones_never_fetch_missing_objects() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source");
+    repo_with_commit(&source);
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(&source)
+        .args(["rev-parse", "HEAD:a.txt"])
+        .output()
+        .unwrap();
+    let old_blob = String::from_utf8(out.stdout).unwrap().trim().to_owned();
+    fs::write(source.join("a.txt"), "changed").unwrap();
+    git(&source, &["commit", "-q", "-am", "change"]);
+    git(&source, &["config", "uploadpack.allowFilter", "true"]);
+
+    // A blobless clone holds only the checked-out (newest) blob.
+    let clone = tmp.path().join("clone");
+    let url = format!("file://{}", source.display());
+    git(
+        tmp.path(),
+        &["clone", "-q", "--filter=blob:none", &url, "clone"],
+    );
+    assert!(
+        !has_object(&clone, &old_blob),
+        "setup: blob must be missing"
+    );
+
+    let out = GitCli::new()
+        .run(Some(&clone), ["cat-file", "-p", old_blob.as_str()])
+        .unwrap();
+    assert_ne!(out.code, Some(0), "read a missing object: {}", out.stderr);
+    assert!(!has_object(&clone, &old_blob), "Barnhouse's call fetched");
+
+    // Control: plain Git does fetch it.
+    git(&clone, &["cat-file", "-p", &old_blob]);
+    assert!(has_object(&clone, &old_blob), "control: plain Git fetches");
+}
+
 #[test]
 fn version_is_reported() {
     assert!(GitCli::new().version().unwrap().starts_with("git version"));
