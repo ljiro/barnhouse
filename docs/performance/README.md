@@ -40,6 +40,11 @@ Published measurements:
 - [Go, Phase 19](go-2026-12-03.md): Go corpus (gin, chi, cobra) before and
   after native Go parsing; TypeScript and Python regression check.
 
+- [Live-agent A/B pilots, Phase 27](live-ab-2026-12-05.md): headless Claude
+  Code on bug fixes with and without Barnhouse. Both pilots hit a ceiling
+  (36/36 passed, no Barnhouse tool calls), so no result on agent success yet;
+  edit-time context did reach the model.
+
 Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`,
 `scripts/edit-context-benchmark.py`, `scripts/packet-tokens.py`,
 `scripts/mcp-result-sizes.py`, `scripts/eval-at-parent.py` and
@@ -71,4 +76,4 @@ the dataset and machine they were run on.
 ## To do
 
 Larger fixtures, peak memory, files/s and symbols/s, more languages once
-indexed, and an agent A/B harness (same tasks with and without Barnhouse).
+indexed, and agent A/B tasks that the agent cannot solve from memory (Phase 27).

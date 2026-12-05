@@ -1,0 +1,92 @@
+{
+ "arms": {
+  "none": {
+   "sessions": 6,
+   "passed": 6,
+   "pass_rate": 1.0,
+   "wilson95": [
+    0.61,
+    1.0
+   ],
+   "hidden_tests_touched": 0,
+   "stops": {
+    "success": 6
+   },
+   "total_cost_usd": 0.33,
+   "median_cost_usd": 0.058,
+   "median_total_input_tokens": 98126.5,
+   "median_output_tokens": 1141.0,
+   "median_wall_s": 14.6,
+   "median_tool_calls": 5.5,
+   "median_barnhouse_mcp_calls": 0.0,
+   "median_tool_search_calls": 0.0,
+   "median_turns": 6.5,
+   "median_hook_outputs": 0.0,
+   "median_final_context_tokens": 19502.5,
+   "median_fix_files_edited_share": 0.75
+  },
+  "mcp": {
+   "sessions": 6,
+   "passed": 6,
+   "pass_rate": 1.0,
+   "wilson95": [
+    0.61,
+    1.0
+   ],
+   "hidden_tests_touched": 0,
+   "stops": {
+    "success": 6
+   },
+   "total_cost_usd": 0.32,
+   "median_cost_usd": 0.053,
+   "median_total_input_tokens": 94667.5,
+   "median_output_tokens": 1132.5,
+   "median_wall_s": 14.65,
+   "median_tool_calls": 4.5,
+   "median_barnhouse_mcp_calls": 0.0,
+   "median_tool_search_calls": 0.0,
+   "median_turns": 5.5,
+   "median_hook_outputs": 0.0,
+   "median_final_context_tokens": 20415.0,
+   "median_fix_files_edited_share": 0.75
+  },
+  "mcp+hooks": {
+   "sessions": 6,
+   "passed": 6,
+   "pass_rate": 1.0,
+   "wilson95": [
+    0.61,
+    1.0
+   ],
+   "hidden_tests_touched": 0,
+   "stops": {
+    "success": 6
+   },
+   "total_cost_usd": 0.33,
+   "median_cost_usd": 0.053,
+   "median_total_input_tokens": 85665.5,
+   "median_output_tokens": 1229.0,
+   "median_wall_s": 17.15,
+   "median_tool_calls": 4.5,
+   "median_barnhouse_mcp_calls": 0.0,
+   "median_tool_search_calls": 0.0,
+   "median_turns": 5.5,
+   "median_hook_outputs": 0.5,
+   "median_final_context_tokens": 21114.0,
+   "median_fix_files_edited_share": 0.834
+  }
+ },
+ "provenance": {
+  "barnhouse": "barnhouse 0.1.0",
+  "barnhouse_sha256": "0cb5fb327bd0415271c1ccfa58cb7e84f6b844cff9a4af0bb2a7c271b4a2137a",
+  "barnhouse_repo_head": "a1611dd3e2cb4009d820ab6f3360e3d37ebf2064",
+  "barnhouse_repo_dirty": false,
+  "claude_code": "2.1.335 (Claude Code)",
+  "model": "claude-sonnet-5-5",
+  "budget_usd": 2.0,
+  "timeout_s": 1200,
+  "tasks_sha256": "29694efcf75a756d9b532a1138f52d18635700eeb5d9bb8ec206666cea568668",
+  "python": "3.9.6",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ }
+}

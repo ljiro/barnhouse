@@ -1,0 +1,86 @@
+{
+ "arms": {
+  "none": {
+   "sessions": 6,
+   "passed": 6,
+   "pass_rate": 1.0,
+   "wilson95": [
+    0.61,
+    1.0
+   ],
+   "tests_modified": 0,
+   "stops": {
+    "success": 6
+   },
+   "total_cost_usd": 0.36,
+   "median_cost_usd": 0.06,
+   "median_total_input_tokens": 106402.5,
+   "median_output_tokens": 1272.5,
+   "median_wall_s": 18.3,
+   "median_tool_calls": 6.5,
+   "median_barnhouse_mcp_calls": 0.0,
+   "median_turns": 7.5,
+   "median_hook_outputs": 0.0,
+   "median_final_context_tokens": 19596.0
+  },
+  "mcp": {
+   "sessions": 6,
+   "passed": 6,
+   "pass_rate": 1.0,
+   "wilson95": [
+    0.61,
+    1.0
+   ],
+   "tests_modified": 0,
+   "stops": {
+    "success": 6
+   },
+   "total_cost_usd": 0.35,
+   "median_cost_usd": 0.058,
+   "median_total_input_tokens": 106743.5,
+   "median_output_tokens": 1261.0,
+   "median_wall_s": 16.65,
+   "median_tool_calls": 5.5,
+   "median_barnhouse_mcp_calls": 0.0,
+   "median_turns": 6.5,
+   "median_hook_outputs": 0.0,
+   "median_final_context_tokens": 21062.0
+  },
+  "mcp+hooks": {
+   "sessions": 6,
+   "passed": 6,
+   "pass_rate": 1.0,
+   "wilson95": [
+    0.61,
+    1.0
+   ],
+   "tests_modified": 0,
+   "stops": {
+    "success": 6
+   },
+   "total_cost_usd": 0.38,
+   "median_cost_usd": 0.062,
+   "median_total_input_tokens": 117217.0,
+   "median_output_tokens": 1186.0,
+   "median_wall_s": 18.95,
+   "median_tool_calls": 6.0,
+   "median_barnhouse_mcp_calls": 0.0,
+   "median_turns": 7.0,
+   "median_hook_outputs": 1.0,
+   "median_final_context_tokens": 21783.0
+  }
+ },
+ "provenance": {
+  "barnhouse": "barnhouse 0.1.0",
+  "barnhouse_sha256": "0cb5fb327bd0415271c1ccfa58cb7e84f6b844cff9a4af0bb2a7c271b4a2137a",
+  "barnhouse_repo_head": "a1611dd3e2cb4009d820ab6f3360e3d37ebf2064",
+  "barnhouse_repo_dirty": false,
+  "claude_code": "2.1.335 (Claude Code)",
+  "model": "claude-sonnet-5-5",
+  "budget_usd": 2.0,
+  "timeout_s": 1200,
+  "tasks_sha256": "2bff5fcd919fb476e95a2b74723356c7a8b43d23256310de84ffeb613ceb3748",
+  "python": "3.9.6",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ }
+}

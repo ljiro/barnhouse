@@ -28,7 +28,7 @@ tests before claims.
 | 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (**done**: ADR 0029) |
 | 25 | Tool surface and long sessions (25a–d) | Tokens | L | 24 | — (**done**: ADRs 0030–0032; 25d measured, not adopted) |
 | 26 | Honest evaluation | Evidence | S–M | — | — (**done**: ADR 0033, [report](../performance/honest-eval-2026-12-04.md)) |
-| 27 | Live-agent A/B | Evidence | M | 26 | Skipped for now (user, 2026-12-04) |
+| 27 | Live-agent A/B | Evidence | M | 26 | — (**harness built; two pilots hit a ceiling, no result yet**: [report](../performance/live-ab-2026-12-05.md)) |
 | 28 | Scale and robustness | Platform | M–L | — | Skipped for now (user, 2026-12-04) |
 | 29 | Retrieval from history and tuning | Retrieval | M | 26 | — (**29a built, opt-in, not default**: ADR 0035, [report](../performance/similar-commits-2026-12-04.md)) |
 | 30 | Agent-facing result contracts | Tokens | M | — | — |
@@ -498,6 +498,16 @@ checks differ, was 26).
   transcripts.
 - Calibrate token estimates to Claude's counts from API usage.
 - Benchmark scripts only; calls the model API (needs approval and budget).
+- **Status (2026-12-05):** harness `scripts/live-ab.py` built (isolated
+  sessions, three arms, hidden tests, graded by the fix's tests). Two pilots
+  of 6 click/flask/httpx bug fixes × 3 arms with `claude-sonnet-5-5`
+  ($2.08 for 36 sessions): every session passed in 10–30 s and no agent
+  called a Barnhouse tool or ToolSearch, so arms cannot be compared. The
+  after-edit hook did deliver dependents to the model (7 of 12 `mcp+hooks`
+  sessions), and unused MCP tools cost about nothing (deferred). Next: tasks
+  the agent cannot solve by grep from memory — less familiar or private
+  repositories, larger workspaces, cross-repository changes
+  ([report](../performance/live-ab-2026-12-05.md)).
 
 ### Phase 28 — Scale and robustness
 
