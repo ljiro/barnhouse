@@ -589,6 +589,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 .last()
                 .map(|(id, _)| *id);
             tracing::info!(repository = %entry.id, "indexing");
+            let mut read_history = false;
             match index_repository(&store, &git.root, &snapshot, &opts, cancel, &on_progress) {
                 Ok(run) => {
                     if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, queued_through) {
@@ -609,20 +610,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                             run.discovery.excluded_secrets
                         ));
                     }
-                    if outcome == IndexOutcome::Completed
-                        && let Some(note) = sync_history(
-                            &store,
-                            &self.git,
-                            &cfg,
-                            &snapshot.repository_id,
-                            &git.root,
-                            snapshot.commit_sha.as_deref(),
-                            cancel,
-                            deadline,
-                        )
-                    {
-                        add_note(&mut message, note);
-                    }
+                    read_history = outcome == IndexOutcome::Completed;
                     results.push(RepositoryIndexResult {
                         repository_id: entry.id.clone(),
                         outcome,
@@ -637,10 +625,29 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     results.push(skipped(IndexOutcome::Failed, e.to_string()));
                 }
             }
+            drop(lock);
+            // Commit history after releasing the lock: `git log` may take up
+            // to its timeout, and edit refreshes should not wait for it. It
+            // is stored under the completed snapshot's commit, which counts
+            // only while that snapshot is current.
+            if read_history && let Some(r) = results.last_mut() {
+                if let Some(note) = sync_history(
+                    &store,
+                    &self.git,
+                    &cfg,
+                    &snapshot.repository_id,
+                    &git.root,
+                    snapshot.commit_sha.as_deref(),
+                    cancel,
+                    deadline,
+                ) {
+                    add_note(&mut r.message, note);
+                }
+                r.duration_ms = elapsed_ms(start);
+            }
             // Edit refreshes that found the lock held during the walk left
             // their paths for this run ("deferred"); refresh them now, as
             // any other lock holder does after releasing it.
-            drop(lock);
             if !cancel.is_cancelled() {
                 let mut drained = RepositoryRefresh {
                     repository_id: entry.id.clone(),
@@ -936,8 +943,14 @@ fn add_note(message: &mut Option<String>, note: String) {
 /// `max(300 ms, 1.5 × the last read)` is left. Never fails: a skipped or
 /// failed read keeps the old history (ignored by searches, which only use a
 /// history read at the current snapshot's commit) and returns a note.
+///
+/// May run without the index lock: if another run made a newer snapshot
+/// current meanwhile, the read is skipped (checked before reading and
+/// before storing); should it still land, the gate ignores it and the next
+/// index at the newer commit reads it again. `replace_history` is one
+/// write transaction, so concurrent stores never mix.
 #[allow(clippy::too_many_arguments)]
-fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
+fn sync_history<S: HistoryStore + IndexStore + ?Sized, G: GitInspector + ?Sized>(
     store: &S,
     git: &G,
     cfg: &Config,
@@ -978,6 +991,9 @@ fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
             Some(left)
         }
     };
+    if superseded(store, id, head) {
+        return Some(SUPERSEDED.into());
+    }
     let start = Instant::now();
     let records = match git.recent_commits(
         root,
@@ -999,6 +1015,9 @@ fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
     if cancel.is_cancelled() {
         return Some("commit history not stored: cancelled".into());
     }
+    if superseded(store, id, head) {
+        return Some(SUPERSEDED.into());
+    }
     let commits: Vec<StoredCommit> = records.into_iter().map(stored_commit).collect();
     match store.replace_history(id, head, &commits, read_ms) {
         Ok(()) => None,
@@ -1007,6 +1026,18 @@ fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
             Some(format!("commit history not stored: {e}"))
         }
     }
+}
+
+const SUPERSEDED: &str = "commit history not read: a newer snapshot is current";
+
+/// Whether the repository's current snapshot is no longer at `head` (a
+/// concurrent run completed another). A failed lookup is not treated as
+/// superseded: the gate still ignores a history at a stale commit.
+fn superseded<S: IndexStore + ?Sized>(store: &S, id: &RepositoryId, head: &str) -> bool {
+    matches!(
+        store.current_snapshot(id),
+        Ok(Some(s)) if s.commit_sha.as_deref() != Some(head)
+    )
 }
 
 /// A commit as stored: a bounded, screened subject and search terms only

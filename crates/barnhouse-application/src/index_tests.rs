@@ -549,7 +549,13 @@ struct CountingGit {
     /// When set, `inspect` and `working_state` report this commit instead
     /// of HEAD (as if HEAD moved after the snapshot was taken).
     stale_head: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    /// When set, each `recent_commits` call records whether the index lock
+    /// of `api` could be taken at that moment.
+    lock_probe: std::sync::Arc<std::sync::Mutex<Option<LockProbe>>>,
 }
+
+/// A workspace and, per probe, whether its `api` index lock was free.
+type LockProbe = (WorkspaceLayout, Vec<bool>);
 
 impl CountingGit {
     fn new() -> Self {
@@ -557,6 +563,7 @@ impl CountingGit {
             inner: GitCli::new(),
             reads: Default::default(),
             stale_head: Default::default(),
+            lock_probe: Default::default(),
         }
     }
 
@@ -613,6 +620,16 @@ impl GitInspector for CountingGit {
         req: &CommitLogRequest,
     ) -> Result<Vec<CommitRecord>, barnhouse_domain::ports::GitError> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some((layout, free)) = self.lock_probe.lock().unwrap().as_mut() {
+            // Wait briefly: a child process forked by another test thread
+            // can hold a copy of a just-released lock until it execs. A
+            // lock held by this run itself is never released while waiting.
+            free.push(
+                layout
+                    .lock_index_waiting("api", Duration::from_secs(2))
+                    .is_ok(),
+            );
+        }
         self.inner.recent_commits(root, req)
     }
 }
@@ -716,6 +733,58 @@ fn history_is_read_once_per_head() {
         .unwrap();
     assert_eq!(report.repositories[0].outcome, RefreshOutcome::Refreshed);
     assert_eq!(git.reads(), 1);
+}
+
+#[test]
+fn history_is_read_after_the_index_lock_is_released() {
+    let f = fixture(&["api"]);
+    enable_similar_commits(&f);
+    let git = CountingGit::new();
+    *git.lock_probe.lock().unwrap() = Some((f.layout.clone(), Vec::new()));
+    let report = index_with(&git, &f);
+    assert_eq!(report.results[0].outcome, IndexOutcome::Completed);
+    assert_eq!(report.results[0].message, None);
+    let probe = git.lock_probe.lock().unwrap().take().unwrap();
+    assert_eq!(
+        probe.1,
+        vec![true],
+        "the index lock was held during `git log`"
+    );
+    assert_eq!(history_head(&f, "api"), Some(head_sha(&f.root.join("api"))));
+}
+
+#[test]
+fn history_at_a_superseded_snapshot_is_neither_read_nor_stored() {
+    let f = fixture(&["api"]);
+    enable_similar_commits(&f);
+    let git = CountingGit::new();
+    let dir = f.root.join("api");
+    let old = head_sha(&dir);
+    index_with(&git, &f);
+    fs::write(dir.join("src/pages.ts"), "export const pages = 1;\n").unwrap();
+    commit_all(&dir, "Add pagination to listings");
+    let new = head_sha(&dir);
+    index_with(&git, &f);
+    assert_eq!(git.reads(), 2);
+
+    // A slower run that completed the snapshot at `old` reads history only
+    // after another run made the snapshot at `new` current.
+    let cfg = config::load(&f.layout.config_path()).unwrap();
+    let id = RepositoryId::new("api".to_owned()).unwrap();
+    let note = sync_history(
+        &store(&f),
+        &git,
+        &cfg,
+        &id,
+        &dir,
+        Some(&old),
+        &CancelToken::new(),
+        None,
+    );
+    assert!(note.unwrap().contains("newer snapshot"));
+    assert_eq!(git.reads(), 2);
+    assert_eq!(history_head(&f, "api"), Some(new));
+    assert_eq!(history_paths(&f, "pagination"), vec!["src/pages.ts"]);
 }
 
 #[test]
