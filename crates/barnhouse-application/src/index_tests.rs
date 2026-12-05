@@ -941,3 +941,71 @@ fn stored_commits_keep_screened_subjects_and_terms_only() {
     assert_eq!(secret.subject_terms, "");
     assert_eq!(secret.body_terms, "");
 }
+
+#[test]
+fn email_addresses_are_not_history_terms_or_stored_subjects() {
+    let stored = stored_commit(CommitRecord {
+        sha: "a".repeat(40),
+        committed_at: 1,
+        subject: "Reply to alice.zephyr@example.com about uploads".into(),
+        body: "Reported by (bob@quillmail.org), cc <carol+dev@corp.example.net>.\n\
+               Bump lodash@4.17.21 for the gateway."
+            .into(),
+        paths: vec!["src/upload.ts".into()],
+    });
+    assert_eq!(stored.subject, "Reply to [email] about uploads");
+    let subject: Vec<&str> = stored.subject_terms.split(' ').collect();
+    let body: Vec<&str> = stored.body_terms.split(' ').collect();
+    for kept in ["reply", "uploads"] {
+        assert!(subject.contains(&kept), "{kept} missing: {subject:?}");
+    }
+    for kept in ["reported", "cc", "bump", "lodash", "gateway"] {
+        assert!(body.contains(&kept), "{kept} missing: {body:?}");
+    }
+    for gone in [
+        "alice",
+        "zephyr",
+        "example",
+        "com",
+        "email",
+        "bob",
+        "quillmail",
+        "org",
+        "carol",
+        "dev",
+        "corp",
+        "net",
+    ] {
+        assert!(!subject.contains(&gone), "{gone} stored: {subject:?}");
+        assert!(!body.contains(&gone), "{gone} stored: {body:?}");
+    }
+}
+
+#[test]
+fn email_shaped_words_match_and_version_pins_do_not() {
+    for word in [
+        "a@b.co",
+        "<a.b+c@mail.example.org>",
+        "(x@y.io),",
+        "git@github.com:org/repo",
+        "user@host.example.",
+    ] {
+        assert!(holds_email(word), "{word}");
+    }
+    for word in [
+        "lodash@4.17.21",
+        "@types/node@18.0.0",
+        "@scope",
+        "a@b",
+        "a@b.c",
+        "a@.com",
+        "@b.com",
+        "x@y..com",
+    ] {
+        assert!(!holds_email(word), "{word}");
+    }
+    assert_eq!(
+        without_emails("ping  a@b.co\tnow\n", "[email]"),
+        "ping  [email]\tnow\n"
+    );
+}

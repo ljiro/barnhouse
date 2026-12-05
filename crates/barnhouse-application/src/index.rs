@@ -1012,9 +1012,17 @@ fn sync_history<S: HistoryStore + ?Sized, G: GitInspector + ?Sized>(
 /// A commit as stored: a bounded, screened subject and search terms only
 /// (never the raw body). A subject that looks like a credential is stored
 /// as `[withheld]` without terms; a body that does keeps no terms.
+/// Email addresses are not stored: in the subject they become `[email]`
+/// (the subject still reads as a sentence and shows that something was
+/// removed), and they are not search terms.
 fn stored_commit(c: CommitRecord) -> StoredCommit {
-    let summary = barnhouse_domain::activity::summarize(&c.subject);
-    let withheld = summary.as_deref() == Some("[withheld]");
+    let withheld =
+        barnhouse_domain::activity::summarize(&c.subject).as_deref() == Some("[withheld]");
+    let summary = if withheld {
+        Some("[withheld]".to_owned())
+    } else {
+        barnhouse_domain::activity::summarize(&without_emails(&c.subject, "[email]"))
+    };
     let subject = match summary {
         Some(s) if !withheld && s.chars().count() > HISTORY_SUBJECT_CHARS => {
             let cut: String = s.chars().take(HISTORY_SUBJECT_CHARS - 1).collect();
@@ -1026,10 +1034,13 @@ fn stored_commit(c: CommitRecord) -> StoredCommit {
     let subject_terms = if withheld {
         String::new()
     } else {
-        history_terms(&c.subject, usize::MAX)
+        history_terms(&without_emails(&c.subject, " "), usize::MAX)
     };
     let body_terms = if barnhouse_shared::secrets::find_secrets(&c.body).is_empty() {
-        history_terms(&without_identity_trailers(&c.body), HISTORY_BODY_TERMS)
+        history_terms(
+            &without_emails(&without_identity_trailers(&c.body), " "),
+            HISTORY_BODY_TERMS,
+        )
     } else {
         String::new()
     };
@@ -1070,6 +1081,54 @@ fn is_identity_trailer(line: &str) -> bool {
         return false;
     };
     key_ok && addr.contains('@')
+}
+
+/// `text` with every whitespace-separated word that holds an email address
+/// replaced by `replacement`; whitespace is kept.
+fn without_emails(text: &str, replacement: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut word_start = None;
+    for (i, c) in text.char_indices().chain([(text.len(), ' ')]) {
+        if c.is_whitespace() {
+            if let Some(s) = word_start.take() {
+                let word = &text[s..i];
+                out.push_str(if holds_email(word) { replacement } else { word });
+            }
+            if i < text.len() {
+                out.push(c);
+            }
+        } else if word_start.is_none() {
+            word_start = Some(i);
+        }
+    }
+    out
+}
+
+/// Whether `word` (no whitespace) holds `local@domain.tld`: a local-part
+/// character before an `@`, then a domain of letters, digits and `-` with
+/// at least one dot, ending in a label of two or more letters. Version pins
+/// such as `lodash@4.17.21` do not match.
+fn holds_email(word: &str) -> bool {
+    word.match_indices('@').any(|(at, _)| {
+        let local_ok = word[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || "._%+-".contains(c));
+        let domain: &str = {
+            let rest = &word[at + 1..];
+            let end = rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '-' || c == '.'))
+                .unwrap_or(rest.len());
+            rest[..end].trim_end_matches('.')
+        };
+        let labels: Vec<&str> = domain.split('.').collect();
+        local_ok
+            && labels.len() >= 2
+            && labels.iter().all(|l| !l.is_empty())
+            && labels
+                .last()
+                .is_some_and(|tld| tld.chars().count() >= 2 && tld.chars().all(char::is_alphabetic))
+    })
 }
 
 /// Distinct search tokens (the full-text index's tokenizer), space separated.
