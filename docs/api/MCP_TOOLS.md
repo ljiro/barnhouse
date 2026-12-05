@@ -47,8 +47,11 @@ working tree; each item's `freshness` says whether that was verified. With
   `structuredContent.error.kind` — the stable kinds of the CLI
   (`invalid_input`, `not_found`, `already_exists`, `backend`, …) plus
   `invalid_arguments` and `result_too_large`.
-- Results: text content is the JSON result (compact), except for context
-  packets, whose text is the Markdown packet. Results over 512 KiB are
+- Results: clients that receive `structuredContent` (2025-06-18 and later)
+  get the JSON result there and terse text content; older clients get the
+  JSON result (compact) as text content (see [Text content](#text-content)).
+  Context packets' text is the Markdown packet for every client. Results
+  over 512 KiB are
   refused with advice to narrow the request rather than cut.
 
 Interoperability: checked by hand on 2026-11-30 with the official
