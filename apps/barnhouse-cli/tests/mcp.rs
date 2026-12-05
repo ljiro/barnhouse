@@ -704,3 +704,51 @@ fn old_names_keep_json_text_for_older_clients() {
     }
     assert!(c.close().success());
 }
+
+/// Older clients read the slimmed JSON as text: the same value newer
+/// clients get as `structuredContent` (ADR 0029).
+#[test]
+fn older_clients_get_the_slimmed_json_as_text() {
+    let (_tmp, root) = workspace();
+    let init = |c: &mut Client, version: &str| {
+        c.request(
+            "initialize",
+            json!({ "protocolVersion": version, "capabilities": {}, "clientInfo": { "name": "e2e", "version": "1" } }),
+        );
+    };
+    let mut old = Client::start(&root, &[]);
+    init(&mut old, "2025-03-26");
+    let mut new = Client::start(&root, &[]);
+    init(&mut new, "2025-11-25");
+    for (name, args, key) in [
+        ("barnhouse_search", json!({ "query": "charge" }), "items"),
+        (
+            "barnhouse_trace",
+            json!({ "targets": ["billing:src/charges.ts"] }),
+            "steps",
+        ),
+        (
+            "barnhouse_file_context",
+            json!({ "path": "billing:src/audit.ts" }),
+            "path",
+        ),
+    ] {
+        let r = old.call(name, args.clone());
+        assert_eq!(r["isError"], false, "{name}: {r}");
+        assert!(r.get("structuredContent").is_none(), "{r}");
+        let text = r["content"][0]["text"].as_str().unwrap();
+        let json: Value =
+            serde_json::from_str(text).unwrap_or_else(|e| panic!("{name}: {e}: {text}"));
+        assert!(json.get(key).is_some(), "{name}: {json}");
+        let modern = new.call(name, args);
+        assert_eq!(modern["isError"], false, "{name}: {modern}");
+        assert_ne!(
+            modern["content"][0]["text"].as_str().unwrap(),
+            text,
+            "{name}: newer clients get terse text"
+        );
+        assert_eq!(json, modern["structuredContent"], "{name}");
+    }
+    assert!(old.close().success());
+    assert!(new.close().success());
+}

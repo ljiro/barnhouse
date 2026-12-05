@@ -705,3 +705,33 @@ fn tool_calls_are_recorded_on_the_activity_timeline() {
     assert_eq!(err.target.as_deref(), Some("zzzzzz"));
     assert!(compile.duration_ms.is_some());
 }
+
+/// Claude Code cuts upfront descriptions and instructions at 4,096
+/// characters; ADR 0030 keeps the instructions under 700.
+#[test]
+fn instructions_and_descriptions_fit_their_limits() {
+    const CLAUDE_CODE_CAP: usize = 4_096;
+    let chars = crate::INSTRUCTIONS.chars().count();
+    assert!(chars < 700, "instructions: {chars} characters (ADR 0030)");
+    assert!(chars <= CLAUDE_CODE_CAP);
+
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    let r = initialize(&mut s, "2025-11-25");
+    assert_eq!(r["result"]["instructions"], crate::INSTRUCTIONS);
+    let tools = request(&mut s, "tools/list", json!({}))["result"]["tools"].clone();
+    let mut always = 0;
+    for t in tools.as_array().unwrap() {
+        let name = t["name"].as_str().unwrap();
+        let n = t["description"].as_str().unwrap().chars().count();
+        assert!(n <= CLAUDE_CODE_CAP, "{name}: {n} characters");
+        if t["_meta"]["anthropic/alwaysLoad"] == true {
+            always += 1;
+        }
+    }
+    assert_eq!(always, 4, "{tools}");
+    for t in TOOLS {
+        let n = t.description.chars().count();
+        assert!(n <= CLAUDE_CODE_CAP, "{}: {n} characters", t.name);
+    }
+}
