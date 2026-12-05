@@ -1,6 +1,6 @@
 # ADR 0030: Fewer, merged MCP tools
 
-- Status: accepted
+- Status: accepted; old names removed in 0.2.0
 - Date: 2026-12-04
 
 ## Context
@@ -48,3 +48,5 @@ old names working for one release.
 - Results of merged tools are byte-for-byte those of the old tools.
 - Users must update allowlists (`mcp__barnhouse__…`) to the new names
   before the old ones are removed in the next release.
+- 0.2.0 removed the old names: they now get the standard unknown-tool
+  error, and the deprecation note (`_meta["barnhouse/deprecated"]`) is gone.

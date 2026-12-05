@@ -574,7 +574,8 @@ Each measured with Phase 26's method on its own:
 
 ### Phase 32 — Later
 
-- First release (tag 0.1.0); remove the old MCP tool names in 0.2.0.
+- First release (tag 0.1.0); remove the old MCP tool names in 0.2.0
+  (done on the 0.2.0 branch).
 - Background watcher inside `mcp serve` (OS file events, per-file pending
   notice).
 - Optional backend reading user-generated SCIP indexes.

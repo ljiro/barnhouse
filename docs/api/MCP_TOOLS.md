@@ -111,13 +111,12 @@ Memory sources use the `memory propose --source` syntax.
 Claude Code (2.1.285 and later) loads them upfront; the others are found
 through tool search.
 
-### Deprecated names (one release)
+### Removed names
 
-Merged in [ADR 0030](../decisions/0030-merged-tools.md). These are no longer
-listed but still work, with the arguments above them in earlier versions;
-results carry `_meta["barnhouse/deprecated"]` and, in terse text, a note
-naming the replacement. Update client permission allowlists to the new
-names.
+Merged in [ADR 0030](../decisions/0030-merged-tools.md) and kept as unlisted
+aliases in 0.1.0; removed in 0.2.0. Calling one now fails like any unknown
+tool (JSON-RPC error `-32602`, ``unknown tool `name` ``). Update client
+permission allowlists (`mcp__barnhouse__…`) and scripts to the new names.
 
 | Old name | Use |
 |---|---|
