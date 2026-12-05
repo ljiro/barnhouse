@@ -118,6 +118,12 @@ Read these before you upgrade.
   older Git may still fetch missing objects in a partial clone.
 - `barnhouse index` waits up to 5 s for edit refreshes from hooks, and picks
   up paths queued while it ran.
+- Merged MCP tools refuse arguments they would ignore: `barnhouse_status`
+  refuses `repository` unless `about` is `repositories`, and `repositories`
+  unless `about` is `index`; `barnhouse_search` with `exact` refuses
+  `files`, `kinds`, `languages`, `path_prefix`, `limit` and `cursor`.
+- Packet reasons from similar past commits quote the commit subject:
+  `changed with similar past commits: "<subject>"`.
 
 ### Fixed
 
@@ -129,3 +135,20 @@ Read these before you upgrade.
 - Git timeouts under a second are reported in milliseconds (were reported as 0 seconds).
 - Commit history is read with UTF-8 output whatever the repository
   configures.
+- Old MCP tool names no longer append a deprecation note to JSON text,
+  which made it unparseable; the note is in `_meta` (and in terse text).
+- Task titles, memory titles and file paths printed by hooks (including
+  PreCompact notes) are kept to one line, so stored text can't add lines.
+- After-edit hooks no longer re-sync the repository's full-text rows on
+  every edit (76 ms → 0.05 ms per update on 20,000 files, debug build).
+- A repository unregistered while it was being indexed no longer gets
+  full-text rows when the snapshot completes.
+- `barnhouse_task_update` with `start` applies and validates the other
+  changes first: a rejected change no longer leaves the task started, and
+  `{status: "open", start: true}` reopens and starts a closed task. `start`
+  with status `blocked`, `done` or `cancelled` is refused.
+- `barnhouse index` reads commit history after releasing the index lock, so
+  edit hooks don't wait for `git log`. History read for a snapshot that is
+  no longer current is not stored.
+- Email addresses in commit subjects and bodies are no longer
+  commit-history search terms; stored subjects show `[email]` instead.

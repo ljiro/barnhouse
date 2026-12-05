@@ -8,7 +8,7 @@ organization boundaries, not processes. See the
 
 | Crate | Layer | Responsibility |
 |---|---|---|
-| `barnhouse-shared` | primitives | `Timestamp` (UTC RFC 3339), `Uid` (UUIDv7), `Slug` IDs |
+| `barnhouse-shared` | primitives | `Timestamp` (UTC RFC 3339), `Uid` (UUIDv7), `Slug` IDs; `paths` rules for valid relative paths and secret-like file names (indexer and Git history) |
 | `barnhouse-domain` | domain | `Workspace`, `Event`, storage **ports** (`WorkspaceStore`, `StoreProvider`) |
 | `barnhouse-config` | domain support | Versioned `config.toml` model, strict parsing, validation, JSON Schema |
 | `barnhouse-workspace` | infrastructure (fs) | On-disk layout, discovery, `PathScope`, config lock, atomic config writes |
