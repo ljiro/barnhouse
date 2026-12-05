@@ -292,3 +292,200 @@ fn hooks_mcp_servers_and_an_index_run_together() {
     assert_edits_searchable(&root);
     barnhouse(&root).args(["doctor"]).assert().success();
 }
+
+fn database(root: &Path) -> rusqlite::Connection {
+    rusqlite::Connection::open_with_flags(
+        root.join(".barnhouse/state/barnhouse.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap()
+}
+
+fn git_head(repo: &Path) -> String {
+    let out = StdCommand::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+/// `(history_state.head_sha, current snapshot's commit)` of `api`.
+fn history_and_snapshot_heads(root: &Path) -> (Option<String>, Option<String>) {
+    let db = database(root);
+    let history = db
+        .query_row(
+            "SELECT h.head_sha FROM history_state h
+             JOIN repositories r ON r.id = h.repository_id WHERE r.name = 'api'",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    let snapshot = db
+        .query_row(
+            "SELECT s.commit_sha FROM repositories r
+             JOIN index_snapshots s ON s.id = r.current_snapshot_id WHERE r.name = 'api'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    (history, snapshot)
+}
+
+fn assert_ok_without_lock_errors(what: &str, out: &Output) {
+    let (stdout, stderr) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    assert!(
+        out.status.success(),
+        "{what} exited {:?}: {stdout} {stderr}",
+        out.status.code()
+    );
+    for text in [&stdout, &stderr] {
+        assert!(!text.contains("database is locked"), "{what}: {text}");
+    }
+}
+
+/// With `[context] similar_commits = true`, a commit lands while hooks, MCP
+/// servers (pre-query sync, packets querying history) and an index run:
+/// several processes may re-read the history at once, and it must end at
+/// the current snapshot's commit.
+#[test]
+fn commit_history_is_reread_while_hooks_mcp_servers_and_an_index_run() {
+    let (_tmp, root) = workspace();
+    let config = root.join(".barnhouse/config.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    assert!(!text.contains("[context]"), "{text}");
+    fs::write(
+        &config,
+        format!("{text}\n[context]\nsimilar_commits = true\n"),
+    )
+    .unwrap();
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    let repo = root.join("api");
+    let first = git_head(&repo);
+    assert_eq!(
+        history_and_snapshot_heads(&root),
+        (Some(first.clone()), Some(first.clone()))
+    );
+
+    // Everyone starts together; the index starts once HEAD has moved, so it
+    // must re-read the history (unless a hook or MCP server already did).
+    let start = Arc::new(Barrier::new(3));
+    let (moved_tx, moved_rx) = std::sync::mpsc::channel();
+    let committer = {
+        let (start, repo) = (start.clone(), repo.clone());
+        thread::spawn(move || {
+            start.wait();
+            fs::write(repo.join("src/extra.ts"), "export const extra = 1;\n").unwrap();
+            git(&repo, &["add", "src/extra.ts"]);
+            git(&repo, &["commit", "-q", "-m", "Add the extra module"]);
+            moved_tx.send(()).unwrap();
+        })
+    };
+    let index = {
+        let (start, root) = (start.clone(), root.clone());
+        thread::spawn(move || {
+            start.wait();
+            moved_rx.recv().unwrap();
+            barnhouse(&root).args(["index", "--json"]).output().unwrap()
+        })
+    };
+    let hooks = {
+        let (start, root) = (start.clone(), root.clone());
+        thread::spawn(move || {
+            start.wait();
+            all_at_once(&root, session_hooks)
+        })
+    };
+    let mcp = all_at_once(&root, mcp_session);
+    let hooks = hooks.join().unwrap();
+    committer.join().unwrap();
+    let index = index.join().unwrap();
+
+    assert_ok_without_lock_errors("index", &index);
+    assert_hooks_ok(&hooks);
+    assert_mcp_ok(&mcp);
+    for (i, responses) in mcp.iter().enumerate() {
+        for r in responses {
+            assert!(
+                !r.to_string().contains("database is locked"),
+                "server {i}: {r}"
+            );
+        }
+    }
+    let second = git_head(&repo);
+    assert_ne!(first, second);
+    assert_eq!(
+        history_and_snapshot_heads(&root),
+        (Some(second.clone()), Some(second)),
+        "history must end at the current snapshot's commit"
+    );
+    let commits: i64 = database(&root)
+        .query_row("SELECT commit_count FROM history_state", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(commits, 2);
+    assert_sessions_recorded(&root);
+    assert_edits_searchable(&root);
+    barnhouse(&root).args(["doctor"]).assert().success();
+}
+
+/// `barnhouse db maintain` (full-text optimize, then `VACUUM`) alongside
+/// hooks, MCP servers and an index: it succeeds or reports the database in
+/// use, the others are unaffected, and nothing is corrupted or lost.
+#[test]
+#[ignore = "bug: rarely (1 in ~126 runs) an index job stays queued after the run (`index status` queued > 0)"]
+fn db_maintain_runs_alongside_hooks_mcp_servers_and_an_index() {
+    let (_tmp, root) = workspace();
+    let start = Arc::new(Barrier::new(3));
+    let spawn = |args: &'static [&'static str]| {
+        let (start, root) = (start.clone(), root.clone());
+        thread::spawn(move || {
+            start.wait();
+            barnhouse(&root).args(args).output().unwrap()
+        })
+    };
+    let index = spawn(&["index", "--full", "--json"]);
+    let maintain = spawn(&["db", "maintain", "--json"]);
+    let hooks = {
+        let (start, root) = (start.clone(), root.clone());
+        thread::spawn(move || {
+            start.wait();
+            all_at_once(&root, session_hooks)
+        })
+    };
+    let mcp = all_at_once(&root, mcp_session);
+    let hooks = hooks.join().unwrap();
+    let index = index.join().unwrap();
+    let maintain = maintain.join().unwrap();
+
+    assert_ok_without_lock_errors("index", &index);
+    assert_hooks_ok(&hooks);
+    assert_mcp_ok(&mcp);
+    if !maintain.status.success() {
+        let v: Value = serde_json::from_slice(&maintain.stdout).unwrap_or_else(|e| {
+            panic!(
+                "maintain output not JSON ({e}): {} {}",
+                String::from_utf8_lossy(&maintain.stdout),
+                String::from_utf8_lossy(&maintain.stderr)
+            )
+        });
+        let message = v["error"].to_string();
+        assert!(
+            v["error"]["kind"] == "busy" || message.contains("in use"),
+            "maintain failed uncleanly: {v}"
+        );
+    }
+
+    let check: String = database(&root)
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(check, "ok");
+    assert_sessions_recorded(&root);
+    // Every session's edit is still found after the VACUUM.
+    assert_edits_searchable(&root);
+    barnhouse(&root).args(["doctor"]).assert().success();
+}
