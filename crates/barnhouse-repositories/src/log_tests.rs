@@ -7,7 +7,7 @@ use std::process::Command;
 
 use barnhouse_domain::ports::COMMIT_PATHS_MAX;
 
-use super::log::{is_secret_file, is_valid_relative_path, parse_log};
+use super::log::parse_log;
 use super::*;
 
 const SHA_A: &str = "1111111111111111111111111111111111111111";
@@ -135,39 +135,6 @@ fn accepts_sha256_and_rejects_bad_ids() {
     }
     assert!(parse_log(format!("\x1e{SHA_A}\0x\0s\0b\0").as_bytes()).is_err());
     assert!(parse_log(b"no header\0").is_err());
-}
-
-#[test]
-fn copied_rules_match_the_indexer() {
-    for p in [
-        "a.rs", "", "/abs", "a\\b", "a//b", "./a", "a/..", "-x", "a b/c", ".env",
-    ] {
-        assert_eq!(
-            is_valid_relative_path(p),
-            barnhouse_indexer::is_valid_relative_path(p),
-            "{p:?}"
-        );
-    }
-    for n in [
-        ".env",
-        ".ENV",
-        ".env.local",
-        ".env.example",
-        "id_rsa",
-        "credentials.json",
-        "secrets.yaml",
-        "server.KEY",
-        "x.tfvars",
-        "main.rs",
-        "README.md",
-        "key.rs",
-    ] {
-        assert_eq!(
-            is_secret_file(n),
-            barnhouse_indexer::is_secret_file(n),
-            "{n:?}"
-        );
-    }
 }
 
 // ---- real Git ----

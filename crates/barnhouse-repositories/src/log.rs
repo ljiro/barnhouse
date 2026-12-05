@@ -17,6 +17,7 @@
 //! that way are not supported.
 
 use barnhouse_domain::ports::{COMMIT_PATHS_MAX, CommitRecord, GitError};
+use barnhouse_shared::paths::{is_secret_file, is_valid_relative_path};
 
 /// The `git log` format; see the module documentation.
 pub const LOG_FORMAT: &str = "--format=%x1e%H%x00%ct%x00%s%x00%b%x00";
@@ -123,65 +124,6 @@ pub fn parse_log(out: &[u8]) -> Result<Vec<CommitRecord>, GitError> {
     Ok(commits)
 }
 
-/// Same rule as `barnhouse_indexer::is_valid_relative_path` (this crate does
-/// not depend on the indexer; `log_tests` checks they agree).
-pub(crate) fn is_valid_relative_path(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.contains('\\')
-        && !path.contains('\0')
-        && path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-}
-
 fn is_secret_path(path: &str) -> bool {
     is_secret_file(path.rsplit('/').next().unwrap_or(path))
-}
-
-/// Same rule as `barnhouse_indexer::is_secret_file` (this crate does not
-/// depend on the indexer; `log_tests` checks they agree).
-pub(crate) fn is_secret_file(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    let exact = [
-        ".env",
-        ".npmrc",
-        ".pypirc",
-        ".netrc",
-        "_netrc",
-        ".git-credentials",
-        ".htpasswd",
-        "credentials",
-        "credentials.json",
-        "id_rsa",
-        "id_dsa",
-        "id_ecdsa",
-        "id_ed25519",
-    ];
-    if exact.contains(&lower.as_str()) {
-        return true;
-    }
-    if let Some(rest) = lower.strip_prefix(".env.") {
-        return !matches!(
-            rest,
-            "example" | "sample" | "template" | "dist" | "defaults"
-        );
-    }
-    if lower.starts_with("secrets.") || lower.starts_with("secret.") {
-        return true;
-    }
-    let secret_exts = [
-        ".pem",
-        ".key",
-        ".p12",
-        ".pfx",
-        ".jks",
-        ".keystore",
-        ".kdbx",
-        ".tfstate",
-        ".tfvars",
-        ".asc",
-        ".gpg",
-    ];
-    secret_exts.iter().any(|ext| lower.ends_with(ext))
 }

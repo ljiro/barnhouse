@@ -31,6 +31,7 @@ use barnhouse_domain::{
 };
 use barnhouse_parsers::{PARSER_VERSION, Parsers, detect_language};
 use barnhouse_shared::CancelToken;
+use barnhouse_shared::paths::is_valid_relative_path;
 
 use crate::discovery::{Candidate, DiscoveryOptions, DiscoveryStats, discover};
 
@@ -338,17 +339,6 @@ pub struct RefreshRun {
     pub removed: Vec<String>,
     /// Requested paths that were not valid repository-relative paths.
     pub rejected: Vec<String>,
-}
-
-/// A repository-relative, `/`-separated path without `.`/`..` segments.
-pub fn is_valid_relative_path(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.contains('\\')
-        && !path.contains('\0')
-        && path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// Re-index only `paths` into a new snapshot that reuses every other file of
