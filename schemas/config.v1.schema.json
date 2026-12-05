@@ -248,7 +248,7 @@
           "default": false
         },
         "similar_commits": {
-          "description": "Rank files changed by past commits whose messages match the task\n(read with `git log` from HEAD; stored locally as search terms and\nshort subjects). Off by default until measured.",
+          "description": "Rank files changed by past commits whose messages match the task\n(read with `git log` at the current snapshot's commit; stored locally\nas search terms and short subjects). Opt-in: measured gains were not\nsignificant on the frozen sets (ADR 0035).",
           "type": "boolean",
           "default": false
         }

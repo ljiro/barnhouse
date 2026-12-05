@@ -141,8 +141,9 @@ pub struct ContextConfig {
     /// Off unless set.
     pub session_end_nudge: bool,
     /// Rank files changed by past commits whose messages match the task
-    /// (read with `git log` from HEAD; stored locally as search terms and
-    /// short subjects). Off by default until measured.
+    /// (read with `git log` at the current snapshot's commit; stored locally
+    /// as search terms and short subjects). Opt-in: measured gains were not
+    /// significant on the frozen sets (ADR 0035).
     pub similar_commits: bool,
 }
 
