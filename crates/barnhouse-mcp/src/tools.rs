@@ -9,6 +9,7 @@ use barnhouse_application::{
     SearchTarget, TaskChanges, WorkspaceService, build_scope, parse_source,
 };
 use barnhouse_domain::RepositoryId;
+use barnhouse_domain::agent::TaskStatus;
 use barnhouse_domain::context::{ContextPacket, ContextRequest};
 use barnhouse_domain::memory::{
     Actor, MemoryDraft, MemoryQuery, MemorySource, MemoryStatus, SourceKind,
@@ -826,14 +827,19 @@ where
                     || a.description.is_some()
                     || a.status.is_some()
                     || a.outcome.is_some();
-                if a.start {
-                    let started = self.agent.start_task(l, agent, &a.task_id);
-                    if !changes || started.is_err() {
-                        return Ok(started.map(|v| Output::data(&v)));
-                    }
+                // Starting ends in progress: any other status contradicts it.
+                if let (true, Some(s)) = (a.start, a.status)
+                    && !matches!(s, TaskStatus::Open | TaskStatus::InProgress)
+                {
+                    return Ok(Err(AppError::InvalidInput(format!(
+                        "`start` makes the task in progress; it cannot also set status {s}"
+                    ))));
                 }
-                self.agent
-                    .update_task(
+                // Apply (and validate) the changes first, so a rejected
+                // change leaves the task unstarted and a reopen
+                // (`status: open`) lets a closed task start.
+                if changes {
+                    let updated = self.agent.update_task(
                         l,
                         agent,
                         &a.task_id,
@@ -843,7 +849,21 @@ where
                             status: a.status,
                             outcome: a.outcome,
                         },
-                    )
+                    );
+                    if !a.start || updated.is_err() {
+                        return Ok(updated.map(|v| Output::data(&v)));
+                    }
+                }
+                if a.start {
+                    return Ok(self
+                        .agent
+                        .start_task(l, agent, &a.task_id)
+                        .map(|v| Output::data(&v)));
+                }
+                // No changes and no start: an update that only bumps the
+                // timestamp, as before.
+                self.agent
+                    .update_task(l, agent, &a.task_id, TaskChanges::default())
                     .map(|v| Output::data(&v))
             }
             "barnhouse_task_checkpoint" => {

@@ -581,6 +581,88 @@ fn agents_track_tasks_and_checkpoints() {
 }
 
 #[test]
+fn task_update_applies_changes_before_starting() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-11-25");
+    let create = |s: &mut TestServer, title: &str| {
+        let r = call(s, "barnhouse_task_create", json!({ "title": title }));
+        r["result"]["structuredContent"]["id"].clone()
+    };
+    let get = |s: &mut TestServer, id: &Value| {
+        let r = call(s, "barnhouse_task_get", json!({ "task_id": id }));
+        r["result"]["structuredContent"].clone()
+    };
+
+    // A rejected change leaves the task unstarted and unfocused.
+    let id = create(&mut s, "Add pagination");
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": id, "title": " ", "start": true }),
+    );
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    let task = get(&mut s, &id);
+    assert_eq!(task["task"]["status"], "open", "{task}");
+    assert_eq!(task["focused"], false, "{task}");
+
+    // Reopening and starting a closed task in one call.
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": id, "status": "done" }),
+    );
+    assert_eq!(r["result"]["structuredContent"]["status"], "done", "{r}");
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": id, "status": "open", "start": true, "outcome": "Reopened" }),
+    );
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert_eq!(r["result"]["structuredContent"]["status"], "in_progress");
+    let task = get(&mut s, &id);
+    assert_eq!(task["task"]["status"], "in_progress", "{task}");
+    assert_eq!(task["task"]["outcome"], "Reopened", "{task}");
+    assert_eq!(task["task"]["completed_at"], Value::Null, "{task}");
+    assert_eq!(task["focused"], true, "{task}");
+
+    // `start` contradicts any closing or blocking status.
+    let other = create(&mut s, "Fix login");
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": other, "status": "done", "start": true }),
+    );
+    assert_eq!(
+        r["result"]["structuredContent"]["error"]["kind"], "invalid_input",
+        "{r}"
+    );
+    assert_eq!(get(&mut s, &other)["task"]["status"], "open");
+
+    // A plain start still works, and moves the focus.
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": other, "start": true }),
+    );
+    assert_eq!(r["result"]["structuredContent"]["status"], "in_progress");
+    assert_eq!(get(&mut s, &other)["focused"], true);
+    assert_eq!(get(&mut s, &id)["focused"], false);
+    // Starting a closed task without reopening it is still refused.
+    call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": id, "status": "cancelled" }),
+    );
+    let r = call(
+        &mut s,
+        "barnhouse_task_update",
+        json!({ "task_id": id, "start": true }),
+    );
+    assert_eq!(r["result"]["isError"], true, "{r}");
+}
+
+#[test]
 fn tool_calls_are_recorded_on_the_activity_timeline() {
     use barnhouse_application::{ActivityService, LocalActivityService};
     use barnhouse_domain::activity::{ActivityKind, ActivitySource};

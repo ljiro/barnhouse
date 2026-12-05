@@ -97,7 +97,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_task_list` | read | statuses (open, in_progress, blocked), limit (20) | `{items, focused_task_id}` |
 | `barnhouse_task_get` | read | task_id (focused) | task with checkpoints, sessions, changed files |
 | `barnhouse_task_create` | record | **title**, description, repositories, start | the task, authored by the agent |
-| `barnhouse_task_update` | record | **task_id**, title, description, status, outcome, start | the task; `start` marks it in progress and focuses it |
+| `barnhouse_task_update` | record | **task_id**, title, description, status, outcome, start | the task; `start` marks it in progress and focuses it after the other changes apply (`status: open` with `start` reopens a closed task; other statuses with `start` are refused) |
 | `barnhouse_task_checkpoint` | record | task_id (focused), **summary**, next_steps | the checkpoint with current Git state |
 | `barnhouse_task_recover` | read | task_id (focused) | Markdown recovery brief; `structuredContent`: the full brief |
 | `barnhouse_context_feedback` | record | **packet_id**, **item_key**, **rating** (`useful`, `irrelevant`, `missing`), note | the feedback record, attributed to the agent |
