@@ -60,8 +60,9 @@ comes from message matching, not recency.
 6. **Ranking** (`context.rs`): relevance = (p(search) + w·p(history)) /
    (1 + w), where p(x) = 0.5 + 0.5x if the file is in that list and 0
    otherwise, w = 1. Up to 30 files from history; a file found only through
-   history gets proximity 0.5 (like an import neighbour). Reason: "changed
-   with similar past commits: <subject>" (subject cut to 60 characters).
+   history gets proximity 0.5 (like an import neighbour). Reason: `changed
+   with similar past commits: "<subject>"` (subject on one line, cut to 60
+   characters, quoted with `\` and `"` escaped).
    This keeps the prototype's property: a file both lists find ranks above
    every file only one finds.
 7. **Setting**: `[context] similar_commits`, default **false**. When off,

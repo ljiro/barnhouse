@@ -1003,7 +1003,7 @@ fn similar_commits_bring_in_files_with_a_reason() {
         .unwrap_or_else(|| panic!("history-only file in packet: {:?}", keys(&p)));
     assert_eq!(
         billing.reasons,
-        vec!["changed with similar past commits: Paginate invoices like users"]
+        vec!["changed with similar past commits: \"Paginate invoices like users\""]
     );
     assert!(billing.matched_terms.is_empty(), "history adds no terms");
     assert_eq!(billing.score.dependency_proximity, HISTORY_PROXIMITY);
@@ -1154,7 +1154,8 @@ fn long_commit_subjects_are_cut_in_reasons() {
         .unwrap();
     let reason = history_reasons(billing)[0];
     let quoted = reason
-        .strip_prefix("changed with similar past commits: ")
+        .strip_prefix("changed with similar past commits: \"")
+        .and_then(|r| r.strip_suffix('"'))
         .unwrap();
     assert!(quoted.chars().count() <= HISTORY_SUBJECT_CHARS, "{quoted}");
     assert!(
@@ -1186,6 +1187,14 @@ fn similar_commit_packets_are_stable_and_explained() {
         .unwrap();
     assert_eq!(
         history_reasons(billing),
-        vec!["changed with similar past commits: Paginate invoices like users"]
+        vec!["changed with similar past commits: \"Paginate invoices like users\""]
+    );
+}
+
+#[test]
+fn history_reasons_quote_subjects_on_one_line() {
+    assert_eq!(
+        history_reason("  Say \"hi\"\n\r\nto C:\\temp\u{2028}now "),
+        r#"changed with similar past commits: "Say \"hi\" to C:\\temp now""#
     );
 }

@@ -270,7 +270,7 @@ fn breaks_line(c: char) -> bool {
 /// Unicode line/paragraph separators) becomes one space, so a planted
 /// title or file name cannot add lines to hook text. Values without such
 /// characters are returned unchanged.
-fn one_line(text: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn one_line(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.chars().any(breaks_line) {
         return std::borrow::Cow::Borrowed(text);
     }

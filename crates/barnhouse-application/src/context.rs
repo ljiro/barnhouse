@@ -237,17 +237,21 @@ fn fused_relevance(search: f64, history: f64) -> f64 {
     (presence(search) + HISTORY_WEIGHT * presence(history)) / (1.0 + HISTORY_WEIGHT)
 }
 
-/// `changed with similar past commits: <subject>`, the subject cut to
-/// [`HISTORY_SUBJECT_CHARS`] characters.
+/// `changed with similar past commits: "<subject>"`: the subject is
+/// repository text, so it is put on one line, cut to
+/// [`HISTORY_SUBJECT_CHARS`] characters and quoted, with `\` and `"`
+/// escaped.
 fn history_reason(subject: &str) -> String {
-    let subject = subject.trim();
+    let flat = crate::edit_context::one_line(subject);
+    let subject = flat.trim();
     let cut = if subject.chars().count() > HISTORY_SUBJECT_CHARS {
         let head: String = subject.chars().take(HISTORY_SUBJECT_CHARS - 1).collect();
         format!("{}…", head.trim_end())
     } else {
         subject.to_owned()
     };
-    format!("changed with similar past commits: {cut}")
+    let escaped = cut.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("changed with similar past commits: \"{escaped}\"")
 }
 
 fn store_error(context: &str, e: StoreError) -> AppError {
