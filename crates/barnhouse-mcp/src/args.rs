@@ -3,7 +3,6 @@
 
 use barnhouse_domain::agent::TaskStatus;
 use barnhouse_domain::context::FeedbackRating;
-use barnhouse_domain::knowledge::Direction;
 use barnhouse_domain::memory::{MemoryCategory, MemoryStatus, MemoryType};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Deserialize;
@@ -21,12 +20,6 @@ fn one_of(values: Vec<&'static str>) -> Schema {
 
 fn many_of(values: Vec<&'static str>) -> Schema {
     json_schema!({ "type": "array", "items": { "type": "string", "enum": values } })
-}
-
-fn direction(_: &mut SchemaGenerator) -> Schema {
-    let mut s = one_of(names(Direction::ALL, Direction::as_str));
-    s.insert("default".into(), "outgoing".into());
-    s
 }
 
 fn status_about(_: &mut SchemaGenerator) -> Schema {
@@ -82,8 +75,11 @@ fn default_task_limit() -> u32 {
     20
 }
 
+/// Page size when a search gives none.
+pub const DEFAULT_LIMIT: u32 = 10;
+
 fn default_limit() -> u32 {
-    10
+    DEFAULT_LIMIT
 }
 
 fn default_trace_limit() -> u32 {
@@ -92,10 +88,6 @@ fn default_trace_limit() -> u32 {
 
 fn default_depth() -> u8 {
     2
-}
-
-fn outgoing() -> Direction {
-    Direction::Outgoing
 }
 
 fn yes() -> bool {
@@ -187,101 +179,6 @@ pub struct TraceToolArgs {
     #[serde(default)]
     #[schemars(schema_with = "trace_direction")]
     pub direction: TraceDirection,
-    /// Hops to follow (1-5).
-    #[serde(default = "default_depth")]
-    pub depth: u8,
-    /// Maximum steps (1-200).
-    #[serde(default = "default_trace_limit")]
-    pub limit: u32,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RepositoryArgs {
-    /// Registered repository id.
-    pub repository: String,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IndexStatusArgs {
-    /// Repository ids; empty means all registered repositories.
-    #[serde(default)]
-    pub repositories: Vec<String>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SearchSymbolsArgs {
-    /// Search text; all words must match.
-    pub query: String,
-    /// Restrict to these repository ids.
-    #[serde(default)]
-    pub repositories: Vec<String>,
-    /// Symbol kinds, e.g. `function`, `class`.
-    #[serde(default)]
-    pub kinds: Vec<String>,
-    /// Languages, e.g. `typescript`.
-    #[serde(default)]
-    pub languages: Vec<String>,
-    /// Repository-relative path prefix.
-    #[serde(default)]
-    pub path_prefix: Option<String>,
-    /// Page size (1-200).
-    #[serde(default = "default_limit")]
-    pub limit: u32,
-    /// `next_cursor` from a previous page.
-    #[serde(default)]
-    pub cursor: Option<String>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SearchFilesArgs {
-    /// Words to match in file paths.
-    pub query: String,
-    #[serde(default)]
-    pub repositories: Vec<String>,
-    #[serde(default)]
-    pub path_prefix: Option<String>,
-    /// Page size (1-200).
-    #[serde(default = "default_limit")]
-    pub limit: u32,
-    #[serde(default)]
-    pub cursor: Option<String>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LookupSymbolArgs {
-    /// Qualified name as shown in search results, e.g. `UserService.create`.
-    pub qualified_name: String,
-    /// Repository id, when the name is ambiguous.
-    #[serde(default)]
-    pub repository: Option<String>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TraceArgs {
-    /// `repo:path`, `repo:path#Symbol`, `repo#Symbol` or an unambiguous `Symbol`.
-    pub target: String,
-    #[serde(default = "outgoing")]
-    #[schemars(schema_with = "direction")]
-    pub direction: Direction,
-    /// Hops to follow (1-5).
-    #[serde(default = "default_depth")]
-    pub depth: u8,
-    /// Maximum steps (1-200).
-    #[serde(default = "default_trace_limit")]
-    pub limit: u32,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ImpactArgs {
-    /// Files or symbols that change (same syntax as `barnhouse_dependency_trace`).
-    pub targets: Vec<String>,
     /// Hops to follow (1-5).
     #[serde(default = "default_depth")]
     pub depth: u8,
@@ -487,13 +384,6 @@ pub struct TaskRefArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct TaskIdArgs {
-    /// Task id or its last 6+ characters.
-    pub task_id: String,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct TaskCreateArgs {
     /// At most 200 characters.
     pub title: String,
@@ -632,7 +522,7 @@ mod tests {
 
     #[test]
     fn schemas_carry_no_nullable_unions_formats_or_empty_defaults() {
-        let s = schema::<SearchSymbolsArgs>();
+        let s = schema::<MemorySearchArgs>();
         let text = s.to_string();
         assert!(!text.contains("\"null\""), "{text}");
         assert!(!text.contains("format"), "{text}");
@@ -640,6 +530,6 @@ mod tests {
         assert_eq!(s["properties"]["limit"]["minimum"], 1);
         assert_eq!(s["properties"]["limit"]["maximum"], 200);
         assert_eq!(s["properties"]["limit"]["default"], 10);
-        assert_eq!(s["properties"]["path_prefix"]["type"], "string");
+        assert_eq!(s["properties"]["query"]["type"], "string");
     }
 }

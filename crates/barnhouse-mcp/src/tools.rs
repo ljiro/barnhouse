@@ -11,6 +11,7 @@ use barnhouse_application::{
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::agent::TaskStatus;
 use barnhouse_domain::context::{ContextPacket, ContextRequest};
+use barnhouse_domain::knowledge::Direction;
 use barnhouse_domain::memory::{
     Actor, MemoryDraft, MemoryQuery, MemorySource, MemoryStatus, SourceKind,
 };
@@ -45,9 +46,6 @@ pub struct ToolDef {
     pub description: &'static str,
     pub access: Access,
     schema: fn() -> Value,
-    /// A name kept callable for one release after a merge (ADR 0030): not
-    /// listed, and results point to the tool that replaces it.
-    pub replaced_by: Option<&'static str>,
 }
 
 /// Tools Claude Code loads upfront instead of through tool search: the
@@ -83,15 +81,6 @@ impl ToolDef {
         }
         v
     }
-
-    pub fn listed(&self) -> bool {
-        self.replaced_by.is_none()
-    }
-}
-
-/// The tools `tools/list` shows, in catalogue order.
-pub fn listed() -> impl Iterator<Item = &'static ToolDef> {
-    TOOLS.iter().filter(|t| t.listed())
 }
 
 macro_rules! tool {
@@ -102,21 +91,6 @@ macro_rules! tool {
             description: $description,
             access: Access::$access,
             schema: args::schema::<$args>,
-            replaced_by: None,
-        }
-    };
-}
-
-/// A merged tool's old name: callable, not listed.
-macro_rules! alias {
-    ($name:literal, $access:ident, $args:ty, $by:literal) => {
-        ToolDef {
-            name: $name,
-            title: $name,
-            description: concat!("Deprecated: use ", $by, "."),
-            access: Access::$access,
-            schema: args::schema::<$args>,
-            replaced_by: Some($by),
         }
     };
 }
@@ -259,68 +233,6 @@ pub static TOOLS: &[ToolDef] = &[
         ContextFeedbackArgs,
         "Record whether a packet item was useful or irrelevant, or what was missing. Feedback is used by retrieval evaluation."
     ),
-    // Merged in ADR 0030; callable for one release.
-    alias!(
-        "barnhouse_workspace_overview",
-        Read,
-        NoArgs,
-        "barnhouse_status"
-    ),
-    alias!(
-        "barnhouse_repository_list",
-        Read,
-        NoArgs,
-        "barnhouse_status"
-    ),
-    alias!(
-        "barnhouse_repository_status",
-        Read,
-        RepositoryArgs,
-        "barnhouse_status"
-    ),
-    alias!(
-        "barnhouse_index_status",
-        Read,
-        IndexStatusArgs,
-        "barnhouse_status"
-    ),
-    alias!("barnhouse_backend_status", Read, NoArgs, "barnhouse_status"),
-    alias!(
-        "barnhouse_search_symbols",
-        Read,
-        SearchSymbolsArgs,
-        "barnhouse_search"
-    ),
-    alias!(
-        "barnhouse_search_files",
-        Read,
-        SearchFilesArgs,
-        "barnhouse_search"
-    ),
-    alias!(
-        "barnhouse_lookup_symbol",
-        Read,
-        LookupSymbolArgs,
-        "barnhouse_search"
-    ),
-    alias!(
-        "barnhouse_dependency_trace",
-        Read,
-        TraceArgs,
-        "barnhouse_trace"
-    ),
-    alias!(
-        "barnhouse_impact_analysis",
-        Read,
-        ImpactArgs,
-        "barnhouse_trace"
-    ),
-    alias!(
-        "barnhouse_task_start",
-        Record,
-        TaskIdArgs,
-        "barnhouse_task_update"
-    ),
 ];
 
 pub fn find(name: &str) -> Option<&'static ToolDef> {
@@ -436,14 +348,6 @@ pub struct Tools<P, G> {
     edit_context: barnhouse_application::edit_context::LocalEditContextService<P, G>,
 }
 
-/// Leave out `null` arguments so the target's defaults apply.
-fn strip_nulls(mut v: Value) -> Value {
-    if let Some(obj) = v.as_object_mut() {
-        obj.retain(|_, x| !x.is_null());
-    }
-    v
-}
-
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, Output> {
     serde_json::from_value(arguments)
         .map_err(|e| Output::failure("invalid_arguments", &e.to_string()))
@@ -545,8 +449,7 @@ where
         cancel: &CancelToken,
     ) -> Result<AppResult<Output>, Output> {
         let l = &self.layout;
-        // Merged tools (ADR 0030) run the handlers of the tools they replace.
-        match name {
+        Ok(match name {
             "barnhouse_status" => {
                 let a: StatusArgs = parse(a)?;
                 if a.repository.is_some() && a.about != StatusAbout::Repositories {
@@ -559,23 +462,33 @@ where
                         "`repositories` applies to `about: index` only".into(),
                     )));
                 }
-                let (tool, args) = match (a.about, a.repository) {
-                    (StatusAbout::Workspace, _) => ("barnhouse_workspace_overview", json!({})),
-                    (StatusAbout::Repositories, None) => ("barnhouse_repository_list", json!({})),
+                match (a.about, a.repository) {
+                    (StatusAbout::Workspace, _) => self.workspace.overview(l).and_then(|v| {
+                        let v = serde_json::to_value(&v).map_err(|e| {
+                            AppError::Internal(format!("cannot encode result: {e}"))
+                        })?;
+                        Ok(Output::json(crate::terse::overview(&v), None))
+                    }),
+                    (StatusAbout::Repositories, None) => self
+                        .repositories
+                        .list(l)
+                        .map(|v| Output::data(&json!({ "repositories": v }))),
                     (StatusAbout::Repositories, Some(r)) => {
-                        ("barnhouse_repository_status", json!({ "repository": r }))
+                        self.repositories.status(l, &r).map(|v| Output::data(&v))
                     }
-                    (StatusAbout::Index, _) => (
-                        "barnhouse_index_status",
-                        json!({ "repositories": a.repositories }),
-                    ),
-                    (StatusAbout::Backends, _) => ("barnhouse_backend_status", json!({})),
-                };
-                return self.dispatch(tool, args, agent, cancel);
+                    (StatusAbout::Index, _) => self
+                        .index
+                        .status(l, &a.repositories)
+                        .map(|v| Output::data(&json!({ "repositories": v }))),
+                    (StatusAbout::Backends, _) => self
+                        .knowledge
+                        .backends(l)
+                        .map(|v| Output::data(&json!({ "backends": v }))),
+                }
             }
             "barnhouse_search" => {
                 let a: SearchArgs = parse(a)?;
-                let call = if a.exact {
+                if a.exact {
                     let ignored = [
                         ("files", a.files),
                         ("kinds", !a.kinds.is_empty()),
@@ -600,38 +513,43 @@ where
                             "an exact lookup takes at most one repository".into(),
                         )));
                     }
-                    (
-                        "barnhouse_lookup_symbol",
-                        json!({ "qualified_name": a.query, "repository": a.repositories.first() }),
-                    )
-                } else if a.files {
-                    if !a.kinds.is_empty() || !a.languages.is_empty() {
-                        return Ok(Err(AppError::InvalidInput(
-                            "`kinds` and `languages` apply to symbol search, not `files`".into(),
-                        )));
-                    }
-                    (
-                        "barnhouse_search_files",
-                        json!({ "query": a.query, "repositories": a.repositories,
-                                "path_prefix": a.path_prefix, "limit": a.limit, "cursor": a.cursor }),
-                    )
+                    self.knowledge
+                        .lookup(l, &a.query, a.repositories.first().map(String::as_str))
+                        .map(|v| Output::evidence(&v))
                 } else {
-                    (
-                        "barnhouse_search_symbols",
-                        json!({ "query": a.query, "repositories": a.repositories, "kinds": a.kinds,
-                                "languages": a.languages, "path_prefix": a.path_prefix,
-                                "limit": a.limit, "cursor": a.cursor }),
-                    )
-                };
-                return self.dispatch(call.0, strip_nulls(call.1), agent, cancel);
+                    let target = if a.files {
+                        if !a.kinds.is_empty() || !a.languages.is_empty() {
+                            return Ok(Err(AppError::InvalidInput(
+                                "`kinds` and `languages` apply to symbol search, not `files`"
+                                    .into(),
+                            )));
+                        }
+                        SearchTarget::Files
+                    } else {
+                        SearchTarget::Symbols
+                    };
+                    let req = SearchRequest {
+                        text: a.query,
+                        target,
+                        repositories: a.repositories,
+                        kinds: a.kinds,
+                        languages: a.languages,
+                        path_prefix: a.path_prefix,
+                        limit: a.limit.unwrap_or(args::DEFAULT_LIMIT),
+                        cursor: a.cursor,
+                    };
+                    self.knowledge
+                        .search(l, &req, cancel)
+                        .map(|v| Output::evidence(&v))
+                }
             }
             "barnhouse_trace" => {
                 let a: TraceToolArgs = parse(a)?;
-                let call = match a.direction {
-                    TraceDirection::Impact => (
-                        "barnhouse_impact_analysis",
-                        json!({ "targets": a.targets, "depth": a.depth, "limit": a.limit }),
-                    ),
+                let (depth, limit) = (a.depth, a.limit);
+                let report = match a.direction {
+                    TraceDirection::Impact => {
+                        self.knowledge.impact(l, &a.targets, depth, limit, cancel)
+                    }
                     direction => {
                         let [target] = a.targets.as_slice() else {
                             return Ok(Err(AppError::InvalidInput(
@@ -639,113 +557,22 @@ where
                             )));
                         };
                         let direction = match direction {
-                            TraceDirection::Incoming => "incoming",
-                            TraceDirection::Both => "both",
-                            _ => "outgoing",
+                            TraceDirection::Incoming => Direction::Incoming,
+                            TraceDirection::Both => Direction::Both,
+                            _ => Direction::Outgoing,
                         };
-                        (
-                            "barnhouse_dependency_trace",
-                            json!({ "target": target, "direction": direction,
-                                    "depth": a.depth, "limit": a.limit }),
-                        )
+                        self.knowledge
+                            .trace(l, target, direction, depth, limit, cancel)
                     }
                 };
-                return self.dispatch(call.0, call.1, agent, cancel);
-            }
-            _ => {}
-        }
-        Ok(match name {
-            "barnhouse_workspace_overview" => {
-                parse::<NoArgs>(a)?;
-                self.workspace.overview(l).and_then(|v| {
-                    let v = serde_json::to_value(&v)
-                        .map_err(|e| AppError::Internal(format!("cannot encode result: {e}")))?;
-                    Ok(Output::json(crate::terse::overview(&v), None))
+                report.map(|v| {
+                    let hint = crate::terse::limit_hint(v.steps.len(), limit, depth);
+                    Output::evidence(&v).with_hint(hint)
                 })
-            }
-            "barnhouse_repository_list" => {
-                parse::<NoArgs>(a)?;
-                self.repositories
-                    .list(l)
-                    .map(|v| Output::data(&json!({ "repositories": v })))
-            }
-            "barnhouse_repository_status" => {
-                let a: RepositoryArgs = parse(a)?;
-                self.repositories
-                    .status(l, &a.repository)
-                    .map(|v| Output::data(&v))
-            }
-            "barnhouse_index_status" => {
-                let a: IndexStatusArgs = parse(a)?;
-                self.index
-                    .status(l, &a.repositories)
-                    .map(|v| Output::data(&json!({ "repositories": v })))
-            }
-            "barnhouse_backend_status" => {
-                parse::<NoArgs>(a)?;
-                self.knowledge
-                    .backends(l)
-                    .map(|v| Output::data(&json!({ "backends": v })))
             }
             "barnhouse_workspace_map" => {
                 parse::<NoArgs>(a)?;
                 self.knowledge.map(l).map(|v| Output::data(&v))
-            }
-            "barnhouse_search_symbols" => {
-                let a: SearchSymbolsArgs = parse(a)?;
-                let req = SearchRequest {
-                    text: a.query,
-                    target: SearchTarget::Symbols,
-                    repositories: a.repositories,
-                    kinds: a.kinds,
-                    languages: a.languages,
-                    path_prefix: a.path_prefix,
-                    limit: a.limit,
-                    cursor: a.cursor,
-                };
-                self.knowledge
-                    .search(l, &req, cancel)
-                    .map(|v| Output::evidence(&v))
-            }
-            "barnhouse_search_files" => {
-                let a: SearchFilesArgs = parse(a)?;
-                let req = SearchRequest {
-                    text: a.query,
-                    target: SearchTarget::Files,
-                    repositories: a.repositories,
-                    kinds: Vec::new(),
-                    languages: Vec::new(),
-                    path_prefix: a.path_prefix,
-                    limit: a.limit,
-                    cursor: a.cursor,
-                };
-                self.knowledge
-                    .search(l, &req, cancel)
-                    .map(|v| Output::evidence(&v))
-            }
-            "barnhouse_lookup_symbol" => {
-                let a: LookupSymbolArgs = parse(a)?;
-                self.knowledge
-                    .lookup(l, &a.qualified_name, a.repository.as_deref())
-                    .map(|v| Output::evidence(&v))
-            }
-            "barnhouse_dependency_trace" => {
-                let a: TraceArgs = parse(a)?;
-                self.knowledge
-                    .trace(l, &a.target, a.direction, a.depth, a.limit, cancel)
-                    .map(|v| {
-                        let hint = crate::terse::limit_hint(v.steps.len(), a.limit, a.depth);
-                        Output::evidence(&v).with_hint(hint)
-                    })
-            }
-            "barnhouse_impact_analysis" => {
-                let a: ImpactArgs = parse(a)?;
-                self.knowledge
-                    .impact(l, &a.targets, a.depth, a.limit, cancel)
-                    .map(|v| {
-                        let hint = crate::terse::limit_hint(v.steps.len(), a.limit, a.depth);
-                        Output::evidence(&v).with_hint(hint)
-                    })
             }
             "barnhouse_file_context" => {
                 use barnhouse_application::edit_context::EditContextService;
@@ -842,12 +669,6 @@ where
                             start: a.start,
                         },
                     )
-                    .map(|v| Output::data(&v))
-            }
-            "barnhouse_task_start" => {
-                let a: TaskIdArgs = parse(a)?;
-                self.agent
-                    .start_task(l, agent, &a.task_id)
                     .map(|v| Output::data(&v))
             }
             "barnhouse_task_update" => {

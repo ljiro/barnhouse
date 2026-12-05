@@ -176,15 +176,15 @@ fn an_agent_session_over_stdio() {
     assert!(!names.iter().any(|n| n.contains("approve")));
 
     // Knowledge, routed through the same services as the CLI.
-    let r = c.call("barnhouse_search_symbols", json!({ "query": "charge" }));
+    let r = c.call("barnhouse_search", json!({ "query": "charge" }));
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(
         r["structuredContent"]["items"][0]["native_ref"],
         "billing:src/charges.ts#chargeInvoice"
     );
     let r = c.call(
-        "barnhouse_dependency_trace",
-        json!({ "target": "billing:src/charges.ts" }),
+        "barnhouse_trace",
+        json!({ "targets": ["billing:src/charges.ts"] }),
     );
     assert_eq!(
         r["structuredContent"]["steps"][0]["to"]["path"], "src/audit.ts",
@@ -196,7 +196,7 @@ fn an_agent_session_over_stdio() {
         text.starts_with("billing:src/charges.ts -> billing:src/audit.ts IMPORTS d1"),
         "{text}"
     );
-    let r = c.call("barnhouse_search_symbols", json!({ "query": "charge" }));
+    let r = c.call("barnhouse_search", json!({ "query": "charge" }));
     let text = r["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with("billing:src/charges.ts#chargeInvoice "),
@@ -209,7 +209,7 @@ fn an_agent_session_over_stdio() {
         "billing:/etc/passwd",
         "billing:src/../../x",
     ] {
-        let r = c.call("barnhouse_dependency_trace", json!({ "target": target }));
+        let r = c.call("barnhouse_trace", json!({ "targets": [target] }));
         assert_eq!(r["isError"], true, "{target}: {r}");
     }
     let r = c.call(
@@ -218,7 +218,7 @@ fn an_agent_session_over_stdio() {
     );
     assert_eq!(r["isError"], true, "{r}");
     let r = c.call(
-        "barnhouse_search_symbols",
+        "barnhouse_search",
         json!({ "query": "$(touch pwned); `id`", "repositories": ["billing"] }),
     );
     assert_eq!(r["isError"], false);
@@ -356,7 +356,7 @@ fn tool_calls_are_attributed_to_the_hook_session() {
         json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "claude-code", "version": "2" } }),
     );
     c.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-    c.call("barnhouse_repository_list", json!({}));
+    c.call("barnhouse_status", json!({ "about": "repositories" }));
     let proposed = c.call(
         "barnhouse_memory_propose",
         json!({ "memory_type": "implementation_learning", "title": "Charges are audited",
@@ -421,7 +421,7 @@ fn tool_calls_are_attributed_to_the_hook_session() {
         "initialize",
         json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "claude-code", "version": "2" } }),
     );
-    c.call("barnhouse_repository_list", json!({}));
+    c.call("barnhouse_status", json!({ "about": "repositories" }));
     assert!(c.close().success());
     let out = barnhouse(&root)
         .args(["activity", "--json", "--limit", "1"])
@@ -434,8 +434,8 @@ fn tool_calls_are_attributed_to_the_hook_session() {
     assert!(v["data"][0]["session_id"].is_null(), "{v}");
 }
 
-/// The merged tools (ADR 0030) cover what the old ones did; old names still
-/// work, unlisted, and say what replaces them.
+/// The merged tools (ADR 0030) cover what the old ones did; the old names
+/// were removed in 0.2.0 and are unknown tools.
 #[test]
 fn merged_tools_and_their_old_names() {
     let (_tmp, root) = workspace();
@@ -622,85 +622,33 @@ fn merged_tools_and_their_old_names() {
     );
     assert_eq!(r["structuredContent"]["status"], "in_progress", "{r}");
 
-    // Old names: same result, a pointer to the new tool.
-    let r = c.call("barnhouse_search_symbols", json!({ "query": "charge" }));
-    assert_eq!(r["isError"], false);
-    assert!(
-        r["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("note: `barnhouse_search_symbols` is deprecated; use `barnhouse_search`"),
-        "{r}"
-    );
-    assert_eq!(
-        r["_meta"]["barnhouse/deprecated"],
-        "`barnhouse_search_symbols` is deprecated; use `barnhouse_search`"
-    );
-    // Old names take their own arguments; the merged tools' checks don't apply.
-    for (name, args) in [
-        (
-            "barnhouse_lookup_symbol",
-            json!({ "qualified_name": "chargeInvoice", "repository": "billing" }),
-        ),
-        (
-            "barnhouse_search_files",
-            json!({ "query": "audit", "path_prefix": "src/", "limit": 5 }),
-        ),
-        (
-            "barnhouse_search_symbols",
-            json!({ "query": "charge", "kinds": ["function"], "limit": 5 }),
-        ),
-        (
-            "barnhouse_repository_status",
-            json!({ "repository": "billing" }),
-        ),
-        (
-            "barnhouse_index_status",
-            json!({ "repositories": ["billing"] }),
-        ),
+    // The merged tools take what the old ones did.
+    for args in [
+        json!({ "query": "chargeInvoice", "exact": true, "repositories": ["billing"] }),
+        json!({ "query": "audit", "files": true, "path_prefix": "src/", "limit": 5 }),
+        json!({ "query": "charge", "kinds": ["function"], "limit": 5 }),
     ] {
-        let r = c.call(name, args);
-        assert_eq!(r["isError"], false, "{name}: {r}");
+        let r = c.call("barnhouse_search", args.clone());
+        assert_eq!(r["isError"], false, "{args}: {r}");
     }
-    // Without terse text the text block stays JSON: the note is in `_meta` only.
-    let r = c.call("barnhouse_repository_list", json!({}));
-    assert_eq!(r["isError"], false, "{r}");
-    let text = r["content"][0]["text"].as_str().unwrap();
-    assert!(serde_json::from_str::<Value>(text).is_ok(), "{text}");
-    assert!(!text.contains("note:"), "{text}");
-    assert_eq!(
-        r["_meta"]["barnhouse/deprecated"],
-        "`barnhouse_repository_list` is deprecated; use `barnhouse_status`"
-    );
-    assert!(c.close().success());
-}
-
-/// Clients before `structuredContent` get JSON text, never a note line.
-#[test]
-fn old_names_keep_json_text_for_older_clients() {
-    let (_tmp, root) = workspace();
-    let mut c = Client::start(&root, &[]);
-    c.request(
-        "initialize",
-        json!({ "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": { "name": "e2e", "version": "1" } }),
-    );
-    for (name, args) in [
-        ("barnhouse_repository_list", json!({})),
-        ("barnhouse_search_symbols", json!({ "query": "charge" })),
+    for args in [
+        json!({ "about": "repositories", "repository": "billing" }),
+        json!({ "about": "index", "repositories": ["billing"] }),
     ] {
-        let r = c.call(name, args);
-        assert_eq!(r["isError"], false, "{r}");
-        assert!(r.get("structuredContent").is_none(), "{r}");
-        let text = r["content"][0]["text"].as_str().unwrap();
-        assert!(serde_json::from_str::<Value>(text).is_ok(), "{text}");
-        assert!(!text.contains("note:"), "{text}");
-        assert!(
-            r["_meta"]["barnhouse/deprecated"]
-                .as_str()
-                .unwrap()
-                .starts_with(&format!("`{name}` is deprecated")),
-            "{r}"
-        );
+        let r = c.call("barnhouse_status", args.clone());
+        assert_eq!(r["isError"], false, "{args}: {r}");
+    }
+
+    // Old names are gone: the standard unknown-tool error, no result.
+    for name in [
+        "barnhouse_search_symbols",
+        "barnhouse_repository_list",
+        "barnhouse_task_start",
+    ] {
+        let r = c.request("tools/call", json!({ "name": name, "arguments": {} }));
+        assert_eq!(r["error"]["code"], -32602, "{name}: {r}");
+        assert_eq!(r["error"]["message"], format!("unknown tool `{name}`"));
+        assert!(r.get("result").is_none(), "{name}: {r}");
     }
     assert!(c.close().success());
 }

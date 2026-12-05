@@ -197,20 +197,14 @@ fn serves_per_request_versioning() {
     let l = request(&mut s, "tools/list", modern(json!({})));
     assert_eq!(l["result"]["resultType"], "complete");
     assert_eq!(l["result"]["cacheScope"], "private");
-    // Old names of merged tools are callable but not listed (ADR 0030).
     let listed = l["result"]["tools"].as_array().unwrap();
-    assert_eq!(listed.len(), crate::listed().count());
+    assert_eq!(listed.len(), crate::TOOLS.len());
     assert_eq!(listed.len(), 19);
-    assert!(
-        listed
-            .iter()
-            .all(|t| t["name"] != "barnhouse_search_symbols")
-    );
 
     let c = request(
         &mut s,
         "tools/call",
-        modern(json!({ "name": "barnhouse_workspace_overview", "arguments": {} })),
+        modern(json!({ "name": "barnhouse_status", "arguments": {} })),
     );
     assert_eq!(c["result"]["resultType"], "complete");
     assert_eq!(c["result"]["isError"], false);
@@ -313,11 +307,7 @@ fn tool_call_errors() {
         r["result"]["structuredContent"]["error"]["kind"],
         "invalid_arguments"
     );
-    let r = call(
-        &mut s,
-        "barnhouse_workspace_overview",
-        json!({ "path": "/etc" }),
-    );
+    let r = call(&mut s, "barnhouse_status", json!({ "path": "/etc" }));
     assert_eq!(r["result"]["isError"], true);
     // Service errors keep their stable kind.
     let r = call(&mut s, "barnhouse_memory_get", json!({ "id": "zzzzzz" }));
@@ -328,10 +318,37 @@ fn tool_call_errors() {
     );
     let r = call(
         &mut s,
-        "barnhouse_repository_status",
-        json!({ "repository": "../etc" }),
+        "barnhouse_status",
+        json!({ "about": "repositories", "repository": "../etc" }),
     );
     assert_eq!(r["result"]["isError"], true);
+}
+
+/// The old names of merged tools (ADR 0030) were removed in 0.2.0: they
+/// are unknown tools like any other name.
+#[test]
+fn old_names_of_merged_tools_are_unknown() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-11-25");
+    for name in [
+        "barnhouse_workspace_overview",
+        "barnhouse_repository_list",
+        "barnhouse_repository_status",
+        "barnhouse_index_status",
+        "barnhouse_backend_status",
+        "barnhouse_search_symbols",
+        "barnhouse_search_files",
+        "barnhouse_lookup_symbol",
+        "barnhouse_dependency_trace",
+        "barnhouse_impact_analysis",
+        "barnhouse_task_start",
+    ] {
+        let r = call(&mut s, name, json!({}));
+        assert_eq!(r["error"]["code"], jsonrpc::INVALID_PARAMS, "{name}: {r}");
+        assert_eq!(r["error"]["message"], format!("unknown tool `{name}`"));
+        assert!(r.get("result").is_none(), "{name}: {r}");
+    }
 }
 
 #[test]
@@ -339,7 +356,7 @@ fn structured_content_only_from_2025_06_18() {
     let (_t, layout) = workspace();
     let mut s = server(layout, None);
     initialize(&mut s, "2025-03-26");
-    let r = call(&mut s, "barnhouse_workspace_overview", json!({}));
+    let r = call(&mut s, "barnhouse_status", json!({}));
     assert!(r["result"].get("structuredContent").is_none());
     assert!(r["result"].get("resultType").is_none());
     let text = r["result"]["content"][0]["text"].as_str().unwrap();
@@ -356,7 +373,7 @@ fn structured_content_only_from_2025_06_18() {
     );
 
     initialize(&mut s, "2025-06-18");
-    let r = call(&mut s, "barnhouse_workspace_overview", json!({}));
+    let r = call(&mut s, "barnhouse_status", json!({}));
     assert_eq!(r["result"]["structuredContent"]["workspace"]["id"], "ws");
     assert!(
         r["result"]["structuredContent"]["schema"]
@@ -675,11 +692,7 @@ fn tool_calls_are_recorded_on_the_activity_timeline() {
     };
     let mut s = server(layout.clone(), None);
     initialize(&mut s, "2025-11-25");
-    call(
-        &mut s,
-        "barnhouse_search_symbols",
-        json!({ "query": "pagination" }),
-    );
+    call(&mut s, "barnhouse_search", json!({ "query": "pagination" }));
     let r = call(
         &mut s,
         "barnhouse_context_compile",
@@ -696,7 +709,7 @@ fn tool_calls_are_recorded_on_the_activity_timeline() {
     assert_eq!(search.source, ActivitySource::Mcp);
     assert_eq!(search.kind, ActivityKind::ToolCall);
     assert_eq!(search.actor, "test-client");
-    assert_eq!(search.tool.as_deref(), Some("barnhouse_search_symbols"));
+    assert_eq!(search.tool.as_deref(), Some("barnhouse_search"));
     assert_eq!(search.summary.as_deref(), Some("pagination"));
     assert_eq!(search.result_count, Some(0));
     assert_eq!(compile.summary.as_deref(), Some("Add pagination to users"));

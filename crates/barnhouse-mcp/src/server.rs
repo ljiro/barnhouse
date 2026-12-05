@@ -292,7 +292,7 @@ where
     ) -> Value {
         match method {
             "tools/list" => {
-                let list: Vec<Value> = tools::listed().map(tools::ToolDef::to_json).collect();
+                let list: Vec<Value> = tools::TOOLS.iter().map(tools::ToolDef::to_json).collect();
                 let mut result = json!({ "tools": list });
                 if era.modern {
                     result["ttlMs"] = TTL_MS.into();
@@ -357,27 +357,16 @@ where
         // With `structuredContent`, the text block may be terse: the JSON is
         // already there (ADR 0029).
         let structured = era.structured() && out.structured.is_object();
-        let (mut text, terse) = match (structured, out.terse) {
-            (true, Some(terse)) => (terse.into_string(), true),
-            _ => (out.text, false),
+        let text = match (structured, out.terse) {
+            (true, Some(terse)) => terse.into_string(),
+            _ => out.text,
         };
-        // Old names of merged tools still work for one release; say so in
-        // terse text only, since a note would break JSON text.
-        let deprecated = tool
-            .replaced_by
-            .map(|by| format!("`{}` is deprecated; use `{by}`", tool.name));
-        if let (true, Some(note)) = (terse, &deprecated) {
-            text.push_str(&format!("note: {note}\n"));
-        }
         let mut result = json!({
             "content": [{ "type": "text", "text": text }],
             "isError": out.is_error,
         });
         if structured {
             result["structuredContent"] = out.structured;
-        }
-        if let Some(note) = deprecated {
-            result["_meta"] = json!({ "barnhouse/deprecated": note });
         }
         jsonrpc::result(id, era.complete(result))
     }

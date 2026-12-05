@@ -7,7 +7,7 @@ set of calls and prints, per call, the characters of the text content and of
 tiktoken is installed. Claude's tokenizer is not public and counts more.
 
 Usage: mcp-result-sizes.py BARNHOUSE WORKSPACE CALLS.json
-CALLS.json: [{"name": "barnhouse_search_symbols", "arguments": {...}}, ...]
+CALLS.json: [{"name": "barnhouse_search", "arguments": {...}}, ...]
 """
 
 import json
