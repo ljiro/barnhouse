@@ -120,7 +120,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "barnhouse-application"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-config",
  "barnhouse-context",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-claude-code"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-domain",
  "serde",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "assert_cmd",
  "barnhouse-application",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-config"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-shared",
  "schemars",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-context"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-domain",
  "barnhouse-shared",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-database"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-domain",
  "barnhouse-shared",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-domain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-shared",
  "serde",
@@ -225,7 +225,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-indexer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-database",
  "barnhouse-domain",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-knowledge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-database",
  "barnhouse-domain",
@@ -256,7 +256,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-application",
  "barnhouse-context",
@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-observability"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tracing",
  "tracing-subscriber",
@@ -282,7 +282,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-parsers"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-domain",
  "blake3",
@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-repositories"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-domain",
  "barnhouse-shared",
@@ -310,7 +310,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-shared"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "regex",
  "serde",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-tui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-application",
  "barnhouse-context",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "barnhouse-workspace"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "barnhouse-config",
  "tempfile",

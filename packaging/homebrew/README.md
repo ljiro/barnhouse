@@ -15,5 +15,5 @@ brew install <owner>/barnhouse/barnhouse
 To generate the formula yourself:
 
 ```sh
-python3 -I packaging/homebrew/formula.py v0.1.0 SHA256SUMS > barnhouse.rb
+python3 -I packaging/homebrew/formula.py v0.2.0 SHA256SUMS > barnhouse.rb
 ```
