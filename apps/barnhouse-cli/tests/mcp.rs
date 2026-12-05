@@ -521,6 +521,72 @@ fn merged_tools_and_their_old_names() {
     );
     assert_eq!(r["isError"], true);
 
+    // Arguments a merged tool would ignore are refused, naming the conflict.
+    for (tool, args, message) in [
+        (
+            "barnhouse_status",
+            json!({ "repository": "billing" }),
+            "`repository` applies to `about: repositories` only",
+        ),
+        (
+            "barnhouse_status",
+            json!({ "about": "index", "repository": "billing" }),
+            "`repository` applies to `about: repositories` only",
+        ),
+        (
+            "barnhouse_status",
+            json!({ "about": "repositories", "repositories": ["billing"] }),
+            "`repositories` applies to `about: index` only",
+        ),
+        (
+            "barnhouse_status",
+            json!({ "about": "backends", "repositories": ["billing"] }),
+            "`repositories` applies to `about: index` only",
+        ),
+        (
+            "barnhouse_search",
+            json!({ "query": "chargeInvoice", "exact": true, "files": true }),
+            "`files` does not apply",
+        ),
+        (
+            "barnhouse_search",
+            json!({ "query": "chargeInvoice", "exact": true, "kinds": ["function"] }),
+            "`kinds` does not apply",
+        ),
+        (
+            "barnhouse_search",
+            json!({ "query": "chargeInvoice", "exact": true, "languages": ["typescript"] }),
+            "`languages` does not apply",
+        ),
+        (
+            "barnhouse_search",
+            json!({ "query": "chargeInvoice", "exact": true, "path_prefix": "src/" }),
+            "`path_prefix` does not apply",
+        ),
+        (
+            "barnhouse_search",
+            json!({ "query": "chargeInvoice", "exact": true, "limit": 5, "cursor": "x" }),
+            "`limit`, `cursor` do not apply",
+        ),
+    ] {
+        let r = c.call(tool, args.clone());
+        assert_eq!(r["isError"], true, "{args}: {r}");
+        assert_eq!(
+            r["structuredContent"]["error"]["kind"], "invalid_input",
+            "{r}"
+        );
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(message), "{args}: {text}");
+    }
+    // An explicit limit still applies to non-exact search.
+    let r = c.call("barnhouse_search", json!({ "query": "charge", "limit": 1 }));
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(
+        r["structuredContent"]["items"].as_array().unwrap().len(),
+        1,
+        "{r}"
+    );
+
     // Trace and impact.
     let r = c.call(
         "barnhouse_trace",
@@ -570,6 +636,32 @@ fn merged_tools_and_their_old_names() {
         r["_meta"]["barnhouse/deprecated"],
         "`barnhouse_search_symbols` is deprecated; use `barnhouse_search`"
     );
+    // Old names take their own arguments; the merged tools' checks don't apply.
+    for (name, args) in [
+        (
+            "barnhouse_lookup_symbol",
+            json!({ "qualified_name": "chargeInvoice", "repository": "billing" }),
+        ),
+        (
+            "barnhouse_search_files",
+            json!({ "query": "audit", "path_prefix": "src/", "limit": 5 }),
+        ),
+        (
+            "barnhouse_search_symbols",
+            json!({ "query": "charge", "kinds": ["function"], "limit": 5 }),
+        ),
+        (
+            "barnhouse_repository_status",
+            json!({ "repository": "billing" }),
+        ),
+        (
+            "barnhouse_index_status",
+            json!({ "repositories": ["billing"] }),
+        ),
+    ] {
+        let r = c.call(name, args);
+        assert_eq!(r["isError"], false, "{name}: {r}");
+    }
     // Without terse text the text block stays JSON: the note is in `_meta` only.
     let r = c.call("barnhouse_repository_list", json!({}));
     assert_eq!(r["isError"], false, "{r}");

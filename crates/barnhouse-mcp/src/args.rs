@@ -158,9 +158,9 @@ pub struct SearchArgs {
     /// Repository-relative path prefix.
     #[serde(default)]
     pub path_prefix: Option<String>,
-    /// Page size (1-200).
-    #[serde(default = "default_limit")]
-    pub limit: u32,
+    /// Page size (1-200, default 10).
+    #[serde(default)]
+    pub limit: Option<u32>,
     /// `next_cursor` from a previous page.
     #[serde(default)]
     pub cursor: Option<String>,

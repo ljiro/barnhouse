@@ -549,6 +549,16 @@ where
         match name {
             "barnhouse_status" => {
                 let a: StatusArgs = parse(a)?;
+                if a.repository.is_some() && a.about != StatusAbout::Repositories {
+                    return Ok(Err(AppError::InvalidInput(
+                        "`repository` applies to `about: repositories` only".into(),
+                    )));
+                }
+                if !a.repositories.is_empty() && a.about != StatusAbout::Index {
+                    return Ok(Err(AppError::InvalidInput(
+                        "`repositories` applies to `about: index` only".into(),
+                    )));
+                }
                 let (tool, args) = match (a.about, a.repository) {
                     (StatusAbout::Workspace, _) => ("barnhouse_workspace_overview", json!({})),
                     (StatusAbout::Repositories, None) => ("barnhouse_repository_list", json!({})),
@@ -566,6 +576,25 @@ where
             "barnhouse_search" => {
                 let a: SearchArgs = parse(a)?;
                 let call = if a.exact {
+                    let ignored = [
+                        ("files", a.files),
+                        ("kinds", !a.kinds.is_empty()),
+                        ("languages", !a.languages.is_empty()),
+                        ("path_prefix", a.path_prefix.is_some()),
+                        ("limit", a.limit.is_some()),
+                        ("cursor", a.cursor.is_some()),
+                    ]
+                    .into_iter()
+                    .filter(|&(_, given)| given)
+                    .map(|(name, _)| format!("`{name}`"))
+                    .collect::<Vec<_>>();
+                    if !ignored.is_empty() {
+                        return Ok(Err(AppError::InvalidInput(format!(
+                            "an exact lookup takes `query` and at most one repository; {} {} not apply",
+                            ignored.join(", "),
+                            if ignored.len() == 1 { "does" } else { "do" }
+                        ))));
+                    }
                     if a.repositories.len() > 1 {
                         return Ok(Err(AppError::InvalidInput(
                             "an exact lookup takes at most one repository".into(),
