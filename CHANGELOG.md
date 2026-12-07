@@ -14,6 +14,10 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 - Switch permission allowlists (`mcp__barnhouse__…`) and scripts to `barnhouse_status`, `barnhouse_search`, `barnhouse_trace` and `barnhouse_task_update` (`start: true`).
 
+### Fixed
+
+- On Windows, hooks and `index refresh` ignored files in subdirectories given as absolute paths.
+
 ## [0.1.0] — 2026-12-07
 
 ### Upgrade notes

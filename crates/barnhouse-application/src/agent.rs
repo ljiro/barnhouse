@@ -236,6 +236,13 @@ fn canonical(path: &Path) -> Option<PathBuf> {
     Some(parent.join(path.file_name()?))
 }
 
+/// A relative path with `/` between components, whatever the platform's
+/// separator is.
+fn slashed(path: &Path) -> Option<String> {
+    let parts: Option<Vec<&str>> = path.components().map(|c| c.as_os_str().to_str()).collect();
+    Some(parts?.join("/"))
+}
+
 /// `repo` or `repo:dir` for a directory inside a registered repository.
 fn locate_dir(raw: &str, roots: &[(RepositoryId, PathBuf)]) -> Option<String> {
     let path = Path::new(raw);
@@ -266,7 +273,7 @@ pub(crate) fn locate(
             .iter()
             .filter(|(_, root)| abs.starts_with(root))
             .max_by_key(|(_, root)| root.as_os_str().len())?;
-        let rel = abs.strip_prefix(root).ok()?.to_str()?.to_owned();
+        let rel = slashed(abs.strip_prefix(root).ok()?)?;
         return relative_ok(&rel).then(|| (id.clone(), rel));
     }
     let (repo, rel) = raw.split_once(':')?;

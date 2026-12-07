@@ -531,3 +531,24 @@ fn activity_is_pruned_to_the_configured_cap() {
         .unwrap();
     assert_eq!(all.len(), 1000);
 }
+
+#[test]
+fn locate_reports_nested_files_with_forward_slashes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    fs::create_dir_all(root.join("src").join("nested")).unwrap();
+    let file = root.join("src").join("nested").join("a.ts");
+    fs::write(&file, "export const a = 1;\n").unwrap();
+    let id = RepositoryId::new("api").unwrap();
+    let roots = [(id.clone(), root)];
+    let expected = Some((id, "src/nested/a.ts".to_owned()));
+
+    // An absolute path with native separators, also once the file is gone.
+    let raw = file.to_str().unwrap();
+    assert_eq!(locate(raw, &roots), expected);
+    fs::remove_file(&file).unwrap();
+    assert_eq!(locate(raw, &roots), expected);
+
+    assert_eq!(locate("api:src/nested/a.ts", &roots), expected);
+    assert_eq!(locate(r"api:src\nested\a.ts", &roots), None);
+}
