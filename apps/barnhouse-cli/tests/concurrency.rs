@@ -449,6 +449,20 @@ fn defer_an_edit(root: &Path) {
     assert_eq!(report["repositories"][0]["outcome"], "deferred", "{report}");
 }
 
+/// `db maintain` holds the index locks, so edits deferred to it are its to
+/// refresh once it releases them.
+#[test]
+fn db_maintain_refreshes_edits_deferred_to_it() {
+    let (_tmp, root) = workspace();
+    defer_an_edit(&root);
+    barnhouse(&root)
+        .args(["db", "maintain", "-q"])
+        .assert()
+        .success();
+    let status = json_out(barnhouse(&root).args(["index", "status"]));
+    assert_eq!(status[0]["queued"], 0, "{status}");
+}
+
 /// A queued edit of a repository since unregistered must not make every
 /// later refresh fail.
 #[test]
@@ -469,7 +483,6 @@ fn refresh_skips_queued_edits_of_removed_repositories() {
 /// hooks, MCP servers and an index: it succeeds or reports the database in
 /// use, the others are unaffected, and nothing is corrupted or lost.
 #[test]
-#[ignore = "bug: rarely (1 in ~126 runs) an index job stays queued after the run (`index status` queued > 0)"]
 fn db_maintain_runs_alongside_hooks_mcp_servers_and_an_index() {
     let (_tmp, root) = workspace();
     let start = Arc::new(Barrier::new(3));

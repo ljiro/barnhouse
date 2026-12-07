@@ -758,7 +758,18 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
 
         Command::Db(DbCommand::Maintain { dry_run }) => {
             let layout = locate(cli)?;
-            let r = LocalDatabaseService::new(SqliteStoreProvider).maintain(&layout, *dry_run)?;
+            let maintained =
+                LocalDatabaseService::new(SqliteStoreProvider).maintain(&layout, *dry_run);
+            // Edit refreshes that found an index lock held by maintenance
+            // (even one that then failed) left their paths for it.
+            if let Err(e) = indexer().refresh(
+                &layout,
+                &barnhouse_application::RefreshRequest::default(),
+                &cancel_on_ctrl_c(),
+            ) {
+                tracing::warn!(error = %e, "refresh after maintenance failed");
+            }
+            let r = maintained?;
             out.success(&r, || {
                 let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
                 let verb = if r.dry_run { "Would remove" } else { "Removed" };
