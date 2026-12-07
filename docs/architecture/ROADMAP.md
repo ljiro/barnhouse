@@ -31,7 +31,7 @@ tests before claims.
 | 27 | Live-agent A/B | Evidence | M | 26 | — (**harness built; two pilots hit a ceiling, no result yet**: [report](../performance/live-ab-2026-12-05.md)) |
 | 28 | Scale and robustness | Platform | M–L | — | Skipped for now (user, 2026-12-04) |
 | 29 | Retrieval from history and tuning | Retrieval | M | 26 | — (**29a built, opt-in, not default**: ADR 0035, [report](../performance/similar-commits-2026-12-04.md)) |
-| 30 | Agent-facing result contracts | Tokens | M | — | — |
+| 30 | Agent-facing result contracts | Tokens | M | — | — (30a **done**: ADR 0037) |
 | 31 | Memory quality | Team | M | — | — |
 | 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
 
@@ -549,6 +549,10 @@ Each measured with Phase 26's method on its own:
   per-feature maximum (replaces 25c's fix if it measures at least as well).
 
 ### Phase 30 — Agent-facing result contracts
+
+30a (done, ADR 0037) covers the first two points: results without a budget
+are unchanged on hono; the tool list grew by 89 `o200k_base` tokens; no
+effect on agent task success was measured.
 
 - `max_tokens` on search, trace, impact and file context: whole items
   trimmed, `shown`/`total` reported, warnings and freshness never trimmed.

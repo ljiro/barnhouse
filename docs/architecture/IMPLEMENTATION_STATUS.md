@@ -126,6 +126,10 @@ says so); change events and stale marking from them are not started.
 | 13 | Always-fresh index | **Done** |
 | 14 | Edit-time context | **Done** |
 
+Phase 30a (**done**, ADR 0037): `max_tokens` on search, trace, impact and
+file context (MCP and CLI), ranked candidates for ambiguous names, and
+`path_evidence` on trace steps.
+
 Proposed next phases (15–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 
 ## Interfaces
