@@ -20,6 +20,7 @@ pub mod memory;
 pub mod repository;
 pub mod setup;
 pub mod stores;
+pub mod trim;
 pub mod workspace;
 
 pub use activity::{ActivityInput, ActivityService, LocalActivityService};
