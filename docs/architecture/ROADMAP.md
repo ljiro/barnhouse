@@ -564,17 +564,15 @@ effect on agent task success was measured.
   and imports); a commit-replay mode for the edit-context benchmark, then
   decide 23e.
 
-### Phase 31 — Memory quality
+### Phase 31 — Memory quality (done; ADR 0038)
 
-- Duplicate and conflict hints when a memory is proposed (shared citations
-  and terms); the human decides.
-- `barnhouse memory audit` (read-only): stale citations, near-duplicates,
-  conflicts with captured docs, vague entries.
-- Deterministic lint of proposals (missing citation, unscoped
-  "always/never", derivable from code).
-- Optional path-glob scope for memories.
-- Compact memory index in packets and hooks (full text by id), if it
-  measures smaller without losing what agents use.
+- "Possibly duplicate" / "possibly conflicting" hints and lint warnings on
+  propose and update; `barnhouse memory audit` (read-only, `--strict`).
+- Package scope honoured in packets and before edits; path globs.
+- Compact memory index in packets, opt-in: smaller on a seeded corpus
+  (8,000 tokens: 4,302 → 2,201), effect on agents unmeasured.
+- Not done: conflicts with captured docs, lint for unscoped "always/never"
+  and for what is derivable from code, a compact index in hooks.
 
 ### Phase 32 — Later
 

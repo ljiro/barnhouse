@@ -52,6 +52,8 @@ Last updated: 2026-12-04 (Phase 29a) · test count last recorded 2026-12-04: 563
 | Shareable memory: deterministic Markdown export (default `.barnhouse-context/memories`, or `--dir`), drift check, import as proposals with unchanged/pending/outdated/duplicate detection and credential screening | Implemented (ADR 0017; `memory export`, `memory import`) |
 | Knowledge capture as proposals: guidance-file sections and ADR decisions (read-only), pull-request review comments through `gh` (no reviewer identities), opt-in session-end nudge (`Stop` hook) | Implemented (ADR 0018; `memory capture docs`, `memory capture reviews`) |
 | Change check: approved memories (workspace or exported files) citing files changed since a base, cited-file drift, consumers in other repositories; severity by memory type; `--fail-on`, JSON and Markdown for CI | Implemented (ADR 0019; `check`) |
+| Quality: up to three "possibly duplicate / conflicting" hints and lint warnings on propose and update; read-only `memory audit [--strict]` | Implemented (ADR 0038); advisory word overlap, measured only on a small hand-written set |
+| Package scope applied by path (packets and before-edit context), including `*` / `**` globs | Implemented (ADR 0038); `check` goes by citations only |
 | Contracts as records | Not started |
 
 ## D. Context Intelligence — implemented
@@ -65,6 +67,7 @@ Last updated: 2026-12-04 (Phase 29a) · test count last recorded 2026-12-04: 563
 | Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000; re-measured at each task's parent commit with paired intervals (ADR 0033, [report](../performance/honest-eval-2026-12-04.md)): frozen sets recall@10 0.729 vs grep 0.584, MRR 0.543 vs 0.298 at 2,000 tokens |
 | Ranking with content matches, repository affinity and test down-weighting, each shown as a reason | Implemented (ADR 0013) |
 | Similar past commits: files changed by past commits whose messages match the task, fused with search, reason "changed with similar past commits: …"; history read with `git log` at the snapshot's commit, search terms and screened subjects stored (migration 0015) | Implemented (ADR 0035), **opt-in** (`[context] similar_commits`, default off): better on tuning and held-out sets, no significant pooled change on the frozen sets ([report](../performance/similar-commits-2026-12-04.md)); +~340 tokens per packet at 8,000 |
+| Compact memory index: non-binding memories as one line each | Implemented (ADR 0038), **opt-in** (`[context] memory_index`, default off) |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
 ## E. Change Intelligence — partial
