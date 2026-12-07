@@ -1,0 +1,586 @@
+[
+ {
+  "split": "tune",
+  "label": "duplicate",
+  "a": {
+   "title": "Use the shared User type",
+   "content": "Frontend and backend import User from shared-library.",
+   "files": []
+  },
+  "b": {
+   "title": "Import User from shared-library",
+   "content": "Both frontend and backend use the User type exported by shared-library.",
+   "files": []
+  }
+ },
+ {
+  "split": "tune",
+  "label": "duplicate",
+  "a": {
+   "title": "Money is stored as integer cents",
+   "content": "All monetary amounts are stored as integer cents, never floats.",
+   "files": [
+    "src/money.ts"
+   ]
+  },
+  "b": {
+   "title": "Store money in cents",
+   "content": "Monetary amounts use integer cents in storage.",
+   "files": [
+    "src/money.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "duplicate",
+  "a": {
+   "title": "Migrations are append-only",
+   "content": "Never edit an applied migration; add a new numbered file.",
+   "files": []
+  },
+  "b": {
+   "title": "Do not edit applied migrations",
+   "content": "Applied migration files must not be edited. Add a new numbered migration instead.",
+   "files": []
+  }
+ },
+ {
+  "split": "tune",
+  "label": "duplicate",
+  "a": {
+   "title": "Retry payment webhooks",
+   "content": "The webhook handler must be idempotent because the provider retries deliveries.",
+   "files": [
+    "src/webhooks.ts"
+   ]
+  },
+  "b": {
+   "title": "Webhook handling is idempotent",
+   "content": "The payment provider retries webhook deliveries, so handlers are idempotent.",
+   "files": [
+    "src/webhooks.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "duplicate",
+  "a": {
+   "title": "API errors use problem JSON",
+   "content": "Every API error response is a problem+json body with a code field.",
+   "files": []
+  },
+  "b": {
+   "title": "Error response format",
+   "content": "API errors return problem+json with a code field.",
+   "files": []
+  }
+ },
+ {
+  "split": "tune",
+  "label": "duplicate",
+  "a": {
+   "title": "Session tokens expire after 15 minutes",
+   "content": "Access tokens have a 15 minute lifetime; refresh tokens renew them.",
+   "files": [
+    "src/auth.ts"
+   ]
+  },
+  "b": {
+   "title": "Access token lifetime",
+   "content": "Access tokens expire after 15 minutes and are renewed with refresh tokens.",
+   "files": [
+    "src/auth.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "conflict",
+  "a": {
+   "title": "Session tokens expire after 15 minutes",
+   "content": "Access tokens have a 15 minute lifetime.",
+   "files": [
+    "src/auth.ts"
+   ]
+  },
+  "b": {
+   "title": "Session tokens expire after 60 minutes",
+   "content": "Access tokens have a 60 minute lifetime.",
+   "files": [
+    "src/auth.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "conflict",
+  "a": {
+   "title": "Use default exports for components",
+   "content": "React components are default exports.",
+   "files": []
+  },
+  "b": {
+   "title": "No default exports",
+   "content": "Never use default exports for React components; use named exports.",
+   "files": []
+  }
+ },
+ {
+  "split": "tune",
+  "label": "conflict",
+  "a": {
+   "title": "Handlers may call the database directly",
+   "content": "Route handlers query the database directly.",
+   "files": [
+    "src/routes.ts"
+   ]
+  },
+  "b": {
+   "title": "Handlers must not query the database",
+   "content": "Route handlers must not query the database directly; go through a repository.",
+   "files": [
+    "src/routes.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "conflict",
+  "a": {
+   "title": "Log request bodies",
+   "content": "The gateway logs request bodies for debugging.",
+   "files": [
+    "src/gateway.ts"
+   ]
+  },
+  "b": {
+   "title": "Do not log request bodies",
+   "content": "The gateway must not log request bodies because they hold personal data.",
+   "files": [
+    "src/gateway.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "conflict",
+  "a": {
+   "title": "Retry limit is 3",
+   "content": "Outbound HTTP calls retry at most 3 times.",
+   "files": [
+    "src/http.ts"
+   ]
+  },
+  "b": {
+   "title": "Retry limit is 5",
+   "content": "Outbound HTTP calls retry at most 5 times.",
+   "files": [
+    "src/http.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "conflict",
+  "a": {
+   "title": "Cache user profiles",
+   "content": "User profiles are cached in Redis.",
+   "files": [
+    "src/profile.ts"
+   ]
+  },
+  "b": {
+   "title": "Do not cache user profiles",
+   "content": "User profiles must never be cached in Redis.",
+   "files": [
+    "src/profile.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "unrelated",
+  "a": {
+   "title": "Money is stored as integer cents",
+   "content": "All monetary amounts are integer cents.",
+   "files": [
+    "src/money.ts"
+   ]
+  },
+  "b": {
+   "title": "Dates are UTC",
+   "content": "All timestamps are stored in UTC ISO 8601.",
+   "files": [
+    "src/time.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "unrelated",
+  "a": {
+   "title": "Retry payment webhooks",
+   "content": "Webhook handlers are idempotent.",
+   "files": [
+    "src/webhooks.ts"
+   ]
+  },
+  "b": {
+   "title": "Outbound HTTP retry limit",
+   "content": "Outbound HTTP calls retry at most 3 times.",
+   "files": [
+    "src/http.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "unrelated",
+  "a": {
+   "title": "API errors use problem JSON",
+   "content": "Error responses are problem+json.",
+   "files": []
+  },
+  "b": {
+   "title": "API pagination uses cursors",
+   "content": "List endpoints paginate with an opaque cursor.",
+   "files": []
+  }
+ },
+ {
+  "split": "tune",
+  "label": "unrelated",
+  "a": {
+   "title": "Do not log request bodies",
+   "content": "The gateway must not log request bodies.",
+   "files": [
+    "src/gateway.ts"
+   ]
+  },
+  "b": {
+   "title": "Gateway timeouts",
+   "content": "The gateway times out upstream calls after 30 seconds.",
+   "files": [
+    "src/gateway.ts"
+   ]
+  }
+ },
+ {
+  "split": "tune",
+  "label": "unrelated",
+  "a": {
+   "title": "Use the shared User type",
+   "content": "Import User from shared-library.",
+   "files": []
+  },
+  "b": {
+   "title": "User deletion is soft",
+   "content": "Deleting a user sets deleted_at instead of removing the row.",
+   "files": []
+  }
+ },
+ {
+  "split": "tune",
+  "label": "unrelated",
+  "a": {
+   "title": "Tests use an in-memory database",
+   "content": "Unit tests run against in-memory SQLite.",
+   "files": []
+  },
+  "b": {
+   "title": "Database connection pool size",
+   "content": "Production uses a connection pool of 20 database connections.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "duplicate",
+  "a": {
+   "title": "Feature flags live in flags.yaml",
+   "content": "All feature flags are declared in config/flags.yaml.",
+   "files": [
+    "config/flags.yaml"
+   ]
+  },
+  "b": {
+   "title": "Where feature flags are declared",
+   "content": "Declare every feature flag in config/flags.yaml.",
+   "files": [
+    "config/flags.yaml"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "duplicate",
+  "a": {
+   "title": "Background jobs must be idempotent",
+   "content": "The queue delivers at least once, so every job handler is idempotent.",
+   "files": []
+  },
+  "b": {
+   "title": "Job handlers are idempotent",
+   "content": "Jobs can be delivered more than once by the queue; make handlers idempotent.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "duplicate",
+  "a": {
+   "title": "Public IDs are UUIDv7",
+   "content": "Externally visible identifiers are UUIDv7, not database sequence numbers.",
+   "files": []
+  },
+  "b": {
+   "title": "Expose UUIDv7 identifiers",
+   "content": "Use UUIDv7 for any identifier exposed outside the service.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "duplicate",
+  "a": {
+   "title": "Translations come from the CMS",
+   "content": "UI copy is fetched from the CMS; do not hard-code strings.",
+   "files": [
+    "src/i18n.ts"
+   ]
+  },
+  "b": {
+   "title": "No hard-coded UI strings",
+   "content": "User-facing text is loaded from the CMS rather than written in components.",
+   "files": [
+    "src/i18n.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "duplicate",
+  "a": {
+   "title": "Search index lags writes",
+   "content": "The search index is updated asynchronously, up to a few seconds after a write.",
+   "files": [
+    "src/search.ts"
+   ]
+  },
+  "b": {
+   "title": "Search is eventually consistent",
+   "content": "Writes appear in search results only after an asynchronous index update.",
+   "files": [
+    "src/search.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "duplicate",
+  "a": {
+   "title": "Config is read once at startup",
+   "content": "Services read configuration only at startup; changes need a restart.",
+   "files": []
+  },
+  "b": {
+   "title": "Restart after changing configuration",
+   "content": "Configuration is loaded at startup, so a restart is required for changes.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "conflict",
+  "a": {
+   "title": "Uploads limited to 10 MB",
+   "content": "The upload endpoint rejects files above 10 MB.",
+   "files": [
+    "src/upload.ts"
+   ]
+  },
+  "b": {
+   "title": "Uploads limited to 50 MB",
+   "content": "The upload endpoint rejects files above 50 MB.",
+   "files": [
+    "src/upload.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "conflict",
+  "a": {
+   "title": "Emails are sent synchronously",
+   "content": "The signup handler sends the welcome email inline.",
+   "files": [
+    "src/signup.ts"
+   ]
+  },
+  "b": {
+   "title": "Never send email inline",
+   "content": "The signup handler must not send email inline; enqueue a job.",
+   "files": [
+    "src/signup.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "conflict",
+  "a": {
+   "title": "Use ORM for reports",
+   "content": "Reporting queries go through the ORM.",
+   "files": []
+  },
+  "b": {
+   "title": "Avoid the ORM for reports",
+   "content": "Do not use the ORM for reporting queries; write SQL.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "conflict",
+  "a": {
+   "title": "Frontend may read cookies",
+   "content": "The frontend reads the session cookie to show the user name.",
+   "files": [
+    "src/session.ts"
+   ]
+  },
+  "b": {
+   "title": "Session cookie is HttpOnly",
+   "content": "The session cookie is HttpOnly and cannot be read by the frontend.",
+   "files": [
+    "src/session.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "conflict",
+  "a": {
+   "title": "Deploy from main only",
+   "content": "Production deploys are built from the main branch.",
+   "files": []
+  },
+  "b": {
+   "title": "Deploy from release branches",
+   "content": "Production deploys are built from release branches, not main.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "conflict",
+  "a": {
+   "title": "Cart totals include tax",
+   "content": "The cart total returned by the API includes tax.",
+   "files": [
+    "src/cart.ts"
+   ]
+  },
+  "b": {
+   "title": "Cart totals exclude tax",
+   "content": "The cart total returned by the API excludes tax.",
+   "files": [
+    "src/cart.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "unrelated",
+  "a": {
+   "title": "Uploads limited to 10 MB",
+   "content": "The upload endpoint rejects files above 10 MB.",
+   "files": [
+    "src/upload.ts"
+   ]
+  },
+  "b": {
+   "title": "Uploads are virus scanned",
+   "content": "Each uploaded file is scanned before it is made available.",
+   "files": [
+    "src/upload.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "unrelated",
+  "a": {
+   "title": "Background jobs must be idempotent",
+   "content": "Job handlers are idempotent.",
+   "files": []
+  },
+  "b": {
+   "title": "Job logs are kept 30 days",
+   "content": "Queue job logs are deleted after 30 days.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "unrelated",
+  "a": {
+   "title": "Public IDs are UUIDv7",
+   "content": "Exposed identifiers are UUIDv7.",
+   "files": []
+  },
+  "b": {
+   "title": "Public API is rate limited",
+   "content": "Anonymous requests are limited to 100 per minute.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "unrelated",
+  "a": {
+   "title": "Config is read once at startup",
+   "content": "Services read configuration at startup.",
+   "files": []
+  },
+  "b": {
+   "title": "Startup runs migrations",
+   "content": "The API service applies pending schema migrations when it boots.",
+   "files": []
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "unrelated",
+  "a": {
+   "title": "Search index lags writes",
+   "content": "Search updates are asynchronous.",
+   "files": [
+    "src/search.ts"
+   ]
+  },
+  "b": {
+   "title": "Search query length cap",
+   "content": "Queries longer than 256 characters are rejected.",
+   "files": [
+    "src/search.ts"
+   ]
+  }
+ },
+ {
+  "split": "held_out",
+  "label": "unrelated",
+  "a": {
+   "title": "Feature flags live in flags.yaml",
+   "content": "Flags are declared in config/flags.yaml.",
+   "files": []
+  },
+  "b": {
+   "title": "Secrets live in the vault",
+   "content": "Credentials are loaded from the vault, never from config files.",
+   "files": []
+  }
+ }
+]

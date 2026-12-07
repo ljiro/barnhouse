@@ -1,0 +1,292 @@
+//! Pure checks on memory text: which existing memories a draft resembles,
+//! and lint warnings. Everything here is advisory: nothing is blocked, and
+//! word overlap cannot tell that two memories contradict each other, so a
+//! pair is only ever called "possibly conflicting".
+
+use std::collections::BTreeSet;
+
+use barnhouse_domain::memory::{
+    MemoryDraft, MemoryRecord, MemoryScope, MemorySource, MemoryType, SourceKind,
+};
+use barnhouse_shared::Uid;
+use serde::Serialize;
+
+use crate::edit_context::one_line;
+
+/// Hints returned for one draft.
+pub const MAX_HINTS: usize = 3;
+
+/// Weighted score from which two memories are reported at all.
+const RELATED: f64 = 0.30;
+/// Score from which a pair without opposing wording is "possibly duplicate".
+const DUPLICATE: f64 = 0.40;
+/// Shorter content than this says too little to act on.
+const MIN_CONTENT_CHARS: usize = 30;
+/// Longer content than this is costly in every packet that carries it.
+const MAX_ADVISED_CHARS: usize = 2_000;
+
+const STOPWORDS: &[&str] = &[
+    "the", "and", "for", "with", "that", "this", "from", "into", "are", "was", "were", "will",
+    "can", "has", "have", "its", "their", "our", "your", "which", "when", "than", "then", "all",
+    "any", "each", "every", "use", "used", "uses", "using", "via", "be", "is", "an", "of", "in",
+    "on", "to", "or", "by", "as", "at", "it", "we", "so", "do", "does", "should", "may",
+];
+
+/// Words that turn a statement around.
+const NEGATIONS: &[&str] = &[
+    "not",
+    "no",
+    "never",
+    "don",
+    "cannot",
+    "avoid",
+    "without",
+    "forbidden",
+    "instead",
+    "must_not",
+    "exclude",
+    "excludes",
+];
+
+/// Wording that dates a memory.
+const DATED: &[&str] = &[
+    "currently",
+    "for now",
+    "temporarily",
+    "temporary",
+    "recently",
+    "today",
+    "at the moment",
+    "this week",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Relation {
+    PossiblyDuplicate,
+    PossiblyConflicting,
+}
+
+impl Relation {
+    pub fn label(self) -> &'static str {
+        match self {
+            Relation::PossiblyDuplicate => "possibly duplicate",
+            Relation::PossiblyConflicting => "possibly conflicting",
+        }
+    }
+}
+
+/// What two memories are compared on.
+#[derive(Debug, Clone)]
+pub struct Features {
+    words: BTreeSet<String>,
+    title: BTreeSet<String>,
+    numbers: BTreeSet<String>,
+    negated: bool,
+    cited: BTreeSet<String>,
+    repository: Option<String>,
+}
+
+fn words(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+}
+
+/// A crude stem, enough to match `expire`/`expires`, `store`/`stored`.
+fn stem(word: &str) -> String {
+    let mut w = word;
+    for suffix in ["ing", "ed", "es", "s", "e"] {
+        if let Some(base) = w.strip_suffix(suffix)
+            && base.len() >= 3
+        {
+            w = base;
+            break;
+        }
+    }
+    w.strip_suffix('e')
+        .filter(|b| b.len() >= 3)
+        .unwrap_or(w)
+        .to_owned()
+}
+
+fn content_words(text: &str) -> BTreeSet<String> {
+    words(text)
+        .filter(|w| w.len() >= 2 && !STOPWORDS.contains(&w.as_str()))
+        .filter(|w| !NEGATIONS.contains(&w.as_str()))
+        .filter(|w| !w.chars().all(|c| c.is_ascii_digit()))
+        .map(|w| stem(&w))
+        .collect()
+}
+
+impl Features {
+    pub fn new(title: &str, content: &str, scope: &MemoryScope, sources: &[MemorySource]) -> Self {
+        let text = format!("{title}\n{content}");
+        Self {
+            words: content_words(&text),
+            title: content_words(title),
+            numbers: words(&text)
+                .filter(|w| w.chars().all(|c| c.is_ascii_digit()))
+                .collect(),
+            negated: words(&text).any(|w| NEGATIONS.contains(&w.as_str())),
+            cited: sources
+                .iter()
+                .filter(|s| matches!(s.kind(), SourceKind::File | SourceKind::Symbol))
+                .filter_map(|s| {
+                    Some(format!(
+                        "{}:{}",
+                        s.repository_id.as_ref()?,
+                        s.path.as_ref()?
+                    ))
+                })
+                .collect(),
+            repository: scope.repository_id().map(ToString::to_string),
+        }
+    }
+
+    pub fn of_record(m: &MemoryRecord) -> Self {
+        Self::new(&m.title, &m.content, &m.scope, &m.sources)
+    }
+
+    pub fn of_draft(d: &MemoryDraft) -> Self {
+        Self::new(&d.title, &d.content, &d.scope, &d.sources)
+    }
+}
+
+fn jaccard(a: &BTreeSet<String>, b: &BTreeSet<String>) -> f64 {
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let shared = a.intersection(b).count();
+    shared as f64 / (a.len() + b.len() - shared) as f64
+}
+
+/// How two memories relate, with a score in 0..=1, or `None` when they do
+/// not look alike. Memories of two different repositories never relate.
+pub fn compare(a: &Features, b: &Features) -> Option<(Relation, f64)> {
+    if let (Some(x), Some(y)) = (&a.repository, &b.repository)
+        && x != y
+    {
+        return None;
+    }
+    let text = 0.6 * jaccard(&a.words, &b.words) + 0.4 * jaccard(&a.title, &b.title);
+    // A shared citation raises the score but is never enough by itself.
+    let score = (text + 0.2 * jaccard(&a.cited, &b.cited)).min(1.0);
+    if score < RELATED {
+        return None;
+    }
+    let numbers_differ = !a.numbers.is_empty() && !b.numbers.is_empty() && a.numbers != b.numbers;
+    if a.negated != b.negated || numbers_differ {
+        Some((Relation::PossiblyConflicting, score))
+    } else {
+        (score >= DUPLICATE).then_some((Relation::PossiblyDuplicate, score))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SimilarMemory {
+    pub lineage_id: Uid,
+    pub id: Uid,
+    pub status: String,
+    pub title: String,
+    pub relation: Relation,
+    pub score: f64,
+}
+
+/// The [`MAX_HINTS`] closest memories among `others`, one per lineage,
+/// leaving out the lineages in `skip`.
+pub fn similar<'a>(
+    draft: &Features,
+    others: impl IntoIterator<Item = &'a MemoryRecord>,
+    skip: &[Uid],
+) -> Vec<SimilarMemory> {
+    let mut found: Vec<SimilarMemory> = others
+        .into_iter()
+        .filter(|m| !skip.contains(&m.lineage_id))
+        .filter_map(|m| {
+            let (relation, score) = compare(draft, &Features::of_record(m))?;
+            Some(SimilarMemory {
+                lineage_id: m.lineage_id,
+                id: m.id,
+                status: m.status.as_str().to_owned(),
+                title: m.title.clone(),
+                relation,
+                score,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
+    let mut lineages = BTreeSet::new();
+    found.retain(|s| lineages.insert(s.lineage_id));
+    found.truncate(MAX_HINTS);
+    found
+}
+
+/// One line per hint; titles are untrusted, so they stay on that line.
+pub fn hint_line(s: &SimilarMemory) -> String {
+    let id = s.lineage_id.to_string();
+    format!(
+        "{} with {} memory {}: {}",
+        s.relation.label(),
+        s.status,
+        &id[id.len().saturating_sub(8)..],
+        one_line(&s.title)
+    )
+}
+
+/// Advice on a memory's wording and evidence. Never an error.
+pub fn lint(
+    memory_type: MemoryType,
+    title: &str,
+    content: &str,
+    scope: &MemoryScope,
+    sources: &[MemorySource],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let content = content.trim();
+    let length = content.chars().count();
+    if length < MIN_CONTENT_CHARS {
+        out.push("lint: content is very short; say what to do and why".to_owned());
+    } else if length > MAX_ADVISED_CHARS {
+        out.push(format!(
+            "lint: content is {length} characters; every packet carrying it pays for that"
+        ));
+    }
+    if content.eq_ignore_ascii_case(title.trim()) {
+        out.push("lint: content only repeats the title".to_owned());
+    }
+    let flat = format!(
+        " {} ",
+        words(&format!("{title} {content}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    if let Some(w) = DATED.iter().find(|w| flat.contains(&format!(" {w} "))) {
+        out.push(format!(
+            "lint: `{w}` dates this memory; say what would make it untrue"
+        ));
+    }
+    let checkable = matches!(
+        memory_type,
+        MemoryType::TechnicalConstraint | MemoryType::ApiContract | MemoryType::KnownBug
+    );
+    if checkable
+        && !sources
+            .iter()
+            .any(|s| matches!(s.kind(), SourceKind::File | SourceKind::Symbol))
+    {
+        out.push(format!(
+            "lint: {} cites no file or symbol, so it cannot go stale or appear before edits",
+            memory_type.as_str()
+        ));
+    }
+    if memory_type == MemoryType::PackageConvention && !matches!(scope, MemoryScope::Package { .. })
+    {
+        out.push("lint: a package convention should use package scope".to_owned());
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "memory_quality_tests.rs"]
+mod tests;

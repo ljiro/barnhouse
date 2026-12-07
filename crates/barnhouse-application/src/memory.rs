@@ -899,6 +899,10 @@ pub use share::*;
 mod capture;
 pub use capture::*;
 
+#[path = "memory_quality.rs"]
+mod quality;
+pub use quality::*;
+
 #[cfg(test)]
 #[path = "memory_tests.rs"]
 mod tests;
