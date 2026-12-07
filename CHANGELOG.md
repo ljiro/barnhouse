@@ -37,6 +37,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Fixed
 
+- A hook or query could fail with `Query returned no rows` while another process pruned old index data.
 - Opening an up-to-date database no longer takes the write lock, so commands and hooks no longer queue behind other writers just to start.
 - An MCP server could be attributed to a long-dead session whose client process id had been reused.
 - On Windows, hooks and `index refresh` ignored files in subdirectories given as absolute paths.

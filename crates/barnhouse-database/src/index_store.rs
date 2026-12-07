@@ -857,6 +857,14 @@ impl IndexStore for SqliteStore {
     }
 
     fn snapshot_file(&self, snapshot: &Uid, path: &str) -> Result<Option<StoredFile>, StoreError> {
+        // One read transaction: pruning by a concurrent index run or
+        // maintenance must not remove the file between these queries.
+        let _read = self
+            .conn
+            .is_autocommit()
+            .then(|| self.conn.unchecked_transaction())
+            .transpose()
+            .map_err(backend)?;
         let row = self
             .conn
             .prepare_cached(
