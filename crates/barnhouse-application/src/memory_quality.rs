@@ -3,10 +3,11 @@
 //! word overlap cannot tell that two memories contradict each other, so a
 //! pair is only ever called "possibly conflicting".
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use barnhouse_domain::memory::{
-    MemoryDraft, MemoryRecord, MemoryScope, MemorySource, MemoryType, SourceKind,
+    MemoryDraft, MemoryRecord, MemoryScope, MemorySource, MemoryType, MemoryVerification,
+    SourceKind,
 };
 use barnhouse_shared::Uid;
 use serde::Serialize;
@@ -232,6 +233,97 @@ pub fn hint_line(s: &SimilarMemory) -> String {
         &id[id.len().saturating_sub(8)..],
         one_line(&s.title)
     )
+}
+
+/// Pairs listed by an audit; the rest are only counted.
+pub const MAX_AUDIT_PAIRS: usize = 100;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AuditedMemory {
+    pub id: Uid,
+    pub status: String,
+    pub title: String,
+    /// Lint warnings, and a note when a cited source changed.
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AuditPair {
+    pub first: Uid,
+    pub first_title: String,
+    pub second: Uid,
+    pub second_title: String,
+    pub relation: Relation,
+    pub score: f64,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AuditReport {
+    pub checked: u64,
+    pub memories: Vec<AuditedMemory>,
+    /// Closest first, at most [`MAX_AUDIT_PAIRS`].
+    pub pairs: Vec<AuditPair>,
+    pub total_pairs: u64,
+}
+
+impl AuditReport {
+    pub fn is_clean(&self) -> bool {
+        self.memories.is_empty() && self.total_pairs == 0
+    }
+}
+
+/// Lint every record and compare records of different lineages.
+pub fn audit_records(records: &[MemoryRecord]) -> AuditReport {
+    let mut report = AuditReport {
+        checked: records.len() as u64,
+        ..AuditReport::default()
+    };
+    let features: Vec<Features> = records.iter().map(Features::of_record).collect();
+    let mut pairs: BTreeMap<(Uid, Uid), AuditPair> = BTreeMap::new();
+    for (i, a) in records.iter().enumerate() {
+        let mut warnings = lint(a.memory_type, &a.title, &a.content, &a.scope, &a.sources);
+        if a.verification == MemoryVerification::Stale {
+            warnings.push("stale: a cited source changed".to_owned());
+        }
+        if !warnings.is_empty() {
+            report.memories.push(AuditedMemory {
+                id: a.id,
+                status: a.status.as_str().to_owned(),
+                title: a.title.clone(),
+                warnings,
+            });
+        }
+        for (j, b) in records.iter().enumerate().skip(i + 1) {
+            if a.lineage_id == b.lineage_id {
+                continue;
+            }
+            let Some((relation, score)) = compare(&features[i], &features[j]) else {
+                continue;
+            };
+            let key = (
+                a.lineage_id.min(b.lineage_id),
+                a.lineage_id.max(b.lineage_id),
+            );
+            if pairs.get(&key).is_none_or(|p| p.score < score) {
+                pairs.insert(
+                    key,
+                    AuditPair {
+                        first: a.id,
+                        first_title: a.title.clone(),
+                        second: b.id,
+                        second_title: b.title.clone(),
+                        relation,
+                        score,
+                    },
+                );
+            }
+        }
+    }
+    report.total_pairs = pairs.len() as u64;
+    report.pairs = pairs.into_values().collect();
+    report.pairs.sort_by(|a, b| b.score.total_cmp(&a.score));
+    report.pairs.truncate(MAX_AUDIT_PAIRS);
+    report
 }
 
 /// Advice on a memory's wording and evidence. Never an error.

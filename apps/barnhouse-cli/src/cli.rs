@@ -297,6 +297,12 @@ pub enum MemoryCommand {
     Search(MemorySearchArgs),
     /// Re-check cited files and symbols against the current index.
     Verify,
+    /// Report lint warnings, stale memories and similar pairs. Changes nothing.
+    Audit {
+        /// Exit with a failure when anything is reported.
+        #[arg(long)]
+        strict: bool,
+    },
     /// Write approved memories as Markdown files (default: .barnhouse-context/memories).
     Export {
         /// Target directory, e.g. inside a repository to share memories with its code.

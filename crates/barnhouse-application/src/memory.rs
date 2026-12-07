@@ -100,6 +100,8 @@ pub trait MemoryService {
     ) -> AppResult<MemoryList>;
     /// Re-check cited files and symbols against the current index.
     fn verify(&self, layout: &WorkspaceLayout) -> AppResult<VerificationReport>;
+    /// Lint and compare approved and proposed memories. Changes nothing.
+    fn audit(&self, layout: &WorkspaceLayout) -> AppResult<AuditReport>;
 }
 
 #[derive(Debug, Clone)]
@@ -806,6 +808,16 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
                 .map_err(|e| store_error("cannot record verification", e))?;
         }
         Ok(report)
+    }
+
+    fn audit(&self, layout: &WorkspaceLayout) -> AppResult<AuditReport> {
+        let (_, ws, store) = self.open(layout, false)?;
+        let records = Self::all_memories(
+            &store,
+            &ws,
+            vec![MemoryStatus::Approved, MemoryStatus::Proposed],
+        )?;
+        Ok(audit_records(&records))
     }
 }
 

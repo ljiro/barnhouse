@@ -312,6 +312,40 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
             });
             Ok(Exit::Success)
         }
+        MemoryCommand::Audit { strict } => {
+            let report = service().audit(layout)?;
+            out.success(&report, || {
+                let mut s = format!(
+                    "Audited {} memories: {} with warnings, {} similar pair(s)\n",
+                    report.checked,
+                    report.memories.len(),
+                    report.total_pairs
+                );
+                for m in &report.memories {
+                    let _ = writeln!(s, "  {} {}  {}", m.status, short(&m.id), m.title);
+                    for w in &m.warnings {
+                        let _ = writeln!(s, "      {w}");
+                    }
+                }
+                for p in &report.pairs {
+                    let _ = writeln!(
+                        s,
+                        "  {}: {} {} / {} {}",
+                        p.relation.label(),
+                        short(&p.first),
+                        p.first_title,
+                        short(&p.second),
+                        p.second_title
+                    );
+                }
+                s
+            });
+            Ok(if *strict && !report.is_clean() {
+                Exit::Unhealthy
+            } else {
+                Exit::Success
+            })
+        }
         MemoryCommand::Verify => {
             let report = service().verify(layout)?;
             out.success(&report, || {

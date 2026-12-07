@@ -15,7 +15,7 @@ pub enum Exit {
     NotAWorkspace = 4,
     AlreadyExists = 5,
     Storage = 6,
-    /// `doctor` found failing checks.
+    /// `doctor` found failing checks, or `memory audit --strict` found something.
     Unhealthy = 7,
     Io = 8,
     NotFound = 9,

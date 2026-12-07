@@ -37,6 +37,7 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse memory show <ID>` | Content, sources, decision and version history |
 | `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search; approved memories by default |
 | `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
+| `barnhouse memory audit [--strict]` | Read-only: lint warnings, memories marked stale, and approved or proposed pairs that look possibly duplicate or possibly conflicting (wording overlap, not proof). Exits 7 only with `--strict` and something to report |
 | `barnhouse memory export [--dir DIR] [--check] [--prune]` | Write approved memories as Markdown files (default `.barnhouse-context/memories`); never overwrites files with changes not imported; `--check` exits 14 when out of date |
 | `barnhouse graph [TARGET] [--depth 1-3] [--dot]` | A file's or symbol's neighbourhood (what uses it and what it uses) as two trees, JSON or Graphviz DOT; without a target, the repository graph ([ADR 0022](../decisions/0022-graph-view-and-session-attribution.md)) |
 | `barnhouse setup AGENT [--scope project\|local\|user] [--dry-run] [--yes] [--remove] [--program PATH]` | Add (or `--remove`) Barnhouse's MCP server and, for `claude-code`, its hooks in the agent's files (`claude-code`, `cursor`, `codex`, `gemini`); prints a diff, writes only after confirmation or `--yes`, backs up to `.barnhouse/backups/setup/` ([ADR 0020](../decisions/0020-setup-and-releases.md)) |
@@ -194,7 +195,7 @@ after Ctrl-C. A skipped repository (missing, not Git) does not fail the run.
 | 4 | Not inside a Barnhouse workspace |
 | 5 | Already exists (e.g. workspace already initialized) |
 | 6 | Storage/database error |
-| 7 | `doctor` found failing checks |
+| 7 | `doctor` found failing checks, or `memory audit --strict` found something |
 | 8 | Filesystem I/O error (including config lock contention) |
 | 9 | Not found (e.g. unknown repository ID) |
 | 10 | Git unavailable or a Git command failed |

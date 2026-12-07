@@ -618,3 +618,26 @@ fn graph_text_dot_and_json() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn audit_reports_and_fails_only_with_strict() {
+    let (_tmp, root) = workspace();
+    let clean = json(barnhouse(&root).args(["memory", "audit", "--strict"]), 0);
+    assert_eq!(clean["data"]["checked"], 0);
+    for _ in 0..2 {
+        barnhouse(&root)
+            .args(["memory", "propose", "--type", "repository_convention"])
+            .args(["--title", "Tokens are issued by auth-service"])
+            .args(["--content", "Only auth-service issues user tokens."])
+            .assert()
+            .success();
+    }
+    let report = json(barnhouse(&root).args(["memory", "audit"]), 0);
+    assert_eq!(report["data"]["checked"], 2);
+    assert_eq!(report["data"]["total_pairs"], 1);
+    barnhouse(&root)
+        .args(["memory", "audit", "--strict"])
+        .assert()
+        .code(7)
+        .stdout(predicate::str::contains("possibly duplicate"));
+}
