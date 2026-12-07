@@ -18,6 +18,7 @@ mod index_store;
 mod maintenance;
 mod memory_store;
 mod migrations;
+mod retention;
 mod search_store;
 mod store;
 

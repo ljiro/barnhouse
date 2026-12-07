@@ -3,7 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use barnhouse_config as config;
-use barnhouse_domain::ports::{DatabaseMaintenance, MaintenanceReport, SizeReport, StoreProvider};
+use barnhouse_domain::ports::{
+    DatabaseMaintenance, MaintenanceReport, RetentionCutoffs, SizeReport, StoreProvider,
+};
+use barnhouse_shared::Timestamp;
 use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
@@ -32,7 +35,8 @@ pub trait DatabaseService {
     /// Replace the workspace database with a validated backup of the same
     /// workspace. The current database is backed up first.
     fn restore(&self, layout: &WorkspaceLayout, source: &Path) -> AppResult<RestoreReport>;
-    /// Remove index data nothing refers to and compact the database. Waits
+    /// Remove index data nothing refers to, apply `[retention]` and compact
+    /// the database. Waits
     /// briefly for edit refreshes; fails if a repository is being indexed.
     fn maintain(&self, layout: &WorkspaceLayout, dry_run: bool) -> AppResult<MaintenanceReport>;
     /// Database size and what maintenance would reclaim (read-only).
@@ -47,6 +51,18 @@ pub struct LocalDatabaseService<P> {
 impl<P: StoreProvider + DatabaseMaintenance> LocalDatabaseService<P> {
     pub fn new(stores: P) -> Self {
         Self { stores }
+    }
+}
+
+fn cutoffs(r: config::RetentionConfig, now: Timestamp) -> RetentionCutoffs {
+    let before = |days: Option<u32>| days.map(|d| now.minus_days(i64::from(d)));
+    RetentionCutoffs {
+        packets: before(r.packet_days),
+        feedback: before(r.feedback_days),
+        events: before(r.event_days),
+        file_changes: before(r.file_change_days),
+        deliveries: before(r.delivery_days),
+        sessions: before(r.session_days),
     }
 }
 
@@ -111,7 +127,11 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
             .collect::<Result<Vec<_>, _>>()?;
         let report = self
             .stores
-            .maintain(&layout.database_path(&cfg), dry_run)
+            .maintain(
+                &layout.database_path(&cfg),
+                dry_run,
+                &cutoffs(cfg.retention.unwrap_or_default(), Timestamp::now()),
+            )
             .map_err(|e| AppError::store("maintenance failed", e))?;
         tracing::info!(
             dry_run,

@@ -121,6 +121,25 @@ impl Config {
             }
         }
 
+        if let Some(r) = &self.retention {
+            let max = crate::RetentionConfig::MAX_DAYS;
+            for (key, days) in [
+                ("packet_days", r.packet_days),
+                ("feedback_days", r.feedback_days),
+                ("event_days", r.event_days),
+                ("file_change_days", r.file_change_days),
+                ("delivery_days", r.delivery_days),
+                ("session_days", r.session_days),
+            ] {
+                if days.is_some_and(|d| !(1..=max).contains(&d)) {
+                    push(
+                        &format!("retention.{key}"),
+                        format!("must be between 1 and {max}"),
+                    );
+                }
+            }
+        }
+
         if let Some(cx) = &self.context {
             let w = cx.ranking;
             for (key, v) in [

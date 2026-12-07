@@ -25,6 +25,9 @@ pub struct Config {
     /// Agent activity timeline limits. Omitted from new configs (defaults apply).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<ActivityConfig>,
+    /// What `barnhouse db maintain` may delete by age. Omitted: nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention: Option<RetentionConfig>,
     /// **Deprecated**: Barnhouse no longer orchestrates agents or merges.
     /// Parsed and ignored with a warning; removed in configuration version 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,6 +148,39 @@ pub struct ContextConfig {
     /// as search terms and short subjects). Opt-in: measured gains were not
     /// significant on the frozen sets (ADR 0035).
     pub similar_commits: bool,
+}
+
+/// Ages after which `barnhouse db maintain` deletes stored records. Each is
+/// off unless set (1–3650 days). Records tied to an open task or a
+/// checkpoint are kept. The activity timeline has its own limits
+/// (`[activity]`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct RetentionConfig {
+    /// Context packets, by creation. A packet with feedback or a follow-up
+    /// (child) packet is kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub packet_days: Option<u32>,
+    /// Context feedback, by creation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feedback_days: Option<u32>,
+    /// Audit events, by creation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_days: Option<u32>,
+    /// Files reported as changed, by last change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_change_days: Option<u32>,
+    /// Records of what ended sessions were already given, by delivery.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_days: Option<u32>,
+    /// Ended sessions, by last hook event, with their delivery records. A
+    /// session with remaining file changes or activity is kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_days: Option<u32>,
+}
+
+impl RetentionConfig {
+    pub const MAX_DAYS: u32 = 3650;
 }
 
 /// How much agent activity is kept. Older entries, and entries beyond the
@@ -323,6 +359,7 @@ impl Config {
             context: None,
             knowledge: None,
             activity: None,
+            retention: None,
             orchestration: None,
             repositories: Vec::new(),
         }

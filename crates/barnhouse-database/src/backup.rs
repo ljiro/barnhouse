@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use barnhouse_domain::Workspace;
 use barnhouse_domain::ports::{
-    DatabaseMaintenance, OpenMode, RestoreOutcome, SchemaStatus, StoreError, WorkspaceStore,
+    DatabaseMaintenance, MaintenanceReport, OpenMode, RestoreOutcome, RetentionCutoffs,
+    SchemaStatus, StoreError, WorkspaceStore,
 };
 use barnhouse_shared::Timestamp;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
@@ -88,8 +89,9 @@ impl DatabaseMaintenance for SqliteStoreProvider {
         &self,
         database: &Path,
         dry_run: bool,
-    ) -> Result<barnhouse_domain::ports::MaintenanceReport, StoreError> {
-        crate::maintenance::maintain(database, dry_run)
+        retention: &RetentionCutoffs,
+    ) -> Result<MaintenanceReport, StoreError> {
+        crate::maintenance::maintain_retaining(database, dry_run, retention)
     }
 
     fn size_report(

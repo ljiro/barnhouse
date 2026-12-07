@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 
 pub use model::{
     ActivityConfig, CodebaseMemoryConfig, Config, ContextConfig, IndexingConfig, KNOWN_BACKENDS,
-    KnowledgeConfig, OrchestrationConfig, RankingWeights, RepositoryEntry, StorageConfig,
-    StorageMode, WorkspaceSection,
+    KnowledgeConfig, OrchestrationConfig, RankingWeights, RepositoryEntry, RetentionConfig,
+    StorageConfig, StorageMode, WorkspaceSection,
 };
 pub use validate::Diagnostic;
 

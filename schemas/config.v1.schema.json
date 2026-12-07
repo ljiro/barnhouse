@@ -74,6 +74,17 @@
         }
       ]
     },
+    "retention": {
+      "description": "What `barnhouse db maintain` may delete by age. Omitted: nothing.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RetentionConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "orchestration": {
       "description": "**Deprecated**: Barnhouse no longer orchestrates agents or merges.\nParsed and ignored with a warning; removed in configuration version 2.",
       "anyOf": [
@@ -351,6 +362,67 @@
           "format": "uint32",
           "minimum": 0,
           "default": 50000
+        }
+      },
+      "additionalProperties": false
+    },
+    "RetentionConfig": {
+      "description": "Ages after which `barnhouse db maintain` deletes stored records. Each is\noff unless set (1–3650 days). Records tied to an open task or a\ncheckpoint are kept. The activity timeline has its own limits\n(`[activity]`).",
+      "type": "object",
+      "properties": {
+        "packet_days": {
+          "description": "Context packets, by creation. A packet with feedback or a follow-up\n(child) packet is kept.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "feedback_days": {
+          "description": "Context feedback, by creation.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "event_days": {
+          "description": "Audit events, by creation.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "file_change_days": {
+          "description": "Files reported as changed, by last change.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "delivery_days": {
+          "description": "Records of what ended sessions were already given, by delivery.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "session_days": {
+          "description": "Ended sessions, by last hook event, with their delivery records. A\nsession with remaining file changes or activity is kept.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         }
       },
       "additionalProperties": false

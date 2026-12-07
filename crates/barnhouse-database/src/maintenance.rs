@@ -1,10 +1,14 @@
 //! Database maintenance (ADR 0023): release the index of unregistered
 //! repositories (with their commit history), drop index data nothing refers
-//! to, then compact (full-text indexes merged, then `VACUUM`). Memories, packets, tasks and activity are never touched.
+//! to, then compact (full-text indexes merged, then `VACUUM`). Memories, tasks and activity are never touched; packets and
+//! other records only under `[retention]` (`retention.rs`).
 
 use std::path::Path;
 
-use barnhouse_domain::ports::{MaintenanceReport, OpenMode, SizeReport, StoreError};
+use barnhouse_domain::ports::{
+    MaintenanceReport, OpenMode, RetentionCutoffs, SizeReport, StoreError,
+};
+use barnhouse_shared::Timestamp;
 use rusqlite::Connection;
 
 use crate::store::{SqliteStore, backend};
@@ -73,7 +77,17 @@ pub(crate) fn size_report(database: &Path) -> Result<SizeReport, StoreError> {
     })
 }
 
+/// Maintenance with nothing set to be retained by age.
+#[cfg(test)]
 pub(crate) fn maintain(database: &Path, dry_run: bool) -> Result<MaintenanceReport, StoreError> {
+    maintain_retaining(database, dry_run, &RetentionCutoffs::default())
+}
+
+pub(crate) fn maintain_retaining(
+    database: &Path,
+    dry_run: bool,
+    retention: &RetentionCutoffs,
+) -> Result<MaintenanceReport, StoreError> {
     let bytes_before = file_size(database);
     let store = SqliteStore::open(database, OpenMode::ExistingOnly)?;
     let mut report = MaintenanceReport {
@@ -132,6 +146,8 @@ pub(crate) fn maintain(database: &Path, dry_run: bool) -> Result<MaintenanceRepo
             [],
         )
         .map_err(backend)?;
+        report.expired_sessions = crate::retention::expire_sessions(&tx, Timestamp::now())?;
+        report.retention = crate::retention::prune(&tx, retention)?;
         if dry_run {
             tx.rollback().map_err(backend)?;
         } else {

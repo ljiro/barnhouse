@@ -260,10 +260,37 @@ pub trait DatabaseMaintenance {
     /// Delete index data nothing uses any more and compact the file. With
     /// `dry_run`, count what would be removed and change nothing. The
     /// caller must hold every repository's index lock.
-    fn maintain(&self, database: &Path, dry_run: bool) -> Result<MaintenanceReport, StoreError>;
+    fn maintain(
+        &self,
+        database: &Path,
+        dry_run: bool,
+        retention: &RetentionCutoffs,
+    ) -> Result<MaintenanceReport, StoreError>;
 
     /// Size of the database and how much of it is reclaimable (read-only).
     fn size_report(&self, database: &Path) -> Result<SizeReport, StoreError>;
+}
+
+/// Records older than these are deleted by maintenance; `None` keeps them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RetentionCutoffs {
+    pub packets: Option<barnhouse_shared::Timestamp>,
+    pub feedback: Option<barnhouse_shared::Timestamp>,
+    pub events: Option<barnhouse_shared::Timestamp>,
+    pub file_changes: Option<barnhouse_shared::Timestamp>,
+    pub deliveries: Option<barnhouse_shared::Timestamp>,
+    pub sessions: Option<barnhouse_shared::Timestamp>,
+}
+
+/// Records deleted under the `[retention]` settings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct RetentionReport {
+    pub packets: u64,
+    pub feedback: u64,
+    pub events: u64,
+    pub file_changes: u64,
+    pub deliveries: u64,
+    pub sessions: u64,
 }
 
 /// What database maintenance removed (or would remove).
@@ -278,6 +305,9 @@ pub struct MaintenanceReport {
     pub symbols: u64,
     /// Snapshots left with nothing referring to them.
     pub snapshots: u64,
+    /// Idle agent sessions marked ended.
+    pub expired_sessions: u64,
+    pub retention: RetentionReport,
     pub bytes_before: u64,
     pub bytes_after: u64,
 }

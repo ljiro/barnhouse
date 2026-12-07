@@ -14,8 +14,13 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 - Switch permission allowlists (`mcp__barnhouse__…`) and scripts to `barnhouse_status`, `barnhouse_search`, `barnhouse_trace` and `barnhouse_task_update` (`start: true`).
 
+### Added
+
+- Optional `[retention]` settings (`packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; 1–3650), off by default. `barnhouse db maintain` deletes older records, reports the counts (`--dry-run` only counts) and keeps anything tied to an open task or a checkpoint, packets with feedback or a follow-up packet, and sessions with remaining file changes or activity. Deleting a session deletes its delivery records. An older Barnhouse rejects a config with this section.
+
 ### Changed
 
+- `barnhouse db maintain` also ends idle agent sessions.
 - Agent sessions with no hook event for 24 hours are marked ended (reason `expired`) when another session starts; their next hook event reactivates them.
 
 ### Fixed

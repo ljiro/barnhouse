@@ -777,6 +777,17 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                     "{verb} {} unreferenced file versions ({} symbols), {} snapshots; released the index of {} snapshots of removed repositories.\n",
                     r.unreferenced_file_versions, r.symbols, r.snapshots, r.released_snapshots
                 );
+                if r.expired_sessions > 0 {
+                    let verb = if r.dry_run { "Would end" } else { "Ended" };
+                    s.push_str(&format!("{verb} {} idle sessions.\n", r.expired_sessions));
+                }
+                let k = r.retention;
+                if k != Default::default() {
+                    s.push_str(&format!(
+                        "{verb} by retention: {} context packets, {} feedback entries, {} events, {} file changes, {} delivery records, {} sessions.\n",
+                        k.packets, k.feedback, k.events, k.file_changes, k.deliveries, k.sessions
+                    ));
+                }
                 if !r.dry_run {
                     s.push_str(&format!(
                         "Database: {} → {}\n",
