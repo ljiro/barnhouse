@@ -152,3 +152,5 @@ Read these before you upgrade.
   no longer current is not stored.
 - Email addresses in commit subjects and bodies are no longer
   commit-history search terms; stored subjects show `[email]` instead.
+- `barnhouse db maintain` now refreshes edits that hooks deferred to it while it held the index locks; before, they stayed queued until a later edit.
+- `barnhouse index refresh` (and the edit hook) no longer fails when the queue holds edits of a repository that has since been unregistered.

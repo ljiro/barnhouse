@@ -49,7 +49,8 @@ Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`,
 `scripts/edit-context-benchmark.py`, `scripts/packet-tokens.py`,
 `scripts/mcp-result-sizes.py`, `scripts/eval-at-parent.py` and
 `scripts/compare-evals.py`
-(raw results in `results/`). No other
+(raw results in `results/`), and `scripts/live-ab.py` (runs paid headless
+Claude Code sessions; results go to its `--out` directory). No other
 performance claims are made.
 
 ## Memory and throughput controls in place (indexing)
