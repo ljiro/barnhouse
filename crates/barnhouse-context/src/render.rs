@@ -162,6 +162,17 @@ pub fn render_item(item: &ContextItem) -> String {
             let Some(m) = &item.memory else {
                 return s;
             };
+            if m.content.is_empty() {
+                let _ = writeln!(
+                    s,
+                    "- {} ({}, {}) `memory:{}`",
+                    m.title,
+                    m.memory_type,
+                    m.verification,
+                    short(&m.lineage_id.to_string())
+                );
+                return s;
+            }
             let _ = writeln!(
                 s,
                 "\n### {} — {} (v{}, {}, {})",
@@ -259,15 +270,21 @@ pub fn render_markdown(p: &ContextPacket) -> String {
         }
     );
 
-    let memories: Vec<&ContextItem> = p
+    let (indexed, full): (Vec<&ContextItem>, Vec<&ContextItem>) = p
         .items
         .iter()
         .filter(|i| i.kind == ItemKind::Memory && !i.outline)
-        .collect();
-    if !memories.is_empty() {
+        .partition(|i| i.memory.as_ref().is_some_and(|m| m.content.is_empty()));
+    if !full.is_empty() || !indexed.is_empty() {
         let _ = writeln!(s, "\n## Engineering memory");
-        for item in memories {
+        for item in full {
             s.push_str(&render_item(item));
+        }
+        if !indexed.is_empty() {
+            let _ = writeln!(s, "\nIndex only; read one with `barnhouse_memory_get`:");
+            for item in indexed {
+                s.push_str(&render_item(item));
+            }
         }
     }
 

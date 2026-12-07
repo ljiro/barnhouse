@@ -1090,7 +1090,12 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     category: m.category,
                     scope: m.scope.clone(),
                     title: m.title.clone(),
-                    content: m.content.clone(),
+                    // Empty content renders as an index line.
+                    content: if cx.memory_index && !mandatory {
+                        String::new()
+                    } else {
+                        m.content.clone()
+                    },
                     verification: m.verification,
                     confidence: m.confidence,
                     sources: m.sources.clone(),

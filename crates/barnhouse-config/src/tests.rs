@@ -333,3 +333,12 @@ fn activity_limits_are_optional_and_bounded() {
     let keys: Vec<&str> = err.diagnostics().iter().map(|d| d.key.as_str()).collect();
     assert_eq!(keys, ["activity.retention_days", "activity.max_entries"]);
 }
+
+#[test]
+fn memory_index_defaults_off_and_parses() {
+    assert!(!ContextConfig::default().memory_index);
+    let head = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
+    let cfg = parse(&format!("{head}[context]\nmemory_index = true\n"), origin()).unwrap();
+    assert!(cfg.context.as_ref().unwrap().memory_index);
+    assert!(cfg.warnings().is_empty());
+}

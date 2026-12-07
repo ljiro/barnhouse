@@ -148,6 +148,10 @@ pub struct ContextConfig {
     /// as search terms and short subjects). Opt-in: measured gains were not
     /// significant on the frozen sets (ADR 0035).
     pub similar_commits: bool,
+    /// Packets list memories that are not binding as one line each (title and
+    /// id, to be read with `memory show`) instead of their text. Off unless
+    /// set.
+    pub memory_index: bool,
 }
 
 /// Ages after which `barnhouse db maintain` deletes stored records. Each is
@@ -219,6 +223,7 @@ impl Default for ContextConfig {
             prompt_time: false,
             session_end_nudge: false,
             similar_commits: false,
+            memory_index: false,
         }
     }
 }

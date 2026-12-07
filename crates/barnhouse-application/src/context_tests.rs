@@ -520,6 +520,30 @@ fn package_memories_need_code_from_their_package() {
     assert_eq!(titles(req).len(), 2);
 }
 
+#[test]
+fn memory_index_lists_non_binding_memories_in_one_line() {
+    let f = fixture();
+    remember(
+        &f,
+        MemoryType::KnownBug,
+        "Pagination drops the last user",
+        "listUsers pagination is off by one on the final page.",
+        &[],
+        MemoryScope::Workspace,
+    );
+    let full = compile(&f, ContextRequest::new(TASK)).unwrap();
+    assert!(barnhouse_context::render_markdown(&full).contains("off by one"));
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}\n[context]\nmemory_index = true\n")).unwrap();
+    let md = barnhouse_context::render_markdown(&compile(&f, ContextRequest::new(TASK)).unwrap());
+    assert!(!md.contains("off by one"), "{md}");
+    assert!(
+        md.contains("- Pagination drops the last user (known_bug"),
+        "{md}"
+    );
+}
+
 trait ParseRepo {
     fn parse_repo(&self) -> RepositoryId;
 }
