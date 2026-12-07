@@ -275,8 +275,14 @@ fn similar_commits_defaults_off_and_parses() {
 #[test]
 fn knowledge_backends_are_validated() {
     let head = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
+    // Absolute on this platform.
+    let command = if cfg!(windows) {
+        r"C:\cbm\codebase-memory-mcp.exe"
+    } else {
+        "/opt/cbm/bin/codebase-memory-mcp"
+    };
     let ok = format!(
-        "{head}[knowledge]\nbackends = [\"codebase-memory\", \"native\"]\n[knowledge.codebase_memory]\ncommand = \"/opt/cbm/bin/codebase-memory-mcp\"\ntimeout_seconds = 10\n"
+        "{head}[knowledge]\nbackends = [\"codebase-memory\", \"native\"]\n[knowledge.codebase_memory]\ncommand = '{command}'\ntimeout_seconds = 10\n"
     );
     let cfg = parse(&ok, origin()).unwrap();
     assert_eq!(cfg.backend_order(), vec!["codebase-memory", "native"]);
