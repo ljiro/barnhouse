@@ -17,6 +17,7 @@ pub mod index;
 pub mod knowledge;
 pub mod map;
 pub mod memory;
+mod paths;
 pub mod repository;
 pub mod setup;
 pub mod stores;

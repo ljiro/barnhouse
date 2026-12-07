@@ -17,8 +17,8 @@ use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
 use crate::backends::{Attempt, Backends, attempt, first_answer};
-use crate::context::is_test_path;
 use crate::error::{AppError, AppResult};
+use crate::paths::is_test_path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SearchTarget {

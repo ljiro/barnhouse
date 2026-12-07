@@ -40,6 +40,7 @@ use crate::backends::{
 };
 use crate::error::{AppError, AppResult};
 use crate::knowledge::{repo_id, resolve_node};
+use crate::paths::is_test_path;
 
 /// Smallest budget that leaves room for a useful packet.
 pub const MIN_TOKEN_BUDGET: u32 = 200;
@@ -192,21 +193,6 @@ fn verification_value(v: MemoryVerification) -> f64 {
         MemoryVerification::Unverified => 0.6,
         MemoryVerification::Stale => 0.2,
     }
-}
-
-/// Test sources: a `test`/`tests`/`__tests__`/`spec`/`e2e`/`testdata`
-/// directory, or a `.test.` / `.spec.` / Go `_test.go` file name.
-pub(crate) fn is_test_path(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    lower.split('/').any(|s| {
-        matches!(
-            s,
-            "test" | "tests" | "__tests__" | "spec" | "specs" | "e2e" | "test-d" | "testdata"
-        )
-    }) || lower.ends_with("_test.go")
-        || lower.contains(".test.")
-        || lower.contains(".spec.")
-        || lower.contains(".test-d.")
 }
 
 /// Rank-position score for the n-th result of a query (0-based).
