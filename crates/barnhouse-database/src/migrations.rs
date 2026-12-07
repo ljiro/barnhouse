@@ -194,7 +194,13 @@ pub(crate) fn status(conn: &Connection) -> Result<SchemaStatus, StoreError> {
 }
 
 /// Apply all pending migrations. Returns the versions applied.
+///
+/// A current schema is only read: every read-write open comes through here,
+/// and taking the write lock would make it queue behind all writers.
 pub(crate) fn migrate(conn: &mut Connection) -> Result<Vec<u32>, StoreError> {
+    if status(conn)?.applied.len() == MIGRATIONS.len() {
+        return Ok(Vec::new());
+    }
     conn.execute_batch(BOOTSTRAP).map_err(backend)?;
     let mut applied_now = Vec::new();
     for migration in MIGRATIONS {

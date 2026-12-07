@@ -550,6 +550,17 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_current_database_does_not_wait_for_the_write_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("barnhouse.db");
+        drop(SqliteStore::open(&path, OpenMode::CreateIfMissing).unwrap());
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+
+        SqliteStore::open(&path, OpenMode::ExistingOnly).unwrap();
+    }
+
+    #[test]
     fn existing_only_does_not_create() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("missing.db");
