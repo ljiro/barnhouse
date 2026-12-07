@@ -14,6 +14,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 - Package-scoped memories now apply only to their package: a packet includes one only when matching code lies under its path, no longer for any code in the repository. They are also given before editing a file they cover. Run `barnhouse memory search --scope package` and check each path; use repository scope for knowledge meant for the whole repository.
 - A package path containing `*` is read as a glob.
+- Database migration 0016 (three indexes) runs automatically on first use, after the usual pre-migration backup.
 - Switch permission allowlists (`mcp__barnhouse__…`) and scripts to `barnhouse_status`, `barnhouse_search`, `barnhouse_trace` and `barnhouse_task_update` (`start: true`).
 
 ### Added
@@ -40,6 +41,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - A hook or query could fail with `Query returned no rows` while another process pruned old index data.
 - Opening an up-to-date database no longer takes the write lock, so commands and hooks no longer queue behind other writers just to start.
 - An MCP server could be attributed to a long-dead session whose client process id had been reused.
+- Pruning after an index update scanned whole tables, so edit refreshes slowed down as more files were edited.
 - On Windows, hooks and `index refresh` ignored files in subdirectories given as absolute paths.
 
 ## [0.1.0] — 2026-12-07
