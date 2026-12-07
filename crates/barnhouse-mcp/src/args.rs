@@ -188,6 +188,9 @@ pub struct TraceToolArgs {
     /// Maximum steps (1-200).
     #[serde(default = "default_trace_limit")]
     pub limit: u32,
+    /// Keep only the leading (nearest) steps that fit this many tokens (estimated).
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

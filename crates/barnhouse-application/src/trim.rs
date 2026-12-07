@@ -8,7 +8,7 @@ use barnhouse_context::estimate_text;
 use serde::Serialize;
 
 use crate::error::AppResult;
-use crate::knowledge::EvidencePage;
+use crate::knowledge::{EvidencePage, TraceReport};
 
 /// What a budget left of a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -94,6 +94,30 @@ pub fn trim_page(
         out.result.next_cursor = after(u32::try_from(k).unwrap_or(u32::MAX))?;
     }
     Ok(out)
+}
+
+/// Trim a trace or impact report. Steps are in traversal order, so the
+/// nearest are kept.
+pub fn trim_trace(
+    report: TraceReport,
+    max_tokens: u32,
+    render: impl Fn(&Budgeted<TraceReport>) -> String,
+) -> Budgeted<TraceReport> {
+    let total = report.total;
+    let cut = |k: usize| {
+        let mut out = report.clone();
+        out.steps.truncate(k);
+        Budgeted {
+            result: out,
+            budget: Some(Trimmed {
+                shown: k as u64,
+                total,
+            }),
+        }
+    };
+    cut(fit_prefix(report.steps.len(), max_tokens, |k| {
+        render(&cut(k))
+    }))
 }
 
 #[cfg(test)]

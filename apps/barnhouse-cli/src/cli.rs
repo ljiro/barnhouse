@@ -537,6 +537,9 @@ pub struct TraceArgs {
     pub depth: u8,
     #[arg(long, default_value_t = 50)]
     pub limit: u32,
+    /// Keep only the leading (nearest) steps that fit this many tokens (estimated).
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub max_tokens: Option<u32>,
 }
 
 #[derive(Debug, Args)]
@@ -548,6 +551,9 @@ pub struct ImpactArgs {
     pub depth: u8,
     #[arg(long, default_value_t = 50)]
     pub limit: u32,
+    /// Keep only the leading (nearest) steps that fit this many tokens (estimated).
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub max_tokens: Option<u32>,
 }
 
 #[derive(Debug, Args)]

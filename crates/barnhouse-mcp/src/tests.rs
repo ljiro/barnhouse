@@ -757,7 +757,10 @@ fn max_tokens_trims_text_and_structured_content_alike() {
     let source: String = (0..8)
         .map(|n| format!("export function widget{n}() {{ return {n}; }}\n"))
         .collect();
-    std::fs::write(repo.join("a.ts"), source).unwrap();
+    let callers: String = (1..8)
+        .map(|n| format!("export function user{n}() {{ return widget0(); }}\n"))
+        .collect();
+    std::fs::write(repo.join("a.ts"), source + &callers).unwrap();
     index(&layout, &repo);
     let mut s = server(layout, None);
 
@@ -799,6 +802,40 @@ fn max_tokens_trims_text_and_structured_content_alike() {
         json!({ "query": "widget", "max_tokens": 0 }),
     );
     assert_eq!(r["result"]["isError"], true);
+
+    for (version, max) in [("2025-03-26", 500), ("2025-11-25", 90)] {
+        initialize(&mut s, version);
+        for direction in ["incoming", "impact"] {
+            let args = json!({ "targets": ["app:a.ts#widget0"], "direction": direction });
+            let full = call(&mut s, "barnhouse_trace", args.clone());
+            let mut limited = args;
+            limited["max_tokens"] = max.into();
+            let r = call(&mut s, "barnhouse_trace", limited);
+            let text = r["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(barnhouse_context::estimate_text(text) <= max, "{text}");
+            let parse = |r: &Value| {
+                r["result"]
+                    .get("structuredContent")
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap())
+                            .unwrap()
+                    })
+            };
+            let (full, data) = (parse(&full), parse(&r));
+            let (all, shown) = (
+                full["steps"].as_array().unwrap(),
+                data["steps"].as_array().unwrap(),
+            );
+            assert!(full.get("budget").is_none());
+            assert!(!shown.is_empty() && shown.len() < all.len(), "{data}");
+            assert_eq!(shown[..], all[..shown.len()]);
+            assert_eq!(
+                data["budget"],
+                json!({ "shown": shown.len(), "total": full.get("total") })
+            );
+        }
+    }
 }
 
 /// Register `repo` (made a Git repository) and index it.

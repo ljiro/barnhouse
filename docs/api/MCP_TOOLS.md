@@ -85,7 +85,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_status` | read | about (`workspace`, `repositories`, `index`, `backends`), repository, repositories | workspace: id, name, repository count, schema `current/latest`, warnings; repositories: as `repo list --json`, or one as `repo status --json` with `repository`; index: as `index status --json`; backends: as `backends --json`. `repository` is refused except with `repositories`, `repositories` except with `index` |
 | `barnhouse_workspace_map` | read | — | repositories and inferred links (package imports, HTTP calls) with evidence |
 | `barnhouse_search` | read | **query**, files, exact, repositories, kinds, languages, path_prefix, limit (10), cursor, max_tokens | evidence page: symbols (default, routed per repository, ADR 0008), file paths with `files`, or an exact qualified-name lookup with `exact` (at most one repository; `files`, `kinds`, `languages`, `path_prefix`, `limit` and `cursor` are refused with it) |
-| `barnhouse_trace` | read | **targets**, direction (`outgoing`, `incoming`, `both`, `impact`), depth (2), limit (20) | trace report; one target unless `impact` (what depends on the targets, transitively) |
+| `barnhouse_trace` | read | **targets**, direction (`outgoing`, `incoming`, `both`, `impact`), depth (2), limit (20), max_tokens | trace report; one target unless `impact` (what depends on the targets, transitively) |
 | `barnhouse_file_context` | read | **path** (`repo:path` or absolute), dependents (true) | approved memories citing the file or its symbols; importers, callers of symbols changed since the previous index, HTTP clients of its routes |
 | `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (10), cursor | memory page (projection) |
 | `barnhouse_memory_get` | read | **id** | memory with sources and history |
@@ -157,7 +157,8 @@ ranges as `minimum`/`maximum` and do not offer `null`.
 
 ### Token budgets
 
-`max_tokens` (no default; without it results are unchanged) keeps the
+`max_tokens` on `barnhouse_search` and `barnhouse_trace` (no default;
+without it results are unchanged) keeps the
 leading results that fit, costed at `ceil(chars / 3.5)` of the text content
 the client receives: terse lines with `structuredContent`, JSON for older
 clients. `structuredContent` holds the same results (it is larger than the
@@ -166,7 +167,7 @@ cut; warnings and freshness always stay, so a very small budget returns no
 results. The result adds `budget: {shown, total}`; `total` is `null` when
 unknown (there are at least `shown`). A cut search page's `next_cursor`
 starts at the first result left out (none when nothing is shown: raise
-`max_tokens`).
+`max_tokens`). Trace steps are in traversal order, so the nearest stay.
 
 ## Deliberately not exposed
 

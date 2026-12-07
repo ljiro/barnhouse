@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::io::{IsTerminal, Write as _};
 use std::path::PathBuf;
 
-use barnhouse_application::trim::{Budgeted, Trimmed, trim_page};
+use barnhouse_application::trim::{Budgeted, Trimmed, trim_page, trim_trace};
 use barnhouse_application::{
     AppError, AppResult, CheckStatus, DatabaseService, IndexOutcome, IndexRequest, IndexService,
     InitializeWorkspace, LocalDatabaseService, LocalIndexService, LocalRepositoryService,
@@ -10,7 +10,7 @@ use barnhouse_application::{
     doctor,
 };
 use barnhouse_application::{
-    EvidencePage, KnowledgeService, LocalKnowledgeService, SearchRequest, SearchTarget,
+    EvidencePage, KnowledgeService, LocalKnowledgeService, SearchRequest, SearchTarget, TraceReport,
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
@@ -387,6 +387,25 @@ fn page_text(page: &barnhouse_application::EvidencePage) -> String {
         let _ = writeln!(s, "warning: {w}");
     }
     s
+}
+
+fn budgeted_trace(
+    out: &Output,
+    report: TraceReport,
+    max_tokens: Option<u32>,
+) -> Budgeted<TraceReport> {
+    match max_tokens {
+        None => report.into(),
+        Some(max) => trim_trace(report, max, |r| rendered(out, r, || steps_text(r))),
+    }
+}
+
+fn steps_text(report: &Budgeted<TraceReport>) -> String {
+    let mut s = trace_text(&report.result);
+    if report.result.steps.is_empty() && report.budget.is_some_and(|b| b.total != Some(0)) {
+        s = s.replacen("No relationships found.\n", "", 1);
+    }
+    s + &budget_line(report.budget)
 }
 
 fn trace_text(report: &barnhouse_application::TraceReport) -> String {
@@ -933,7 +952,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 args.limit,
                 &CancelToken::new(),
             )?;
-            out.success(&report, || trace_text(&report));
+            let report = budgeted_trace(out, report, args.max_tokens);
+            out.success(&report, || steps_text(&report));
             Ok(Exit::Success)
         }
 
@@ -965,7 +985,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 args.limit,
                 &CancelToken::new(),
             )?;
-            out.success(&report, || trace_text(&report));
+            let report = budgeted_trace(out, report, args.max_tokens);
+            out.success(&report, || steps_text(&report));
             Ok(Exit::Success)
         }
 

@@ -1,14 +1,14 @@
 //! The tool catalogue and its dispatch to application services. Tools only
 //! translate arguments and shape results; all rules live in the services.
 
-use barnhouse_application::trim::{Budgeted, trim_page};
+use barnhouse_application::trim::{Budgeted, trim_page, trim_trace};
 use barnhouse_application::{
     ActivityInput, ActivityService, AgentService, AppError, AppResult, ContextService,
     EvidencePage, IndexService, KnowledgeService, LocalActivityService, LocalAgentService,
     LocalContextService, LocalIndexService, LocalKnowledgeService, LocalMemoryService,
     LocalRepositoryService, LocalWorkspaceService, MemoryChanges, MemoryService, NewTask,
-    RepositoryService, SearchRequest, SearchTarget, TaskChanges, WorkspaceService, build_scope,
-    parse_source,
+    RepositoryService, SearchRequest, SearchTarget, TaskChanges, TraceReport, WorkspaceService,
+    build_scope, parse_source,
 };
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::agent::TaskStatus;
@@ -588,6 +588,9 @@ where
             }
             "barnhouse_trace" => {
                 let a: TraceToolArgs = parse(a)?;
+                if a.max_tokens == Some(0) {
+                    return Ok(Err(zero_budget()));
+                }
                 let (depth, limit) = (a.depth, a.limit);
                 let report = match a.direction {
                     TraceDirection::Impact => {
@@ -610,7 +613,12 @@ where
                 };
                 report.map(|v| {
                     let hint = crate::terse::limit_hint(v.steps.len(), limit, depth);
-                    Output::evidence(&v).with_hint(hint)
+                    let output =
+                        |v: &Budgeted<TraceReport>| Output::evidence(v).with_hint(hint.clone());
+                    match a.max_tokens {
+                        None => output(&v.into()),
+                        Some(max) => output(&trim_trace(v, max, |v| output(v).read_by(structured))),
+                    }
                 })
             }
             "barnhouse_workspace_map" => {
