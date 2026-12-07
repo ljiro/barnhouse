@@ -14,7 +14,6 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 - Package-scoped memories now apply only to their package: a packet includes one only when matching code lies under its path, no longer for any code in the repository. They are also given before editing a file they cover. Run `barnhouse memory search --scope package` and check each path; use repository scope for knowledge meant for the whole repository.
 - A package path containing `*` is read as a glob.
-- Database migration 0016 (three indexes) runs automatically on first use, after the usual pre-migration backup.
 - Database migrations 0016 (three indexes) and 0017 (which files queries check) run automatically on first use, after the usual pre-migration backup. Run `barnhouse index` once afterwards; until a full run, queries keep checking every file.
 - Switch permission allowlists (`mcp__barnhouse__…`) and scripts to `barnhouse_status`, `barnhouse_search`, `barnhouse_trace` and `barnhouse_task_update` (`start: true`).
 
@@ -36,8 +35,6 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - The error for an ambiguous symbol name lists up to 10 exact ids, ranked (exported, non-test, most callers, path), and counts the rest. It listed every match by path.
 - `barnhouse db maintain` also ends idle agent sessions.
 - Agent sessions with no hook event for 24 hours are marked ended (reason `expired`) when another session starts; their next hook event reactivates them.
-### Changed
-
 - Refreshing edited files (the after-edit hook, `index refresh`, query-time sync) copies unchanged files in the database and updates counts, search rows and pruning from the differences, instead of reading and rewriting every file's entry.
 - Before a query, only files that Git reports or hides (assume-unchanged, skip-worktree), and files indexed while Git could not vouch for them (edited, untracked, ignored), are compared with the working tree. A change that a Git clean filter or line-ending conversion removes, so that `git status` stays clean, is no longer noticed until the next index run.
 
