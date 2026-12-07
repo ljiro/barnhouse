@@ -764,6 +764,18 @@ fn max_tokens_trims_text_and_structured_content_alike() {
     index(&layout, &repo);
     let mut s = server(layout, None);
 
+    // Affected tests are a flag of the trace tool.
+    initialize(&mut s, "2025-11-25");
+    let r = call(&mut s, "barnhouse_trace", json!({ "tests": true }));
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert!(r.to_string().contains("run_everything"), "{r}");
+    let r = call(
+        &mut s,
+        "barnhouse_trace",
+        json!({ "targets": ["app:a.ts"], "since": "HEAD" }),
+    );
+    assert_eq!(r["result"]["isError"], true, "{r}");
+
     // The JSON text of older clients costs more per result.
     for (version, max) in [("2025-03-26", 500), ("2025-11-25", 120)] {
         initialize(&mut s, version);

@@ -2,6 +2,7 @@
 //! calls these services; adapters must not re-implement business logic.
 
 pub mod activity;
+pub mod affected;
 pub mod agent;
 pub mod backends;
 pub mod changes;
@@ -25,6 +26,7 @@ pub mod trim;
 pub mod workspace;
 
 pub use activity::{ActivityInput, ActivityService, LocalActivityService};
+pub use affected::{AffectedReport, AffectedTests};
 pub use agent::{
     AgentService, IngestOutcome, LocalAgentService, NewTask, TaskChanges, TaskDetail, TaskList,
 };

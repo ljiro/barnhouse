@@ -980,6 +980,17 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             }
             Ok(Exit::Success)
         }
+        Command::Impact(args) if args.tests => {
+            let layout = locate(cli)?;
+            let report = knowledge().affected_tests(
+                &layout,
+                &args.targets,
+                args.since.as_deref(),
+                &cancel_on_ctrl_c(),
+            )?;
+            out.success(&report, || barnhouse_application::affected::render(&report));
+            Ok(Exit::Success)
+        }
         Command::Impact(args) => {
             let layout = locate(cli)?;
             let report = knowledge().impact(

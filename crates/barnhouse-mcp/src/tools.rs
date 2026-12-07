@@ -618,6 +618,16 @@ where
                 if a.max_tokens == Some(0) {
                     return Ok(Err(zero_budget()));
                 }
+                if a.tests {
+                    // Never trimmed: a shortened test list would skip tests.
+                    return Ok(self
+                        .knowledge
+                        .affected_tests(l, &a.targets, a.since.as_deref(), cancel)
+                        .map(|v| Output::data(&v)));
+                }
+                if a.since.is_some() {
+                    return Ok(Err(AppError::InvalidInput("`since` needs `tests`".into())));
+                }
                 let (depth, limit) = (a.depth, a.limit);
                 let report = match a.direction {
                     TraceDirection::Impact => {

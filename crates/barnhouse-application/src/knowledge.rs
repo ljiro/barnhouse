@@ -10,7 +10,7 @@ use barnhouse_domain::knowledge::{
     EvidenceFreshness, EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, MAX_PAGE_SIZE,
     NodeRef, QueryScope, SymbolQuery, TraceRequest, TraceStep,
 };
-use barnhouse_domain::ports::{GitInspector, OpenMode, StoreProvider};
+use barnhouse_domain::ports::{GitInspector, OpenMode, SearchStore, StoreProvider};
 use barnhouse_domain::{Language, RepositoryId, SymbolKind};
 use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
@@ -108,6 +108,15 @@ pub trait KnowledgeService {
         limit: u32,
         cancel: &CancelToken,
     ) -> AppResult<TraceReport>;
+    /// Tests affected by the working tree's difference from `since` (or
+    /// HEAD), per repository (empty: all).
+    fn affected_tests(
+        &self,
+        layout: &WorkspaceLayout,
+        repositories: &[String],
+        since: Option<&str>,
+        cancel: &CancelToken,
+    ) -> AppResult<crate::affected::AffectedReport>;
     fn backends(&self, layout: &WorkspaceLayout) -> AppResult<Vec<BackendStatus>>;
     /// Repositories and the inferred links between them (native index).
     fn map(&self, layout: &WorkspaceLayout) -> AppResult<barnhouse_domain::map::WorkspaceMap>;
@@ -210,6 +219,9 @@ fn parse_list<T>(values: &[String], parse: fn(&str) -> Option<T>, what: &str) ->
 
 /// How long a knowledge query may spend bringing the index up to date first.
 pub const QUERY_SYNC_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+/// An affected-test answer is only usable on a current index, so it waits
+/// longer than other queries.
+const AFFECTED_SYNC_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInspector + Clone>
     LocalKnowledgeService<P, G>
@@ -254,12 +266,34 @@ pub(crate) fn sync_before_query<
     layout: &WorkspaceLayout,
     repositories: &[String],
 ) -> Vec<RepositoryId> {
-    use crate::index::{IndexService, LocalIndexService};
-    match LocalIndexService::new(stores.clone(), git.clone()).sync(
+    sync_within(
+        stores,
+        git,
         layout,
         repositories,
         QUERY_SYNC_BUDGET,
         &CancelToken::new(),
+    )
+}
+
+/// [`sync_before_query`] with its own budget; returns the verified ones.
+fn sync_within<
+    P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone,
+    G: GitInspector + Clone,
+>(
+    stores: &P,
+    git: &G,
+    layout: &WorkspaceLayout,
+    repositories: &[String],
+    budget: std::time::Duration,
+    cancel: &CancelToken,
+) -> Vec<RepositoryId> {
+    use crate::index::{IndexService, LocalIndexService};
+    match LocalIndexService::new(stores.clone(), git.clone()).sync(
+        layout,
+        repositories,
+        budget,
+        cancel,
     ) {
         Ok(results) => results
             .into_iter()
@@ -682,6 +716,88 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
 
     fn map(&self, layout: &WorkspaceLayout) -> AppResult<barnhouse_domain::map::WorkspaceMap> {
         crate::map::workspace_map(&self.stores, layout)
+    }
+
+    fn affected_tests(
+        &self,
+        layout: &WorkspaceLayout,
+        repositories: &[String],
+        since: Option<&str>,
+        cancel: &CancelToken,
+    ) -> AppResult<crate::affected::AffectedReport> {
+        let cfg = config::load(&layout.config_path())?;
+        let roots = crate::agent::repository_roots(layout, &cfg);
+        if let Some(unknown) = repositories
+            .iter()
+            .find(|r| !roots.iter().any(|(id, _)| id.as_str() == r.as_str()))
+        {
+            return Err(AppError::InvalidInput(format!(
+                "repository `{unknown}` is not registered"
+            )));
+        }
+        let verified = if cfg.indexing.auto_refresh {
+            sync_within(
+                &self.stores,
+                &self.git,
+                layout,
+                repositories,
+                AFFECTED_SYNC_BUDGET,
+                cancel,
+            )
+        } else {
+            Vec::new()
+        };
+        // Package users in other repositories are outside the import graph.
+        let links = self.map(layout)?.links;
+        self.with_backends(layout, None, |backends| {
+            let store = self
+                .stores
+                .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+                .map_err(|e| AppError::store("cannot open workspace database", e))?;
+            let mut out = Vec::new();
+            for (id, root) in &roots {
+                if !repositories.is_empty() && !repositories.iter().any(|r| r == id.as_str()) {
+                    continue;
+                }
+                let mut changes = self.git.changed_since(root, since).map_err(|e| {
+                    AppError::InvalidInput(format!("`{id}`: cannot compare revisions: {e}"))
+                })?;
+                changes.files.retain(|f| !f.path.starts_with(".barnhouse/"));
+                let files = store
+                    .current_files(id)
+                    .map_err(|e| AppError::store("cannot read the index", e))?
+                    .into_iter()
+                    .map(|f| (f.path, (f.language, f.status)))
+                    .collect();
+                let importers = backends.native().importers(id).map_err(backend_error)?;
+                let freshness = if verified.contains(id) {
+                    EvidenceFreshness::Fresh
+                } else {
+                    EvidenceFreshness::Unknown
+                };
+                let mut answer = crate::affected::select(
+                    id,
+                    changes.compared_to,
+                    &changes.files,
+                    &files,
+                    &importers,
+                    freshness,
+                );
+                let users: BTreeSet<&str> = links
+                    .iter()
+                    .filter(|l| &l.to == id && &l.from != id)
+                    .map(|l| l.from.as_str())
+                    .collect();
+                if !users.is_empty() && !changes.files.is_empty() {
+                    answer.notes.push(format!(
+                        "tests of repositories using this one ({}) are not considered",
+                        users.into_iter().collect::<Vec<_>>().join(", ")
+                    ));
+                }
+                out.push(answer);
+            }
+            Ok(crate::affected::AffectedReport { repositories: out })
+        })
     }
 
     fn backends(&self, layout: &WorkspaceLayout) -> AppResult<Vec<BackendStatus>> {

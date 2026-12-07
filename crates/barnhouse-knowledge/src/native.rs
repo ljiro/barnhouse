@@ -329,6 +329,23 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         }
     }
 
+    /// For each file of the current snapshot that other files import, those
+    /// files.
+    pub fn importers(
+        &self,
+        repository: &RepositoryId,
+    ) -> BackendResult<BTreeMap<String, BTreeSet<String>>> {
+        Ok(self
+            .graph(repository)?
+            .incoming
+            .iter()
+            .map(|(target, from)| {
+                let from = from.iter().map(|(p, _)| p.clone()).collect();
+                (target.clone(), from)
+            })
+            .collect())
+    }
+
     fn graph(&self, repository: &RepositoryId) -> BackendResult<std::rc::Rc<ImportGraph>> {
         if let Some(g) = self.graph_cache.borrow().get(repository) {
             return Ok(std::rc::Rc::clone(g));

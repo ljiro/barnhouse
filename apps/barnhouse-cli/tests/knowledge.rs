@@ -275,3 +275,47 @@ fn error_codes() {
         .assert()
         .code(4);
 }
+
+#[test]
+fn impact_tests_lists_affected_tests_or_says_run_everything() {
+    let (_tmp, root) = workspace();
+    let backend = root.join("backend");
+    fs::write(
+        backend.join("src/users/service.test.ts"),
+        "import { UserService } from './service';\nnew UserService();\n",
+    )
+    .unwrap();
+    git(&backend, &["add", "-A"]);
+    git(&backend, &["commit", "-q", "-m", "test"]);
+
+    fs::write(
+        backend.join("src/users/model.ts"),
+        "export interface UserRecord { id: string; name: string }\n",
+    )
+    .unwrap();
+    let v = json(barnhouse(&root).args(["impact", "--tests", "backend"]), 0);
+    let r = &v["data"]["repositories"][0];
+    assert_eq!(r["run_everything"], serde_json::json!([]), "{v:#}");
+    assert_eq!(r["tests"], serde_json::json!(["src/users/service.test.ts"]));
+
+    // Committed changes count with `--since`.
+    git(&backend, &["commit", "-qam", "model"]);
+    barnhouse(&root)
+        .args(["impact", "--tests", "--since", "HEAD~1", "backend"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("src/users/service.test.ts"));
+
+    fs::remove_file(backend.join("src/server.ts")).unwrap();
+    barnhouse(&root)
+        .args(["impact", "--tests", "backend"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "run everything, because src/server.ts was deleted or renamed",
+        ));
+    barnhouse(&root)
+        .args(["impact", "--tests", "--since", "--output=x"])
+        .assert()
+        .failure();
+}

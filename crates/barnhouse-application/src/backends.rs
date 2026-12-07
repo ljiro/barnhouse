@@ -170,6 +170,11 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> Backends<'a, S, G> {
         self
     }
 
+    /// The native import graph, for questions only it answers.
+    pub(crate) fn native(&self) -> &NativeBackend<'a, S, G> {
+        &self.native
+    }
+
     /// See [`NativeBackend::with_verified`].
     pub(crate) fn verified(mut self, repositories: Vec<RepositoryId>) -> Self {
         self.native = self.native.with_verified(repositories);

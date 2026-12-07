@@ -554,9 +554,16 @@ pub struct TraceArgs {
 
 #[derive(Debug, Args)]
 pub struct ImpactArgs {
-    /// Files or symbols that change (`repo:path`, `repo:path#Symbol`, `repo#Symbol`, `Symbol`).
-    #[arg(required = true, num_args = 1..)]
+    /// Files or symbols that change (`repo:path`, `repo:path#Symbol`, `repo#Symbol`, `Symbol`);
+    /// with `--tests`, repository ids (default: all).
+    #[arg(required_unless_present = "tests", num_args = 1..)]
     pub targets: Vec<String>,
+    /// List the tests affected by the working tree's changes, or say to run everything.
+    #[arg(long, conflicts_with_all = ["depth", "limit", "max_tokens"])]
+    pub tests: bool,
+    /// With `--tests`: compare with where the branch forked from this revision, not HEAD.
+    #[arg(long, value_name = "REV", requires = "tests")]
+    pub since: Option<String>,
     #[arg(long, default_value_t = 3)]
     pub depth: u8,
     #[arg(long, default_value_t = 50)]

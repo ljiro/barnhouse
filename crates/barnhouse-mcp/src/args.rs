@@ -177,7 +177,15 @@ pub enum TraceDirection {
 #[serde(deny_unknown_fields)]
 pub struct TraceToolArgs {
     /// `repo:path`, `repo:path#Symbol`, `repo#Symbol` or an unambiguous `Symbol`; several only with `impact`.
+    /// With `tests`, repository ids (empty: all).
+    #[serde(default)]
     pub targets: Vec<String>,
+    /// Instead of tracing: the tests affected by uncommitted changes, or "run everything".
+    #[serde(default)]
+    pub tests: bool,
+    /// With `tests`: also include changes since the branch forked from this revision.
+    #[serde(default)]
+    pub since: Option<String>,
     /// `outgoing` (default: what it uses), `incoming`, `both`, or `impact` (what depends on it, transitively).
     #[serde(default)]
     #[schemars(schema_with = "trace_direction")]
