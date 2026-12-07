@@ -267,6 +267,11 @@
           "description": "Packets list memories that are not binding as one line each (title and\nid, to be read with `memory show`) instead of their text. Off unless\nset.",
           "type": "boolean",
           "default": false
+        },
+        "test_links": {
+          "description": "Add the source file a matched test file is named after\n(`x.test.ts` → `x.ts`, `x_test.go` → `x.go`, `test_x.py` → `x.py`).\nOpt-in (ADR 0036).",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false

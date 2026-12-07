@@ -348,3 +348,8 @@ fn memory_index_defaults_off_and_parses() {
     assert!(cfg.context.as_ref().unwrap().memory_index);
     assert!(cfg.warnings().is_empty());
 }
+
+#[test]
+fn test_links_defaults_off() {
+    assert!(!ContextConfig::default().test_links);
+}

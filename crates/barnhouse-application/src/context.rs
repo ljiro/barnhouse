@@ -41,6 +41,7 @@ use crate::knowledge::{repo_id, resolve_node};
 use crate::paths::is_test_path;
 
 mod history;
+mod test_links;
 use history::fused_relevance;
 #[cfg(test)]
 use history::{HISTORY_PROXIMITY, HISTORY_SUBJECT_CHARS, history_reason};
@@ -630,6 +631,10 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     }
                 }
             }
+        }
+
+        if request.include_code && cx.test_links {
+            test_links::add_test_links(&backends, n_terms, &mut hits, &mut used_backends, cancel)?;
         }
 
         // Similar past commits: files they changed, as a second ranked list

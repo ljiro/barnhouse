@@ -1255,3 +1255,33 @@ fn history_reasons_quote_subjects_on_one_line() {
         r#"changed with similar past commits: "Say \"hi\" to C:\\temp now""#
     );
 }
+
+#[test]
+fn test_links_add_the_tested_source_only_when_enabled() {
+    let f = fixture_with(&[(
+        "web",
+        &[
+            (
+                "src/slug.ts",
+                "export function normalize(v: string) {\n  return v;\n}\n",
+            ),
+            (
+                "src/__tests__/slug.test.ts",
+                "// trailing hyphen collapse\nexport function checksTrailingHyphen() {}\n",
+            ),
+        ],
+    )]);
+    let linked = |p: &ContextPacket| {
+        p.items
+            .iter()
+            .any(|i| i.reasons.iter().any(|r| r.starts_with("tested by ")))
+    };
+    let request = || ContextRequest::new("trailing hyphen collapse");
+    assert!(!linked(&compile(&f, request()).unwrap()));
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}\n[context]\ntest_links = true\n")).unwrap();
+    let packet = compile(&f, request()).unwrap();
+    assert!(linked(&packet), "{:?}", keys(&packet));
+    assert!(keys(&packet).contains(&"file:web:src/slug.ts"));
+}

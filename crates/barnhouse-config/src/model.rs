@@ -152,6 +152,10 @@ pub struct ContextConfig {
     /// id, to be read with `memory show`) instead of their text. Off unless
     /// set.
     pub memory_index: bool,
+    /// Add the source file a matched test file is named after
+    /// (`x.test.ts` → `x.ts`, `x_test.go` → `x.go`, `test_x.py` → `x.py`).
+    /// Opt-in (ADR 0036).
+    pub test_links: bool,
 }
 
 /// Ages after which `barnhouse db maintain` deletes stored records. Each is
@@ -224,6 +228,7 @@ impl Default for ContextConfig {
             session_end_nudge: false,
             similar_commits: false,
             memory_index: false,
+            test_links: false,
         }
     }
 }
