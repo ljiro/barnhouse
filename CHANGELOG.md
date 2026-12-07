@@ -1,10 +1,10 @@
 # Changelog
 
 Notable changes to Barnhouse. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Barnhouse has no
-tagged releases yet; the crates are at version 0.1.0.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases are
+tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
-## Unreleased
+## [0.1.0] — 2026-12-07
 
 ### Upgrade notes
 
