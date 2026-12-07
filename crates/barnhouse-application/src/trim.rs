@@ -7,6 +7,9 @@
 use barnhouse_context::estimate_text;
 use serde::Serialize;
 
+use crate::error::AppResult;
+use crate::knowledge::EvidencePage;
+
 /// What a budget left of a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Trimmed {
@@ -48,6 +51,49 @@ pub fn fit_prefix(len: usize, max_tokens: u32, mut render: impl FnMut(usize) -> 
         }
     }
     fits
+}
+
+/// Stands in for the cursor of a cut page while its size is measured.
+const CURSOR_SLOT: &str = "0000000000";
+
+/// Trim a page of evidence. `first_page` says no cursor led here. For paged
+/// results `cursor_after(n)` is the cursor following the first `n` items, so
+/// the next page starts at the first item left out; with no items shown
+/// there is none.
+pub fn trim_page(
+    page: EvidencePage,
+    max_tokens: u32,
+    first_page: bool,
+    cursor_after: Option<&dyn Fn(u32) -> AppResult<Option<String>>>,
+    render: impl Fn(&Budgeted<EvidencePage>) -> String,
+) -> AppResult<Budgeted<EvidencePage>> {
+    let len = page.items.len();
+    let total = page
+        .total
+        .or_else(|| (first_page && page.next_cursor.is_none()).then_some(len as u64));
+    let cut = |k: usize| {
+        let mut out = page.clone();
+        out.items.truncate(k);
+        if k < len {
+            out.next_cursor = (k > 0 && cursor_after.is_some()).then(|| CURSOR_SLOT.to_owned());
+        }
+        Budgeted {
+            result: out,
+            budget: Some(Trimmed {
+                shown: k as u64,
+                total,
+            }),
+        }
+    };
+    let k = fit_prefix(len, max_tokens, |k| render(&cut(k)));
+    let mut out = cut(k);
+    if k < len
+        && k > 0
+        && let Some(after) = cursor_after
+    {
+        out.result.next_cursor = after(u32::try_from(k).unwrap_or(u32::MAX))?;
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

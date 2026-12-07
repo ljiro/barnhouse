@@ -748,3 +748,108 @@ fn instructions_and_descriptions_fit_their_limits() {
         assert!(n <= CLAUDE_CODE_CAP, "{}: {n} characters", t.name);
     }
 }
+
+#[test]
+fn max_tokens_trims_text_and_structured_content_alike() {
+    let (_t, layout) = workspace();
+    let repo = layout.root().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    let source: String = (0..8)
+        .map(|n| format!("export function widget{n}() {{ return {n}; }}\n"))
+        .collect();
+    std::fs::write(repo.join("a.ts"), source).unwrap();
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+
+    // The JSON text of older clients costs more per result.
+    for (version, max) in [("2025-03-26", 500), ("2025-11-25", 120)] {
+        initialize(&mut s, version);
+        let full = call(&mut s, "barnhouse_search", json!({ "query": "widget" }));
+        let text = full["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(!text.contains("budget") && !text.contains(" of "), "{text}");
+
+        let r = call(
+            &mut s,
+            "barnhouse_search",
+            json!({ "query": "widget", "max_tokens": max }),
+        );
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(
+            barnhouse_context::estimate_text(text) <= max,
+            "{version}: {text}"
+        );
+        let data = r["result"]
+            .get("structuredContent")
+            .cloned()
+            .unwrap_or_else(|| serde_json::from_str(text).unwrap());
+        let shown = data["items"].as_array().unwrap().len();
+        assert!(shown > 0 && shown < 8, "{version}: {data}");
+        assert_eq!(
+            data["budget"],
+            json!({ "shown": shown, "total": data["budget"]["total"] })
+        );
+        assert!(data["next_cursor"].is_string(), "{data}");
+        if version == "2025-11-25" {
+            assert!(text.contains(&format!("results: {shown}")), "{text}");
+        }
+    }
+    let r = call(
+        &mut s,
+        "barnhouse_search",
+        json!({ "query": "widget", "max_tokens": 0 }),
+    );
+    assert_eq!(r["result"]["isError"], true);
+}
+
+/// Register `repo` (made a Git repository) and index it.
+fn index(layout: &WorkspaceLayout, repo: &std::path::Path) {
+    use barnhouse_application::{
+        IndexRequest, IndexService, LocalIndexService, LocalRepositoryService, RegisterRepository,
+        RepositoryService,
+    };
+    for args in [
+        &["init", "-q"][..],
+        &["add", "-A"],
+        &[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "x",
+        ],
+    ] {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+    LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
+        .register(
+            layout,
+            RegisterRepository {
+                path: repo.to_path_buf(),
+                id: Some("app".into()),
+                role: None,
+                languages: vec![],
+            },
+        )
+        .unwrap();
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+}

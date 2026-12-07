@@ -16,6 +16,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Added
 
+- `max_tokens` on `barnhouse_search` and `--max-tokens` on `barnhouse search`: keeps the leading results that fit the estimated budget, reports `budget: {shown, total}` and never drops warnings. Without it, results are unchanged.
 - Optional `[retention]` settings (`packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; 1–3650), off by default. `barnhouse db maintain` deletes older records, reports the counts (`--dry-run` only counts) and keeps anything tied to an open task or a checkpoint, packets with feedback or a follow-up packet, and sessions with remaining file changes or activity. Deleting a session deletes its delivery records. An older Barnhouse rejects a config with this section.
 
 ### Changed

@@ -12,6 +12,7 @@ use super::*;
 use crate::ErrorKind;
 use crate::index::{IndexRequest, IndexService, LocalIndexService};
 use crate::repository::{LocalRepositoryService, RegisterRepository, RepositoryService};
+use crate::trim::{Budgeted, trim_page};
 use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
 
 fn git(dir: &Path, args: &[&str]) {
@@ -406,4 +407,52 @@ fn invalid_filters_are_rejected() {
             .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::InvalidInput, "{req:?}: {err}");
     }
+}
+
+#[test]
+fn a_budget_keeps_leading_results_and_pages_on_from_them() {
+    let fx = fixture(true);
+    let service = LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new());
+    let req = SearchRequest {
+        text: "user".into(),
+        limit: 10,
+        ..SearchRequest::default()
+    };
+    let search = |r: &SearchRequest| service.search(&fx.layout, r, &CancelToken::new()).unwrap();
+    let all = search(&req);
+    assert!(all.items.len() > 2, "{:?}", all.items.len());
+    let render = |p: &Budgeted<EvidencePage>| {
+        let lines: String = p
+            .result
+            .items
+            .iter()
+            .map(|i| i.summary.clone() + "\n")
+            .collect();
+        lines + &p.result.warnings.concat()
+    };
+    let after = |n: u32| {
+        Ok(search(&SearchRequest {
+            limit: n,
+            ..req.clone()
+        })
+        .next_cursor)
+    };
+    let two: String = all.items[..2]
+        .iter()
+        .map(|i| i.summary.clone() + "\n")
+        .collect();
+    let max = barnhouse_context::estimate_text(&two);
+    let cut = trim_page(all.clone(), max, true, Some(&after), render).unwrap();
+    let shown = cut.result.items.len();
+    assert!(shown >= 2 && shown < all.items.len());
+    assert_eq!(cut.budget.unwrap().shown, shown as u64);
+    let rest = search(&SearchRequest {
+        cursor: cut.result.next_cursor.clone(),
+        ..req.clone()
+    });
+    assert_eq!(rest.items[0].native_ref, all.items[shown].native_ref);
+
+    let roomy = trim_page(all.clone(), 100_000, true, Some(&after), render).unwrap();
+    assert_eq!(roomy.result.items.len(), all.items.len());
+    assert_eq!(roomy.result.next_cursor, all.next_cursor);
 }

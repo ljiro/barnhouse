@@ -343,7 +343,9 @@ where
         };
         let started = Instant::now();
         let (agent, session) = self.agent(client);
-        let out = self.tools.call(tool, arguments.clone(), &agent, cancel);
+        let out = self
+            .tools
+            .call(tool, arguments.clone(), era.structured(), &agent, cancel);
         let ms = started.elapsed().as_millis() as u64;
         self.tools
             .record_call(tool, &arguments, &out, &agent, session, ms);

@@ -521,6 +521,9 @@ pub struct SearchArgs {
     /// Continuation cursor from a previous page.
     #[arg(long)]
     pub cursor: Option<String>,
+    /// Keep only the leading results that fit this many tokens (estimated).
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub max_tokens: Option<u32>,
 }
 
 /// Target syntax: `repo:path`, `repo:path#Symbol`, `repo#Symbol` or `Symbol`.

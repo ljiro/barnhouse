@@ -156,6 +156,9 @@ pub struct SearchArgs {
     /// `next_cursor` from a previous page.
     #[serde(default)]
     pub cursor: Option<String>,
+    /// Keep only the leading results that fit this many tokens (estimated).
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
 }
 
 /// `barnhouse_trace` directions; `impact` is what depends on the targets,

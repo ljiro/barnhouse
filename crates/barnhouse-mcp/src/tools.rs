@@ -1,12 +1,14 @@
 //! The tool catalogue and its dispatch to application services. Tools only
 //! translate arguments and shape results; all rules live in the services.
 
+use barnhouse_application::trim::{Budgeted, trim_page};
 use barnhouse_application::{
     ActivityInput, ActivityService, AgentService, AppError, AppResult, ContextService,
-    IndexService, KnowledgeService, LocalActivityService, LocalAgentService, LocalContextService,
-    LocalIndexService, LocalKnowledgeService, LocalMemoryService, LocalRepositoryService,
-    LocalWorkspaceService, MemoryChanges, MemoryService, NewTask, RepositoryService, SearchRequest,
-    SearchTarget, TaskChanges, WorkspaceService, build_scope, parse_source,
+    EvidencePage, IndexService, KnowledgeService, LocalActivityService, LocalAgentService,
+    LocalContextService, LocalIndexService, LocalKnowledgeService, LocalMemoryService,
+    LocalRepositoryService, LocalWorkspaceService, MemoryChanges, MemoryService, NewTask,
+    RepositoryService, SearchRequest, SearchTarget, TaskChanges, WorkspaceService, build_scope,
+    parse_source,
 };
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::agent::TaskStatus;
@@ -300,6 +302,15 @@ impl Output {
         }
     }
 
+    /// What a client reads: terse text beside `structuredContent`,
+    /// otherwise the JSON text.
+    fn read_by(self, structured: bool) -> String {
+        match self.terse {
+            Some(t) if structured => t.into_string(),
+            _ => self.text,
+        }
+    }
+
     pub(crate) fn failure(kind: &str, message: &str) -> Output {
         Output {
             text: format!("{kind}: {message}"),
@@ -377,6 +388,10 @@ fn sources(raw: &[String], note: Option<&String>) -> AppResult<Vec<MemorySource>
     Ok(out)
 }
 
+fn zero_budget() -> AppError {
+    AppError::InvalidInput("`max_tokens` must be at least 1".into())
+}
+
 /// What a client needs to act on a packet without parsing Markdown.
 fn packet_summary(p: &ContextPacket, added: Option<&[String]>) -> Value {
     let items: Vec<Value> = p
@@ -426,14 +441,17 @@ where
     /// Run a known tool. Argument and service errors become error results
     /// (`isError`), so the calling model can correct itself.
     /// Proposals, packets and feedback are attributed to `agent`.
+    /// `structured` says the client gets `structuredContent`, so
+    /// `max_tokens` is measured on the terse text rather than the JSON.
     pub fn call(
         &self,
         tool: &ToolDef,
         arguments: Value,
+        structured: bool,
         agent: &Actor,
         cancel: &CancelToken,
     ) -> Output {
-        let out = match self.dispatch(tool.name, arguments, agent, cancel) {
+        let out = match self.dispatch(tool.name, arguments, structured, agent, cancel) {
             Ok(Ok(out)) => out,
             Ok(Err(e)) => Output::app_error(&e),
             Err(out) => out,
@@ -445,6 +463,7 @@ where
         &self,
         name: &str,
         a: Value,
+        structured: bool,
         agent: &Actor,
         cancel: &CancelToken,
     ) -> Result<AppResult<Output>, Output> {
@@ -488,6 +507,10 @@ where
             }
             "barnhouse_search" => {
                 let a: SearchArgs = parse(a)?;
+                if a.max_tokens == Some(0) {
+                    return Ok(Err(zero_budget()));
+                }
+                let render = |p: &Budgeted<EvidencePage>| Output::evidence(p).read_by(structured);
                 if a.exact {
                     let ignored = [
                         ("files", a.files),
@@ -515,7 +538,12 @@ where
                     }
                     self.knowledge
                         .lookup(l, &a.query, a.repositories.first().map(String::as_str))
-                        .map(|v| Output::evidence(&v))
+                        .and_then(|v| match a.max_tokens {
+                            None => Ok(Output::evidence(&v)),
+                            Some(max) => {
+                                trim_page(v, max, true, None, render).map(|v| Output::evidence(&v))
+                            }
+                        })
                 } else {
                     let target = if a.files {
                         if !a.kinds.is_empty() || !a.languages.is_empty() {
@@ -538,9 +566,24 @@ where
                         limit: a.limit.unwrap_or(args::DEFAULT_LIMIT),
                         cursor: a.cursor,
                     };
+                    let after = |n: u32| {
+                        let page = SearchRequest {
+                            limit: n,
+                            ..req.clone()
+                        };
+                        self.knowledge
+                            .search(l, &page, cancel)
+                            .map(|p| p.next_cursor)
+                    };
                     self.knowledge
                         .search(l, &req, cancel)
-                        .map(|v| Output::evidence(&v))
+                        .and_then(|v| match a.max_tokens {
+                            None => Ok(Output::evidence(&v)),
+                            Some(max) => {
+                                trim_page(v, max, req.cursor.is_none(), Some(&after), render)
+                                    .map(|v| Output::evidence(&v))
+                            }
+                        })
                 }
             }
             "barnhouse_trace" => {

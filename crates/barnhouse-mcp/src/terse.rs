@@ -42,6 +42,14 @@ fn marks(v: &Value) -> String {
 /// Warnings and the cursor for the next page.
 fn footer(s: &mut String, v: &Value, count: usize, noun: &str) {
     let _ = write!(s, "{noun}: {count}");
+    if let Some(b) = v.get("budget") {
+        match b.get("total").and_then(Value::as_u64) {
+            Some(total) => {
+                let _ = write!(s, " of {total}");
+            }
+            None => s.push_str(" (at least; total unknown)"),
+        }
+    }
     if let Some(c) = str_of(v, "next_cursor") {
         let _ = write!(s, "; more with cursor \"{c}\"");
     }

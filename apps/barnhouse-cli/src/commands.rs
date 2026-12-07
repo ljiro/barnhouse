@@ -2,13 +2,16 @@ use std::fmt::Write as _;
 use std::io::{IsTerminal, Write as _};
 use std::path::PathBuf;
 
+use barnhouse_application::trim::{Budgeted, Trimmed, trim_page};
 use barnhouse_application::{
     AppError, AppResult, CheckStatus, DatabaseService, IndexOutcome, IndexRequest, IndexService,
     InitializeWorkspace, LocalDatabaseService, LocalIndexService, LocalRepositoryService,
     LocalWorkspaceService, RegisterRepository, RepositoryService, RepositoryView, WorkspaceService,
     doctor,
 };
-use barnhouse_application::{KnowledgeService, LocalKnowledgeService, SearchRequest, SearchTarget};
+use barnhouse_application::{
+    EvidencePage, KnowledgeService, LocalKnowledgeService, SearchRequest, SearchTarget,
+};
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
 use barnhouse_shared::CancelToken;
@@ -338,6 +341,35 @@ fn node_label(n: &barnhouse_domain::knowledge::NodeRef) -> String {
         },
         NodeRef::External { native_ref, .. } => native_ref.clone(),
     }
+}
+
+/// What is printed for `data`, to measure it against `--max-tokens`.
+fn rendered<T: serde::Serialize>(out: &Output, data: &T, human: impl FnOnce() -> String) -> String {
+    if out.is_json() {
+        serde_json::to_string_pretty(data).unwrap_or_default()
+    } else {
+        human()
+    }
+}
+
+fn budget_line(budget: Option<Trimmed>) -> String {
+    match budget {
+        None => String::new(),
+        Some(Trimmed {
+            shown,
+            total: Some(total),
+        }) => format!("shown: {shown} of {total}\n"),
+        Some(Trimmed { shown, total: None }) => format!("shown: {shown} (total unknown)\n"),
+    }
+}
+
+fn search_text(page: &Budgeted<EvidencePage>) -> String {
+    let mut s = page_text(&page.result);
+    // Items the budget left out are not an empty result.
+    if page.result.items.is_empty() && page.budget.is_some_and(|b| b.total != Some(0)) {
+        s = s.replacen("No results.\n", "", 1);
+    }
+    s + &budget_line(page.budget)
 }
 
 fn page_text(page: &barnhouse_application::EvidencePage) -> String {
@@ -841,25 +873,38 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
 
         Command::Search(args) => {
             let layout = locate(cli)?;
-            let page = knowledge().search(
-                &layout,
-                &SearchRequest {
-                    text: args.query.join(" "),
-                    target: if args.files {
-                        SearchTarget::Files
-                    } else {
-                        SearchTarget::Symbols
-                    },
-                    repositories: args.repos.clone(),
-                    kinds: args.kinds.clone(),
-                    languages: args.languages.clone(),
-                    path_prefix: args.path.clone(),
-                    limit: args.limit,
-                    cursor: args.cursor.clone(),
+            let req = SearchRequest {
+                text: args.query.join(" "),
+                target: if args.files {
+                    SearchTarget::Files
+                } else {
+                    SearchTarget::Symbols
                 },
-                &CancelToken::new(),
-            )?;
-            out.success(&page, || page_text(&page));
+                repositories: args.repos.clone(),
+                kinds: args.kinds.clone(),
+                languages: args.languages.clone(),
+                path_prefix: args.path.clone(),
+                limit: args.limit,
+                cursor: args.cursor.clone(),
+            };
+            let mut page: Budgeted<EvidencePage> = knowledge()
+                .search(&layout, &req, &CancelToken::new())?
+                .into();
+            if let Some(max) = args.max_tokens {
+                let after = |n: u32| {
+                    let next = SearchRequest {
+                        limit: n,
+                        ..req.clone()
+                    };
+                    knowledge()
+                        .search(&layout, &next, &CancelToken::new())
+                        .map(|p| p.next_cursor)
+                };
+                page = trim_page(page.result, max, req.cursor.is_none(), Some(&after), |p| {
+                    rendered(out, p, || search_text(p))
+                })?;
+            }
+            out.success(&page, || search_text(&page));
             Ok(Exit::Success)
         }
 
