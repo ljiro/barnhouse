@@ -324,11 +324,19 @@ fn memory_applies(
     m: &MemoryRecord,
     repos: &BTreeSet<RepositoryId>,
     request: &ContextRequest,
+    files: &BTreeSet<(String, String)>,
 ) -> bool {
     match &m.scope {
         MemoryScope::Workspace => true,
-        MemoryScope::Repository { repository_id } | MemoryScope::Package { repository_id, .. } => {
+        MemoryScope::Repository { repository_id } => repos.contains(repository_id),
+        // A package memory needs code from its package among the candidates;
+        // without code there is nothing to match, so the repository decides.
+        MemoryScope::Package { repository_id, .. } => {
             repos.contains(repository_id)
+                && (!request.include_code
+                    || files.iter().any(|(r, p)| {
+                        r == repository_id.as_str() && m.scope.covers(repository_id, p)
+                    }))
         }
         MemoryScope::Task { task } => request.task_ref.as_deref() == Some(task.as_str()),
         MemoryScope::Session { session } => {
@@ -983,7 +991,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             let mut matched: BTreeMap<Uid, (MemoryRecord, BTreeSet<String>)> = BTreeMap::new();
             let mut collect = |records: Vec<MemoryRecord>, term: Option<&str>| {
                 for m in records {
-                    if !memory_applies(&m, &repos, &request) {
+                    if !memory_applies(&m, &repos, &request, &candidate_files) {
                         continue;
                     }
                     let entry = matched

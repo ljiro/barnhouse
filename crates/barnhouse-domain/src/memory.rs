@@ -146,6 +146,27 @@ impl MemoryScope {
         }
     }
 
+    /// Whether this is a package scope containing the repository-relative
+    /// `path`: the package path itself or anything below it.
+    pub fn covers(&self, repository: &RepositoryId, path: &str) -> bool {
+        let MemoryScope::Package {
+            repository_id,
+            path: package,
+        } = self
+        else {
+            return false;
+        };
+        if repository_id != repository {
+            return false;
+        }
+        let package = package.trim_start_matches("./").trim_end_matches('/');
+        package.is_empty()
+            || package == "."
+            || path
+                .strip_prefix(package)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }
+
     pub fn repository_id(&self) -> Option<&RepositoryId> {
         match self {
             MemoryScope::Repository { repository_id }
@@ -523,6 +544,26 @@ mod tests {
         d.scope = MemoryScope::Task { task: " ".into() };
         assert_eq!(d.problems().len(), 1);
         assert_eq!(MemoryScope::Workspace.kind_str(), "workspace");
+    }
+
+    #[test]
+    fn package_scope_covers_its_directory_only() {
+        let repo = RepositoryId::new("app").unwrap();
+        let scope = |path: &str| MemoryScope::Package {
+            repository_id: repo.clone(),
+            path: path.into(),
+        };
+        for package in ["src/api", "src/api/", "./src/api"] {
+            assert!(
+                scope(package).covers(&repo, "src/api/users.ts"),
+                "{package}"
+            );
+        }
+        assert!(scope("src/api.ts").covers(&repo, "src/api.ts"));
+        assert!(scope(".").covers(&repo, "src/api.ts"));
+        assert!(!scope("src/api").covers(&repo, "src/apiary/a.ts"));
+        assert!(!scope("src/api").covers(&RepositoryId::new("other").unwrap(), "src/api/a.ts"));
+        assert!(!MemoryScope::Workspace.covers(&repo, "src/api/a.ts"));
     }
 
     #[test]

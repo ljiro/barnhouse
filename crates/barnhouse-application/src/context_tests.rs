@@ -487,6 +487,39 @@ fn memory_scoping_and_staleness() {
     assert!(stale.is_none_or(|i| !i.mandatory));
 }
 
+#[test]
+fn package_memories_need_code_from_their_package() {
+    let f = fixture();
+    for (title, path) in [
+        ("Pagination in users", "src/users"),
+        ("Pagination in billing", "src/billing"),
+    ] {
+        remember(
+            &f,
+            MemoryType::PackageConvention,
+            title,
+            "Pagination uses page numbers here.",
+            &[],
+            MemoryScope::Package {
+                repository_id: "backend".parse_repo(),
+                path: path.into(),
+            },
+        );
+    }
+    let titles = |req: ContextRequest| -> Vec<String> {
+        compile(&f, req)
+            .unwrap()
+            .items
+            .iter()
+            .filter_map(|i| i.memory.as_ref().map(|m| m.title.clone()))
+            .collect()
+    };
+    assert_eq!(titles(ContextRequest::new(TASK)), ["Pagination in users"]);
+    let mut req = ContextRequest::new(TASK);
+    req.include_code = false;
+    assert_eq!(titles(req).len(), 2);
+}
+
 trait ParseRepo {
     fn parse_repo(&self) -> RepositoryId;
 }

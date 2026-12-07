@@ -779,3 +779,48 @@ fn hook_values_are_made_single_line_and_normal_ones_kept() {
         "{end}"
     );
 }
+
+#[test]
+fn package_memories_are_given_before_editing_their_files() {
+    let f = fixture();
+    let human = Actor::human("lead");
+    let out = memories()
+        .propose(
+            &f.layout,
+            &human,
+            MemoryDraft {
+                scope: MemoryScope::Package {
+                    repository_id: barnhouse_domain::RepositoryId::new("backend").unwrap(),
+                    path: "src".into(),
+                },
+                memory_type: MemoryType::PackageConvention,
+                category: MemoryCategory::Learned,
+                title: "Sources use named exports".into(),
+                content: "Export by name so callers stay greppable.".into(),
+                confidence: None,
+                sources: vec![],
+                supersedes: None,
+            },
+        )
+        .unwrap();
+    memories()
+        .decide(
+            &f.layout,
+            &human,
+            &out.memory.id.to_string(),
+            DecisionKind::Approve,
+            None,
+        )
+        .unwrap();
+    let ctx = svc()
+        .file_context(
+            &f.layout,
+            "backend:src/users/service.ts",
+            false,
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert!(ctx.memories.iter().any(|m| m.scoped), "{:?}", ctx.memories);
+    let text = render_before_edit("backend:src/users/service.ts", &ctx.memories, usize::MAX).0;
+    assert!(text.starts_with("Barnhouse: approved team knowledge that applies to"));
+}

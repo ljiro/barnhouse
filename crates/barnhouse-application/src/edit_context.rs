@@ -20,7 +20,7 @@ use barnhouse_domain::agent::{AgentSession, ClientInfo, SessionStatus};
 use barnhouse_domain::context::ContextRequest;
 use barnhouse_domain::knowledge::NodeRef;
 use barnhouse_domain::map::LinkKind;
-use barnhouse_domain::memory::MemoryRecord;
+use barnhouse_domain::memory::{MemoryQuery, MemoryRecord, MemoryStatus};
 use barnhouse_domain::ports::{
     AgentStore, FileChangeFilter, GitInspector, IndexStore, MemoryStore, OpenMode, StoreProvider,
 };
@@ -51,7 +51,7 @@ const MAX_CHANGED_SYMBOLS: usize = 8;
 /// Memory text shown per memory.
 const MEMORY_TEXT_CHARS: usize = 400;
 
-/// An approved memory citing the file.
+/// An approved memory citing the file, or scoped to a package holding it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CitedMemory {
     pub id: Uid,
@@ -60,6 +60,9 @@ pub struct CitedMemory {
     pub title: String,
     pub content: String,
     pub verification: String,
+    /// Shown for its package scope; it does not cite the file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scoped: bool,
 }
 
 /// Something that depends on the file.
@@ -238,6 +241,7 @@ fn cited(m: MemoryRecord) -> CitedMemory {
         title: m.title,
         content: m.content,
         verification: m.verification.as_str().to_owned(),
+        scoped: false,
     }
 }
 
@@ -366,8 +370,13 @@ pub fn render_session_end(files: &[String]) -> String {
 /// memories fit.
 pub fn render_before_edit(file: &str, memories: &[CitedMemory], max: usize) -> (String, usize) {
     let file = one_line(file);
+    let verb = if memories.iter().any(|m| m.scoped) {
+        "applies to"
+    } else {
+        "cites"
+    };
     fit(
-        format!("Barnhouse: approved team knowledge that cites {file}:"),
+        format!("Barnhouse: approved team knowledge that {verb} {file}:"),
         memories.iter().map(memory_line).collect(),
         max,
         &format!("barnhouse context file {file}"),
@@ -498,6 +507,44 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         })
     }
 
+    /// Fill the room left after citing memories with approved memories of
+    /// packages that hold the file (the 200 most recently changed ones).
+    fn add_package_memories(
+        store: &P::Store,
+        ws: &WorkspaceId,
+        repo: &RepositoryId,
+        path: &str,
+        memories: &mut Vec<CitedMemory>,
+    ) -> AppResult<()> {
+        if memories.len() >= MAX_MEMORIES as usize {
+            return Ok(());
+        }
+        let packages = store
+            .search_memories(
+                ws,
+                &MemoryQuery {
+                    statuses: vec![MemoryStatus::Approved],
+                    scope_kinds: vec!["package".to_owned()],
+                    repositories: vec![repo.clone()],
+                    limit: 200,
+                    ..MemoryQuery::default()
+                },
+            )
+            .map_err(|e| store_error("memory lookup failed", e))?;
+        for m in packages {
+            if memories.len() >= MAX_MEMORIES as usize {
+                break;
+            }
+            if m.scope.covers(repo, path) && !memories.iter().any(|c| c.id == m.id) {
+                memories.push(CitedMemory {
+                    scoped: true,
+                    ..cited(m)
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Symbols whose definition differs between the previous and the current
     /// index of `path` (new or changed; removed ones have no definition left
     /// to look up callers for).
@@ -590,6 +637,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 .into_iter()
                 .map(cited)
                 .collect();
+            Self::add_package_memories(&store, ws, repo, path, &mut ctx.memories)?;
             if dependents && current.is_some() {
                 ctx.changed_symbols = Self::changed_symbols(&store, repo, path, &defs)?;
             }
