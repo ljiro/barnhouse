@@ -16,6 +16,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Fixed
 
+- Opening an up-to-date database no longer takes the write lock, so commands and hooks no longer queue behind other writers just to start.
 - On Windows, hooks and `index refresh` ignored files in subdirectories given as absolute paths.
 
 ## [0.1.0] — 2026-12-07
