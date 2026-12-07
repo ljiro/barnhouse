@@ -333,6 +333,8 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 .queued_refresh_counts()?
                 .into_iter()
                 .map(|(id, _)| id.to_string())
+                // Entries of since unregistered repositories stay behind.
+                .filter(|id| cfg.repositories.iter().any(|r| &r.id == id))
                 .collect()
         } else {
             request.repositories.clone()

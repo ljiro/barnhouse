@@ -433,6 +433,38 @@ fn commit_history_is_reread_while_hooks_mcp_servers_and_an_index_run() {
     barnhouse(&root).args(["doctor"]).assert().success();
 }
 
+/// Leave an edit of `api` queued, as a hook does when the index lock is
+/// held (`index refresh` reports it deferred to the holder).
+fn defer_an_edit(root: &Path) {
+    let locks = root.join(".barnhouse/locks");
+    fs::create_dir_all(&locks).unwrap();
+    let held = fs::File::create(locks.join("index-api.lock")).unwrap();
+    held.try_lock().unwrap();
+    fs::write(
+        root.join("api/src/mod0.ts"),
+        "export const deferred = 1;\n",
+    )
+    .unwrap();
+    let report = json_out(barnhouse(root).args(["index", "refresh", "api:src/mod0.ts"]));
+    assert_eq!(report["repositories"][0]["outcome"], "deferred", "{report}");
+}
+
+/// A queued edit of a repository since unregistered must not make every
+/// later refresh fail.
+#[test]
+fn refresh_skips_queued_edits_of_removed_repositories() {
+    let (_tmp, root) = workspace();
+    defer_an_edit(&root);
+    barnhouse(&root)
+        .args(["repo", "remove", "api", "-q"])
+        .assert()
+        .success();
+    barnhouse(&root)
+        .args(["index", "refresh", "-q"])
+        .assert()
+        .success();
+}
+
 /// `barnhouse db maintain` (full-text optimize, then `VACUUM`) alongside
 /// hooks, MCP servers and an index: it succeeds or reports the database in
 /// use, the others are unaffected, and nothing is corrupted or lost.
