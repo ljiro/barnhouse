@@ -373,14 +373,16 @@ fn parse_enum<T>(value: &str, parse: fn(&str) -> Option<T>, what: &str) -> Resul
     parse(value).ok_or_else(|| corrupt(format!("{what} `{value}`")))
 }
 
-/// Rows of `(file id, path, hash, parser version, size, mtime, status)`;
-/// the first row per path wins.
-/// Rows of (id, path, hash, parser version, size, mtime, status) for one
-/// key (a repository or snapshot id); the first row per path wins.
-fn baseline_rows(conn: &Connection, sql: &str, key: &str) -> Result<Vec<BaselineFile>, StoreError> {
+/// Rows of (id, path, hash, parser version, size, mtime, status); the first
+/// row per path wins.
+fn baseline_rows(
+    conn: &Connection,
+    sql: &str,
+    args: impl rusqlite::Params,
+) -> Result<Vec<BaselineFile>, StoreError> {
     let mut stmt = conn.prepare_cached(sql).map_err(backend)?;
     let rows = stmt
-        .query_map([key], |r| {
+        .query_map(args, |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -410,6 +412,45 @@ fn baseline_rows(conn: &Connection, sql: &str, key: &str) -> Result<Vec<Baseline
         });
     }
     Ok(out)
+}
+
+/// Add `entries` to a running snapshot, storing new file versions.
+fn insert_entries(
+    tx: &Transaction<'_>,
+    s: &NewSnapshot,
+    entries: &[SnapshotEntry],
+) -> Result<(), StoreError> {
+    let now = Timestamp::now().to_rfc3339();
+    let snapshot_id = s.id.to_string();
+    for entry in entries {
+        let (file_id, size, mtime) = match entry {
+            SnapshotEntry::Reused {
+                file_id,
+                size_bytes,
+                mtime_ns,
+            } => (*file_id, *size_bytes, *mtime_ns),
+            SnapshotEntry::New(file) => (
+                upsert_file(tx, s, file, &now)?,
+                file.size_bytes,
+                file.mtime_ns,
+            ),
+        };
+        tx.prepare_cached(
+            "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (snapshot_id, file_id) DO UPDATE SET
+                 mtime_ns = excluded.mtime_ns, size_bytes = excluded.size_bytes",
+        )
+        .map_err(backend)?
+        .execute(params![snapshot_id, file_id, mtime, to_i64(size)])
+        .map_err(backend)?;
+    }
+    Ok(())
+}
+
+/// File ids as a JSON array, for `json_each`.
+fn id_list(ids: &[i64]) -> String {
+    serde_json::Value::from(ids.to_vec()).to_string()
 }
 
 /// Finished snapshots kept per repository (with their jobs) for history.
@@ -511,7 +552,7 @@ impl IndexStore for SqliteStore {
                AND (s.id = (SELECT current_snapshot_id FROM repositories WHERE id = ?1)
                     OR s.started_at > COALESCE((SELECT started_at FROM cur), ''))
              ORDER BY s.started_at DESC, s.rowid DESC",
-            repository.as_str(),
+            [repository.as_str()],
         )
     }
 
@@ -620,8 +661,32 @@ impl IndexStore for SqliteStore {
              FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
              WHERE sf.snapshot_id = ?1
              ORDER BY f.path",
-            &snapshot.to_string(),
+            [snapshot.to_string()],
         )
+    }
+
+    fn current_versions_of(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<Vec<BaselineFile>, StoreError> {
+        let mut out = Vec::new();
+        for path in paths {
+            // CROSS JOIN fixes the order: find the path's versions by index,
+            // then see which one the current snapshot holds.
+            out.extend(baseline_rows(
+                &self.conn,
+                "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
+                        sf.mtime_ns, f.status
+                 FROM repositories r
+                 CROSS JOIN files f ON f.repository_id = r.id AND f.path = ?2
+                 CROSS JOIN snapshot_files sf
+                     ON sf.snapshot_id = r.current_snapshot_id AND sf.file_id = f.id
+                 WHERE r.id = ?1",
+                params![repository.as_str(), path],
+            )?);
+        }
+        Ok(out)
     }
 
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
@@ -634,37 +699,37 @@ impl IndexStore for SqliteStore {
              JOIN files f ON f.id = sf.file_id
              WHERE r.id = ?1
              ORDER BY f.path",
-            repository.as_str(),
+            [repository.as_str()],
         )
     }
 
     fn write_entries(&self, s: &NewSnapshot, entries: &[SnapshotEntry]) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        let now = Timestamp::now().to_rfc3339();
-        let snapshot_id = s.id.to_string();
-        for entry in entries {
-            let (file_id, size, mtime) = match entry {
-                SnapshotEntry::Reused {
-                    file_id,
-                    size_bytes,
-                    mtime_ns,
-                } => (*file_id, *size_bytes, *mtime_ns),
-                SnapshotEntry::New(file) => (
-                    upsert_file(&tx, s, file, &now)?,
-                    file.size_bytes,
-                    file.mtime_ns,
-                ),
-            };
-            tx.prepare_cached(
-                "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT (snapshot_id, file_id) DO UPDATE SET
-                     mtime_ns = excluded.mtime_ns, size_bytes = excluded.size_bytes",
-            )
-            .map_err(backend)?
-            .execute(params![snapshot_id, file_id, mtime, to_i64(size)])
-            .map_err(backend)?;
-        }
+        insert_entries(&tx, s, entries)?;
+        tx.commit().map_err(backend)
+    }
+
+    fn write_refresh(
+        &self,
+        s: &NewSnapshot,
+        base: &Uid,
+        replaced: &[i64],
+        entries: &[SnapshotEntry],
+    ) -> Result<(), StoreError> {
+        let tx = self.write_tx()?;
+        tx.prepare_cached(
+            "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes)
+             SELECT ?1, file_id, mtime_ns, size_bytes FROM snapshot_files
+             WHERE snapshot_id = ?2 AND file_id NOT IN (SELECT value FROM json_each(?3))",
+        )
+        .map_err(backend)?
+        .execute(params![
+            s.id.to_string(),
+            base.to_string(),
+            id_list(replaced)
+        ])
+        .map_err(backend)?;
+        insert_entries(&tx, s, entries)?;
         tx.commit().map_err(backend)
     }
 

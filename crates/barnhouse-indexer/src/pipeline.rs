@@ -362,10 +362,9 @@ pub fn refresh_paths<S: IndexStore>(
             path: root.display().to_string(),
         });
     }
-    if store.current_snapshot(&snapshot.repository_id)?.is_none() {
+    let Some(base) = store.current_snapshot(&snapshot.repository_id)? else {
         return Err(IndexError::NoCurrentSnapshot);
-    }
-    let current = store.current_versions(&snapshot.repository_id)?;
+    };
     let (mut targets, rejected): (Vec<String>, Vec<String>) = paths
         .iter()
         .cloned()
@@ -380,20 +379,17 @@ pub fn refresh_paths<S: IndexStore>(
     let mut candidates = Vec::new();
     discover(root, &discovery, cancel, |c| candidates.push(c));
 
-    let target_set: std::collections::HashSet<&str> = targets.iter().map(String::as_str).collect();
+    // Only the requested paths are read; the store copies every other file.
+    let current = store.current_versions_of(&snapshot.repository_id, &targets)?;
     let by_path: HashMap<&str, &BaselineFile> =
         current.iter().map(|b| (b.path.as_str(), b)).collect();
-    let mut counters = IndexCounters::default();
-    let mut entries: Vec<SnapshotEntry> = current
-        .iter()
-        .filter(|b| !target_set.contains(b.path.as_str()))
-        .map(|b| SnapshotEntry::Reused {
-            file_id: b.file_id,
-            size_bytes: b.size_bytes,
-            mtime_ns: b.mtime_ns,
-        })
-        .collect();
-    counters.reused = entries.len() as u64;
+    let replaced: Vec<i64> = current.iter().map(|b| b.file_id).collect();
+    let untouched = base.file_count.saturating_sub(replaced.len() as u64);
+    let mut counters = IndexCounters {
+        reused: untouched,
+        ..IndexCounters::default()
+    };
+    let mut entries: Vec<SnapshotEntry> = Vec::with_capacity(candidates.len());
 
     let mut parsers = Parsers::new();
     let mut refreshed = Vec::with_capacity(candidates.len());
@@ -427,16 +423,14 @@ pub fn refresh_paths<S: IndexStore>(
         .iter()
         .filter(|p| by_path.contains_key(p.as_str()))
         .count() as u64;
-    counters.seen = entries.len() as u64;
+    counters.seen = untouched + entries.len() as u64;
 
     store.begin_snapshot(snapshot)?;
     let written = (|| {
-        for chunk in entries.chunks(options.batch_size.max(1)) {
-            if cancel.is_cancelled() {
-                return Ok(false);
-            }
-            store.write_entries(snapshot, chunk)?;
+        if cancel.is_cancelled() {
+            return Ok(false);
         }
+        store.write_refresh(snapshot, &base.id, &replaced, &entries)?;
         Ok::<_, StoreError>(!cancel.is_cancelled())
     })();
     let outcome = match written {

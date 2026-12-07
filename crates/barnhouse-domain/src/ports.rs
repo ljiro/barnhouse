@@ -173,6 +173,24 @@ pub trait IndexStore {
     /// Files of the repository's current snapshot only, sorted by path.
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
 
+    /// [`current_versions`](Self::current_versions) restricted to `paths`,
+    /// without reading the rest of the snapshot.
+    fn current_versions_of(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<Vec<BaselineFile>, StoreError>;
+
+    /// Fill a running snapshot in one transaction: every file of `base`
+    /// except the versions in `replaced`, then `entries`.
+    fn write_refresh(
+        &self,
+        snapshot: &NewSnapshot,
+        base: &barnhouse_shared::Uid,
+        replaced: &[i64],
+        entries: &[SnapshotEntry],
+    ) -> Result<(), StoreError>;
+
     /// Files of any snapshot that still keeps its file list (the current and
     /// previous complete ones), sorted by path.
     fn snapshot_versions(
