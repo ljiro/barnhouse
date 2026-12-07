@@ -156,6 +156,10 @@ pub struct ContextConfig {
     /// (`x.test.ts` → `x.ts`, `x_test.go` → `x.go`, `test_x.py` → `x.py`).
     /// Opt-in (ADR 0036).
     pub test_links: bool,
+    /// Decide files and symbols in one ranked pass, combining a file's
+    /// relevance with its best symbol's, instead of symbols first and the
+    /// larger value (ADR 0032). Opt-in (ADR 0036).
+    pub one_pass_selection: bool,
 }
 
 /// Ages after which `barnhouse db maintain` deletes stored records. Each is
@@ -229,6 +233,7 @@ impl Default for ContextConfig {
             similar_commits: false,
             memory_index: false,
             test_links: false,
+            one_pass_selection: false,
         }
     }
 }

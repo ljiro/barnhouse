@@ -84,6 +84,81 @@ pub fn select<T>(
     weights: &ScoreWeights,
     budget: u32,
 ) -> Selection<T> {
+    run(candidates, weights, budget, false)
+}
+
+/// [`select`] with files and symbols decided in one ranked pass
+/// (`context.one_pass_selection`). A file's best symbol first takes the
+/// file's evidence, with the two relevances combined as independent signals
+/// (`1 - (1 - a)(1 - b)`) rather than the larger one, so it ranks at or
+/// above its file; a file is then covered if one of its symbols is already
+/// included, and otherwise competes at its own rank.
+pub fn select_one_pass<T>(
+    candidates: Vec<Candidate<T>>,
+    weights: &ScoreWeights,
+    budget: u32,
+) -> Selection<T> {
+    run(candidates, weights, budget, true)
+}
+
+/// Give each non-mandatory file's evidence to its best symbol.
+fn combine_files_into_symbols<T>(
+    merged: &mut BTreeMap<String, Candidate<T>>,
+    weights: &ScoreWeights,
+) {
+    let mut best: BTreeMap<(String, String), (f64, String)> = BTreeMap::new();
+    for (key, c) in merged.iter() {
+        let Some(l) = c.location.as_ref().filter(|_| c.kind == ItemKind::Symbol) else {
+            continue;
+        };
+        let total = c.features.weighted(weights).total;
+        let entry = best
+            .entry((l.repository.clone(), l.path.clone()))
+            .or_insert((total, key.clone()));
+        // Keys are visited in order: ties keep the first.
+        if total > entry.0 {
+            *entry = (total, key.clone());
+        }
+    }
+    let files: Vec<(String, ScoreBreakdown, Vec<String>)> = merged
+        .values()
+        .filter(|c| c.kind == ItemKind::File && !c.mandatory)
+        .filter_map(|c| {
+            let l = c.location.as_ref()?;
+            let (_, symbol) = best.get(&(l.repository.clone(), l.path.clone()))?;
+            Some((symbol.clone(), c.features, c.reasons.clone()))
+        })
+        .collect();
+    for (symbol, o, reasons) in files {
+        let Some(cover) = merged.get_mut(&symbol) else {
+            continue;
+        };
+        let f = &mut cover.features;
+        f.relevance = 1.0 - (1.0 - f.relevance) * (1.0 - o.relevance);
+        take_strongest(f, &o);
+        for r in reasons {
+            if !cover.reasons.contains(&r) {
+                cover.reasons.push(r);
+            }
+        }
+    }
+}
+
+/// Raise every feature to at least the other sighting's.
+fn take_strongest(f: &mut ScoreBreakdown, o: &ScoreBreakdown) {
+    f.relevance = f.relevance.max(o.relevance);
+    f.dependency_proximity = f.dependency_proximity.max(o.dependency_proximity);
+    f.freshness = f.freshness.max(o.freshness);
+    f.memory_relevance = f.memory_relevance.max(o.memory_relevance);
+    f.source_confidence = f.source_confidence.max(o.source_confidence);
+}
+
+fn run<T>(
+    candidates: Vec<Candidate<T>>,
+    weights: &ScoreWeights,
+    budget: u32,
+    one_pass: bool,
+) -> Selection<T> {
     let mut merged: BTreeMap<String, Candidate<T>> = BTreeMap::new();
     for c in candidates {
         match merged.get_mut(&c.key) {
@@ -92,6 +167,9 @@ pub fn select<T>(
                 merged.insert(c.key.clone(), c);
             }
         }
+    }
+    if one_pass {
+        combine_files_into_symbols(&mut merged, weights);
     }
     let mut ranked: Vec<Candidate<T>> = merged
         .into_values()
@@ -118,8 +196,17 @@ pub fn select<T>(
     for c in ranked {
         // Files are decided after symbols so symbol coverage is known.
         if c.kind == ItemKind::File && !c.mandatory {
-            deferred_files.push(c);
-            continue;
+            if !one_pass {
+                deferred_files.push(c);
+                continue;
+            }
+            if let Some(at) = symbol_of_file(&included, &c) {
+                excluded.push(exclusion(
+                    &c,
+                    format!("duplicate: covered by {}", included[at].key),
+                ));
+                continue;
+            }
         }
         if let Some(cover) = covering_symbol(&included, &c) {
             excluded.push(exclusion(&c, format!("duplicate: covered by {cover}")));
@@ -143,14 +230,7 @@ pub fn select<T>(
         }
     }
     for c in deferred_files {
-        let covered = c.location.as_ref().and_then(|loc| {
-            included.iter().position(|i| {
-                i.kind == ItemKind::Symbol
-                    && i.location
-                        .as_ref()
-                        .is_some_and(|l| l.repository == loc.repository && l.path == loc.path)
-            })
-        });
+        let covered = symbol_of_file(&included, &c);
         if let Some(at) = covered {
             excluded.push(exclusion(
                 &c,
@@ -161,11 +241,7 @@ pub fn select<T>(
             let cover = &mut included[at];
             let f = &mut cover.features;
             let o = &c.features;
-            f.relevance = f.relevance.max(o.relevance);
-            f.dependency_proximity = f.dependency_proximity.max(o.dependency_proximity);
-            f.freshness = f.freshness.max(o.freshness);
-            f.memory_relevance = f.memory_relevance.max(o.memory_relevance);
-            f.source_confidence = f.source_confidence.max(o.source_confidence);
+            take_strongest(f, o);
             cover.features = cover.features.weighted(weights);
             for r in &c.reasons {
                 if !cover.reasons.contains(r) {
@@ -192,6 +268,17 @@ pub fn select<T>(
         estimated_tokens: used,
         mandatory_over_budget,
     }
+}
+
+/// The first included symbol of a candidate's file.
+fn symbol_of_file<T>(included: &[Candidate<T>], c: &Candidate<T>) -> Option<usize> {
+    let loc = c.location.as_ref()?;
+    included.iter().position(|i| {
+        i.kind == ItemKind::Symbol
+            && i.location
+                .as_ref()
+                .is_some_and(|l| l.repository == loc.repository && l.path == loc.path)
+    })
 }
 
 fn covering_symbol<'a, T>(included: &'a [Candidate<T>], c: &Candidate<T>) -> Option<&'a str> {
@@ -380,6 +467,41 @@ mod tests {
                 .contains(&"imported by b.ts".to_owned())
         );
         assert_eq!(s.excluded[0].reason, "duplicate: covered by symbol:a#f");
+    }
+
+    #[test]
+    fn one_pass_combines_a_file_with_its_best_symbol() {
+        let candidates = || {
+            vec![
+                cand("file:a", ItemKind::File, 0.5, 10, Some(("a", None))),
+                cand(
+                    "symbol:a#f",
+                    ItemKind::Symbol,
+                    0.5,
+                    10,
+                    Some(("a", Some((1, 5)))),
+                ),
+                cand(
+                    "symbol:b#g",
+                    ItemKind::Symbol,
+                    0.6,
+                    10,
+                    Some(("b", Some((1, 5)))),
+                ),
+                cand("file:c", ItemKind::File, 0.7, 10, Some(("c", None))),
+            ]
+        };
+        // Combined: 1 - 0.5 × 0.5 = 0.75, above both others.
+        let s = select_one_pass(candidates(), &W, 20);
+        assert_eq!(keys(&s), ["symbol:a#f", "file:c"]);
+        assert!(
+            s.excluded
+                .iter()
+                .any(|e| e.key == "file:a" && e.reason == "duplicate: covered by symbol:a#f")
+        );
+        // Two passes fill with symbols before any file.
+        let s = select(candidates(), &W, 20);
+        assert_eq!(keys(&s), ["symbol:b#g", "symbol:a#f"]);
     }
 
     #[test]

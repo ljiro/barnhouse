@@ -11,6 +11,6 @@ pub mod tokens;
 
 pub use recovery::render_recovery;
 pub use render::{render_item, render_markdown};
-pub use select::{Candidate, Location, Selection, select};
+pub use select::{Candidate, Location, Selection, select, select_one_pass};
 pub use terms::{Terms, extract_terms};
 pub use tokens::{estimate_text, estimate_tokens};

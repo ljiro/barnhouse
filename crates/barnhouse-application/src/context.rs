@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use barnhouse_config::{self as config, Config};
 use barnhouse_context::{
     Candidate, Location, estimate_text, extract_terms, render_item, render_markdown, select,
+    select_one_pass,
 };
 use barnhouse_domain::context::{
     ContextFeedback, ContextItem, ContextPacket, ContextRequest, FeedbackRating, ItemKind,
@@ -999,6 +1000,11 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 (c.key.clone(), (item_cost(line), c.clone()))
             })
             .collect();
+        let select = if cx.one_pass_selection {
+            select_one_pass::<Payload>
+        } else {
+            select::<Payload>
+        };
         let first = select(candidates.clone(), &w, full_budget);
         let cut: u32 = first
             .excluded

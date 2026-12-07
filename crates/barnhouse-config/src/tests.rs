@@ -350,6 +350,7 @@ fn memory_index_defaults_off_and_parses() {
 }
 
 #[test]
-fn test_links_defaults_off() {
+fn ranking_experiments_default_off() {
     assert!(!ContextConfig::default().test_links);
+    assert!(!ContextConfig::default().one_pass_selection);
 }

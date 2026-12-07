@@ -272,6 +272,11 @@
           "description": "Add the source file a matched test file is named after\n(`x.test.ts` → `x.ts`, `x_test.go` → `x.go`, `test_x.py` → `x.py`).\nOpt-in (ADR 0036).",
           "type": "boolean",
           "default": false
+        },
+        "one_pass_selection": {
+          "description": "Decide files and symbols in one ranked pass, combining a file's\nrelevance with its best symbol's, instead of symbols first and the\nlarger value (ADR 0032). Opt-in (ADR 0036).",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false
