@@ -440,11 +440,7 @@ fn defer_an_edit(root: &Path) {
     fs::create_dir_all(&locks).unwrap();
     let held = fs::File::create(locks.join("index-api.lock")).unwrap();
     held.try_lock().unwrap();
-    fs::write(
-        root.join("api/src/mod0.ts"),
-        "export const deferred = 1;\n",
-    )
-    .unwrap();
+    fs::write(root.join("api/src/mod0.ts"), "export const deferred = 1;\n").unwrap();
     let report = json_out(barnhouse(root).args(["index", "refresh", "api:src/mod0.ts"]));
     assert_eq!(report["repositories"][0]["outcome"], "deferred", "{report}");
 }
