@@ -321,6 +321,18 @@ mod tests {
 
     use super::*;
 
+    /// The session directory as an absolute path on this platform. `/w/api`
+    /// has no drive letter, so Windows does not treat it as absolute.
+    #[cfg(windows)]
+    const CWD: &str = r"C:\w\api";
+    #[cfg(not(windows))]
+    const CWD: &str = "/w/api";
+
+    /// `rel` under [`CWD`], joined the way the adapter joins it.
+    fn under_cwd(rel: &str) -> String {
+        Path::new(CWD).join(rel).display().to_string()
+    }
+
     fn tr(v: Value) -> Translation {
         translate(v.to_string().as_bytes()).unwrap()
     }
@@ -363,31 +375,31 @@ mod tests {
     fn file_tools_report_paths_only() {
         let content = "secret-looking file contents";
         let t = tr(json!({
-            "session_id": "abc", "cwd": "/w/api", "hook_event_name": "PostToolUse",
+            "session_id": "abc", "cwd": CWD, "hook_event_name": "PostToolUse",
             "tool_name": "Write", "tool_use_id": "t1",
-            "tool_input": { "file_path": "/w/api/src/a.ts", "content": content },
-            "tool_response": { "success": true, "filePath": "/w/api/src/a.ts" }
+            "tool_input": { "file_path": under_cwd("src/a.ts"), "content": content },
+            "tool_response": { "success": true, "filePath": under_cwd("src/a.ts") }
         }));
         let Translation::Event { event, cwd } = t else {
             panic!("ignored")
         };
-        assert_eq!(cwd.as_deref(), Some("/w/api"));
+        assert_eq!(cwd.as_deref(), Some(CWD));
         assert_eq!(
             event.body,
             AgentEventBody::FilesModified {
-                paths: vec!["/w/api/src/a.ts".into()],
+                paths: vec![under_cwd("src/a.ts")],
                 tool: Some("Write".into())
             }
         );
         assert!(!serde_json::to_string(&event).unwrap().contains(content));
         let e = event_of(json!({
-            "session_id": "abc", "cwd": "/w/api", "hook_event_name": "PostToolUse",
+            "session_id": "abc", "cwd": CWD, "hook_event_name": "PostToolUse",
             "tool_name": "NotebookEdit", "tool_input": { "notebook_path": "nb/x.ipynb" }
         }));
         assert_eq!(
             e.body,
             AgentEventBody::FilesModified {
-                paths: vec!["/w/api/nb/x.ipynb".into()],
+                paths: vec![under_cwd("nb/x.ipynb")],
                 tool: Some("NotebookEdit".into())
             }
         );
@@ -400,37 +412,37 @@ mod tests {
     #[test]
     fn reads_searches_and_commands_carry_no_content() {
         let e = event_of(json!({
-            "session_id": "a", "cwd": "/w/api", "hook_event_name": "PostToolUse",
+            "session_id": "a", "cwd": CWD, "hook_event_name": "PostToolUse",
             "tool_name": "Read", "tool_input": { "file_path": "src/a.ts", "offset": 10 },
             "tool_response": { "file": { "content": "export const SECRET = 1;" } }
         }));
         assert_eq!(
             e.body,
             AgentEventBody::FilesRead {
-                paths: vec!["/w/api/src/a.ts".into()],
+                paths: vec![under_cwd("src/a.ts")],
                 tool: Some("Read".into())
             }
         );
         let e = event_of(json!({
-            "session_id": "a", "cwd": "/w/api", "hook_event_name": "PostToolUse",
+            "session_id": "a", "cwd": CWD, "hook_event_name": "PostToolUse",
             "tool_name": "Grep", "tool_input": { "pattern": "password", "path": "src" }
         }));
         assert_eq!(
             e.body,
             AgentEventBody::ToolUsed {
                 tool: "Grep".into(),
-                path: Some("/w/api/src".into())
+                path: Some(under_cwd("src"))
             }
         );
         let e = event_of(json!({
-            "session_id": "a", "cwd": "/w/api", "hook_event_name": "PostToolUse",
+            "session_id": "a", "cwd": CWD, "hook_event_name": "PostToolUse",
             "tool_name": "Glob", "tool_input": { "pattern": "**/*.env" }
         }));
         assert_eq!(
             e.body,
             AgentEventBody::ToolUsed {
                 tool: "Glob".into(),
-                path: Some("/w/api".into())
+                path: Some(CWD.into())
             }
         );
         let e = event_of(json!({
@@ -465,7 +477,7 @@ mod tests {
     #[test]
     fn edits_and_prompts_request_context_without_reading_the_prompt() {
         let t = tr(json!({
-            "session_id": "a", "cwd": "/w/api", "hook_event_name": "PreToolUse",
+            "session_id": "a", "cwd": CWD, "hook_event_name": "PreToolUse",
             "tool_name": "Edit", "tool_use_id": "t1",
             "tool_input": { "file_path": "src/a.ts", "old_string": "x", "new_string": "y" }
         }));
@@ -473,8 +485,8 @@ mod tests {
             t,
             Translation::BeforeEdit {
                 session_id: "a".into(),
-                path: "/w/api/src/a.ts".into(),
-                cwd: Some("/w/api".into())
+                path: under_cwd("src/a.ts"),
+                cwd: Some(CWD.into())
             }
         );
         let input = json!({ "session_id": "a", "cwd": "/w", "hook_event_name": "UserPromptSubmit",
