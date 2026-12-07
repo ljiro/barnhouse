@@ -1,0 +1,2 @@
+# Tests compare file contents byte for byte; keep LF on every platform.
+* text=auto eol=lf
