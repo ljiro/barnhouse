@@ -20,6 +20,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - The same budget on `barnhouse_trace` (including `impact`) and `barnhouse trace` / `impact`: the nearest steps are kept.
 - The same budget on `barnhouse_file_context` and `barnhouse context file`: memories are kept before dependents.
 - Trace and impact steps carry `path_evidence`, the weakest evidence class on the path to the step, so a resolved call reached through a guessed one is visible. MCP results include it only when it differs from the step's own class.
+- `BARNHOUSE_DIAG_FILE=<path>` appends a JSON line whenever a refresh leaves paths queued (process id, reason, elapsed time, paths), for diagnosing slow machines. Nothing extra is printed.
 - Optional `[retention]` settings (`packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; 1–3650), off by default. `barnhouse db maintain` deletes older records, reports the counts (`--dry-run` only counts) and keeps anything tied to an open task or a checkpoint, packets with feedback or a follow-up packet, and sessions with remaining file changes or activity. Deleting a session deletes its delivery records. An older Barnhouse rejects a config with this section.
 
 ### Changed
