@@ -106,7 +106,7 @@ says so); change events and stale marking from them are not started.
 | Full-text index of current file versions only, so incremental and fresh indexes rank identically | Implemented (ADR 0034, migration 0014) | automatic |
 | Git calls ignore inherited redirecting variables (`GIT_DIR`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF` …), set `GIT_NO_LAZY_FETCH=1` so partial clones don't fetch missing objects (honoured by Git 2.45+; older Git may still fetch); tests that option-like revisions and paths are not options | Implemented (ADR 0035) | automatic |
 | Commit history per repository (migration 0015), compacted by `db maintain` with the other full-text tables | Implemented (ADR 0035) | `db maintain` |
-| Migrations tested against committed real databases (schemas v3–v16, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Migrations tested against committed real databases (schemas v3–v17, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Workflow committed (ADR 0020); **not yet run on GitHub** | `.github/workflows/release.yml` |
 | Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py` |
 

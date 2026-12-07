@@ -11,8 +11,8 @@ use barnhouse_domain::{
     IndexCounters, LanguageCoverage, NewSnapshot, RepositoryId, RepositoryStatus, SnapshotSummary,
 };
 use barnhouse_indexer::{
-    IndexError, IndexOptions, IndexProgress, PARSER_VERSION, RunOutcome, index_repository,
-    refresh_paths,
+    IndexError, IndexOptions, IndexProgress, PARSER_VERSION, RunOutcome, Verifiable,
+    index_repository, refresh_paths,
 };
 use barnhouse_shared::{CancelToken, Timestamp, Uid};
 use barnhouse_workspace::WorkspaceLayout;
@@ -596,6 +596,10 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 started_at: Timestamp::now(),
             };
             let on_progress = |p: IndexProgress| progress(&entry.id, p);
+            let opts = IndexOptions {
+                verifiable: verifiable(&self.git, &git.root, snapshot.commit_sha.as_deref()),
+                ..opts.clone()
+            };
             // Paths queued before the walk starts are observed by it.
             let queued_through = store
                 .queued_refresh(&snapshot.repository_id, u32::MAX)?
@@ -770,8 +774,12 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             if current.commit_sha != git.head_commit || current.parser_version != PARSER_VERSION {
                 // Other files may have changed too: walk (with mtime reuse).
                 let through = store.queued_refresh(id, u32::MAX)?.last().map(|(i, _)| *i);
+                let walk = IndexOptions {
+                    verifiable: verifiable(&self.git, &git.root, git.head_commit.as_deref()),
+                    ..opts.clone()
+                };
                 let run =
-                    index_repository(store, &git.root, &snapshot(false), &opts, budget, &|_| {})
+                    index_repository(store, &git.root, &snapshot(false), &walk, budget, &|_| {})
                         .map_err(|e| AppError::Internal(e.to_string()))?;
                 if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, through) {
                     store.dequeue_refresh_through(id, max)?;
@@ -860,7 +868,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             return Ok(());
         };
         let root = resolve_entry_path(layout, entry);
-        let Ok((head, changes)) = self.git.working_state(&root) else {
+        let Ok(state) = self.git.working_state(&root) else {
             skip(result, "repository could not be inspected");
             return Ok(());
         };
@@ -891,11 +899,19 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             }
             Ok(())
         };
-        if current.commit_sha != head || current.parser_version != PARSER_VERSION {
+        if current.commit_sha != state.head_commit || current.parser_version != PARSER_VERSION {
             return walk(result);
         }
 
-        let versions = store.current_versions(&id)?;
+        // Only files Git cannot vouch for: those it reports or hides, and
+        // those indexed while it could not vouch for them.
+        let versions = match self.git.tracked_paths(&root, true) {
+            Ok(hidden) => {
+                let paths: Vec<String> = state.paths.into_iter().chain(hidden).collect();
+                store.versions_to_check(&id, &paths)?
+            }
+            Err(_) => store.current_versions(&id)?,
+        };
         if versions.len() > SYNC_MAX_CHECKED {
             skip(
                 result,
@@ -905,8 +921,15 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         }
         result.checked = versions.len() as u64;
         let stop = || cancel.is_cancelled() || Instant::now() >= ends;
-        let (changed, checked) =
-            detect_changes(&self.git, &root, &versions, &changes, opts, cancel, &stop);
+        let (changed, checked) = detect_changes(
+            &self.git,
+            &root,
+            &versions,
+            &state.changes,
+            opts,
+            cancel,
+            &stop,
+        );
         let complete = checked == Checked::All;
         match checked {
             Checked::All => {}
@@ -1233,6 +1256,34 @@ fn history_terms(text: &str, max: usize) -> String {
         .join(" ")
 }
 
+/// The files a full run may mark as verified: ordinary tracked files that
+/// Git reports no change for, at the commit the snapshot is labelled with.
+/// `None` (verify nothing) when that cannot be established.
+fn verifiable<G: GitInspector + ?Sized>(
+    git: &G,
+    root: &std::path::Path,
+    head: Option<&str>,
+) -> Option<std::sync::Arc<Verifiable>> {
+    // Status paths are relative to the top of the working tree.
+    if !root.join(".git").exists() {
+        return None;
+    }
+    let taken_ns = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_nanos()).ok())?;
+    let state = git.working_state(root).ok()?;
+    if state.head_commit.as_deref() != head {
+        return None;
+    }
+    let mut paths: std::collections::HashSet<String> =
+        git.tracked_paths(root, false).ok()?.into_iter().collect();
+    for reported in &state.paths {
+        paths.remove(reported);
+    }
+    Some(std::sync::Arc::new(Verifiable { paths, taken_ns }))
+}
+
 /// How far [`detect_changes`] got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Checked {
@@ -1243,8 +1294,8 @@ enum Checked {
     Stopped,
 }
 
-/// Indexed files whose size or modification time changed (or that are gone)
-/// and new untracked files a full run would index.
+/// Indexed files among `versions` whose size or modification time changed (or
+/// that are gone) and new untracked files a full run would index.
 fn detect_changes<G: GitInspector + ?Sized>(
     git: &G,
     root: &std::path::Path,

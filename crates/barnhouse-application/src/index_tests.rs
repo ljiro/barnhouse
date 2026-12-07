@@ -592,13 +592,19 @@ impl GitInspector for CountingGit {
     fn working_state(
         &self,
         root: &Path,
-    ) -> Result<
-        (Option<String>, barnhouse_domain::WorkingTreeChanges),
-        barnhouse_domain::ports::GitError,
-    > {
-        let (head, changes) = self.inner.working_state(root)?;
-        let stale = self.stale_head.lock().unwrap().clone();
-        Ok((stale.or(head), changes))
+    ) -> Result<barnhouse_domain::ports::WorkingState, barnhouse_domain::ports::GitError> {
+        let mut state = self.inner.working_state(root)?;
+        if let Some(stale) = self.stale_head.lock().unwrap().clone() {
+            state.head_commit = Some(stale);
+        }
+        Ok(state)
+    }
+    fn tracked_paths(
+        &self,
+        root: &Path,
+        flagged: bool,
+    ) -> Result<Vec<String>, barnhouse_domain::ports::GitError> {
+        self.inner.tracked_paths(root, flagged)
     }
     fn untracked_paths(
         &self,
@@ -1079,6 +1085,122 @@ fn email_shaped_words_match_and_version_pins_do_not() {
     );
 }
 
+/// Date every file of `dir` before the racy window, so a full index can
+/// verify it.
+fn age(dir: &Path) {
+    let old = std::time::SystemTime::now() - Duration::from_secs(60);
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.file_name().is_some_and(|n| n == ".git") {
+            continue;
+        }
+        if path.is_dir() {
+            age(&path);
+        } else {
+            let file = fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(old).unwrap();
+        }
+    }
+}
+
+/// An indexed `api` whose tracked, unchanged files are all verified.
+fn verified_fixture() -> (Fx, PathBuf) {
+    let f = fixture(&["api"]);
+    let dir = f.root.join("api");
+    age(&dir);
+    run(&f, &[]);
+    (f, dir)
+}
+
+fn checked_and_changed(f: &Fx) -> (u64, u64) {
+    let r = &sync(f)[0];
+    assert!(r.verified, "{r:?}");
+    (r.checked, r.changed)
+}
+
+#[test]
+fn sync_checks_only_what_git_cannot_vouch_for() {
+    let (f, dir) = verified_fixture();
+    assert_eq!(checked_and_changed(&f), (0, 0));
+    // An edit is reported by Git; once indexed it stays checked, so that
+    // reverting it (which Git then does not report) is caught.
+    fs::write(dir.join("src/index.ts"), "export function edited() {}\n").unwrap();
+    assert_eq!(checked_and_changed(&f), (1, 1));
+    assert_eq!(symbol_names(&f, "api", "src/index.ts"), vec!["edited"]);
+    git(&dir, &["checkout", "-q", "--", "src/index.ts"]);
+    assert_eq!(checked_and_changed(&f), (1, 1));
+    assert_ne!(symbol_names(&f, "api", "src/index.ts"), vec!["edited"]);
+}
+
+#[test]
+fn sync_catches_the_revert_of_a_file_indexed_while_dirty() {
+    let f = fixture(&["api"]);
+    let dir = f.root.join("api");
+    fs::write(dir.join("src/index.ts"), "export function dirty() {}\n").unwrap();
+    age(&dir);
+    run(&f, &[]);
+    git(&dir, &["checkout", "-q", "--", "src/index.ts"]);
+    assert_eq!(checked_and_changed(&f), (1, 1));
+    assert_ne!(symbol_names(&f, "api", "src/index.ts"), vec!["dirty"]);
+}
+
+#[test]
+fn sync_sees_changes_git_status_hides() {
+    for flag in ["--assume-unchanged", "--skip-worktree"] {
+        let (f, dir) = verified_fixture();
+        git(&dir, &["update-index", flag, "src/index.ts"]);
+        fs::write(dir.join("src/index.ts"), "export function hidden() {}\n").unwrap();
+        assert_eq!(checked_and_changed(&f).1, 1, "{flag}");
+        assert_eq!(symbol_names(&f, "api", "src/index.ts"), vec!["hidden"]);
+        fs::remove_file(dir.join("src/index.ts")).unwrap();
+        assert_eq!(checked_and_changed(&f).1, 1, "{flag}");
+    }
+}
+
+#[test]
+fn sync_sees_changes_to_indexed_files_git_ignores() {
+    let f = fixture(&["api"]);
+    let dir = f.root.join("api");
+    // `.ignore` re-includes for the indexer a file Git ignores.
+    fs::write(dir.join(".gitignore"), "local.ts\n").unwrap();
+    fs::write(dir.join(".ignore"), "!local.ts\n").unwrap();
+    commit_all(&dir, "ignore rules");
+    fs::write(dir.join("local.ts"), "export function one() {}\n").unwrap();
+    age(&dir);
+    run(&f, &[]);
+    assert_eq!(symbol_names(&f, "api", "local.ts"), vec!["one"]);
+    fs::write(dir.join("local.ts"), "export function second() {}\n").unwrap();
+    assert_eq!(checked_and_changed(&f), (1, 1));
+    assert_eq!(symbol_names(&f, "api", "local.ts"), vec!["second"]);
+    fs::remove_file(dir.join("local.ts")).unwrap();
+    assert_eq!(checked_and_changed(&f), (1, 1));
+}
+
+#[test]
+fn sync_sees_changes_to_indexed_files_of_a_submodule_without_git_data() {
+    let f = fixture(&["api"]);
+    let dir = f.root.join("api");
+    // A gitlink whose directory holds plain files: Git reports nothing
+    // inside it, but the indexer reads it.
+    let sub = dir.join("modules/lib");
+    fs::create_dir_all(&sub).unwrap();
+    git(&sub, &["init", "-q"]);
+    fs::write(sub.join("lib.ts"), "export function one() {}\n").unwrap();
+    commit_all(&sub, "lib");
+    git(&dir, &["add", "modules/lib"]);
+    git(&dir, &["commit", "-q", "-m", "add submodule"]);
+    fs::remove_dir_all(sub.join(".git")).unwrap();
+    age(&dir);
+    run(&f, &[]);
+    assert_eq!(symbol_names(&f, "api", "modules/lib/lib.ts"), vec!["one"]);
+    fs::write(sub.join("lib.ts"), "export function second() {}\n").unwrap();
+    assert_eq!(checked_and_changed(&f), (1, 1));
+    assert_eq!(
+        symbol_names(&f, "api", "modules/lib/lib.ts"),
+        vec!["second"]
+    );
+}
+
 #[test]
 fn sync_stops_checking_when_out_of_time_or_cancelled() {
     let f = fixture(&["api"]);
@@ -1089,6 +1211,7 @@ fn sync_stops_checking_when_out_of_time_or_cancelled() {
         (Duration::ZERO, CancelToken::new()),
         (Duration::from_secs(5), cancel),
     ] {
+        // Files just written are unverified, so there is something to check.
         let r = &svc().sync(&f.layout, &[], budget, &cancel).unwrap()[0];
         assert_eq!(r.outcome, SyncOutcome::Pending, "{r:?}");
         assert!(!r.verified);

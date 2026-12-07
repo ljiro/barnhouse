@@ -191,6 +191,15 @@ pub trait IndexStore {
         entries: &[SnapshotEntry],
     ) -> Result<(), StoreError>;
 
+    /// Files of the current snapshot that a query must compare with the
+    /// working tree: those not written as
+    /// [`SnapshotEntry::Verified`], and those at `paths`.
+    fn versions_to_check(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<Vec<BaselineFile>, StoreError>;
+
     /// Files of any snapshot that still keeps its file list (the current and
     /// previous complete ones), sorted by path.
     fn snapshot_versions(
@@ -786,6 +795,16 @@ pub trait ReviewSource {
     fn review_comments(&self, root: &Path, limit: u32) -> Result<Vec<ReviewComment>, ReviewError>;
 }
 
+/// Result of [`GitInspector::working_state`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkingState {
+    pub head_commit: Option<String>,
+    pub changes: crate::WorkingTreeChanges,
+    /// Paths `git status` reports (both names of a rename; an untracked
+    /// directory ends in `/`).
+    pub paths: Vec<String>,
+}
+
 /// Read-only Git inspection. Implementations must never modify repositories.
 pub trait GitInspector {
     /// Version string of the Git implementation.
@@ -797,13 +816,26 @@ pub trait GitInspector {
     /// Snapshot of branch, commit, remotes and working-tree changes at `root`.
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError>;
 
-    /// HEAD commit and working-tree change counts only: a cheaper subset of
-    /// [`inspect`](Self::inspect) for frequent freshness checks.
-    fn working_state(
-        &self,
-        root: &Path,
-    ) -> Result<(Option<String>, crate::WorkingTreeChanges), GitError> {
-        self.inspect(root).map(|g| (g.head_commit, g.changes))
+    /// HEAD commit, working-tree change counts and changed paths only: a
+    /// cheaper subset of [`inspect`](Self::inspect) for frequent freshness
+    /// checks.
+    fn working_state(&self, root: &Path) -> Result<WorkingState, GitError> {
+        self.inspect(root).map(|g| WorkingState {
+            head_commit: g.head_commit,
+            changes: g.changes,
+            paths: Vec::new(),
+        })
+    }
+
+    /// Tracked files under `root`: with `flagged`, those whose changes
+    /// `git status` may hide (assume-unchanged, skip-worktree, unmerged),
+    /// otherwise all the others. Without an implementation callers check
+    /// every file themselves.
+    fn tracked_paths(&self, root: &Path, flagged: bool) -> Result<Vec<String>, GitError> {
+        let _ = (root, flagged);
+        Err(GitError::InvalidOutput(
+            "tracked files not available".into(),
+        ))
     }
 
     /// Untracked, not ignored files under `root` (repository-relative, `/`

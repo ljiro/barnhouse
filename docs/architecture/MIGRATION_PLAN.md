@@ -4,7 +4,7 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 16)
+### Current schema (version 17)
 
 | Migration | Tables |
 |---|---|
@@ -24,6 +24,7 @@ How existing workspaces move to the target architecture without data loss.
 | 0014 current_search | `file_terms`, `search_current`, `symbols_search_fts`, `paths_search_fts` (contentless) replacing `symbols_fts` and `files_path_fts`; full-text rows only for current file versions. Drops the two old search tables (rebuildable, no data lost); `file_terms` filled by the next index run after the parser-version bump |
 | 0015 commit_history | `history_state`, `history_commits`, `history_commit_files`, `history_fts` (contentless; search terms of subjects and bodies, never raw bodies). Additive; empty until `context.similar_commits` is on and an index run reads history; each repository's history is replaced in full when HEAD changes (ADR 0035) |
 | 0016 prune_indexes | No new tables: indexes on `files.snapshot_id`, `symbols.snapshot_id` and `symbol_calls.caller_symbol_id`, so pruning does not scan whole tables |
+| 0017 unverified_files | `snapshot_files.unverified` (default 1) and a partial index: the files a query must compare with the working tree itself. Existing rows stay 1 until the next full index run |
 
 Every migration was additive, except that 0014 replaces two derived search
 indexes (rebuilt from `symbols` and `files` in the migration). The schema as of version 3 is assessed in

@@ -128,6 +128,7 @@ fn opts() -> IndexOptions {
         ignore_names: vec!["node_modules".into()],
         full_rebuild: false,
         batch_size: 3,
+        ..IndexOptions::default()
     }
 }
 

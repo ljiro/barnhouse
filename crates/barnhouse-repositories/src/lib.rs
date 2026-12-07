@@ -330,7 +330,7 @@ impl GitInspector for GitCli {
     fn working_state(
         &self,
         root: &Path,
-    ) -> Result<(Option<String>, barnhouse_domain::WorkingTreeChanges), GitError> {
+    ) -> Result<barnhouse_domain::ports::WorkingState, GitError> {
         let root = canonical(root)?;
         let status = self.run_ok(
             Some(&root),
@@ -344,7 +344,24 @@ impl GitInspector for GitCli {
             ],
         )?;
         let parsed = parse_status_v2(&status)?;
-        Ok((parsed.head_commit, parsed.changes))
+        Ok(barnhouse_domain::ports::WorkingState {
+            head_commit: parsed.head_commit,
+            changes: parsed.changes,
+            paths: parsed.paths,
+        })
+    }
+
+    fn tracked_paths(&self, root: &Path, flagged: bool) -> Result<Vec<String>, GitError> {
+        let root = canonical(root)?;
+        let out = self.run_ok(Some(&root), ["ls-files", "-v", "-z", "--", "."])?;
+        Ok(out
+            .split(|b| *b == 0)
+            // `<tag> <path>`: `H` is an ordinary tracked file.
+            .filter_map(|r| r.split_at_checked(2))
+            .filter(|(tag, _)| (tag[0] != b'H') == flagged)
+            .filter_map(|(_, p)| std::str::from_utf8(p).ok())
+            .map(str::to_owned)
+            .collect())
     }
 
     fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {

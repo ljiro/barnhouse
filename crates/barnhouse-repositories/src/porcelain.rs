@@ -12,14 +12,22 @@ pub struct ParsedStatus {
     pub ahead: Option<u32>,
     pub behind: Option<u32>,
     pub changes: WorkingTreeChanges,
+    /// Reported paths (both names of a rename); non-UTF-8 names, which are
+    /// never indexed, are left out.
+    pub paths: Vec<String>,
 }
 
 fn invalid(msg: impl Into<String>) -> GitError {
     GitError::InvalidOutput(msg.into())
 }
 
-/// Parse NUL-separated porcelain v2 output. Only counts are retained; file
-/// names are skipped and never logged.
+/// The path after the first `fields` space-separated fields of a record.
+fn path_after(record: &[u8], fields: usize) -> Option<String> {
+    let path = record.splitn(fields + 1, |b| *b == b' ').nth(fields)?;
+    std::str::from_utf8(path).ok().map(str::to_owned)
+}
+
+/// Parse NUL-separated porcelain v2 output. File names are never logged.
 pub fn parse_status_v2(raw: &[u8]) -> Result<ParsedStatus, GitError> {
     let mut out = ParsedStatus::default();
     let mut records = raw.split(|b| *b == 0).filter(|r| !r.is_empty());
@@ -68,12 +76,22 @@ pub fn parse_status_v2(raw: &[u8]) -> Result<ParsedStatus, GitError> {
                     out.changes.unstaged += 1;
                 }
                 if kind == b'2' {
+                    out.paths.extend(path_after(record, 9));
                     // Renames/copies carry the original path as an extra record.
-                    records.next();
+                    out.paths
+                        .extend(records.next().and_then(|r| path_after(r, 0)));
+                } else {
+                    out.paths.extend(path_after(record, 8));
                 }
             }
-            b'u' => out.changes.conflicted += 1,
-            b'?' => out.changes.untracked += 1,
+            b'u' => {
+                out.changes.conflicted += 1;
+                out.paths.extend(path_after(record, 10));
+            }
+            b'?' => {
+                out.changes.untracked += 1;
+                out.paths.extend(path_after(record, 1));
+            }
             b'!' => {}
             other => {
                 return Err(invalid(format!(
@@ -146,6 +164,18 @@ mod tests {
         assert_eq!(s.changes.unstaged, 2);
         assert_eq!(s.changes.conflicted, 1);
         assert_eq!(s.changes.untracked, 1);
+        assert_eq!(
+            s.paths,
+            [
+                "staged.txt",
+                "unstaged.txt",
+                "both.txt",
+                "new name.txt",
+                "old name.txt",
+                "conflict.txt",
+                "untracked file.txt"
+            ]
+        );
     }
 
     #[test]

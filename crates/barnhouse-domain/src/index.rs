@@ -348,6 +348,9 @@ pub enum SnapshotEntry {
         mtime_ns: Option<i64>,
     },
     New(IndexedFile),
+    /// An entry that need not be compared with the working tree before each
+    /// query: `git status` will report any later change to it.
+    Verified(Box<SnapshotEntry>),
 }
 
 /// Counters for an index job.

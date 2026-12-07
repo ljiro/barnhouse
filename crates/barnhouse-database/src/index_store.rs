@@ -445,6 +445,10 @@ fn insert_entries(
     let now = Timestamp::now().to_rfc3339();
     let snapshot_id = s.id.to_string();
     for entry in entries {
+        let (entry, unverified) = match entry {
+            SnapshotEntry::Verified(inner) => (inner.as_ref(), false),
+            other => (other, true),
+        };
         let (file_id, size, mtime) = match entry {
             SnapshotEntry::Reused {
                 file_id,
@@ -456,15 +460,23 @@ fn insert_entries(
                 file.size_bytes,
                 file.mtime_ns,
             ),
+            SnapshotEntry::Verified(_) => return Err(corrupt("entry verified twice")),
         };
         tx.prepare_cached(
-            "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes)
-             VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes, unverified)
+             VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT (snapshot_id, file_id) DO UPDATE SET
-                 mtime_ns = excluded.mtime_ns, size_bytes = excluded.size_bytes",
+                 mtime_ns = excluded.mtime_ns, size_bytes = excluded.size_bytes,
+                 unverified = excluded.unverified",
         )
         .map_err(backend)?
-        .execute(params![snapshot_id, file_id, mtime, to_i64(size)])
+        .execute(params![
+            snapshot_id,
+            file_id,
+            mtime,
+            to_i64(size),
+            unverified
+        ])
         .map_err(backend)?;
     }
     Ok(())
@@ -540,6 +552,9 @@ fn ids(
     let rows = stmt.query_map(args, |r| r.get(0)).map_err(backend)?;
     rows.collect::<Result<_, _>>().map_err(backend)
 }
+
+/// Up to this many paths are looked up one by one.
+const PATH_LOOKUPS: usize = 5_000;
 
 /// Finished snapshots kept per repository (with their jobs) for history.
 pub const SNAPSHOT_HISTORY: i64 = 20;
@@ -777,6 +792,40 @@ impl IndexStore for SqliteStore {
         Ok(out)
     }
 
+    fn versions_to_check(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<Vec<BaselineFile>, StoreError> {
+        let mut out = baseline_rows(
+            &self.conn,
+            "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
+                    sf.mtime_ns, f.status
+             FROM repositories r
+             CROSS JOIN snapshot_files sf
+                 ON sf.snapshot_id = r.current_snapshot_id AND sf.unverified = 1
+             CROSS JOIN files f ON f.id = sf.file_id
+             WHERE r.id = ?1",
+            [repository.as_str()],
+        )?;
+        let have: std::collections::HashSet<String> = out.iter().map(|b| b.path.clone()).collect();
+        let wanted: std::collections::BTreeSet<&String> =
+            paths.iter().filter(|p| !have.contains(*p)).collect();
+        // Many paths (a sparse checkout flags most of the tree): one pass
+        // over the snapshot is cheaper than a lookup each.
+        if wanted.len() > PATH_LOOKUPS {
+            out.extend(
+                self.current_versions(repository)?
+                    .into_iter()
+                    .filter(|b| wanted.contains(&b.path)),
+            );
+        } else {
+            let wanted: Vec<String> = wanted.into_iter().cloned().collect();
+            out.extend(self.current_versions_of(repository, &wanted)?);
+        }
+        Ok(out)
+    }
+
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError> {
         baseline_rows(
             &self.conn,
@@ -806,8 +855,8 @@ impl IndexStore for SqliteStore {
     ) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
         tx.prepare_cached(
-            "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes)
-             SELECT ?1, file_id, mtime_ns, size_bytes FROM snapshot_files
+            "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes, unverified)
+             SELECT ?1, file_id, mtime_ns, size_bytes, unverified FROM snapshot_files
              WHERE snapshot_id = ?2 AND file_id NOT IN (SELECT value FROM json_each(?3))",
         )
         .map_err(backend)?

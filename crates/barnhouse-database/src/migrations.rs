@@ -106,6 +106,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "prune_indexes",
         sql: include_str!("../../../migrations/0016_prune_indexes.sql"),
     },
+    Migration {
+        version: 17,
+        name: "unverified_files",
+        sql: include_str!("../../../migrations/0017_unverified_files.sql"),
+    },
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
@@ -266,7 +271,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         assert_eq!(
             migrate(&mut conn).unwrap(),
-            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
         );
         assert!(migrate(&mut conn).unwrap().is_empty());
         let s = status(&conn).unwrap();

@@ -15,7 +15,7 @@
 //!   the next run reuses them. The current snapshot is never replaced unless
 //!   the new one completes its consistency checks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -50,6 +50,34 @@ pub struct IndexOptions {
     pub full_rebuild: bool,
     /// Maximum entries per write transaction.
     pub batch_size: usize,
+    /// Files whose later changes `git status` will report. Only a full run
+    /// uses it; without it every file is left unverified.
+    pub verifiable: Option<Arc<Verifiable>>,
+}
+
+/// Files Git tracked and reported as unchanged at `taken_ns`.
+#[derive(Debug, Default)]
+pub struct Verifiable {
+    pub paths: HashSet<String>,
+    /// Unix time just before Git was asked, in nanoseconds.
+    pub taken_ns: i64,
+}
+
+impl Verifiable {
+    /// Mark `entry` as verified if the file was in the set and has not been
+    /// written since Git was asked.
+    fn mark(set: Option<&Self>, c: &Candidate, entry: SnapshotEntry) -> SnapshotEntry {
+        let verified = set.is_some_and(|v| {
+            v.paths.contains(&c.path)
+                && c.mtime_ns
+                    .is_some_and(|m| m < v.taken_ns - RACY_MTIME_WINDOW_NS)
+        });
+        if verified && !matches!(&entry, SnapshotEntry::New(f) if f.status == FileStatus::Failed) {
+            SnapshotEntry::Verified(Box::new(entry))
+        } else {
+            entry
+        }
+    }
 }
 
 impl Default for IndexOptions {
@@ -60,6 +88,7 @@ impl Default for IndexOptions {
             ignore_names: Vec::new(),
             full_rebuild: false,
             batch_size: 256,
+            verifiable: None,
         }
     }
 }
@@ -248,11 +277,14 @@ fn run<S: IndexStore>(
                         .mtime_ns
                         .is_some_and(|m| m < run_start_ns - RACY_MTIME_WINDOW_NS)
                 {
-                    let _ = discovery_tx.send(Outcome::Entry(Box::new(SnapshotEntry::Reused {
+                    let reused = SnapshotEntry::Reused {
                         file_id: b.file_id,
                         size_bytes: candidate.size_bytes,
                         mtime_ns: candidate.mtime_ns,
-                    })));
+                    };
+                    let reused =
+                        Verifiable::mark(options.verifiable.as_deref(), &candidate, reused);
+                    let _ = discovery_tx.send(Outcome::Entry(Box::new(reused)));
                     return;
                 }
                 let _ = work_tx.send(WorkItem {
@@ -268,7 +300,8 @@ fn run<S: IndexStore>(
             let rx = Arc::clone(&work_rx);
             let tx = result_tx.clone();
             let max_size = options.max_file_size_bytes;
-            scope.spawn(move || worker(&rx, &tx, max_size, stop_ref));
+            let verifiable = options.verifiable.as_deref();
+            scope.spawn(move || worker(&rx, &tx, max_size, verifiable, stop_ref));
         }
         drop(result_tx);
 
@@ -299,11 +332,7 @@ fn run<S: IndexStore>(
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => break,
             };
-            match entry.as_ref() {
-                SnapshotEntry::Reused { .. } => counters.reused += 1,
-                SnapshotEntry::New(f) if f.status.is_parsed() => counters.parsed += 1,
-                SnapshotEntry::New(_) => counters.skipped += 1,
-            }
+            count(&mut counters, &entry);
             counters.seen += 1;
             batch.push(*entry);
             if batch.len() >= options.batch_size {
@@ -325,6 +354,15 @@ fn run<S: IndexStore>(
     counters.excluded = discovery.excluded_secrets;
     counters.deleted = (baseline.len() as u64).saturating_sub(found_in_baseline);
     Ok((counters, discovery.into(), stop.is_cancelled()))
+}
+
+fn count(counters: &mut IndexCounters, entry: &SnapshotEntry) {
+    match entry {
+        SnapshotEntry::Reused { .. } => counters.reused += 1,
+        SnapshotEntry::New(f) if f.status.is_parsed() => counters.parsed += 1,
+        SnapshotEntry::New(_) => counters.skipped += 1,
+        SnapshotEntry::Verified(inner) => count(counters, inner),
+    }
 }
 
 /// Result of [`refresh_paths`].
@@ -407,11 +445,7 @@ pub fn refresh_paths<S: IndexStore>(
             },
             options.max_file_size_bytes,
         );
-        match &entry {
-            SnapshotEntry::Reused { .. } => counters.reused += 1,
-            SnapshotEntry::New(f) if f.status.is_parsed() => counters.parsed += 1,
-            SnapshotEntry::New(_) => counters.skipped += 1,
-        }
+        count(&mut counters, &entry);
         entries.push(entry);
     }
     let removed: Vec<String> = targets
@@ -486,6 +520,7 @@ fn worker(
     rx: &Arc<Mutex<Receiver<WorkItem>>>,
     tx: &SyncSender<Outcome>,
     max_size: u64,
+    verifiable: Option<&Verifiable>,
     cancel: &CancelToken,
 ) {
     let mut parsers = Parsers::new();
@@ -498,7 +533,9 @@ fn worker(
         if cancel.is_cancelled() {
             continue; // drain without work so producers can finish
         }
+        let candidate = item.candidate.clone();
         let entry = process(&mut parsers, item, max_size);
+        let entry = Verifiable::mark(verifiable, &candidate, entry);
         if tx.send(Outcome::Entry(Box::new(entry))).is_err() {
             return;
         }
