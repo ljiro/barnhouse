@@ -17,20 +17,18 @@ use barnhouse_domain::context::{
     ContextFeedback, ContextItem, ContextPacket, ContextRequest, FeedbackRating, ItemKind,
     MemoryEvidence, ScoreBreakdown, ScoreWeights, TOKEN_ESTIMATION_METHOD,
 };
-use barnhouse_domain::history::HistoryQuery;
 use barnhouse_domain::knowledge::{
-    BackendError, BackendHealth, Capability, Direction, EvidenceClass, EvidenceFreshness,
-    EvidenceItem, FileQuery, KnowledgeBackend, NodeRef, QueryScope, SourceState, SymbolQuery,
-    TextQuery, TraceRequest, file_ref, parse_symbol_ref,
+    BackendError, BackendHealth, Capability, Direction, EvidenceFreshness, EvidenceItem, FileQuery,
+    KnowledgeBackend, NodeRef, QueryScope, SymbolQuery, TextQuery, TraceRequest, file_ref,
+    parse_symbol_ref,
 };
 use barnhouse_domain::memory::{
     Actor, MemoryQuery, MemoryRecord, MemoryScope, MemoryStatus, MemoryType, MemoryVerification,
 };
 use barnhouse_domain::ports::{
-    ContextStore, GitInspector, HistoryStore, MemoryStore, OpenMode, StoreError, StoreProvider,
+    ContextStore, GitInspector, MemoryStore, OpenMode, StoreError, StoreProvider,
 };
 use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
-use barnhouse_knowledge::NATIVE_BACKEND_ID;
 use barnhouse_shared::{CancelToken, Timestamp, Uid};
 use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
@@ -41,6 +39,11 @@ use crate::backends::{
 use crate::error::{AppError, AppResult};
 use crate::knowledge::{repo_id, resolve_node};
 use crate::paths::is_test_path;
+
+mod history;
+use history::fused_relevance;
+#[cfg(test)]
+use history::{HISTORY_PROXIMITY, HISTORY_SUBJECT_CHARS, history_reason};
 
 /// Smallest budget that leaves room for a useful packet.
 pub const MIN_TOKEN_BUDGET: u32 = 200;
@@ -62,39 +65,6 @@ const EXPANSION_SOURCES: usize = 5;
 const SNIPPET_LINES: u32 = 60;
 /// Exclusions listed in a packet (all are counted).
 const MAX_LISTED_EXCLUSIONS: usize = 50;
-
-// ---- similar past commits (`context.similar_commits`, Phase 29a) ----
-//
-// Files changed by past commits whose messages match the task are a second
-// ranked list, fused with the search list. An offline experiment on 360
-// benchmark tasks found reciprocal rank fusion with equal weights,
-// `1/(60 + rank_search) + 1/(60 + rank_history)`, over the 10 best commits
-// per repository (half-life 365 days) raised recall@10 by +0.087 and MRR by
-// +0.091. With k = 60 a rank moves an RRF score little (rank 1 vs 10: ×1.15)
-// while being in both lists doubles it, so a file both lists find outranks
-// every file only one finds. [`fused_relevance`] keeps that property.
-// The weights below are starting points for tuning with the evaluation
-// harness.
-
-/// Best-matching commits read per repository (the experiment's K).
-const HISTORY_COMMITS: u32 = 10;
-/// Recency half-life of commit scores, in days.
-const HISTORY_HALF_LIFE_DAYS: f64 = 365.0;
-/// Distinct files taken from the history list (as [`CONTENT_FILES`]).
-const HISTORY_FILES: usize = 30;
-/// Weight of the history list relative to the search list (1 = equal, as in
-/// the experiment's RRF).
-const HISTORY_WEIGHT: f64 = 1.0;
-/// Share of a list's contribution earned by being in the list at all; the
-/// rest comes from the rank. At 0.5 (with equal weights) a file found by
-/// both lists scores at least 0.5 and one found by a single list at most
-/// 0.5, as RRF's presence term dominates its rank term.
-const AGREEMENT_FLOOR: f64 = 0.5;
-/// Dependency proximity of a file found only through history (as an
-/// import neighbor: related, not a direct match).
-const HISTORY_PROXIMITY: f64 = 0.5;
-/// Longest commit subject quoted in a reason.
-const HISTORY_SUBJECT_CHARS: usize = 60;
 
 #[derive(Debug, Clone)]
 enum Payload {
@@ -198,46 +168,6 @@ fn verification_value(v: MemoryVerification) -> f64 {
 /// Rank-position score for the n-th result of a query (0-based).
 fn rank_score(rank: usize) -> f64 {
     (1.0 - 0.08 * rank as f64).max(0.3)
-}
-
-/// A list's contribution to a fused score: 0 when absent, otherwise
-/// [`AGREEMENT_FLOOR`] plus the rest scaled by the list's score (0–1).
-fn presence(score: f64) -> f64 {
-    if score > 0.0 {
-        AGREEMENT_FLOOR + (1.0 - AGREEMENT_FLOOR) * score.min(1.0)
-    } else {
-        0.0
-    }
-}
-
-/// Relevance from the search list's relevance (`0.6 × best rank + 0.4 ×
-/// coverage`, 0 if search did not find the item) and the history list's
-/// rank score (0 if history did not find it), weighted by
-/// [`HISTORY_WEIGHT`]: `(p(search) + w·p(history)) / (1 + w)` with
-/// [`presence`] `p`. It is the analogue of equal-weight RRF: each list adds
-/// a presence term and a rank term, and presence dominates, so with the
-/// default constants a file both lists find (≥ 0.5) outranks any file only
-/// one finds (≤ 0.5). Only used when history found something; otherwise
-/// relevance is unchanged.
-fn fused_relevance(search: f64, history: f64) -> f64 {
-    (presence(search) + HISTORY_WEIGHT * presence(history)) / (1.0 + HISTORY_WEIGHT)
-}
-
-/// `changed with similar past commits: "<subject>"`: the subject is
-/// repository text, so it is put on one line, cut to
-/// [`HISTORY_SUBJECT_CHARS`] characters and quoted, with `\` and `"`
-/// escaped.
-fn history_reason(subject: &str) -> String {
-    let flat = crate::edit_context::one_line(subject);
-    let subject = flat.trim();
-    let cut = if subject.chars().count() > HISTORY_SUBJECT_CHARS {
-        let head: String = subject.chars().take(HISTORY_SUBJECT_CHARS - 1).collect();
-        format!("{}…", head.trim_end())
-    } else {
-        subject.to_owned()
-    };
-    let escaped = cut.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("changed with similar past commits: \"{escaped}\"")
 }
 
 fn store_error(context: &str, e: StoreError) -> AppError {
@@ -705,95 +635,18 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         // Similar past commits: files they changed, as a second ranked list
         // (see `fused_relevance`). Runs after import expansion, which stays
         // seeded by search alone.
-        let mut fused = false;
-        if request.include_code && cx.similar_commits && !terms.words.is_empty() {
-            let found = store
-                .search_history(&HistoryQuery {
-                    terms: terms.words.clone(),
-                    repositories: request.repositories.clone(),
-                    commits: HISTORY_COMMITS,
-                    half_life_days: Some(HISTORY_HALF_LIFE_DAYS),
-                })
-                .map_err(|e| store_error("history search failed", e))?;
-            // Evidence comes from the native index the history is gated to.
-            let native = backends
-                .iter()
-                .copied()
-                .find(|b| b.descriptor().id.as_str() == NATIVE_BACKEND_ID);
-            let mut repo_state: BTreeMap<RepositoryId, (EvidenceFreshness, SourceState)> =
-                BTreeMap::new();
-            let mut seen: BTreeSet<(RepositoryId, String)> = BTreeSet::new();
-            // Hits are ordered by score, so a file's first hit is its best
-            // commit and the order of first hits is the history ranking.
-            for hit in found {
-                if seen.len() >= HISTORY_FILES {
-                    break;
-                }
-                if !seen.insert((hit.repository_id.clone(), hit.path.clone())) {
-                    continue;
-                }
-                let Some(native) = native else { break };
-                let rank = rank_score(seen.len() - 1);
-                let repo = hit.repository_id;
-                let (freshness, source_state) = repo_state
-                    .entry(repo.clone())
-                    .or_insert_with(|| {
-                        set.repositories()
-                            .iter()
-                            .find(|r| r.id == repo)
-                            .and_then(|r| native.freshness(r).ok())
-                            .map_or((EvidenceFreshness::Unknown, SourceState::Unknown), |f| {
-                                (f.freshness, f.source_state)
-                            })
-                    })
-                    .clone();
-                let short_sha: String = hit.commit_sha.chars().take(12).collect();
-                let ev = EvidenceItem {
-                    backend: native.descriptor().id.clone(),
-                    backend_version: native.descriptor().version.clone(),
-                    native_ref: Some(file_ref(&repo, &hit.path)),
-                    repository_id: repo.clone(),
-                    path: Some(hit.path.clone()),
-                    lines: None,
-                    source_state,
-                    evidence: EvidenceClass::Observed,
-                    method: "history".to_owned(),
-                    confidence: None,
-                    freshness,
-                    summary: format!("file changed by commit {short_sha}"),
-                };
-                let reason = history_reason(&hit.subject);
-                // Symbols already found in the file inherit the reason.
-                for h in hits.values_mut() {
-                    if h.kind == ItemKind::Symbol
-                        && h.evidence.repository_id == repo
-                        && h.evidence.path.as_deref() == Some(hit.path.as_str())
-                        && !h.reasons.contains(&reason)
-                    {
-                        h.reasons.push(reason.clone());
-                    }
-                }
-                let key = format!("file:{repo}:{}", hit.path);
-                // No search rank and no task terms: history does not show
-                // that the file contains them.
-                add_hit(
-                    &mut hits,
-                    key.clone(),
-                    ev,
-                    ItemKind::File,
-                    0.0,
-                    HISTORY_PROXIMITY,
-                    None,
-                    reason,
-                    false,
-                );
-                if let Some(h) = hits.get_mut(&key) {
-                    h.history = h.history.max(rank);
-                }
-                used_backends.insert(native.descriptor().id.to_string());
-                fused = true;
-            }
-        }
+        let fused = request.include_code
+            && cx.similar_commits
+            && !terms.words.is_empty()
+            && history::add_history_hits(
+                &store,
+                set.repositories(),
+                &backends,
+                &terms.words,
+                &request.repositories,
+                &mut hits,
+                &mut used_backends,
+            )?;
 
         // Score code hits; keep the strongest within candidate limits.
         let best_repo = content_scores.values().copied().fold(0.0_f64, f64::max);
