@@ -4,3 +4,6 @@
 # Barnhouse operational state created when running against this repo as a workspace
 /.barnhouse/
 CLAUDE.md
+
+# Local session handoff notes
+/Handoff.md
