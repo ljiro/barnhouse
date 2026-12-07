@@ -416,13 +416,17 @@ fn trace_text(report: &barnhouse_application::TraceReport) -> String {
     for step in &report.steps {
         let _ = writeln!(
             s,
-            "{:>2}  {} -> {}  {} (line {})  [{}]",
+            "{:>2}  {} -> {}  {} (line {})  [{}{}]",
             step.depth,
             node_label(&step.from),
             node_label(&step.to),
             step.relationship,
             step.evidence.lines.map_or(0, |l| l.0),
-            step.evidence.evidence
+            step.evidence.evidence,
+            step.path_evidence
+                .filter(|c| *c != step.evidence.evidence)
+                .map(|c| format!("; path {c}"))
+                .unwrap_or_default()
         );
     }
     if report.total.is_none() && !report.steps.is_empty() {

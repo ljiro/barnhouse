@@ -511,3 +511,55 @@ fn ambiguous_names_list_the_likeliest_first() {
     assert_eq!(message.matches("#pick").count(), 10, "{message}");
     assert!(message.contains("(and 2 more;"), "{message}");
 }
+
+#[test]
+fn a_path_is_as_weak_as_its_weakest_hop() {
+    use barnhouse_domain::knowledge::EvidenceClass::{Derived, Inferred, Observed};
+    let fx = fixture(true);
+    let service = LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new());
+    let template = service
+        .trace(
+            &fx.layout,
+            "backend:src/users/service.ts",
+            Direction::Outgoing,
+            1,
+            10,
+            &CancelToken::new(),
+        )
+        .unwrap()
+        .steps
+        .remove(0);
+    assert_eq!(template.path_evidence, Some(template.evidence.evidence));
+    let node = |p: &str| NodeRef::File {
+        repository_id: template.evidence.repository_id.clone(),
+        path: p.into(),
+    };
+    let step = |from: &str, to: &str, depth, class| {
+        let mut s = template.clone();
+        (s.from, s.to, s.depth) = (node(from), node(to), depth);
+        s.evidence.evidence = class;
+        s
+    };
+    // Outgoing: a→b (inferred), a→c (derived); b and c both reach d.
+    let mut steps = vec![
+        step("a", "b", 1, Inferred),
+        step("a", "c", 1, Derived),
+        step("b", "e", 2, Observed),
+        step("b", "d", 2, Observed),
+        step("c", "d", 2, Observed),
+        step("d", "f", 3, Observed),
+        step("x", "y", 3, Observed),
+    ];
+    mark_paths(&mut steps, Direction::Outgoing);
+    let classes: Vec<_> = steps.iter().map(|s| s.path_evidence.unwrap()).collect();
+    assert_eq!(
+        classes,
+        [
+            Inferred, Derived, Inferred, Inferred, Derived, Derived, Inferred
+        ]
+    );
+    // Incoming paths follow `to` back to `from`.
+    let mut steps = vec![step("b", "a", 1, Inferred), step("c", "b", 2, Derived)];
+    mark_paths(&mut steps, Direction::Incoming);
+    assert_eq!(steps[1].path_evidence, Some(Inferred));
+}

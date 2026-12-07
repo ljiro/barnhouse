@@ -433,6 +433,10 @@ pub struct TraceStep {
     pub relationship: String,
     pub depth: u8,
     pub evidence: EvidenceItem,
+    /// The weakest evidence class on the path from the start through this
+    /// step. Filled in by Barnhouse, not by backends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_evidence: Option<EvidenceClass>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

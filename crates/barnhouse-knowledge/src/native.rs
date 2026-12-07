@@ -630,6 +630,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             relationship: CALLS.to_owned(),
             depth,
             evidence,
+            path_evidence: None,
         }
     }
 
@@ -792,6 +793,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             relationship: IMPORTS.to_owned(),
             depth,
             evidence,
+            path_evidence: None,
         })
     }
 

@@ -428,6 +428,7 @@ impl<T: CbmTransport> CbmBackend<T> {
                     relationship,
                     depth: row.hop,
                     evidence,
+                    path_evidence: None,
                 });
             }
         }

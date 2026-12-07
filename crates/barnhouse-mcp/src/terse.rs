@@ -117,7 +117,10 @@ pub fn trace(v: &Value) -> String {
             str_of(step, "relationship").unwrap_or_default(),
             step.get("depth").and_then(Value::as_u64).unwrap_or(0),
         );
-        let m = marks(&e);
+        let mut m = marks(&e);
+        if let Some(path) = str_of(step, "path_evidence").filter(|c| *c != "derived") {
+            let _ = write!(m, " (path {path})");
+        }
         let line = lines_of(&e);
         match edges.iter_mut().find(|(ed, mk, _)| *ed == edge && *mk == m) {
             Some((_, _, lines)) => lines.extend(line),
@@ -309,6 +312,13 @@ mod tests {
         assert_eq!(
             trace(&report),
             "r:a.ts -> r:b.ts#B.f CALLS d1 L4, L9 (inferred)\nsteps: 2\n"
+        );
+        let mut weak = report["steps"][0].clone();
+        weak["evidence"] = json!({ "evidence": "derived" });
+        weak["path_evidence"] = json!("inferred");
+        assert_eq!(
+            trace(&json!({ "steps": [weak] })),
+            "r:a.ts -> r:b.ts#B.f CALLS d1 (path inferred)\nsteps: 1\n"
         );
         assert!(
             limit_hint(2, 2, 1)

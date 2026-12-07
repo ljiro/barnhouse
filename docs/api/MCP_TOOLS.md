@@ -179,6 +179,14 @@ convention (Go capital, no leading `_` in Python, otherwise a definition
 line starting with `export`), so members and re-exports can rank as not
 exported. At most 50 candidates are examined.
 
+### Path evidence
+
+Each trace and impact step has `path_evidence`: the weakest evidence class
+(observed, then contract, derived, inferred) on the path from the start
+through that step, taking the strongest path when several reach it at the
+same depth. MCP results include it only when it differs from the step's own
+class; terse text then adds `(path inferred)` (or `contract`).
+
 ## Deliberately not exposed
 
 Agent sessions (reported by hooks or `barnhouse events ingest`; MCP has

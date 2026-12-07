@@ -22,6 +22,13 @@ pub fn evidence(v: &mut Value) {
         keep_notes = steps.is_empty();
         for step in steps {
             let from = step.get("from").cloned();
+            // A path no weaker than its last step goes without saying.
+            let own = step.get("evidence").and_then(|e| e.get("evidence"));
+            if step.get("path_evidence") == own
+                && let Some(obj) = step.as_object_mut()
+            {
+                obj.remove("path_evidence");
+            }
             if let Some(e) = step.get_mut("evidence") {
                 keep_notes |= e.get("evidence").and_then(Value::as_str) == Some("inferred");
                 slim_item(e, &mut provenance);

@@ -19,6 +19,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - `max_tokens` on `barnhouse_search` and `--max-tokens` on `barnhouse search`: keeps the leading results that fit the estimated budget, reports `budget: {shown, total}` and never drops warnings. Without it, results are unchanged.
 - The same budget on `barnhouse_trace` (including `impact`) and `barnhouse trace` / `impact`: the nearest steps are kept.
 - The same budget on `barnhouse_file_context` and `barnhouse context file`: memories are kept before dependents.
+- Trace and impact steps carry `path_evidence`, the weakest evidence class on the path to the step, so a resolved call reached through a guessed one is visible. MCP results include it only when it differs from the step's own class.
 - Optional `[retention]` settings (`packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; 1–3650), off by default. `barnhouse db maintain` deletes older records, reports the counts (`--dry-run` only counts) and keeps anything tied to an open task or a checkpoint, packets with feedback or a follow-up packet, and sessions with remaining file changes or activity. Deleting a session deletes its delivery records. An older Barnhouse rejects a config with this section.
 
 ### Changed

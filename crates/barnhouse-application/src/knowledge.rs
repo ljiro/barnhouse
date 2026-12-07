@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 
 use barnhouse_config::{self as config};
 use barnhouse_domain::knowledge::{
-    BackendDescriptor, BackendError, BackendHealth, Capability, Direction, EvidenceFreshness,
-    EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, MAX_PAGE_SIZE, NodeRef, QueryScope,
-    SymbolQuery, TraceRequest, TraceStep,
+    BackendDescriptor, BackendError, BackendHealth, Capability, Direction, EvidenceClass,
+    EvidenceFreshness, EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, MAX_PAGE_SIZE,
+    NodeRef, QueryScope, SymbolQuery, TraceRequest, TraceStep,
 };
 use barnhouse_domain::ports::{GitInspector, OpenMode, StoreProvider};
 use barnhouse_domain::{Language, RepositoryId, SymbolKind};
@@ -589,7 +589,12 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
                         }),
                 )
             })?;
-            Ok(report(backend, Capability::DependencyTrace, page))
+            Ok(report(
+                backend,
+                Capability::DependencyTrace,
+                direction,
+                page,
+            ))
         })
     }
 
@@ -632,7 +637,12 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
                         }),
                 )
             })?;
-            Ok(report(backend, Capability::ImpactAnalysis, page))
+            Ok(report(
+                backend,
+                Capability::ImpactAnalysis,
+                Direction::Incoming,
+                page,
+            ))
         })
     }
 
@@ -674,8 +684,10 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
 fn report(
     backend: &dyn KnowledgeBackend,
     capability: Capability,
-    page: barnhouse_domain::knowledge::Page<TraceStep>,
+    direction: Direction,
+    mut page: barnhouse_domain::knowledge::Page<TraceStep>,
 ) -> TraceReport {
+    mark_paths(&mut page.items, direction);
     TraceReport {
         backend: backend.descriptor().id.to_string(),
         notes: backend
@@ -686,6 +698,60 @@ fn report(
         warnings: freshness_warnings(backend, page.items.iter().map(|s| &s.evidence)),
         total: page.total,
         steps: page.items,
+    }
+}
+
+/// How much a class vouches for a hop; the smallest on a path is its class.
+fn strength(class: EvidenceClass) -> u8 {
+    match class {
+        EvidenceClass::Observed => 3,
+        EvidenceClass::Contract => 2,
+        EvidenceClass::Derived => 1,
+        EvidenceClass::Inferred => 0,
+    }
+}
+
+/// Set each step's `path_evidence`: the weaker of its own class and that of
+/// the path leading to it (the strongest one, when several arrive at the
+/// same depth). A step whose path cannot be followed counts as inferred.
+fn mark_paths(steps: &mut [TraceStep], direction: Direction) {
+    let mut order: Vec<usize> = (0..steps.len()).collect();
+    order.sort_by_key(|&i| steps[i].depth);
+    // (node, depth it was reached at, class of the path to it)
+    let mut reached: Vec<(NodeRef, u8, EvidenceClass)> = Vec::new();
+    for i in order {
+        let step = &steps[i];
+        let (from, to) = (&step.from, &step.to);
+        let (near, far): (Vec<&NodeRef>, Vec<&NodeRef>) = match direction {
+            Direction::Outgoing => (vec![from], vec![to]),
+            Direction::Incoming => (vec![to], vec![from]),
+            Direction::Both => (vec![from, to], vec![from, to]),
+        };
+        let own = step.evidence.evidence;
+        let class = if step.depth <= 1 {
+            own
+        } else {
+            reached
+                .iter()
+                .filter(|(n, d, _)| *d == step.depth - 1 && near.contains(&n))
+                .map(|r| r.2)
+                .max_by_key(|c| strength(*c))
+                .map_or(EvidenceClass::Inferred, |path| {
+                    if strength(path) < strength(own) {
+                        path
+                    } else {
+                        own
+                    }
+                })
+        };
+        for node in far {
+            match reached.iter_mut().find(|r| r.0 == *node) {
+                Some(r) if r.1 == step.depth && strength(class) > strength(r.2) => r.2 = class,
+                Some(_) => {}
+                None => reached.push((node.clone(), step.depth, class)),
+            }
+        }
+        steps[i].path_evidence = Some(class);
     }
 }
 
