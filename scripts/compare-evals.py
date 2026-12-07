@@ -22,6 +22,9 @@ import json
 import random
 
 METRICS = ["recall_at_10", "reciprocal_rank", "precision_at_5", "snippet_hit", "estimated_tokens"]
+# Only in runs made with `eval-at-parent.py --seed-memories`; counts, so a
+# significant difference is reported as "higher" or "lower".
+SHIFT_METRICS = ["memory_items", "code_items", "memories_in_top10"]
 
 
 def quantile(sorted_values, q):
@@ -64,7 +67,8 @@ def signflip_p(diffs, resamples, rng):
 
 def report(label, ids, by_id, system, resamples):
     print(f"\n{label}: {len(ids)} paired tasks, system {system}")
-    for metric in METRICS:
+    shift = [m for m in SHIFT_METRICS if ids and all(m in r[ids[0]][system] for r in by_id)]
+    for metric in METRICS + shift:
         cols = []
         for m in by_id:
             col = [m[t][system].get(metric) for t in ids]
@@ -89,6 +93,8 @@ def report(label, ids, by_id, system, resamples):
                 verdict = "no change"
             elif metric == "estimated_tokens":
                 verdict = "fewer tokens" if hi < 0 else "more tokens"
+            elif metric in SHIFT_METRICS:
+                verdict = "higher" if lo > 0 else "lower"
             else:
                 verdict = "better" if lo > 0 else "worse"
             print(f"{'':16} run {j} - run 0: {means[j] - means[0]:+.3f} [{lo:+.3f}, {hi:+.3f}] "

@@ -26,6 +26,12 @@ snapshot's file versions); from ADR 0034 on, `--incremental` (one index per
 binary, faster) should score identically, which `--verify-fresh K` checks
 on K tasks.
 
+`--seed-memories K` stores K approved memories before scoring each task:
+non-binding implementation learnings (never mandatory) made of the task's
+own words, so they compete with code for the packet. Nothing of the
+commit's change is used. Rows then also record `memory_items`, `code_items`
+and `memories_in_top10` (by packet rank), the memory-versus-code shift.
+
 Several binaries can be compared on the same checkouts in one pass, and
 several budgets scored from one index. Results depend on which repositories
 the workspace holds (all repositories of the dataset; recorded as
@@ -36,7 +42,7 @@ only add distractors, the same for every system.
 Usage:
   eval-at-parent.py --barnhouse BIN [BIN ...] --clones DIR --dataset FILE --budget N [N ...]
                     --out PREFIX [--work DIR] [--resume] [--incremental [--verify-fresh K]]
-                    [--config-append FILE]
+                    [--config-append FILE] [--seed-memories K]
 
 `--config-append FILE` appends FILE's text to every new workspace's
 config.toml (e.g. `[context]` with a setting to compare); run once with and
@@ -151,7 +157,27 @@ def metrics(s):
     return {k: s[k] for k in ("recall_at_10", "reciprocal_rank", "precision_at_5", "estimated_tokens")}
 
 
-def score(bh, case, relevant, ranges, budget):
+def seed_memories(bh, task, count):
+    """K deterministic approved memories sharing about half the task's words."""
+    words = re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", task)
+    if not words:
+        return
+    for i in range(count):
+        chosen = [w for j, w in enumerate(words) if (i + j) % 2 == 0] or words[:1]
+        text = " ".join(chosen)
+        bh.run("memory", "propose", "--type", "implementation_learning",
+               f"--title=Learning {i + 1}: {text[:80]}",
+               f"--content=Note from earlier work about {text}.", "--approve", "-q")
+
+
+def memory_shift(packet):
+    items = sorted(packet["items"], key=lambda i: i["rank"])
+    memories = sum(1 for i in items if i["kind"] == "memory")
+    return {"memory_items": memories, "code_items": len(items) - memories,
+            "memories_in_top10": sum(1 for i in items[:10] if i["kind"] == "memory")}
+
+
+def score(bh, case, relevant, ranges, budget, seeded=False):
     one = dict(case, relevant=relevant)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump({"version": 1, "cases": [one]}, f)
@@ -171,6 +197,8 @@ def score(bh, case, relevant, ranges, budget):
     packet = json.loads(bh.run(*args))["data"]
     b = metrics(row["barnhouse"])
     b["snippet_hit"] = snippet_hit(packet, ranges)
+    if seeded:
+        b.update(memory_shift(packet))
     return {"barnhouse": b, "baseline": metrics(row["baseline"]),
             "ranked": row["barnhouse"]["ranked"], "eval_seconds": round(eval_s, 3)}
 
@@ -188,7 +216,11 @@ def main():
     ap.add_argument("--verify-fresh", type=int, default=0)
     ap.add_argument("--config-append", help="file whose text is appended to every new workspace's "
                     "config.toml (e.g. a [context] table); recorded in the results")
+    ap.add_argument("--seed-memories", type=int, default=0, metavar="K",
+                    help="store K approved memories built from each task's words before scoring it")
     a = ap.parse_args()
+    if a.seed_memories and a.incremental:
+        raise SystemExit("--seed-memories needs fresh indexes")
     if a.config_append:
         Barnhouse.config_append = open(a.config_append).read().strip()
     if a.verify_fresh and not a.incremental:
@@ -300,11 +332,12 @@ def run_all(a, binaries, labels, hashes, dataset_sha, cases, repos, work, starte
                 t = time.time()
                 bh.run("index", "-q")
                 index_s = time.time() - t
+                seed_memories(bh, case["task"], a.seed_memories)
                 for budget in a.budget:
                     if case["id"] in done[(bh.label, budget)]:
                         continue
                     row = {"id": case["id"], "commit": commit, "parent": parent,
-                           "relevant": relevant, **score(bh, case, relevant, ranges, budget),
+                           "relevant": relevant, **score(bh, case, relevant, ranges, budget, a.seed_memories > 0),
                            "index_seconds": round(index_s, 3), "binary_sha256": hashes[bh.label],
                            "dataset_sha256": dataset_sha}
                     if verify:
@@ -335,6 +368,7 @@ def run_all(a, binaries, labels, hashes, dataset_sha, cases, repos, work, starte
                    + "; relevant files added by the commit dropped; other repositories at their pinned commits"),
         "dataset": os.path.basename(a.dataset), "dataset_sha256": sha256(a.dataset),
         "config_append": Barnhouse.config_append,
+        "seed_memories": a.seed_memories,
         "workspace_repos": repos, "pinned": pinned, "skipped": skipped,
         "dropped_relevant": dropped, "fresh_index_checks": fresh_checks,
         "git": git(".", "--version").strip(), "python": sys.version.split()[0],
