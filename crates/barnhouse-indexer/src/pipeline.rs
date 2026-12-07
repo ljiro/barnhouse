@@ -434,7 +434,7 @@ pub fn refresh_paths<S: IndexStore>(
         Ok::<_, StoreError>(!cancel.is_cancelled())
     })();
     let outcome = match written {
-        Ok(true) => match store.complete_snapshot(snapshot, &counters) {
+        Ok(true) => match store.complete_refresh(snapshot, &counters, &base.id, &targets) {
             Ok(summary) => RunOutcome::Completed(summary),
             Err(e) => {
                 let _ = store.abandon_snapshot(

@@ -213,6 +213,18 @@ pub trait IndexStore {
         counters: &IndexCounters,
     ) -> Result<SnapshotSummary, StoreError>;
 
+    /// [`complete_snapshot`](Self::complete_snapshot) for a snapshot filled
+    /// by [`write_refresh`](Self::write_refresh): `base` must still be current
+    /// and only `paths` may differ from it, so checks, counts, search rows
+    /// and pruning touch just those differences.
+    fn complete_refresh(
+        &self,
+        snapshot: &NewSnapshot,
+        counters: &IndexCounters,
+        base: &barnhouse_shared::Uid,
+        paths: &[String],
+    ) -> Result<SnapshotSummary, StoreError>;
+
     /// End a snapshot without completing it (`failed` or `cancelled`). The
     /// current snapshot is left untouched.
     fn abandon_snapshot(

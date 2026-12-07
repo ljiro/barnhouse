@@ -553,3 +553,110 @@ fn refresh_without_a_snapshot_or_when_cancelled_keeps_current() {
     );
     assert_eq!(symbols_of(&f, "a.ts"), vec!["one"]);
 }
+
+/// Everything a reader can see of the current index, without row ids.
+fn dump(f: &Fx) -> Vec<String> {
+    let db = rusqlite::Connection::open(&f.db).unwrap();
+    let cur = f.store.current_snapshot(&f.repo).unwrap().unwrap();
+    let mut out = vec![format!(
+        "files {} symbols {}",
+        cur.file_count, cur.symbol_count
+    )];
+    for path in f.store.snapshot_paths(&cur.id).unwrap() {
+        let file = f.store.snapshot_file(&cur.id, &path).unwrap().unwrap();
+        out.push(format!("{file:?}"));
+    }
+    // Contentless FTS rows cannot be read back: join them to their owners
+    // and compare what each term matches, with its rank.
+    let mut query = |label: &str, sql: &str, term: &str| {
+        let mut stmt = db.prepare(sql).unwrap();
+        let rows = stmt
+            .query_map([term], |r| r.get::<_, String>(0))
+            .unwrap()
+            .map(Result::unwrap);
+        out.extend(rows.map(|r| format!("{label} {term}: {r}")));
+    };
+    for term in ["alpha", "beta", "gamma", "delta", "ts"] {
+        query(
+            "terms",
+            "SELECT f.path || ' ' || printf('%.9f', bm25(file_terms_fts))
+             FROM file_terms_fts JOIN files f ON f.id = file_terms_fts.rowid
+             WHERE file_terms_fts MATCH ?1 ORDER BY 1",
+            term,
+        );
+    }
+    for term in ["alpha", "beta", "gamma", "delta", ".ts"] {
+        let phrase = format!("\"{term}\"");
+        query(
+            "paths",
+            "SELECT f.path || ' ' || printf('%.9f', bm25(paths_search_fts))
+             FROM paths_search_fts JOIN files f ON f.id = paths_search_fts.rowid
+             WHERE paths_search_fts MATCH ?1 ORDER BY 1",
+            &phrase,
+        );
+        query(
+            "symbols",
+            "SELECT y.qualified_name || ' ' || printf('%.9f', bm25(symbols_search_fts))
+             FROM symbols_search_fts JOIN symbols y ON y.id = symbols_search_fts.rowid
+             WHERE symbols_search_fts MATCH ?1 ORDER BY 1",
+            &phrase,
+        );
+    }
+    // No row without an owner, and no owner kept without a reference.
+    for (label, sql) in [
+        ("terms rows", "SELECT COUNT(*) FROM file_terms_fts"),
+        ("path rows", "SELECT COUNT(*) FROM paths_search_fts"),
+        ("symbol rows", "SELECT COUNT(*) FROM symbols_search_fts"),
+        ("current rows", "SELECT COUNT(*) FROM search_current"),
+        (
+            "orphans",
+            "SELECT COUNT(*) FROM files f
+             WHERE NOT EXISTS (SELECT 1 FROM snapshot_files s WHERE s.file_id = f.id)",
+        ),
+    ] {
+        let n: i64 = db.query_row(sql, [], |r| r.get(0)).unwrap();
+        out.push(format!("{label}: {n}"));
+    }
+    out
+}
+
+#[test]
+fn a_refreshed_index_matches_a_fresh_one() {
+    let patched = fx();
+    let one = b"export function alpha() { beta(); }\n".as_slice();
+    write(&patched.root, "alpha.ts", one);
+    write(&patched.root, "beta.ts", b"export function beta() {}\n");
+    write(&patched.root, "gone.ts", b"export function gamma() {}\n");
+    write(&patched.root, "same.ts", b"export const delta = 1;\n");
+    index(&patched, &opts());
+    // Change, revert (an older version becomes current again), change
+    // again, add and delete, one refresh at a time.
+    let two = b"export class Gamma { delta() { alpha(); } }\n".as_slice();
+    for content in [two, one, two] {
+        write(&patched.root, "alpha.ts", content);
+        refresh(&patched, &["alpha.ts", "same.ts"]);
+    }
+    write(
+        &patched.root,
+        "new/delta.ts",
+        b"export function delta() {}\n",
+    );
+    refresh(&patched, &["new/delta.ts"]);
+    fs::remove_file(patched.root.join("gone.ts")).unwrap();
+    refresh(&patched, &["gone.ts"]);
+    for body in ["alpha", "beta", "gamma"] {
+        let text = format!("export function {body}() {{}}\n");
+        write(&patched.root, "beta.ts", text.as_bytes());
+        refresh(&patched, &["beta.ts"]);
+    }
+
+    let fresh = fx();
+    write(&fresh.root, "alpha.ts", two);
+    write(&fresh.root, "beta.ts", b"export function gamma() {}\n");
+    write(&fresh.root, "same.ts", b"export const delta = 1;\n");
+    write(&fresh.root, "new/delta.ts", b"export function delta() {}\n");
+    index(&fresh, &opts());
+
+    assert_eq!(dump(&patched), dump(&fresh));
+    assert!(dump(&patched).contains(&"orphans: 0".to_owned()));
+}
