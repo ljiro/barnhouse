@@ -4,6 +4,16 @@ Notable changes to Barnhouse. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases are
 tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
+## [0.2.0] — unreleased
+
+### Removed
+
+- The 11 old MCP tool names merged in ADR 0030 (`barnhouse_workspace_overview`, `barnhouse_repository_list`, `barnhouse_repository_status`, `barnhouse_index_status`, `barnhouse_backend_status`, `barnhouse_search_symbols`, `barnhouse_search_files`, `barnhouse_lookup_symbol`, `barnhouse_dependency_trace`, `barnhouse_impact_analysis`, `barnhouse_task_start`) and the `_meta["barnhouse/deprecated"]` note. They now fail as unknown tools (JSON-RPC `-32602`).
+
+### Upgrade notes
+
+- Switch permission allowlists (`mcp__barnhouse__…`) and scripts to `barnhouse_status`, `barnhouse_search`, `barnhouse_trace` and `barnhouse_task_update` (`start: true`).
+
 ## [0.1.0] — 2026-12-07
 
 ### Upgrade notes
