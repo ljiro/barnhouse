@@ -1078,3 +1078,19 @@ fn email_shaped_words_match_and_version_pins_do_not() {
         "ping  [email]\tnow\n"
     );
 }
+
+#[test]
+fn sync_stops_checking_when_out_of_time_or_cancelled() {
+    let f = fixture(&["api"]);
+    run(&f, &[]);
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    for (budget, cancel) in [
+        (Duration::ZERO, CancelToken::new()),
+        (Duration::from_secs(5), cancel),
+    ] {
+        let r = &svc().sync(&f.layout, &[], budget, &cancel).unwrap()[0];
+        assert_eq!(r.outcome, SyncOutcome::Pending, "{r:?}");
+        assert!(!r.verified);
+    }
+}

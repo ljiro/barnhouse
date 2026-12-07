@@ -482,14 +482,16 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 let versions = store.current_versions(&id)?;
                 if versions.len() <= SYNC_MAX_CHECKED {
                     let opts = options(&cfg, false);
-                    let (changed, complete) = detect_changes(
+                    let (changed, checked) = detect_changes(
                         &self.git,
                         &root,
                         &versions,
                         &g.changes,
                         &opts,
                         &CancelToken::new(),
+                        &|| false,
                     );
+                    let complete = checked == Checked::All;
                     changed_files = Some(changed.len() as u64);
                     if !changed.is_empty() {
                         freshness.state = FreshnessState::Dirty;
@@ -902,12 +904,21 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             return Ok(());
         }
         result.checked = versions.len() as u64;
-        let (changed, complete) =
-            detect_changes(&self.git, &root, &versions, &changes, opts, cancel);
-        if !complete {
-            result.message = Some(format!(
-                "more than {SYNC_MAX_UNTRACKED} untracked files; new files are indexed by `barnhouse index`"
-            ));
+        let stop = || cancel.is_cancelled() || Instant::now() >= ends;
+        let (changed, checked) =
+            detect_changes(&self.git, &root, &versions, &changes, opts, cancel, &stop);
+        let complete = checked == Checked::All;
+        match checked {
+            Checked::All => {}
+            Checked::NotUntracked => {
+                result.message = Some(format!(
+                    "more than {SYNC_MAX_UNTRACKED} untracked files; new files are indexed by `barnhouse index`"
+                ));
+            }
+            Checked::Stopped => {
+                result.outcome = SyncOutcome::Pending;
+                result.message = Some("stopped before every file was checked".into());
+            }
         }
         result.changed = changed.len() as u64;
         if changed.is_empty() {
@@ -925,7 +936,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     .map(|p| format!("{}:{p}", entry.id))
                     .collect(),
                 repositories: vec![entry.id.clone()],
-                budget: Some(budget),
+                budget: Some(ends.saturating_duration_since(Instant::now())),
             },
             cancel,
         )?;
@@ -1222,9 +1233,18 @@ fn history_terms(text: &str, max: usize) -> String {
         .join(" ")
 }
 
+/// How far [`detect_changes`] got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Checked {
+    All,
+    /// Too many untracked files to look for new ones.
+    NotUntracked,
+    /// `stop` asked to end early.
+    Stopped,
+}
+
 /// Indexed files whose size or modification time changed (or that are gone)
-/// and new untracked files a full run would index. `false` when the
-/// untracked list was too long to check.
+/// and new untracked files a full run would index.
 fn detect_changes<G: GitInspector + ?Sized>(
     git: &G,
     root: &std::path::Path,
@@ -1232,20 +1252,25 @@ fn detect_changes<G: GitInspector + ?Sized>(
     changes: &barnhouse_domain::WorkingTreeChanges,
     opts: &IndexOptions,
     cancel: &CancelToken,
-) -> (Vec<String>, bool) {
-    let mut changed: Vec<String> = versions
-        .iter()
-        .filter(|v| !matches_disk(root, v))
-        .map(|v| v.path.clone())
-        .collect();
+    stop: &dyn Fn() -> bool,
+) -> (Vec<String>, Checked) {
+    let mut changed = Vec::new();
+    for v in versions {
+        if stop() {
+            return (changed, Checked::Stopped);
+        }
+        if !matches_disk(root, v) {
+            changed.push(v.path.clone());
+        }
+    }
     if changes.untracked == 0 {
-        return (changed, true);
+        return (changed, Checked::All);
     }
     let untracked = git
         .untracked_paths(root, SYNC_MAX_UNTRACKED)
         .unwrap_or_default();
     if untracked.len() > SYNC_MAX_UNTRACKED {
-        return (changed, false);
+        return (changed, Checked::NotUntracked);
     }
     let known: std::collections::HashSet<&str> = versions.iter().map(|v| v.path.as_str()).collect();
     let new: Vec<String> = untracked
@@ -1262,7 +1287,7 @@ fn detect_changes<G: GitInspector + ?Sized>(
         };
         barnhouse_indexer::discover(root, &only, cancel, |c| changed.push(c.path));
     }
-    (changed, true)
+    (changed, Checked::All)
 }
 
 /// Whether an indexed file version still matches the file on disk by size and
