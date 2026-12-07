@@ -426,7 +426,7 @@ fn export_check_and_import_between_workspaces() {
 
 #[test]
 fn capture_docs_and_reviews_as_proposals() {
-    let (tmp, root) = workspace();
+    let (_tmp, root) = workspace();
     let repo = root.join("auth-service");
     fs::write(
         repo.join("AGENTS.md"),
@@ -453,7 +453,7 @@ fn capture_docs_and_reviews_as_proposals() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let bin = tmp.path().join("bin");
+        let bin = _tmp.path().join("bin");
         fs::create_dir(&bin).unwrap();
         let gh = bin.join("gh");
         fs::write(

@@ -419,7 +419,7 @@ fn prune_removes_only_known_files() {
 #[test]
 fn refuses_operational_state_and_symlinks() {
     let f = fixture();
-    let m = approve(&f, rich_draft());
+    let _m = approve(&f, rich_draft());
     let err = svc()
         .export(
             &f.layout,
@@ -437,7 +437,7 @@ fn refuses_operational_state_and_symlinks() {
         fs::create_dir_all(&dir).unwrap();
         let target = f.root.join("backend/src/users.ts");
         let before = fs::read_to_string(&target).unwrap();
-        std::os::unix::fs::symlink(&target, dir.join(memory_file_name(&m.lineage_id))).unwrap();
+        std::os::unix::fs::symlink(&target, dir.join(memory_file_name(&_m.lineage_id))).unwrap();
         let r = export(&f, &dir);
         assert_eq!(r.not_imported.len(), 1, "{r:?}");
         assert_eq!(fs::read_to_string(&target).unwrap(), before);
