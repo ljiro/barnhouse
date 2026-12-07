@@ -838,6 +838,16 @@ pub trait GitInspector {
         ))
     }
 
+    /// Whether attributes of the repository, the user or the system let a
+    /// content change stay out of `git status` (clean filters, `ident`,
+    /// `working-tree-encoding`; line-ending conversion does not count).
+    /// `reported` are the paths of [`working_state`](Self::working_state).
+    /// Without an implementation callers assume they can.
+    fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {
+        let _ = (root, reported);
+        Ok(true)
+    }
+
     /// Untracked, not ignored files under `root` (repository-relative, `/`
     /// separated), at most `limit + 1` so callers can tell the list was cut.
     /// Implementations without this ability report none.

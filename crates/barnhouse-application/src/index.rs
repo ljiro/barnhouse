@@ -905,12 +905,17 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
 
         // Only files Git cannot vouch for: those it reports or hides, and
         // those indexed while it could not vouch for them.
-        let versions = match self.git.tracked_paths(&root, true) {
-            Ok(hidden) => {
+        // Where attributes can hide a change, every file is checked.
+        let hidden = match self.git.can_hide_changes(&root, &state.paths) {
+            Ok(false) => self.git.tracked_paths(&root, true).ok(),
+            _ => None,
+        };
+        let versions = match hidden {
+            Some(hidden) => {
                 let paths: Vec<String> = state.paths.into_iter().chain(hidden).collect();
                 store.versions_to_check(&id, &paths)?
             }
-            Err(_) => store.current_versions(&id)?,
+            None => store.current_versions(&id)?,
         };
         if versions.len() > SYNC_MAX_CHECKED {
             skip(
@@ -1273,7 +1278,7 @@ fn verifiable<G: GitInspector + ?Sized>(
         .ok()
         .and_then(|d| i64::try_from(d.as_nanos()).ok())?;
     let state = git.working_state(root).ok()?;
-    if state.head_commit.as_deref() != head {
+    if state.head_commit.as_deref() != head || git.can_hide_changes(root, &state.paths).ok()? {
         return None;
     }
     let mut paths: std::collections::HashSet<String> =

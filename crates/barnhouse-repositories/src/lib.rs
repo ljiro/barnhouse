@@ -16,6 +16,7 @@
 //!   (`GIT_NO_LAZY_FETCH=1`).
 //! - Remote URLs are credential-redacted before leaving this crate.
 
+mod attributes;
 mod gh;
 mod log;
 mod porcelain;
@@ -285,6 +286,52 @@ fn canonical(path: &Path) -> Result<PathBuf, GitError> {
     })
 }
 
+impl GitCli {
+    /// Attributes files outside the working tree: the repository's
+    /// `info/attributes`, the user's and the system's.
+    fn private_attributes(&self, root: &Path) -> Result<Vec<PathBuf>, GitError> {
+        let line = |out: Vec<u8>| String::from_utf8_lossy(&out).trim().to_owned();
+        let info = if root.join(".git").is_dir() {
+            root.join(".git/info/attributes")
+        } else {
+            let out = self.run_ok(Some(root), ["rev-parse", "--git-path", "info/attributes"])?;
+            root.join(line(out))
+        };
+        let mut files = vec![info];
+        // Git 2.42 and later name the user's and system files themselves.
+        let vars = line(self.run_ok(Some(root), ["var", "-l"])?);
+        let named: Vec<PathBuf> = vars
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .filter(|(k, _)| matches!(*k, "GIT_ATTR_SYSTEM" | "GIT_ATTR_GLOBAL"))
+            .map(|(_, v)| root.join(v))
+            .collect();
+        if !named.is_empty() {
+            files.extend(named);
+            return Ok(files);
+        }
+        files.push(PathBuf::from("/etc/gitattributes"));
+        let configured = vars
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .rfind(|(k, _)| k.eq_ignore_ascii_case("core.attributesfile"))
+            .map(|(_, v)| v.to_owned());
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let user = match configured {
+            Some(v) => match (v.strip_prefix("~/"), &home) {
+                (Some(rest), Some(home)) => Some(home.join(rest)),
+                _ => Some(root.join(v)),
+            },
+            None => std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .or_else(|| home.map(|h| h.join(".config")))
+                .map(|c| c.join("git/attributes")),
+        };
+        files.extend(user);
+        Ok(files)
+    }
+}
+
 impl GitInspector for GitCli {
     fn version(&self) -> Result<String, GitError> {
         let out = self.run_ok(None, ["--version"])?;
@@ -362,6 +409,40 @@ impl GitInspector for GitCli {
             .filter_map(|(_, p)| std::str::from_utf8(p).ok())
             .map(str::to_owned)
             .collect())
+    }
+
+    fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {
+        let root = canonical(root)?;
+        let tracked = self.run_ok(
+            Some(&root),
+            ["ls-files", "-z", "--", ":(glob)**/.gitattributes"],
+        )?;
+        let mut files = std::collections::BTreeSet::new();
+        for path in tracked.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+            let Ok(path) = std::str::from_utf8(path) else {
+                return Ok(true);
+            };
+            // Git falls back to the committed file when it is missing here.
+            if !root.join(path).is_file() {
+                return Ok(true);
+            }
+            files.insert(root.join(path));
+        }
+        let new = reported
+            .iter()
+            .filter(|p| *p == ".gitattributes" || p.ends_with("/.gitattributes"));
+        files.extend(new.map(|p| root.join(p)));
+        files.insert(root.join(".gitattributes"));
+        files.extend(self.private_attributes(&root)?);
+        for file in files {
+            match std::fs::read(&file) {
+                Ok(text) if attributes::hides_content(&text) => return Ok(true),
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Ok(true),
+            }
+        }
+        Ok(false)
     }
 
     fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {

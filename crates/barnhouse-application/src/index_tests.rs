@@ -599,6 +599,13 @@ impl GitInspector for CountingGit {
         }
         Ok(state)
     }
+    fn can_hide_changes(
+        &self,
+        root: &Path,
+        reported: &[String],
+    ) -> Result<bool, barnhouse_domain::ports::GitError> {
+        self.inner.can_hide_changes(root, reported)
+    }
     fn tracked_paths(
         &self,
         root: &Path,
@@ -1216,4 +1223,93 @@ fn sync_stops_checking_when_out_of_time_or_cancelled() {
         assert_eq!(r.outcome, SyncOutcome::Pending, "{r:?}");
         assert!(!r.verified);
     }
+}
+
+/// Names and first lines of the symbols indexed for `api:path`.
+fn symbol_lines(f: &Fx, path: &str) -> Vec<(String, u32)> {
+    let s = store(f);
+    let current = s
+        .current_snapshot(&RepositoryId::new("api").unwrap())
+        .unwrap()
+        .unwrap();
+    let file = s.snapshot_file(&current.id, path).unwrap().unwrap();
+    file.extraction
+        .symbols
+        .into_iter()
+        .map(|s| (s.name, s.start_line))
+        .collect()
+}
+
+/// A change `git add` folds into the same blob: status stays clean.
+fn rewrite_and_add(dir: &Path, path: &str, content: &str) {
+    fs::write(dir.join(path), content).unwrap();
+    git(dir, &["add", path]);
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["status", "--porcelain", "--", path])
+        .output()
+        .unwrap();
+    assert!(status.stdout.is_empty(), "{status:?}");
+}
+
+#[test]
+fn sync_checks_every_file_when_attributes_can_hide_a_change() {
+    // `ident` collapses `$Id: anything $`; a filter drops what it likes.
+    // Added before indexing (committed) or afterwards (repository-private).
+    let ident = "*.ts ident\n";
+    let filter = "*.ts filter=strip\n";
+    for (attributes, committed) in [(ident, true), (filter, true), (ident, false)] {
+        let f = fixture(&["api"]);
+        let dir = f.root.join("api");
+        git(&dir, &["config", "filter.strip.clean", "sed /dropped/d"]);
+        let file = if committed {
+            ".gitattributes"
+        } else {
+            ".git/info/attributes"
+        };
+        let original = "// $Id$\nexport function kept() {}\n";
+        fs::write(dir.join("src/index.ts"), original).unwrap();
+        if committed {
+            fs::write(dir.join(file), attributes).unwrap();
+        }
+        commit_all(&dir, "content");
+        age(&dir);
+        run(&f, &[]);
+        if !committed {
+            fs::create_dir_all(dir.join(".git/info")).unwrap();
+            fs::write(dir.join(file), attributes).unwrap();
+        }
+        let changed = if attributes == ident {
+            "// $Id: export function dropped() {} $\nexport function kept() {}\n"
+        } else {
+            "// $Id$\nexport function kept() {}\nexport function dropped() {}\n"
+        };
+        rewrite_and_add(&dir, "src/index.ts", changed);
+        let (checked, found) = checked_and_changed(&f);
+        assert_eq!(
+            (checked, found),
+            (2 + u64::from(committed), 1),
+            "{attributes}"
+        );
+    }
+}
+
+#[test]
+fn line_ending_conversion_keeps_the_fast_check_and_hides_no_content() {
+    let f = fixture(&["api"]);
+    let dir = f.root.join("api");
+    fs::write(dir.join(".gitattributes"), "* text=auto eol=lf\n").unwrap();
+    git(&dir, &["config", "core.autocrlf", "true"]);
+    let lf = "export function one() {}\n\nexport function two() {}\n";
+    fs::write(dir.join("src/index.ts"), lf).unwrap();
+    commit_all(&dir, "content");
+    age(&dir);
+    run(&f, &[]);
+    let before = symbol_lines(&f, "src/index.ts");
+    rewrite_and_add(&dir, "src/index.ts", &lf.replace('\n', "\r\n"));
+    // Not noticed, and an index of the new bytes would say the same.
+    assert_eq!(checked_and_changed(&f), (0, 0));
+    run(&f, &[]);
+    assert_eq!(symbol_lines(&f, "src/index.ts"), before);
 }
