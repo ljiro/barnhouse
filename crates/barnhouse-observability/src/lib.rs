@@ -4,11 +4,22 @@
 //! Policy: never log source contents, credentials, secrets or agent
 //! transcripts. Log identifiers, paths, counts and durations instead.
 
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::fmt::format::FmtSpan;
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
+use tracing_subscriber::{EnvFilter, Layer, Registry};
 
 /// Environment variable that overrides the log filter (same syntax as `RUST_LOG`).
 pub const LOG_ENV: &str = "BARNHOUSE_LOG";
+
+/// Environment variable naming a file to append diagnostic records
+/// ([`DIAG_TARGET`] events) to, as JSON lines. Stderr is unaffected, so
+/// hooks stay silent.
+pub const DIAG_FILE_ENV: &str = "BARNHOUSE_DIAG_FILE";
+
+/// Tracing target of diagnostic records.
+pub const DIAG_TARGET: &str = "barnhouse::diag";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verbosity {
@@ -57,15 +68,33 @@ pub enum LogFormat {
 pub fn init(verbosity: Verbosity, format: LogFormat) {
     let filter = EnvFilter::try_from_env(LOG_ENV)
         .unwrap_or_else(|_| EnvFilter::new(verbosity.default_filter()));
-    let builder = tracing_subscriber::fmt()
-        .with_env_filter(filter)
+    let stderr = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
         .with_target(matches!(verbosity, Verbosity::Debug | Verbosity::Trace))
         .with_span_events(FmtSpan::NONE);
-    let _ = match format {
-        LogFormat::Human => builder.without_time().try_init(),
-        LogFormat::Json => builder.json().try_init(),
+    let stderr: Box<dyn Layer<Registry> + Send + Sync> = match format {
+        LogFormat::Human => stderr.without_time().with_filter(filter).boxed(),
+        LogFormat::Json => stderr.json().with_filter(filter).boxed(),
     };
+    let mut layers = vec![stderr];
+    layers.extend(diag_layer());
+    let _ = tracing_subscriber::registry().with(layers).try_init();
+}
+
+/// The [`DIAG_FILE_ENV`] sink, if set and the file can be opened. Several
+/// processes may share it: each record is one appending write.
+fn diag_layer() -> Option<Box<dyn Layer<Registry> + Send + Sync>> {
+    let path = std::env::var_os(DIAG_FILE_ENV)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .ok()?;
+    let layer = tracing_subscriber::fmt::layer()
+        .json()
+        .with_writer(std::sync::Mutex::new(file))
+        .with_filter(Targets::new().with_target(DIAG_TARGET, LevelFilter::DEBUG));
+    Some(layer.boxed())
 }
 
 #[cfg(test)]
