@@ -244,10 +244,18 @@ fn doctor_finds_stale_integrations() {
     )
     .unwrap();
     apply(&f.layout, &p).unwrap();
+    // An absolute program that is missing. Built with serde_json so Windows
+    // backslashes are escaped; a literal "/opt/..." path is not absolute on
+    // Windows, so it would never be reported there.
+    let missing = f.home.join("missing").join("barnhouse");
     fs::create_dir_all(f.root.join(".cursor")).unwrap();
     fs::write(
         f.root.join(".cursor/mcp.json"),
-        r#"{"mcpServers":{"barnhouse":{"command":"barnhouse","args":["mcp","serve","--workspace","/somewhere/else"]}}}"#,
+        json!({"mcpServers": {"barnhouse": {
+            "command": missing.to_str().unwrap(),
+            "args": ["mcp", "serve", "--workspace", "/somewhere/else"],
+        }}})
+        .to_string(),
     )
     .unwrap();
     // Newer hooks than the installed ones (e.g. after enabling prompt context).
@@ -258,9 +266,10 @@ fn doctor_finds_stale_integrations() {
         .iter()
         .map(|(p, m)| format!("{}: {m}", p.display()))
         .collect();
+    let missing = missing.display().to_string();
     assert!(
         text.iter()
-            .any(|t| t.contains("/opt/bin/barnhouse does not exist")),
+            .any(|t| t.contains(&format!("{missing} does not exist"))),
         "{text:?}"
     );
     assert!(
