@@ -21,8 +21,20 @@ fn barnhouse(cwd: &Path) -> Command {
     let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
     cmd.current_dir(cwd)
         .env_remove("BARNHOUSE_WORKSPACE")
-        .env_remove("BARNHOUSE_LOG");
+        .env_remove("BARNHOUSE_LOG")
+        .env("BARNHOUSE_DIAG_FILE", diag_file(cwd));
     cmd
+}
+
+/// Where every process of a test's workspace (`<tmp>/ws`, or its `api`
+/// repository) records why it left paths queued.
+fn diag_file(cwd: &Path) -> PathBuf {
+    let root = if cwd.ends_with("api") {
+        cwd.parent().unwrap()
+    } else {
+        cwd
+    };
+    root.parent().unwrap().join("diag.jsonl")
 }
 
 fn json_out(cmd: &mut Command) -> Value {
@@ -209,17 +221,69 @@ fn assert_sessions_recorded(root: &Path) {
     assert_eq!(ended, SESSIONS, "{sessions:?}");
 }
 
+/// The queue must be empty, except for paths a process recorded leaving
+/// behind because its time budget ran out (by design, as on a slow or
+/// sleeping machine). Those must then drain with `index refresh`.
+fn assert_queue_drained(root: &Path) {
+    let db = database(root);
+    let queued: Vec<String> = db
+        .prepare("SELECT path FROM index_refresh_queue")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    if queued.is_empty() {
+        return;
+    }
+    let records = fs::read_to_string(diag_file(root)).unwrap_or_default();
+    let out_of_time: Vec<Value> = records
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .map(|r| r["fields"].clone())
+        .filter(|f| {
+            f["reason"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("budget"))
+        })
+        .collect();
+    let unexplained: Vec<&String> = queued
+        .iter()
+        .filter(|path| {
+            !out_of_time.iter().any(|f| {
+                f["paths"]
+                    .as_str()
+                    .is_some_and(|p| p.lines().any(|p| p == path.as_str()))
+            })
+        })
+        .collect();
+    assert!(
+        unexplained.is_empty(),
+        "queued with no budget exhaustion to explain it: {unexplained:?} (all queued: {queued:?})\n{records}"
+    );
+    // Visible with `--nocapture`, and with any later failure.
+    eprintln!("left queued when out of time: {queued:?}\n{records}");
+    barnhouse(root)
+        .args(["index", "refresh", "-q"])
+        .assert()
+        .success();
+    let status = json_out(barnhouse(root).args(["index", "status"]));
+    assert_eq!(status[0]["queued"], 0, "{status}\n{records}");
+}
+
 fn assert_edits_searchable(root: &Path) {
+    // Before the searches, whose pre-query sync would hide leftovers.
+    assert_queue_drained(root);
     for i in 0..SESSIONS {
         let found = json_out(barnhouse(root).args(["search", &format!("editedBySession{i}")]));
         assert_eq!(
             found["items"][0]["path"],
             format!("src/mod{i}.ts"),
-            "edit of session {i} lost: {found}"
+            "edit of session {i} lost: {found}\n{}",
+            fs::read_to_string(diag_file(root)).unwrap_or_default()
         );
     }
-    let status = json_out(barnhouse(root).args(["index", "status"]));
-    assert_eq!(status[0]["queued"], 0, "{status}");
+    assert_queue_drained(root);
 }
 
 fn count_activity(root: &Path, source: &str, kind: &str) -> usize {
@@ -443,6 +507,25 @@ fn defer_an_edit(root: &Path) {
     fs::write(root.join("api/src/mod0.ts"), "export const deferred = 1;\n").unwrap();
     let report = json_out(barnhouse(root).args(["index", "refresh", "api:src/mod0.ts"]));
     assert_eq!(report["repositories"][0]["outcome"], "deferred", "{report}");
+}
+
+/// A refresh that runs out of time records what it left, which is what lets
+/// [`assert_queue_drained`] tell it from a lost hand-off.
+#[test]
+fn a_refresh_out_of_budget_records_what_it_left_queued() {
+    let (_tmp, root) = workspace();
+    fs::write(root.join("api/src/mod0.ts"), "export const late = 1;\n").unwrap();
+    let report = json_out(barnhouse(&root).args([
+        "index",
+        "refresh",
+        "api:src/mod0.ts",
+        "--budget-ms",
+        "0",
+    ]));
+    assert_eq!(report["repositories"][0]["outcome"], "pending", "{report}");
+    let records = fs::read_to_string(diag_file(&root)).unwrap();
+    assert!(records.contains("budget before lock"), "{records}");
+    assert_queue_drained(&root);
 }
 
 /// `db maintain` holds the index locks, so edits deferred to it are its to
