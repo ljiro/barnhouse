@@ -354,6 +354,15 @@ fn refresh_edited(
             },
             &barnhouse_shared::CancelToken::new(),
         )
+        .inspect_err(|e| {
+            tracing::debug!(
+                target: "barnhouse::diag",
+                pid = std::process::id(),
+                reason = "error",
+                error = %e,
+                "edit refresh failed"
+            );
+        })
         .ok()
 }
 

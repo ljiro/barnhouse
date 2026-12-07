@@ -368,7 +368,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 duration_ms: 0,
                 message: None,
             };
-            if let Err(e) = self.drain(
+            let reason = match self.drain(
                 layout,
                 &cfg,
                 &ws,
@@ -380,10 +380,19 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 &stop,
                 &mut result,
             ) {
-                result.outcome = RefreshOutcome::Failed;
-                result.message = Some(e.to_string());
-            }
-            result.queued = store.queued_refresh(&id, u32::MAX)?.len() as u64;
+                // Not the budget if the caller cancelled.
+                Ok(r) if r.starts_with("budget") && cancel.is_cancelled() => "cancelled",
+                Ok(r) => r,
+                Err(e) => {
+                    result.outcome = RefreshOutcome::Failed;
+                    result.message = Some(e.to_string());
+                    "error"
+                }
+            };
+            // `drain` has released the lock: this sees every path deferred to it.
+            let left = store.queued_refresh(&id, u32::MAX)?;
+            log_left_queued(&id, reason, result.message.as_deref(), start, &left);
+            result.queued = left.len() as u64;
             if result.queued > 0 && result.outcome == RefreshOutcome::Refreshed {
                 result.outcome = RefreshOutcome::Pending;
             }
@@ -650,6 +659,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             // Edit refreshes that found the lock held during the walk left
             // their paths for this run ("deferred"); refresh them now, as
             // any other lock holder does after releasing it.
+            let mut reason = "budget after index";
             if !cancel.is_cancelled() {
                 let mut drained = RepositoryRefresh {
                     repository_id: entry.id.clone(),
@@ -661,7 +671,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     message: None,
                 };
                 let stop = || cancel.is_cancelled();
-                if let Err(e) = self.drain(
+                match self.drain(
                     layout,
                     &cfg,
                     &ws,
@@ -673,8 +683,18 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     &stop,
                     &mut drained,
                 ) {
-                    tracing::warn!(repository = %entry.id, error = %e, "refresh after indexing failed");
+                    Ok(r) => reason = r,
+                    Err(e) => {
+                        reason = "error";
+                        tracing::warn!(repository = %entry.id, error = %e, "refresh after indexing failed");
+                    }
                 }
+            }
+            if deadline.is_none() && reason.starts_with("budget") {
+                reason = "cancelled";
+            }
+            if let Ok(left) = store.queued_refresh(&snapshot.repository_id, u32::MAX) {
+                log_left_queued(&snapshot.repository_id, reason, None, start, &left);
             }
         }
         Ok(IndexReport {
@@ -686,6 +706,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
     /// Drain one repository's refresh queue. Holding the lock, take batches
     /// until the queue is empty; after releasing it, look once more, because
     /// a path queued while the lock was held was left for this holder.
+    /// Returns why it stopped, for [`log_left_queued`].
     #[allow(clippy::too_many_arguments)]
     fn drain(
         &self,
@@ -699,21 +720,21 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         deadline: Option<Instant>,
         stop: &dyn Fn() -> bool,
         result: &mut RepositoryRefresh,
-    ) -> AppResult<()> {
+    ) -> AppResult<&'static str> {
         let opts = options(cfg, false);
         loop {
             if store.queued_refresh(id, 1)?.is_empty() {
-                return Ok(());
+                return Ok("queued after drain");
             }
             if stop() {
                 result.outcome = RefreshOutcome::Pending;
-                return Ok(());
+                return Ok("budget before lock");
             }
             let Ok(lock) = layout.lock_index(&entry.id) else {
                 result.outcome = RefreshOutcome::Deferred;
                 result.message =
                     Some("another index run holds the lock; it refreshes these".into());
-                return Ok(());
+                return Ok("deferred to holder");
             };
             let view = self.repos.refresh_entry(layout, store, ws, entry)?;
             let git = match (view.status, view.git) {
@@ -724,14 +745,14 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                         view.problem
                             .unwrap_or_else(|| format!("repository is {}", view.status)),
                     );
-                    return Ok(());
+                    return Ok("skipped");
                 }
             };
             let current = store.current_snapshot(id)?;
             let Some(current) = current else {
                 result.outcome = RefreshOutcome::Skipped;
                 result.message = Some("never indexed; run `barnhouse index`".into());
-                return Ok(());
+                return Ok("skipped");
             };
             let snapshot = |full: bool| NewSnapshot {
                 id: Uid::new(),
@@ -767,7 +788,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     }
                 } else {
                     result.outcome = RefreshOutcome::Pending;
-                    return Ok(());
+                    return Ok("budget in full index");
                 }
             } else {
                 loop {
@@ -777,7 +798,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     }
                     if stop() {
                         result.outcome = RefreshOutcome::Pending;
-                        return Ok(());
+                        return Ok("budget in batch");
                     }
                     let paths: Vec<String> = batch.iter().map(|(_, p)| p.clone()).collect();
                     let run = match refresh_paths(
@@ -794,7 +815,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     };
                     if run.outcome == RunOutcome::Cancelled {
                         result.outcome = RefreshOutcome::Pending;
-                        return Ok(());
+                        return Ok("budget in batch");
                     }
                     let ids: Vec<i64> = batch.iter().map(|(i, _)| *i).collect();
                     store.dequeue_refresh(&ids)?;
@@ -928,6 +949,32 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         }
         Ok(())
     }
+}
+
+/// One diagnostic record per process that leaves paths queued, saying why
+/// (written only with `BARNHOUSE_DIAG_FILE` or `-vv`).
+fn log_left_queued(
+    repository: &RepositoryId,
+    reason: &str,
+    error: Option<&str>,
+    start: Instant,
+    left: &[(i64, String)],
+) {
+    if left.is_empty() {
+        return;
+    }
+    let paths: Vec<&str> = left.iter().take(50).map(|(_, p)| p.as_str()).collect();
+    tracing::debug!(
+        target: "barnhouse::diag",
+        pid = std::process::id(),
+        repository = %repository,
+        reason,
+        error,
+        elapsed_ms = elapsed_ms(start),
+        remaining = left.len(),
+        paths = %paths.join("\n"),
+        "paths left queued"
+    );
 }
 
 /// Append a non-fatal note to a result message.
