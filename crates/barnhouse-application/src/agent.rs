@@ -13,7 +13,8 @@ use barnhouse_domain::activity::{ActivityKind, ActivitySource};
 use barnhouse_domain::agent::{
     AgentEvent, AgentEventBody, AgentSession, Checkpoint, FileChange, MAX_NEXT_STEPS,
     MAX_STEP_CHARS, MAX_TEXT_CHARS, MAX_TITLE_CHARS, RecoveryBrief, RepositoryDrift,
-    RepositoryState, SessionStatus, Task, TaskMemory, TaskStatus, text_problems,
+    RepositoryState, SESSION_EXPIRED, SESSION_IDLE_DAYS, SessionStatus, Task, TaskMemory,
+    TaskStatus, text_problems,
 };
 use barnhouse_domain::memory::{Actor, MemoryQuery, MemoryScope, MemoryStatus};
 use barnhouse_domain::ports::{
@@ -147,6 +148,14 @@ pub trait AgentService {
         client_kind: &str,
         external_session: &str,
         pids: &[u32],
+    ) -> AppResult<()>;
+    /// Reactivate a session that expired while idle, for hook events that do
+    /// not otherwise record the session. Writes only if it had expired.
+    fn reactivate_session(
+        &self,
+        layout: &WorkspaceLayout,
+        client_kind: &str,
+        external_session: &str,
     ) -> AppResult<()>;
     /// The open session whose client is process `pid` (most recent first).
     fn session_for_process(
@@ -766,6 +775,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
             last_seen_at: at,
             ended_at: None,
         });
+        session.reactivate_if_expired();
         // Work is attributed to the task focused when it is reported.
         session.task_id = focus.or(session.task_id);
         session.last_seen_at = at;
@@ -797,6 +807,11 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                     serde_json::json!({ "source": source }),
                 );
                 store.save_session(&session, Some(&e)).map_err(err)?;
+                // Once per session start, never per edit.
+                let now = Timestamp::now();
+                store
+                    .expire_sessions(&ws, now.minus_days(SESSION_IDLE_DAYS), now)
+                    .map_err(err)?;
                 // Compaction summarises earlier context away: memories given
                 // before it may be gone, so they can be given again.
                 if source.as_deref() == Some("compact") {
@@ -954,6 +969,33 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
             .map_err(|e| store_error("cannot record session process", e))
     }
 
+    fn reactivate_session(
+        &self,
+        layout: &WorkspaceLayout,
+        client_kind: &str,
+        external_session: &str,
+    ) -> AppResult<()> {
+        let err = |e| store_error("cannot reactivate the session", e);
+        let (_, ws, store) = self.open(layout, false)?;
+        let expired = store
+            .find_session(&ws, client_kind, external_session)
+            .map_err(err)?
+            .filter(|s| s.end_reason.as_deref() == Some(SESSION_EXPIRED));
+        if expired.is_none() {
+            return Ok(());
+        }
+        let (_, ws, store) = self.open(layout, true)?;
+        if let Some(mut session) = store
+            .find_session(&ws, client_kind, external_session)
+            .map_err(err)?
+            && session.reactivate_if_expired()
+        {
+            session.last_seen_at = Timestamp::now();
+            store.save_session(&session, None).map_err(err)?;
+        }
+        Ok(())
+    }
+
     fn session_for_process(
         &self,
         layout: &WorkspaceLayout,
@@ -961,7 +1003,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
     ) -> AppResult<Option<AgentSession>> {
         let (_, ws, store) = self.open(layout, false)?;
         store
-            .session_for_process(&ws, pid)
+            .session_for_process(&ws, pid, Timestamp::now().minus_days(SESSION_IDLE_DAYS))
             .map_err(|e| store_error("session lookup failed", e))
     }
 }

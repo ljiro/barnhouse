@@ -552,3 +552,63 @@ fn locate_reports_nested_files_with_forward_slashes() {
     assert_eq!(locate("api:src/nested/a.ts", &roots), expected);
     assert_eq!(locate(r"api:src\nested\a.ts", &roots), None);
 }
+
+#[test]
+fn idle_sessions_expire_at_the_next_session_start_and_revive_on_any_event() {
+    let f = fixture();
+    let mut old = event("SESSION_STARTED", "old", serde_json::json!({}));
+    old.occurred_at = Some(Timestamp::now().minus_days(2));
+    svc().ingest(&f.layout, old).unwrap();
+    let state = || {
+        svc()
+            .sessions(&f.layout, false, 10)
+            .unwrap()
+            .into_iter()
+            .find(|s| s.external_id == "old")
+            .unwrap()
+    };
+    let start = |id: &str| {
+        svc()
+            .ingest(
+                &f.layout,
+                event("SESSION_STARTED", id, serde_json::json!({})),
+            )
+            .unwrap()
+    };
+    start("new");
+    assert_eq!(state().end_reason.as_deref(), Some(SESSION_EXPIRED));
+
+    // A recorded event revives it.
+    let edit = event(
+        "FILES_MODIFIED",
+        "old",
+        serde_json::json!({ "paths": [f.root.join("api/src/users.ts")] }),
+    );
+    let revived = svc().ingest(&f.layout, edit).unwrap().session;
+    assert_eq!(revived.status, SessionStatus::Active);
+    assert_eq!(state().status, SessionStatus::Active);
+    assert!(state().ended_at.is_none());
+
+    // So does an event that records nothing.
+    let mut stale = event("FILES_READ", "old", serde_json::json!({ "paths": ["x"] }));
+    stale.occurred_at = Some(Timestamp::now().minus_days(2));
+    svc().ingest(&f.layout, stale).unwrap();
+    start("newer");
+    assert_eq!(state().status, SessionStatus::Ended);
+    svc()
+        .reactivate_session(&f.layout, &state().client.kind, "old")
+        .unwrap();
+    assert_eq!(state().status, SessionStatus::Active);
+
+    // A session that ended itself stays ended.
+    svc()
+        .ingest(
+            &f.layout,
+            event("SESSION_ENDED", "old", serde_json::json!({})),
+        )
+        .unwrap();
+    svc()
+        .reactivate_session(&f.layout, &state().client.kind, "old")
+        .unwrap();
+    assert_eq!(state().status, SessionStatus::Ended);
+}

@@ -341,6 +341,47 @@ fn deliveries_are_per_session_and_replaced() {
     assert!(s.delivered(&b.id, &keys).unwrap().is_empty());
 }
 
+fn day_ago() -> Timestamp {
+    Timestamp::now().minus_days(SESSION_IDLE_DAYS)
+}
+
+#[test]
+fn idle_sessions_expire_and_are_not_attributed_to_a_reused_process() {
+    let (_d, s) = store();
+    let mut idle = session("idle");
+    idle.last_seen_at = Timestamp::now().minus_days(2);
+    let fresh = session("fresh");
+    s.save_session(&idle, None).unwrap();
+    s.save_session(&fresh, None).unwrap();
+    s.record_session_processes(&idle.id, &[4242], Timestamp::now())
+        .unwrap();
+    // Not attributed even before anything has marked it.
+    assert!(
+        s.session_for_process(&ws(), 4242, day_ago())
+            .unwrap()
+            .is_none()
+    );
+
+    assert_eq!(
+        s.expire_sessions(&ws(), day_ago(), Timestamp::now())
+            .unwrap(),
+        1
+    );
+    let mut got = s
+        .find_session(&ws(), "claude-code", "idle")
+        .unwrap()
+        .unwrap();
+    assert_eq!(got.status, SessionStatus::Ended);
+    assert_eq!(got.end_reason.as_deref(), Some(SESSION_EXPIRED));
+    assert!(got.ended_at.is_some());
+    assert_eq!(s.list_sessions(&ws(), true, None, 10).unwrap().len(), 1);
+
+    assert!(got.reactivate_if_expired());
+    assert_eq!(got.status, SessionStatus::Active);
+    assert!(got.ended_at.is_none() && got.end_reason.is_none());
+    assert!(!got.reactivate_if_expired());
+}
+
 #[test]
 fn sessions_are_found_by_client_process() {
     let (_d, s) = store();
@@ -350,18 +391,30 @@ fn sessions_are_found_by_client_process() {
     s.record_session_processes(&first.id, &[4242, 1, 77], t0)
         .unwrap();
     assert_eq!(
-        s.session_for_process(&ws(), 4242).unwrap().unwrap().id,
+        s.session_for_process(&ws(), 4242, day_ago())
+            .unwrap()
+            .unwrap()
+            .id,
         first.id
     );
     assert_eq!(
-        s.session_for_process(&ws(), 77).unwrap().unwrap().id,
+        s.session_for_process(&ws(), 77, day_ago())
+            .unwrap()
+            .unwrap()
+            .id,
         first.id
     );
     assert!(
-        s.session_for_process(&ws(), 1).unwrap().is_none(),
+        s.session_for_process(&ws(), 1, day_ago())
+            .unwrap()
+            .is_none(),
         "pid 1 is never recorded"
     );
-    assert!(s.session_for_process(&ws(), 999).unwrap().is_none());
+    assert!(
+        s.session_for_process(&ws(), 999, day_ago())
+            .unwrap()
+            .is_none()
+    );
 
     // `/clear` in the same client: a newer session for the same process wins.
     let second = session("s2");
@@ -369,7 +422,10 @@ fn sessions_are_found_by_client_process() {
     s.record_session_processes(&second.id, &[4242], Timestamp::now())
         .unwrap();
     assert_eq!(
-        s.session_for_process(&ws(), 4242).unwrap().unwrap().id,
+        s.session_for_process(&ws(), 4242, day_ago())
+            .unwrap()
+            .unwrap()
+            .id,
         second.id
     );
 
@@ -379,7 +435,10 @@ fn sessions_are_found_by_client_process() {
     ended.ended_at = Some(Timestamp::now());
     s.save_session(&ended, None).unwrap();
     assert_eq!(
-        s.session_for_process(&ws(), 4242).unwrap().unwrap().id,
+        s.session_for_process(&ws(), 4242, day_ago())
+            .unwrap()
+            .unwrap()
+            .id,
         first.id
     );
     assert!(

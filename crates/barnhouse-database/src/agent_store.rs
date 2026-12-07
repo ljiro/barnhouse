@@ -2,7 +2,8 @@
 
 use barnhouse_domain::activity::{ActivityEntry, ActivityKind, ActivitySource, NewActivity};
 use barnhouse_domain::agent::{
-    AgentSession, Checkpoint, ClientInfo, FileChange, SessionStatus, Task, TaskStatus,
+    AgentSession, Checkpoint, ClientInfo, FileChange, SESSION_EXPIRED, SessionStatus, Task,
+    TaskStatus,
 };
 use barnhouse_domain::memory::{Actor, ActorKind};
 use barnhouse_domain::ports::{ActivityFilter, AgentStore, FileChangeFilter, StoreError};
@@ -708,10 +709,33 @@ impl AgentStore for SqliteStore {
         tx.commit().map_err(backend)
     }
 
+    fn expire_sessions(
+        &self,
+        workspace: &WorkspaceId,
+        idle_before: Timestamp,
+        at: Timestamp,
+    ) -> Result<u64, StoreError> {
+        let ended = self
+            .conn
+            .execute(
+                "UPDATE agent_sessions SET status = 'ended', end_reason = ?4, ended_at = ?3
+                 WHERE workspace_id = ?1 AND last_seen_at < ?2 AND status = 'active'",
+                params![
+                    workspace.as_str(),
+                    idle_before.to_rfc3339(),
+                    at.to_rfc3339(),
+                    SESSION_EXPIRED
+                ],
+            )
+            .map_err(backend)?;
+        Ok(ended as u64)
+    }
+
     fn session_for_process(
         &self,
         workspace: &WorkspaceId,
         pid: u32,
+        idle_before: Timestamp,
     ) -> Result<Option<AgentSession>, StoreError> {
         let columns = SESSION_COLUMNS
             .split(", ")
@@ -724,11 +748,12 @@ impl AgentStore for SqliteStore {
                 "SELECT {columns} FROM agent_session_processes p
                  JOIN agent_sessions s ON s.id = p.session_id
                  WHERE p.pid = ?1 AND s.workspace_id = ?2 AND s.ended_at IS NULL
+                     AND s.last_seen_at >= ?3
                  ORDER BY p.seen_at DESC, s.last_seen_at DESC LIMIT 1"
             ))
             .map_err(backend)?;
         let mut rows = stmt
-            .query(params![pid, workspace.as_str()])
+            .query(params![pid, workspace.as_str(), idle_before.to_rfc3339()])
             .map_err(backend)?;
         match rows.next().map_err(backend)? {
             Some(r) => Self::session_row(r).map(Some),

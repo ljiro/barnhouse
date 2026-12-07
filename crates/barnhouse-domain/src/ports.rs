@@ -574,12 +574,23 @@ pub trait AgentStore {
         at: barnhouse_shared::Timestamp,
     ) -> Result<(), StoreError>;
 
+    /// End active sessions last seen before `idle_before` (reason
+    /// `expired`). Returns how many.
+    fn expire_sessions(
+        &self,
+        workspace: &WorkspaceId,
+        idle_before: barnhouse_shared::Timestamp,
+        at: barnhouse_shared::Timestamp,
+    ) -> Result<u64, StoreError>;
+
     /// The session most recently recorded for client process `pid`, if it
-    /// has not ended.
+    /// has not ended and was seen since `idle_before` (process ids are
+    /// reused, so an idle session's must not be trusted).
     fn session_for_process(
         &self,
         workspace: &WorkspaceId,
         pid: u32,
+        idle_before: barnhouse_shared::Timestamp,
     ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
 
     /// Keys starting with `prefix` given to the session, most recent first.

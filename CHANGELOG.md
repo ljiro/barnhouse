@@ -14,9 +14,14 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 - Switch permission allowlists (`mcp__barnhouse__…`) and scripts to `barnhouse_status`, `barnhouse_search`, `barnhouse_trace` and `barnhouse_task_update` (`start: true`).
 
+### Changed
+
+- Agent sessions with no hook event for 24 hours are marked ended (reason `expired`) when another session starts; their next hook event reactivates them.
+
 ### Fixed
 
 - Opening an up-to-date database no longer takes the write lock, so commands and hooks no longer queue behind other writers just to start.
+- An MCP server could be attributed to a long-dead session whose client process id had been reused.
 - On Windows, hooks and `index refresh` ignored files in subdirectories given as absolute paths.
 
 ## [0.1.0] — 2026-12-07

@@ -722,6 +722,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             .find_session(ws, &client.kind, external_id)
             .map_err(err)?
         {
+            s.reactivate_if_expired();
             s.last_seen_at = now;
             store.save_session(&s, None).map_err(err)?;
             return Ok(s);

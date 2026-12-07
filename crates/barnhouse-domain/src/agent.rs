@@ -102,6 +102,26 @@ pub struct ClientInfo {
     pub version: Option<String>,
 }
 
+/// A session with no hook event for this long is over: its client has most
+/// likely gone without reporting an end.
+pub const SESSION_IDLE_DAYS: i64 = 1;
+/// End reason of sessions ended for being idle. Any later hook event of the
+/// session reactivates it.
+pub const SESSION_EXPIRED: &str = "expired";
+
+impl AgentSession {
+    /// Make an expired session active again; `true` if it was expired.
+    pub fn reactivate_if_expired(&mut self) -> bool {
+        if self.end_reason.as_deref() != Some(SESSION_EXPIRED) {
+            return false;
+        }
+        self.status = SessionStatus::Active;
+        self.end_reason = None;
+        self.ended_at = None;
+        true
+    }
+}
+
 /// One agent session as reported by its client.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentSession {

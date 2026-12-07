@@ -433,6 +433,16 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         }
         Ok(())
     };
+    // Any hook event revives a session that expired while idle; events that
+    // are recorded do so as part of recording.
+    if let Translation::BeforeEdit { session_id, .. }
+    | Translation::Prompt { session_id, .. }
+    | Translation::Stop { session_id, .. }
+    | Translation::PreCompact { session_id, .. } = &translation
+        && let Err(e) = service().reactivate_session(&layout, &client.kind, session_id)
+    {
+        eprintln!("barnhouse hook: {e}");
+    }
     match translation {
         // Plain stdout: Claude Code uses it as instructions for the summary.
         Translation::PreCompact { session_id, .. } => {
