@@ -451,6 +451,35 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         }
     }
 
+    /// Advice for a prepared draft: lint warnings, then existing approved or
+    /// proposed memories it resembles. Never blocks the proposal.
+    fn advice(
+        store: &P::Store,
+        ws: &WorkspaceId,
+        draft: &MemoryDraft,
+        own_lineage: Option<Uid>,
+    ) -> AppResult<Vec<String>> {
+        let mut out = lint(
+            draft.memory_type,
+            &draft.title,
+            &draft.content,
+            &draft.scope,
+            &draft.sources,
+        );
+        let others = Self::all_memories(
+            store,
+            ws,
+            vec![MemoryStatus::Approved, MemoryStatus::Proposed],
+        )?;
+        let skip: Vec<Uid> = own_lineage.into_iter().chain(draft.supersedes).collect();
+        out.extend(
+            similar(&Features::of_draft(draft), &others, &skip)
+                .iter()
+                .map(hint_line),
+        );
+        Ok(out)
+    }
+
     fn insert(
         store: &P::Store,
         ws: &WorkspaceId,
@@ -474,7 +503,8 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
         mut draft: MemoryDraft,
     ) -> AppResult<MemoryOutcome> {
         let (cfg, ws, store) = self.open(layout, true)?;
-        let (verification, warnings) = Self::prepare(&cfg, &store, &mut draft)?;
+        let (verification, mut warnings) = Self::prepare(&cfg, &store, &mut draft)?;
+        warnings.extend(Self::advice(&store, &ws, &draft, None)?);
         let id = Uid::new();
         let now = Timestamp::now();
         let record = MemoryRecord {
@@ -565,7 +595,8 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
                 return Err(AppError::InvalidInput("no changes to propose".into()));
             }
         }
-        let (verification, warnings) = Self::prepare(&cfg, &store, &mut draft)?;
+        let (verification, mut warnings) = Self::prepare(&cfg, &store, &mut draft)?;
+        warnings.extend(Self::advice(&store, &ws, &draft, Some(base.lineage_id))?);
         let now = Timestamp::now();
         let record = MemoryRecord {
             id: Uid::new(),

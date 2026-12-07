@@ -251,7 +251,11 @@ fn observed_memories_cite_indexed_sources() {
     // Learned memories may cite unindexed paths, with a warning.
     d.category = MemoryCategory::Learned;
     let out = svc().propose(&f.layout, &agent(), d).unwrap();
-    assert_eq!(out.warnings.len(), 1);
+    let unindexed = out
+        .warnings
+        .iter()
+        .filter(|w| w.contains("not in the current index"));
+    assert_eq!(unindexed.count(), 1, "{:?}", out.warnings);
 }
 
 #[test]
@@ -501,4 +505,49 @@ fn unknown_and_short_references() {
             .kind(),
         ErrorKind::InvalidInput
     );
+}
+
+#[test]
+fn proposals_and_updates_carry_hints_and_lint() {
+    let f = fixture();
+    let s = svc();
+    let first = s
+        .propose(
+            &f.layout,
+            &agent(),
+            draft("Money is stored in integer cents"),
+        )
+        .unwrap();
+    assert!(!first.warnings.iter().any(|w| w.starts_with("possibly")));
+
+    let again = s
+        .propose(
+            &f.layout,
+            &agent(),
+            draft("Money is stored in integer cents"),
+        )
+        .unwrap();
+    let hint = again
+        .warnings
+        .iter()
+        .find(|w| w.starts_with("possibly duplicate with proposed memory"))
+        .unwrap_or_else(|| panic!("{:?}", again.warnings));
+    assert!(hint.ends_with("Money is stored in integer cents"));
+
+    // A new version is not compared with its own lineage.
+    let updated = s
+        .update(
+            &f.layout,
+            &agent(),
+            &first.memory.id.to_string(),
+            MemoryChanges {
+                content: Some("short".into()),
+                ..MemoryChanges::default()
+            },
+        )
+        .unwrap();
+    assert!(updated.warnings.iter().any(|w| w.starts_with("lint: ")));
+    let own = first.memory.lineage_id.to_string();
+    let own = &own[own.len() - 8..];
+    assert!(!updated.warnings.iter().any(|w| w.contains(own)));
 }
