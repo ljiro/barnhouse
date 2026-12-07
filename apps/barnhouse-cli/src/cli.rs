@@ -436,6 +436,7 @@ pub struct MemoryProposeArgs {
     pub scope: Option<String>,
     #[arg(long)]
     pub repo: Option<String>,
+    /// Directory or file the memory applies to; `*` and `**` make it a glob.
     #[arg(long, value_name = "PATH")]
     pub package_path: Option<String>,
     #[arg(long)]

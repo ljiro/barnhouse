@@ -264,6 +264,7 @@ pub struct MemoryProposeArgs {
     pub scope: Option<String>,
     #[serde(default)]
     pub repository: Option<String>,
+    /// Directory, file or glob (`*`, `**`) the memory applies to.
     #[serde(default)]
     pub package_path: Option<String>,
     #[serde(default)]

@@ -147,7 +147,10 @@ impl MemoryScope {
     }
 
     /// Whether this is a package scope containing the repository-relative
-    /// `path`: the package path itself or anything below it.
+    /// `path`: the package path itself or anything below it. A package path
+    /// containing `*` is a glob: `*` stands for any part of one name, `**`
+    /// for any number of directories; a match of a directory covers
+    /// everything below it.
     pub fn covers(&self, repository: &RepositoryId, path: &str) -> bool {
         let MemoryScope::Package {
             repository_id,
@@ -160,6 +163,11 @@ impl MemoryScope {
             return false;
         }
         let package = package.trim_start_matches("./").trim_end_matches('/');
+        if package.contains('*') {
+            let pattern: Vec<&str> = package.split('/').collect();
+            let names: Vec<&str> = path.split('/').collect();
+            return wildcard(&pattern, &names, |p| *p == "**", segment_matches, true);
+        }
         package.is_empty()
             || package == "."
             || path
@@ -174,6 +182,48 @@ impl MemoryScope {
             _ => None,
         }
     }
+}
+
+/// Match `text` against `pattern`, where items for which `is_star` holds
+/// match any run of items. With `prefix`, text may continue past the end of
+/// the pattern. Backtracks to the last star only, so it cannot blow up.
+fn wildcard<P, T>(
+    pattern: &[P],
+    text: &[T],
+    is_star: impl Fn(&P) -> bool,
+    same: impl Fn(&P, &T) -> bool,
+    prefix: bool,
+) -> bool {
+    let (mut p, mut t, mut star) = (0, 0, None);
+    while t < text.len() {
+        if p == pattern.len() && prefix {
+            return true;
+        }
+        if p < pattern.len() && is_star(&pattern[p]) {
+            star = Some((p, t));
+            p += 1;
+        } else if p < pattern.len() && same(&pattern[p], &text[t]) {
+            p += 1;
+            t += 1;
+        } else if let Some((at, from)) = star {
+            star = Some((at, from + 1));
+            p = at + 1;
+            t = from + 1;
+        } else {
+            return false;
+        }
+    }
+    pattern[p..].iter().all(is_star)
+}
+
+fn segment_matches(pattern: &&str, name: &&str) -> bool {
+    wildcard(
+        pattern.as_bytes(),
+        name.as_bytes(),
+        |c| *c == b'*',
+        |a, b| a == b,
+        false,
+    )
 }
 
 /// A reference to evidence behind a memory.
@@ -564,6 +614,28 @@ mod tests {
         assert!(!scope("src/api").covers(&repo, "src/apiary/a.ts"));
         assert!(!scope("src/api").covers(&RepositoryId::new("other").unwrap(), "src/api/a.ts"));
         assert!(!MemoryScope::Workspace.covers(&repo, "src/api/a.ts"));
+    }
+
+    #[test]
+    fn package_scope_globs() {
+        let repo = RepositoryId::new("app").unwrap();
+        let covers = |pattern: &str, path: &str| {
+            MemoryScope::Package {
+                repository_id: repo.clone(),
+                path: pattern.into(),
+            }
+            .covers(&repo, path)
+        };
+        assert!(covers("packages/*", "packages/api/src/a.ts"));
+        assert!(covers("packages/*/src", "packages/api/src/a.ts"));
+        assert!(covers("**/*.test.ts", "a.test.ts"));
+        assert!(covers("**/*.test.ts", "src/deep/a.test.ts"));
+        assert!(covers("src/**/api", "src/api/a.ts"));
+        assert!(covers("src/*-service", "src/auth-service/a.ts"));
+        assert!(!covers("src/*.ts", "src/deep/a.ts"));
+        assert!(!covers("packages/*/src", "packages/api/test/a.ts"));
+        assert!(!covers("**/*.test.ts", "src/a.ts"));
+        assert!(!covers("packages/*", "packages"));
     }
 
     #[test]

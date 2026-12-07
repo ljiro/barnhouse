@@ -454,3 +454,20 @@ fn refuses_operational_state_and_symlinks() {
         .unwrap_err();
     assert_eq!(missing.kind(), ErrorKind::NotFound);
 }
+
+#[test]
+fn glob_package_scopes_survive_export_and_import() {
+    let f = fixture();
+    let mut draft = rich_draft();
+    draft.scope = MemoryScope::Package {
+        repository_id: barnhouse_domain::RepositoryId::new("backend").unwrap(),
+        path: "src/**/*.ts".into(),
+    };
+    let m = approve(&f, draft);
+    let dir = shared_dir(&f);
+    export(&f, &dir);
+    let (parsed, warnings) = read_memory_dir(&dir).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(parsed[0].1.draft.scope, m.scope);
+    assert_eq!(outcomes(&import(&f, &dir)), [ImportOutcome::Unchanged]);
+}
