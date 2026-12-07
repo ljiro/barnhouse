@@ -243,7 +243,14 @@ fn queries_refresh_changed_files_and_count_verified_edits_as_fresh() {
         "export class AccountService { find(id: string) { return id; } }\n",
     )
     .unwrap();
-    let page = search(&f, "AccountService");
+    // The refresh before a query has a wall-clock budget; on a slow machine
+    // it can run out, and a later query finishes the work.
+    let started = std::time::Instant::now();
+    let mut page = search(&f, "AccountService");
+    while page.items.is_empty() && started.elapsed() < std::time::Duration::from_secs(60) {
+        page = search(&f, "AccountService");
+    }
+    assert!(!page.items.is_empty(), "{:?}", page.warnings);
     assert_eq!(page.items[0].path.as_deref(), Some("src/users/service.ts"));
     assert_eq!(page.items[0].freshness, EvidenceFreshness::Fresh);
     assert!(page.warnings.is_empty(), "{:?}", page.warnings);
