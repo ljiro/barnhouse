@@ -1,13 +1,14 @@
 //! Knowledge service: search, lookup, trace and impact routed to the
 //! configured knowledge backends (see [`crate::backends`]).
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 use barnhouse_config::{self as config};
 use barnhouse_domain::knowledge::{
     BackendDescriptor, BackendError, BackendHealth, Capability, Direction, EvidenceFreshness,
-    EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, NodeRef, QueryScope, SymbolQuery,
-    TraceRequest, TraceStep,
+    EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, MAX_PAGE_SIZE, NodeRef, QueryScope,
+    SymbolQuery, TraceRequest, TraceStep,
 };
 use barnhouse_domain::ports::{GitInspector, OpenMode, StoreProvider};
 use barnhouse_domain::{Language, RepositoryId, SymbolKind};
@@ -16,6 +17,7 @@ use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
 use crate::backends::{Attempt, Backends, attempt, first_answer};
+use crate::context::is_test_path;
 use crate::error::{AppError, AppResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -292,6 +294,98 @@ pub(crate) fn freshness_warnings<'i>(
     out
 }
 
+/// Candidates listed for an ambiguous name.
+const MAX_CANDIDATES: usize = 10;
+/// Candidates examined (exports, callers) to rank them.
+const MAX_RANKED: usize = 50;
+
+/// The error for a name defined in several places: the likeliest meant
+/// first (exported, not a test, most incoming steps, then path), as exact
+/// ids to retry with.
+fn ambiguous(
+    backend: &dyn KnowledgeBackend,
+    name: &str,
+    places: BTreeSet<(RepositoryId, String)>,
+    cancel: &CancelToken,
+) -> AppError {
+    let count = places.len();
+    let mut places: Vec<_> = places.into_iter().collect();
+    places.sort_by_key(|(r, p)| (is_test_path(p), r.clone(), p.clone()));
+    let mut ranked: Vec<_> = places
+        .into_iter()
+        .take(MAX_RANKED)
+        .map(|(repository_id, path)| {
+            let node = NodeRef::Symbol {
+                repository_id: repository_id.clone(),
+                qualified_name: name.to_owned(),
+                path: Some(path.clone()),
+            };
+            let key = (
+                !is_exported(backend, &node, name, &path, cancel),
+                is_test_path(&path),
+                Reverse(incoming(backend, node, cancel)),
+            );
+            (key, repository_id, path)
+        })
+        .collect();
+    ranked.sort();
+    let list: Vec<String> = ranked
+        .iter()
+        .take(MAX_CANDIDATES)
+        .map(|(_, r, p)| format!("{r}:{p}#{name}"))
+        .collect();
+    let more = match count - list.len() {
+        0 => String::new(),
+        n => format!(" (and {n} more; add a repository or path)"),
+    };
+    AppError::InvalidInput(format!(
+        "symbol `{name}` is ambiguous; use one of: {}{more}",
+        list.join(", ")
+    ))
+}
+
+/// A best guess from each language's convention: Go capitals, no leading
+/// underscore in Python, otherwise a definition line starting with `export`.
+fn is_exported(
+    backend: &dyn KnowledgeBackend,
+    node: &NodeRef,
+    name: &str,
+    path: &str,
+    cancel: &CancelToken,
+) -> bool {
+    let last = name.rsplit('.').next().unwrap_or(name);
+    if path.ends_with(".go") {
+        return last.starts_with(char::is_uppercase);
+    }
+    if path.ends_with(".py") || path.ends_with(".pyi") {
+        return !last.starts_with('_');
+    }
+    backend
+        .snippets()
+        .and_then(|s| s.snippet(node, 1, cancel).ok().flatten())
+        .is_some_and(|(_, text)| text.trim_start().starts_with("export "))
+}
+
+/// Direct incoming steps (call sites or importers), capped at one page.
+fn incoming(backend: &dyn KnowledgeBackend, start: NodeRef, cancel: &CancelToken) -> usize {
+    backend
+        .dependency_trace()
+        .and_then(|t| {
+            t.trace(
+                &TraceRequest {
+                    start,
+                    direction: Direction::Incoming,
+                    depth: 1,
+                    relationships: Vec::new(),
+                    limit: MAX_PAGE_SIZE,
+                },
+                cancel,
+            )
+            .ok()
+        })
+        .map_or(0, |p| p.items.len())
+}
+
 pub(crate) fn resolve_node(
     backend: &dyn KnowledgeBackend,
     raw: &str,
@@ -337,16 +431,7 @@ pub(crate) fn resolve_node(
                         path: Some(path),
                     })
                 }
-                _ => {
-                    let list: Vec<String> = places
-                        .iter()
-                        .map(|(r, p)| format!("{r}:{p}#{name}"))
-                        .collect();
-                    Err(AppError::InvalidInput(format!(
-                        "symbol `{name}` is ambiguous; use one of: {}",
-                        list.join(", ")
-                    )))
-                }
+                _ => Err(ambiguous(backend, &name, places, cancel)),
             }
         }
         (None, NodeTarget::InFile { .. }) => {

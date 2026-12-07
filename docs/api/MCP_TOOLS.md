@@ -170,6 +170,15 @@ unknown (there are at least `shown`). A cut search page's `next_cursor`
 starts at the first result left out (none when nothing is shown: raise
 `max_tokens`). Trace steps are in traversal order, so the nearest stay. File context keeps memories before dependents.
 
+### Ambiguous names
+
+A bare name defined in several places is an `invalid_input` error listing up
+to 10 exact ids (`repo:path#Name`) to retry with, ranked: exported, outside
+tests, most direct incoming steps, then path. "Exported" follows language
+convention (Go capital, no leading `_` in Python, otherwise a definition
+line starting with `export`), so members and re-exports can rank as not
+exported. At most 50 candidates are examined.
+
 ## Deliberately not exposed
 
 Agent sessions (reported by hooks or `barnhouse events ingest`; MCP has

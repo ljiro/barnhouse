@@ -196,7 +196,7 @@ fn verification_value(v: MemoryVerification) -> f64 {
 
 /// Test sources: a `test`/`tests`/`__tests__`/`spec`/`e2e`/`testdata`
 /// directory, or a `.test.` / `.spec.` / Go `_test.go` file name.
-fn is_test_path(path: &str) -> bool {
+pub(crate) fn is_test_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.split('/').any(|s| {
         matches!(

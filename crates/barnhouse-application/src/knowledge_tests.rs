@@ -456,3 +456,58 @@ fn a_budget_keeps_leading_results_and_pages_on_from_them() {
     assert_eq!(roomy.result.items.len(), all.items.len());
     assert_eq!(roomy.result.next_cursor, all.next_cursor);
 }
+
+#[test]
+fn ambiguous_names_list_the_likeliest_first() {
+    let fx = fixture(false);
+    let dir = fx.root.join("backend");
+    let write = |path: &str, text: &str| {
+        let p = dir.join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    };
+    write("a/local.ts", "function pick() {}\n");
+    write("b/quiet.ts", "export function pick() {}\n");
+    write("c/used.ts", "export function pick() {}\n");
+    write(
+        "c/user.ts",
+        "import { pick } from './used';\nexport function go() { pick(); }\n",
+    );
+    write("a/tests/pick.ts", "export function pick() {}\n");
+    for n in 0..8 {
+        write(&format!("z/p{n}.ts"), "function pick() {}\n");
+    }
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            &fx.layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+    let err = LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new())
+        .trace(
+            &fx.layout,
+            "pick",
+            Direction::Incoming,
+            1,
+            10,
+            &CancelToken::new(),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    let message = err.to_string();
+    let at = |p: &str| message.find(p).unwrap_or_else(|| panic!("{p}: {message}"));
+    // Exported and called, exported, exported test, then the rest by path.
+    assert!(at("c/used.ts#pick") < at("b/quiet.ts#pick"), "{message}");
+    assert!(
+        at("b/quiet.ts#pick") < at("a/tests/pick.ts#pick"),
+        "{message}"
+    );
+    assert!(
+        at("a/tests/pick.ts#pick") < at("a/local.ts#pick"),
+        "{message}"
+    );
+    assert_eq!(message.matches("#pick").count(), 10, "{message}");
+    assert!(message.contains("(and 2 more;"), "{message}");
+}
