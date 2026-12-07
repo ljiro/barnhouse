@@ -135,7 +135,7 @@ Error `kind` values: `invalid_input`, `invalid_config`, `not_a_workspace`,
 
 ## Context around edits
 
-`barnhouse context file <PATH> [--no-dependents]` lists approved memories that
+`barnhouse context file <PATH> [--no-dependents] [--max-tokens N]` lists approved memories that
 cite a file (or one of its symbols) and what depends on it: importers,
 callers of symbols whose definition changed since the previous index, and
 HTTP clients of routes it defines. The Claude Code hooks give the same before

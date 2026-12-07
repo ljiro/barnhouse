@@ -1,5 +1,7 @@
 //! `barnhouse context ...` and `barnhouse eval` — translation and rendering only.
 
+use barnhouse_application::edit_context::{FileContext, render_after_edit, render_before_edit};
+use barnhouse_application::trim::{Budgeted, trim_file_context};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -66,9 +68,10 @@ pub fn run(
         ContextCommand::File {
             path,
             no_dependents,
+            max_tokens,
         } => {
             use barnhouse_application::edit_context::{
-                EditContextService, LocalEditContextService, render_after_edit, render_before_edit,
+                EditContextService, LocalEditContextService,
             };
             // Plain relative paths are relative to the current directory.
             let target = if Path::new(path).is_absolute() || path.contains(':') {
@@ -82,30 +85,19 @@ pub fn run(
             };
             let ctx = LocalEditContextService::new(SqliteStoreProvider, GitCli::new())
                 .file_context(layout, &target, !no_dependents, &CancelToken::new())?;
-            out.success(&ctx, || {
-                let file = format!("{}:{}", ctx.repository_id, ctx.path);
-                let mut s = String::new();
-                if ctx.memories.is_empty() {
-                    let _ = writeln!(s, "No approved memories cite {file}.");
-                } else {
-                    let _ = writeln!(
-                        s,
-                        "{}",
-                        render_before_edit(&file, &ctx.memories, usize::MAX).0
-                    );
-                }
-                if !no_dependents {
-                    if ctx.dependents.is_empty() {
-                        let _ = writeln!(s, "Nothing in the index depends on {file}.");
+            let had = (!ctx.memories.is_empty(), !ctx.dependents.is_empty());
+            let text = |v: &Budgeted<FileContext>| file_text(v, had, !no_dependents);
+            let ctx: Budgeted<FileContext> = match max_tokens {
+                None => ctx.into(),
+                Some(max) => trim_file_context(ctx, *max, |v| {
+                    if out.is_json() {
+                        serde_json::to_string_pretty(v).unwrap_or_default()
                     } else {
-                        let _ = writeln!(s, "{}", render_after_edit(&file, &ctx, usize::MAX).0);
+                        text(v)
                     }
-                }
-                for w in &ctx.warnings {
-                    let _ = writeln!(s, "warning: {w}");
-                }
-                s
-            });
+                }),
+            };
+            out.success(&ctx, || text(&ctx));
             Ok(Exit::Success)
         }
         ContextCommand::Explain { id } => {
@@ -285,4 +277,35 @@ pub fn eval(
         s
     });
     Ok(Exit::Success)
+}
+
+/// `context file` for people. `had` says whether there were memories and
+/// dependents before any budget, so left-out items are not reported absent.
+fn file_text(v: &Budgeted<FileContext>, had: (bool, bool), dependents: bool) -> String {
+    let ctx = &v.result;
+    let file = format!("{}:{}", ctx.repository_id, ctx.path);
+    let mut s = String::new();
+    if !ctx.memories.is_empty() {
+        let memories = render_before_edit(&file, &ctx.memories, usize::MAX).0;
+        let _ = writeln!(s, "{memories}");
+    } else if !had.0 {
+        let _ = writeln!(s, "No approved memories cite {file}.");
+    }
+    if dependents {
+        if !ctx.dependents.is_empty() {
+            let _ = writeln!(s, "{}", render_after_edit(&file, ctx, usize::MAX).0);
+        } else if !had.1 {
+            let _ = writeln!(s, "Nothing in the index depends on {file}.");
+        }
+    }
+    for w in &ctx.warnings {
+        let _ = writeln!(s, "warning: {w}");
+    }
+    if let Some(b) = v.budget {
+        let _ = match b.total {
+            Some(total) => writeln!(s, "shown: {} of {total}", b.shown),
+            None => writeln!(s, "shown: {} (total unknown)", b.shown),
+        };
+    }
+    s
 }

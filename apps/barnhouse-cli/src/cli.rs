@@ -220,6 +220,9 @@ pub enum ContextCommand {
         /// Memories only; skip the dependency lookup.
         #[arg(long)]
         no_dependents: bool,
+        /// Keep only the memories, then dependents, that fit this many tokens (estimated).
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        max_tokens: Option<u32>,
     },
     /// Record whether an item helped (useful, irrelevant) or what was missing (missing).
     Feedback {

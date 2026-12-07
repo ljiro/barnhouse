@@ -41,7 +41,7 @@ pub const AFTER_EDIT_CHARS: usize = 3_000;
 pub const PROMPT_CHARS: usize = 4_000;
 /// Token budget of the packet compiled for a prompt.
 const PROMPT_TOKENS: u32 = 1_500;
-const MAX_MEMORIES: u32 = 8;
+pub(crate) const MAX_MEMORIES: u32 = 8;
 const MAX_DEPENDENTS: u32 = 40;
 /// After-edit dependents lists given in full per session; later edits get a
 /// one-line count (memories are not limited).

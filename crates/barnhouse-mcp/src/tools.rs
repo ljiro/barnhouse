@@ -1,7 +1,8 @@
 //! The tool catalogue and its dispatch to application services. Tools only
 //! translate arguments and shape results; all rules live in the services.
 
-use barnhouse_application::trim::{Budgeted, trim_page, trim_trace};
+use barnhouse_application::edit_context::{FileContext, render_after_edit, render_before_edit};
+use barnhouse_application::trim::{Budgeted, trim_file_context, trim_page, trim_trace};
 use barnhouse_application::{
     ActivityInput, ActivityService, AgentService, AppError, AppResult, ContextService,
     EvidencePage, IndexService, KnowledgeService, LocalActivityService, LocalAgentService,
@@ -388,6 +389,32 @@ fn sources(raw: &[String], note: Option<&String>) -> AppResult<Vec<MemorySource>
     Ok(out)
 }
 
+fn file_context_output(v: &Budgeted<FileContext>) -> Output {
+    // The same text the edit hooks give, without caps.
+    let (ctx, budget) = (&v.result, v.budget);
+    let file = format!("{}:{}", ctx.repository_id, ctx.path);
+    let mut parts = Vec::new();
+    if !ctx.memories.is_empty() {
+        parts.push(render_before_edit(&file, &ctx.memories, usize::MAX).0);
+    }
+    if !ctx.dependents.is_empty() {
+        parts.push(render_after_edit(&file, ctx, usize::MAX).0);
+    }
+    parts.extend(ctx.warnings.iter().map(|w| format!("warning: {w}")));
+    match budget {
+        // Items the budget left out are not an empty result.
+        Some(b) if b.total != Some(0) || b.shown > 0 => parts.push(match b.total {
+            Some(total) => format!("items: {} of {total}", b.shown),
+            None => format!("items: {} (at least; total unknown)", b.shown),
+        }),
+        _ if parts.is_empty() => parts.push(format!("Nothing cites or depends on {file}.")),
+        _ => {}
+    }
+    let mut out = Output::data(v);
+    out.terse = Some(format!("{}\n", parts.join("\n\n")).into_boxed_str());
+    out
+}
+
 fn zero_budget() -> AppError {
     AppError::InvalidInput("`max_tokens` must be at least 1".into())
 }
@@ -628,28 +655,16 @@ where
             "barnhouse_file_context" => {
                 use barnhouse_application::edit_context::EditContextService;
                 let a: FileContextArgs = parse(a)?;
+                if a.max_tokens == Some(0) {
+                    return Ok(Err(zero_budget()));
+                }
                 self.edit_context
                     .file_context(l, &a.path, a.dependents, cancel)
-                    .map(|v| {
-                        // The same text the edit hooks give, without caps.
-                        use barnhouse_application::edit_context::{
-                            render_after_edit, render_before_edit,
-                        };
-                        let file = format!("{}:{}", v.repository_id, v.path);
-                        let mut parts = Vec::new();
-                        if !v.memories.is_empty() {
-                            parts.push(render_before_edit(&file, &v.memories, usize::MAX).0);
-                        }
-                        if !v.dependents.is_empty() {
-                            parts.push(render_after_edit(&file, &v, usize::MAX).0);
-                        }
-                        parts.extend(v.warnings.iter().map(|w| format!("warning: {w}")));
-                        if parts.is_empty() {
-                            parts.push(format!("Nothing cites or depends on {file}."));
-                        }
-                        let mut out = Output::data(&v);
-                        out.terse = Some(format!("{}\n", parts.join("\n\n")).into_boxed_str());
-                        out
+                    .map(|v| match a.max_tokens {
+                        None => file_context_output(&v.into()),
+                        Some(max) => file_context_output(&trim_file_context(v, max, |v| {
+                            file_context_output(v).read_by(structured)
+                        })),
                     })
             }
             "barnhouse_memory_search" => {

@@ -838,6 +838,46 @@ fn max_tokens_trims_text_and_structured_content_alike() {
     }
 }
 
+#[test]
+fn max_tokens_trims_file_context() {
+    let (_t, layout) = workspace();
+    let repo = layout.root().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("a.ts"), "export const a = 1;\n").unwrap();
+    for n in 0..8 {
+        let dir = repo.join(format!("dir{n}"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("use.ts"), "import { a } from '../a';\n").unwrap();
+    }
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+    for (version, max) in [("2025-03-26", 250), ("2025-11-25", 80)] {
+        initialize(&mut s, version);
+        let r = call(
+            &mut s,
+            "barnhouse_file_context",
+            json!({ "path": "app:a.ts", "max_tokens": max }),
+        );
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(barnhouse_context::estimate_text(text) <= max, "{text}");
+        let data = r["result"]
+            .get("structuredContent")
+            .cloned()
+            .unwrap_or_else(|| serde_json::from_str(text).unwrap());
+        let shown = data["dependents"].as_array().unwrap().len();
+        assert!(shown > 0 && shown < 8, "{data}");
+        assert_eq!(data["budget"], json!({ "shown": shown, "total": 8 }));
+        // Too small for anything: no items, and no claim that there are none.
+        let r = call(
+            &mut s,
+            "barnhouse_file_context",
+            json!({ "path": "app:a.ts", "max_tokens": 1 }),
+        );
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(!text.contains("Nothing cites"), "{text}");
+    }
+}
+
 /// Register `repo` (made a Git repository) and index it.
 fn index(layout: &WorkspaceLayout, repo: &std::path::Path) {
     use barnhouse_application::{

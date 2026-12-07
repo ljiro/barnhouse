@@ -7,6 +7,7 @@
 use barnhouse_context::estimate_text;
 use serde::Serialize;
 
+use crate::edit_context::{FileContext, MAX_MEMORIES};
 use crate::error::AppResult;
 use crate::knowledge::{EvidencePage, TraceReport};
 
@@ -118,6 +119,33 @@ pub fn trim_trace(
     cut(fit_prefix(report.steps.len(), max_tokens, |k| {
         render(&cut(k))
     }))
+}
+
+/// Trim a file's context: memories are kept before dependents. Changed
+/// symbols and warnings are not items and stay.
+pub fn trim_file_context(
+    ctx: FileContext,
+    max_tokens: u32,
+    render: impl Fn(&Budgeted<FileContext>) -> String,
+) -> Budgeted<FileContext> {
+    let len = ctx.memories.len() + ctx.dependents.len();
+    // The memory lookup stops at its cap without saying so.
+    let capped = ctx.truncated || ctx.memories.len() >= MAX_MEMORIES as usize;
+    let total = (!capped).then_some(len as u64);
+    let cut = |k: usize| {
+        let mut out = ctx.clone();
+        out.dependents
+            .truncate(k.saturating_sub(out.memories.len()));
+        out.memories.truncate(k);
+        Budgeted {
+            result: out,
+            budget: Some(Trimmed {
+                shown: k as u64,
+                total,
+            }),
+        }
+    };
+    cut(fit_prefix(len, max_tokens, |k| render(&cut(k))))
 }
 
 #[cfg(test)]

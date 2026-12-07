@@ -86,7 +86,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_workspace_map` | read | — | repositories and inferred links (package imports, HTTP calls) with evidence |
 | `barnhouse_search` | read | **query**, files, exact, repositories, kinds, languages, path_prefix, limit (10), cursor, max_tokens | evidence page: symbols (default, routed per repository, ADR 0008), file paths with `files`, or an exact qualified-name lookup with `exact` (at most one repository; `files`, `kinds`, `languages`, `path_prefix`, `limit` and `cursor` are refused with it) |
 | `barnhouse_trace` | read | **targets**, direction (`outgoing`, `incoming`, `both`, `impact`), depth (2), limit (20), max_tokens | trace report; one target unless `impact` (what depends on the targets, transitively) |
-| `barnhouse_file_context` | read | **path** (`repo:path` or absolute), dependents (true) | approved memories citing the file or its symbols; importers, callers of symbols changed since the previous index, HTTP clients of its routes |
+| `barnhouse_file_context` | read | **path** (`repo:path` or absolute), dependents (true), max_tokens | approved memories citing the file or its symbols; importers, callers of symbols changed since the previous index, HTTP clients of its routes |
 | `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (10), cursor | memory page (projection) |
 | `barnhouse_memory_get` | read | **id** | memory with sources and history |
 | `barnhouse_memory_propose` | record | **memory_type**, **title**, **content**, category (`learned`), scope, repository, package_path, task, session, sources, note, confidence, supersedes | the new **proposed** memory, authored by the agent |
@@ -157,7 +157,8 @@ ranges as `minimum`/`maximum` and do not offer `null`.
 
 ### Token budgets
 
-`max_tokens` on `barnhouse_search` and `barnhouse_trace` (no default;
+`max_tokens` on `barnhouse_search`, `barnhouse_trace` and
+`barnhouse_file_context` (no default;
 without it results are unchanged) keeps the
 leading results that fit, costed at `ceil(chars / 3.5)` of the text content
 the client receives: terse lines with `structuredContent`, JSON for older
@@ -167,7 +168,7 @@ cut; warnings and freshness always stay, so a very small budget returns no
 results. The result adds `budget: {shown, total}`; `total` is `null` when
 unknown (there are at least `shown`). A cut search page's `next_cursor`
 starts at the first result left out (none when nothing is shown: raise
-`max_tokens`). Trace steps are in traversal order, so the nearest stay.
+`max_tokens`). Trace steps are in traversal order, so the nearest stay. File context keeps memories before dependents.
 
 ## Deliberately not exposed
 

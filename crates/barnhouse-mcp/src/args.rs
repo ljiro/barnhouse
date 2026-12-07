@@ -202,6 +202,9 @@ pub struct FileContextArgs {
     /// symbols, HTTP clients of its routes). Default true.
     #[serde(default = "default_true")]
     pub dependents: bool,
+    /// Keep only the memories, then dependents, that fit this many tokens (estimated).
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
 }
 
 fn default_true() -> bool {
