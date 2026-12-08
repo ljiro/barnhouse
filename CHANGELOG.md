@@ -31,9 +31,14 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - Optional `[retention]` settings (`packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; 1–3650), off by default. `barnhouse db maintain` deletes older records, reports the counts (`--dry-run` only counts) and keeps anything tied to an open task or a checkpoint, packets with feedback or a follow-up packet, and sessions with remaining file changes or activity. Deleting a session deletes its delivery records. An older Barnhouse rejects a config with this section.
 - `barnhouse impact --tests` (and affected tests on `barnhouse_trace`): the test files that import the working tree's changes (or, with `--since`, the branch), directly or through other files, or "run everything" with the reason when the import graph cannot tell. Only static imports are followed.
 - After an edit that removes or renames a definition, the dependents list also names the imports and calls that still use the old name (`removed_symbols`; `imports_removed` and `calls_removed`, at most 20). They are matched by name and marked inferred. Nothing is reported while the file does not parse.
+- Optional `[context] similar_commits_gate` (off): with `similar_commits`, a repository's history is ignored for generic tasks ("bump deps", "fix typo").
+- Optional `[context] test_links` (off): adds the source file a matched test file is named after.
+- Optional `[context] one_pass_selection` (off): decides files and symbols in one ranked pass.
+- An older Barnhouse rejects a config with any of these three keys.
 
 ### Changed
 
+- With `[context] similar_commits` on, past commits are scored by how rare each matching task word is within their own repository, instead of BM25 over all repositories together: another repository's history no longer changes a packet. Retrieval quality of the new scoring is not yet measured.
 - The error for an ambiguous symbol name lists up to 10 exact ids, ranked (exported, non-test, most callers, path), and counts the rest. It listed every match by path.
 - `barnhouse db maintain` also ends idle agent sessions.
 - Agent sessions with no hook event for 24 hours are marked ended (reason `expired`) when another session starts; their next hook event reactivates them.
