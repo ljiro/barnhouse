@@ -24,14 +24,14 @@ tests before claims.
 | 20 | Views and attribution | Polish | M | 12, 14 | Local web viewer or terminal only |
 | 21 | Hardening | Platform | S–M | — | — (**done**: ADR 0023; concurrency tests) |
 | 22 | Honest token accounting | Tokens | S–M | — | — (**done**: ADR 0024, [report](../performance/token-efficiency-2026-12-03.md#phase-22-results)) |
-| 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e open, needs a commit-replay benchmark) |
+| 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e measured, not adopted: ADR 0039) |
 | 24 | Lean MCP results (24a–c) | Tokens | M | 22 | — (**done**: ADR 0029) |
 | 25 | Tool surface and long sessions (25a–d) | Tokens | L | 24 | — (**done**: ADRs 0030–0032; 25d measured, not adopted) |
 | 26 | Honest evaluation | Evidence | S–M | — | — (**done**: ADR 0033, [report](../performance/honest-eval-2026-12-04.md)) |
 | 27 | Live-agent A/B | Evidence | M | 26 | — (**harness built; two pilots hit a ceiling, no result yet**: [report](../performance/live-ab-2026-12-05.md)) |
 | 28 | Scale and robustness | Platform | M–L | — | Skipped for now (user, 2026-12-04) |
 | 29 | Retrieval from history and tuning | Retrieval | M | 26 | — (**29a built, opt-in, not default**: ADR 0035, [report](../performance/similar-commits-2026-12-04.md)) |
-| 30 | Agent-facing result contracts | Tokens | M | — | — (30a **done**: ADR 0037) |
+| 30 | Agent-facing result contracts | Tokens | M | — | — (**done**: ADRs 0037, 0039; [report](../performance/result-contracts-2026-12-08.md)) |
 | 31 | Memory quality | Team | M | — | — |
 | 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
 
@@ -399,10 +399,10 @@ committed on its own.
   by directory (median text −40% TypeScript, −47% Python, co-change recall
   unchanged); full lists for the first 12 edited files per session, then a
   count (memories exempt).
-- **23e — Importer count when the interface did not change (not started).**
-  Replace the importer list with a count when an edit changes no exported
-  definition. Needs a commit-replay mode in the edit-context benchmark to
-  show those importers rarely change with the edit.
+- **23e — Importer count when the interface did not change (measured, not
+  adopted; ADR 0039).** A commit replay found those importers among the
+  commit's other files 8.4% of the time (threshold: under 5%), from 0.5% to
+  26% by repository.
 
 ### Phase 24 — Lean MCP results
 
@@ -553,6 +553,14 @@ Each measured with Phase 26's method on its own:
 30a (done, ADR 0037) covers the first two points: results without a budget
 are unchanged on hono; the tool list grew by 89 `o200k_base` tokens; no
 effect on agent task success was measured.
+
+30b–c (done, ADR 0039,
+[report](../performance/result-contracts-2026-12-08.md)) covers the last two.
+Affected tests: 49% of replayed commits say "run everything" (31% only for
+documentation files), and answered lists held 91% of the tests changed.
+Users of removed code changed 5 of 937 replayed edits and cost about 96 ms on
+a rename at 100,000 files. 23e was not adopted. Agent task success was not
+measured.
 
 - `max_tokens` on search, trace, impact and file context: whole items
   trimmed, `shown`/`total` reported, warnings and freshness never trimmed.

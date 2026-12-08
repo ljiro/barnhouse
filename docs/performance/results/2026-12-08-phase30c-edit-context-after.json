@@ -1,0 +1,67 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "ts": {
+    "co_change": {
+      "tasks": 49,
+      "co_changed_files": 79,
+      "co_changed_files_named": 12,
+      "recall": 0.152,
+      "tasks_with_a_hit": 10,
+      "dependents_per_task_median": 4,
+      "after_edit_chars_median": 258,
+      "after_edit_chars_max": 771,
+      "context_file_latency": {
+        "runs": 49,
+        "median_ms": 56.8,
+        "max_ms": 58.9
+      }
+    },
+    "hooks": {
+      "edit_time_off": {
+        "pre_tool_use": {
+          "runs": 10,
+          "median_ms": 4.5,
+          "max_ms": 4.7
+        },
+        "post_tool_use": {
+          "runs": 10,
+          "median_ms": 31.8,
+          "max_ms": 35.7
+        },
+        "post_edit_deliveries": 0
+      },
+      "edit_time_on": {
+        "pre_tool_use": {
+          "runs": 10,
+          "median_ms": 5.5,
+          "max_ms": 5.7
+        },
+        "post_tool_use": {
+          "runs": 10,
+          "median_ms": 89.7,
+          "max_ms": 94.2
+        },
+        "post_edit_deliveries": 10
+      },
+      "repeated_deliveries": 0,
+      "activity_after_edit_entries": 10
+    }
+  },
+  "py": {
+    "co_change": {
+      "tasks": 39,
+      "co_changed_files": 54,
+      "co_changed_files_named": 20,
+      "recall": 0.37,
+      "tasks_with_a_hit": 17,
+      "dependents_per_task_median": 7,
+      "after_edit_chars_median": 312,
+      "after_edit_chars_max": 1501,
+      "context_file_latency": {
+        "runs": 39,
+        "median_ms": 52.7,
+        "max_ms": 54.5
+      }
+    }
+  }
+}

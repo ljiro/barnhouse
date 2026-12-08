@@ -77,8 +77,8 @@ commit tracking, freshness), files reported modified by agent sessions
 (`events ingest`, Claude Code hooks), and Git drift since a task checkpoint in
 recovery briefs. Symbol-level diffs between a repository's previous and
 current index, and the importers and callers of what was modified
-(`changes`, ADR 0023). Callers of removed symbols are not traced (a warning
-says so); change events and stale marking from them are not started.
+(`changes`, ADR 0023). `changes` does not trace callers of removed symbols (a
+warning says so); the after-edit context matches them by name (ADR 0039); change events and stale marking from them are not started.
 
 ## F. Agent Integration — implemented
 
@@ -132,6 +132,12 @@ says so); change events and stale marking from them are not started.
 Phase 30a (**done**, ADR 0037): `max_tokens` on search, trace, impact and
 file context (MCP and CLI), ranked candidates for ambiguous names, and
 `path_evidence` on trace steps.
+
+Phase 30b–c (**done**, ADR 0039): affected tests of the working tree's
+changes (`impact --tests`, `barnhouse_trace`), from static imports only, or
+"run everything" with the reason; after-edit context names imports and calls
+of removed or renamed definitions (inferred, by name); a commit-replay mode
+of the edit-context benchmark. 23e not adopted. Measured offline only.
 
 Proposed next phases (15–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 
