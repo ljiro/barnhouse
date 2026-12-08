@@ -648,7 +648,9 @@ building):
   `claude-haiku-4-5`, `claude-sonnet-5-5`). Report characters per token by
   text kind and model, and the share of packets over budget in real tokens.
   Needs `ANTHROPIC_API_KEY`; no other text leaves the machine. Store raw
-  counts under `docs/performance/results/`.
+  counts under `docs/performance/results/`. **Status:** script
+  `scripts/claude-tokens.py` built and checked with `--dry-run` (152 items
+  and the tool list); no counts taken yet.
 - **33b — Per-model estimate.** If 33a shows a gap above ~5%, replace the
   fixed 3.5 with a factor per tokenizer family (`[tokens] profile =
   "claude" | "o200k" | "auto"`), chosen from the session's model when known
