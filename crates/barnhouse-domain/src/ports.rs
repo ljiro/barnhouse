@@ -627,6 +627,15 @@ pub trait AgentStore {
         client_kind: &str,
         external_id: &str,
     ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
+    /// Record that a session was seen, in one transaction: insert `seen` if
+    /// its client session is unknown; otherwise update `last_seen_at`, the
+    /// client version and the task (each only when `seen` has one) and revive
+    /// an expired session. Never ends or reopens an ended session. Returns
+    /// the stored session.
+    fn touch_session(
+        &self,
+        seen: &crate::agent::AgentSession,
+    ) -> Result<crate::agent::AgentSession, StoreError>;
     /// Insert or replace a session row; `event` (if any) is recorded with it.
     fn save_session(
         &self,

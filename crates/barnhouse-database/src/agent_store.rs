@@ -139,6 +139,40 @@ fn fk_not_found(what: String) -> impl Fn(rusqlite::Error) -> StoreError {
     }
 }
 
+fn upsert_session(tx: &rusqlite::Connection, s: &AgentSession) -> Result<(), StoreError> {
+    tx.execute(
+        &format!(
+            "INSERT INTO agent_sessions ({SESSION_COLUMNS})
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                 ON CONFLICT (id) DO UPDATE SET client_version = ?4, task_id = ?6, status = ?7,
+                     start_source = ?8, end_reason = ?9, last_seen_at = ?11, ended_at = ?12"
+        ),
+        params![
+            s.id.to_string(),
+            s.workspace_id.as_str(),
+            s.client.kind,
+            s.client.version,
+            s.external_id,
+            s.task_id.map(|t| t.to_string()),
+            s.status.as_str(),
+            s.start_source,
+            s.end_reason,
+            s.started_at.to_rfc3339(),
+            s.last_seen_at.to_rfc3339(),
+            s.ended_at.map(|t| t.to_rfc3339()),
+        ],
+    )
+    .map_err(|e| match e {
+        rusqlite::Error::SqliteFailure(c, _)
+            if c.code == rusqlite::ErrorCode::ConstraintViolation =>
+        {
+            StoreError::Conflict(format!("session {} ({})", s.external_id, s.client.kind))
+        }
+        other => backend(other),
+    })?;
+    Ok(())
+}
+
 impl AgentStore for SqliteStore {
     fn insert_task(&self, t: &Task, event: &Event) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
@@ -373,38 +407,30 @@ impl AgentStore for SqliteStore {
         }
     }
 
+    fn touch_session(&self, seen: &AgentSession) -> Result<AgentSession, StoreError> {
+        // Immediate: no other writer between the lookup and the write.
+        let tx = self.write_tx()?;
+        let found = self.find_session(&seen.workspace_id, &seen.client.kind, &seen.external_id)?;
+        let session = match found {
+            Some(mut s) => {
+                s.reactivate_if_expired();
+                s.task_id = seen.task_id.or(s.task_id);
+                s.last_seen_at = seen.last_seen_at;
+                if seen.client.version.is_some() {
+                    s.client.version.clone_from(&seen.client.version);
+                }
+                s
+            }
+            None => seen.clone(),
+        };
+        upsert_session(&tx, &session)?;
+        tx.commit().map_err(backend)?;
+        Ok(session)
+    }
+
     fn save_session(&self, s: &AgentSession, event: Option<&Event>) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        tx.execute(
-            &format!(
-                "INSERT INTO agent_sessions ({SESSION_COLUMNS})
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-                 ON CONFLICT (id) DO UPDATE SET client_version = ?4, task_id = ?6, status = ?7,
-                     start_source = ?8, end_reason = ?9, last_seen_at = ?11, ended_at = ?12"
-            ),
-            params![
-                s.id.to_string(),
-                s.workspace_id.as_str(),
-                s.client.kind,
-                s.client.version,
-                s.external_id,
-                s.task_id.map(|t| t.to_string()),
-                s.status.as_str(),
-                s.start_source,
-                s.end_reason,
-                s.started_at.to_rfc3339(),
-                s.last_seen_at.to_rfc3339(),
-                s.ended_at.map(|t| t.to_rfc3339()),
-            ],
-        )
-        .map_err(|e| match e {
-            rusqlite::Error::SqliteFailure(c, _)
-                if c.code == rusqlite::ErrorCode::ConstraintViolation =>
-            {
-                StoreError::Conflict(format!("session {} ({})", s.external_id, s.client.kind))
-            }
-            other => backend(other),
-        })?;
+        upsert_session(&tx, s)?;
         if let Some(e) = event {
             insert_event(&tx, e, &json(&e.payload)?)?;
         }

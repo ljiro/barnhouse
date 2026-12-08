@@ -612,3 +612,62 @@ fn idle_sessions_expire_at_the_next_session_start_and_revive_on_any_event() {
         .unwrap();
     assert_eq!(state().status, SessionStatus::Ended);
 }
+
+fn read_event(session: &str) -> AgentEvent {
+    event(
+        "FILES_READ",
+        session,
+        serde_json::json!({ "paths": ["api:src/users.ts"], "tool": "Read" }),
+    )
+}
+
+/// Background hooks can run while the session ends: they must not reopen it.
+#[test]
+fn reads_racing_the_session_end_leave_it_ended() {
+    let f = fixture();
+    for i in 0..25 {
+        let id = format!("s{i}");
+        let started = event("SESSION_STARTED", &id, serde_json::json!({}));
+        svc().ingest(&f.layout, started).unwrap();
+        let gate = std::sync::Barrier::new(7);
+        std::thread::scope(|scope| {
+            for _ in 0..6 {
+                scope.spawn(|| {
+                    gate.wait();
+                    svc().ingest(&f.layout, read_event(&id)).unwrap();
+                });
+            }
+            scope.spawn(|| {
+                gate.wait();
+                let ended = event("SESSION_ENDED", &id, serde_json::json!({}));
+                svc().ingest(&f.layout, ended).unwrap();
+            });
+        });
+        let sessions = svc().sessions(&f.layout, false, 200).unwrap();
+        let s = sessions.iter().find(|s| s.external_id == id).unwrap();
+        assert_eq!(s.status, SessionStatus::Ended, "round {i}");
+        assert!(s.ended_at.is_some(), "round {i}");
+    }
+    // A read arriving after the end does not reopen it either.
+    svc().ingest(&f.layout, read_event("s0")).unwrap();
+    let active = svc().sessions(&f.layout, true, 200).unwrap();
+    assert!(active.is_empty(), "{active:?}");
+}
+
+#[test]
+fn concurrent_first_events_of_a_session_are_all_recorded() {
+    let f = fixture();
+    for i in 0..10 {
+        let id = format!("new{i}");
+        let gate = std::sync::Barrier::new(6);
+        std::thread::scope(|scope| {
+            for _ in 0..6 {
+                scope.spawn(|| {
+                    gate.wait();
+                    svc().ingest(&f.layout, read_event(&id)).unwrap();
+                });
+            }
+        });
+    }
+    assert_eq!(svc().sessions(&f.layout, false, 200).unwrap().len(), 10);
+}

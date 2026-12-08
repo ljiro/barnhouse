@@ -759,29 +759,25 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let err = |e| store_error("cannot record agent event", e);
         let at = event.occurred_at.unwrap_or_else(Timestamp::now);
         let focus = store.focus(&ws).map_err(err)?;
-        let existing = store
-            .find_session(&ws, &event.client.kind, &event.session_id)
+        // One transaction, because hooks of one session run concurrently
+        // (reads in the background): only the session start and end below
+        // write the status. Work is attributed to the task focused when it
+        // is reported.
+        let mut session = store
+            .touch_session(&AgentSession {
+                id: Uid::new(),
+                workspace_id: ws.clone(),
+                client: event.client.clone(),
+                external_id: event.session_id.clone(),
+                task_id: focus,
+                status: SessionStatus::Active,
+                start_source: None,
+                end_reason: None,
+                started_at: at,
+                last_seen_at: at,
+                ended_at: None,
+            })
             .map_err(err)?;
-        let mut session = existing.unwrap_or_else(|| AgentSession {
-            id: Uid::new(),
-            workspace_id: ws.clone(),
-            client: event.client.clone(),
-            external_id: event.session_id.clone(),
-            task_id: None,
-            status: SessionStatus::Active,
-            start_source: None,
-            end_reason: None,
-            started_at: at,
-            last_seen_at: at,
-            ended_at: None,
-        });
-        session.reactivate_if_expired();
-        // Work is attributed to the task focused when it is reported.
-        session.task_id = focus.or(session.task_id);
-        session.last_seen_at = at;
-        if event.client.version.is_some() {
-            session.client.version = event.client.version.clone();
-        }
         let event_type = event.event_type();
         let mut recorded = Vec::new();
         let mut ignored = 0;
@@ -834,7 +830,6 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                 }
             }
             AgentEventBody::FilesModified { paths, tool } => {
-                store.save_session(&session, None).map_err(err)?;
                 let roots = repository_roots(layout, &cfg);
                 let mut changes: Vec<FileChange> = Vec::new();
                 for raw in &paths {
@@ -883,7 +878,6 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                 activity.push(ended);
             }
             AgentEventBody::FilesRead { paths, tool } => {
-                store.save_session(&session, None).map_err(err)?;
                 let roots = repository_roots(layout, &cfg);
                 for raw in &paths {
                     match locate(raw, &roots) {
@@ -903,7 +897,6 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                 }
             }
             AgentEventBody::ToolUsed { tool, path } => {
-                store.save_session(&session, None).map_err(err)?;
                 let roots = repository_roots(layout, &cfg);
                 let mut used = entry(ActivityKind::ToolUsed, &session);
                 used.tool = Some(tool);
