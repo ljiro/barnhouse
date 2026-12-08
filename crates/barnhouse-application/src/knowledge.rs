@@ -221,7 +221,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         &self,
         layout: &WorkspaceLayout,
         sync: Option<&[String]>,
-        f: impl FnOnce(&Backends<'_, P::Store, G>) -> AppResult<T>,
+        f: impl FnOnce(Backends<'_, P::Store, G>) -> AppResult<T>,
     ) -> AppResult<T> {
         let cfg = config::load(&layout.config_path())?;
         let verified = match sync {
@@ -238,7 +238,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             })?;
         let backends =
             Backends::assemble(&store, &self.git, &cfg, layout, None)?.verified(verified);
-        f(&backends)
+        f(backends)
     }
 }
 
@@ -441,6 +441,77 @@ pub(crate) fn resolve_node(
 }
 
 impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInspector + Clone>
+    LocalKnowledgeService<P, G>
+{
+    /// [`KnowledgeService::impact`] for callers that read only the steps and
+    /// never their freshness: no Git process is run to label them.
+    pub(crate) fn impact_unlabelled(
+        &self,
+        layout: &WorkspaceLayout,
+        targets: &[String],
+        depth: u8,
+        limit: u32,
+        cancel: &CancelToken,
+    ) -> AppResult<TraceReport> {
+        self.impact_with(layout, targets, depth, limit, false, cancel)
+    }
+
+    fn impact_with(
+        &self,
+        layout: &WorkspaceLayout,
+        targets: &[String],
+        depth: u8,
+        limit: u32,
+        label: bool,
+        cancel: &CancelToken,
+    ) -> AppResult<TraceReport> {
+        if targets.is_empty() {
+            return Err(AppError::InvalidInput(
+                "at least one target is required".into(),
+            ));
+        }
+        self.with_backends(layout, Some(&[]), |backends| {
+            let backends = if label {
+                backends
+            } else {
+                backends.unlabelled()
+            };
+            let list = backends.list();
+            let (backend, page) = first_answer(&list, Capability::ImpactAnalysis, None, |b| {
+                let mut nodes = Vec::new();
+                for t in targets {
+                    match resolve_node(b, t, cancel) {
+                        Ok(n) => nodes.push(n),
+                        Err(e @ AppError::NotFound(_)) => return Ok(Attempt::Pass(e)),
+                        Err(e) => return Err(e),
+                    }
+                }
+                attempt(
+                    b.impact_analysis()
+                        .ok_or(BackendError::Unsupported(Capability::ImpactAnalysis))
+                        .and_then(|i| {
+                            i.impact(
+                                &ImpactRequest {
+                                    targets: nodes,
+                                    depth,
+                                    limit,
+                                },
+                                cancel,
+                            )
+                        }),
+                )
+            })?;
+            Ok(report(
+                backend,
+                Capability::ImpactAnalysis,
+                Direction::Incoming,
+                page,
+            ))
+        })
+    }
+}
+
+impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInspector + Clone>
     KnowledgeService for LocalKnowledgeService<P, G>
 {
     fn search(
@@ -606,44 +677,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         limit: u32,
         cancel: &CancelToken,
     ) -> AppResult<TraceReport> {
-        if targets.is_empty() {
-            return Err(AppError::InvalidInput(
-                "at least one target is required".into(),
-            ));
-        }
-        self.with_backends(layout, Some(&[]), |backends| {
-            let list = backends.list();
-            let (backend, page) = first_answer(&list, Capability::ImpactAnalysis, None, |b| {
-                let mut nodes = Vec::new();
-                for t in targets {
-                    match resolve_node(b, t, cancel) {
-                        Ok(n) => nodes.push(n),
-                        Err(e @ AppError::NotFound(_)) => return Ok(Attempt::Pass(e)),
-                        Err(e) => return Err(e),
-                    }
-                }
-                attempt(
-                    b.impact_analysis()
-                        .ok_or(BackendError::Unsupported(Capability::ImpactAnalysis))
-                        .and_then(|i| {
-                            i.impact(
-                                &ImpactRequest {
-                                    targets: nodes,
-                                    depth,
-                                    limit,
-                                },
-                                cancel,
-                            )
-                        }),
-                )
-            })?;
-            Ok(report(
-                backend,
-                Capability::ImpactAnalysis,
-                Direction::Incoming,
-                page,
-            ))
-        })
+        self.impact_with(layout, targets, depth, limit, true, cancel)
     }
 
     fn map(&self, layout: &WorkspaceLayout) -> AppResult<barnhouse_domain::map::WorkspaceMap> {

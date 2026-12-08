@@ -164,6 +164,12 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> Backends<'a, S, G> {
         })
     }
 
+    /// See [`NativeBackend::without_freshness`].
+    pub(crate) fn unlabelled(mut self) -> Self {
+        self.native = self.native.without_freshness();
+        self
+    }
+
     /// See [`NativeBackend::with_verified`].
     pub(crate) fn verified(mut self, repositories: Vec<RepositoryId>) -> Self {
         self.native = self.native.with_verified(repositories);

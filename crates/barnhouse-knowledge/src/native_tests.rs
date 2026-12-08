@@ -1217,3 +1217,26 @@ fn narrowed_impact_matches_on_generated_trees() {
     }
     assert!(total > 500, "{total}");
 }
+
+#[test]
+fn unlabelled_impact_differs_only_in_freshness() {
+    let f = fixture(true);
+    let request = ImpactRequest {
+        targets: vec![file("src/users/model.ts")],
+        depth: 1,
+        limit: 10,
+    };
+    let run = |b: NativeBackend<'_, SqliteStore, FakeGit>| {
+        b.analyze_impact(&request, true, &CancelToken::new())
+            .unwrap()
+            .items
+    };
+    let mut labelled = run(backend(&f, &CLEAN));
+    let unlabelled = run(backend(&f, &CLEAN).without_freshness());
+    assert!(!unlabelled.is_empty());
+    for step in &mut labelled {
+        assert_eq!(step.evidence.freshness, EvidenceFreshness::Fresh);
+        step.evidence.freshness = EvidenceFreshness::Unknown;
+    }
+    assert_eq!(labelled, unlabelled);
+}

@@ -38,6 +38,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - Refreshing edited files (the after-edit hook, `index refresh`, query-time sync) copies unchanged files in the database and updates counts, search rows and pruning from the differences, instead of reading and rewriting every file's entry.
 - One-step impact (used by the after-edit hook, file context and change checks) reads only the calls, symbols and imports around its targets instead of the whole repository. Results are unchanged. Targets in Python or Go files, names also called from Python or Go, and names called from more than 2,000 files still read everything.
 - Looking for HTTP clients of an edited file no longer builds the whole workspace map: nothing is read unless there is another repository and the file defines a route.
+- Collecting dependents no longer runs Git to label evidence freshness that the hook, `context file` and change checks never showed.
 - Before a query, only files that Git reports or hides (assume-unchanged, skip-worktree), and files indexed while Git could not vouch for them (edited, untracked, ignored), are compared with the working tree. Repositories whose Git attributes (committed, repository-private, user or system) use `filter` (including Git LFS), `ident` or `working-tree-encoding` can hide content changes from `git status`, so every file is still checked there. Line-ending conversion (`text`, `eol`, `core.autocrlf`) does not count: it can only hide carriage returns before newlines, which change no line number, symbol or search term.
 
 ### Fixed

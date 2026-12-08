@@ -32,7 +32,7 @@ use serde::Serialize;
 use crate::activity::ActivityInput;
 use crate::context::LocalContextService;
 use crate::error::{AppError, AppResult};
-use crate::knowledge::{KnowledgeService, LocalKnowledgeService};
+use crate::knowledge::LocalKnowledgeService;
 
 /// Character caps per injection (Claude Code moves anything above 10,000
 /// characters to a file; stay well below).
@@ -682,7 +682,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         let mut seen = BTreeSet::new();
         match self
             .knowledge
-            .impact(layout, &targets, 1, MAX_DEPENDENTS, cancel)
+            .impact_unlabelled(layout, &targets, 1, MAX_DEPENDENTS, cancel)
         {
             Ok(report) => {
                 truncated = report.steps.len() >= MAX_DEPENDENTS as usize;

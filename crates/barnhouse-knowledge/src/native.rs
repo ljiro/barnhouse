@@ -107,6 +107,8 @@ pub struct NativeBackend<'a, S, G> {
     parser_version: String,
     descriptor: BackendDescriptor,
     freshness_cache: RefCell<HashMap<RepositoryId, BackendFreshness>>,
+    /// Whether evidence is labelled with the repository's freshness.
+    label_freshness: bool,
     graph_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<ImportGraph>>>,
     call_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<CallIndex>>>,
     /// Repositories whose index was just checked against the working tree.
@@ -197,7 +199,16 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             graph_cache: RefCell::new(HashMap::new()),
             call_cache: RefCell::new(HashMap::new()),
             verified: std::collections::HashSet::new(),
+            label_freshness: true,
         }
+    }
+
+    /// Leave evidence freshness `unknown` instead of asking Git for it, for
+    /// callers that never read it.
+    #[must_use]
+    pub fn without_freshness(mut self) -> Self {
+        self.label_freshness = false;
+        self
     }
 
     fn repository(&self, id: &RepositoryId) -> BackendResult<&RepositoryRef> {
@@ -244,8 +255,9 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
     }
 
     fn evidence_freshness(&self, id: &RepositoryId) -> EvidenceFreshness {
-        self.repository(id)
-            .ok()
+        self.label_freshness
+            .then(|| self.repository(id).ok())
+            .flatten()
             .and_then(|r| self.freshness(r).ok())
             .map_or(EvidenceFreshness::Unknown, |f| f.freshness)
     }
