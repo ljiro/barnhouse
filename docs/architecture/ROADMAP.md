@@ -30,10 +30,14 @@ tests before claims.
 | 26 | Honest evaluation | Evidence | S–M | — | — (**done**: ADR 0033, [report](../performance/honest-eval-2026-12-04.md)) |
 | 27 | Live-agent A/B | Evidence | M | 26 | — (**harness built; two pilots hit a ceiling, no result yet**: [report](../performance/live-ab-2026-12-05.md)) |
 | 28 | Scale and robustness | Platform | M–L | — | Skipped for now (user, 2026-12-04) |
-| 29 | Retrieval from history and tuning | Retrieval | M | 26 | — (**29a built, opt-in, not default**: ADR 0035, [report](../performance/similar-commits-2026-12-04.md)) |
+| 29 | Retrieval from history and tuning | Retrieval | M | 26 | — (**done**: ADRs 0035, 0036; one-pass selection default; [report](../performance/phase29-retrieval-2026-12-08.md)) |
 | 30 | Agent-facing result contracts | Tokens | M | — | — (**done**: ADRs 0037, 0039; [report](../performance/result-contracts-2026-12-08.md)) |
-| 31 | Memory quality | Team | M | — | — |
+| 31 | Memory quality | Team | M | — | — (**done**: ADR 0038) |
 | 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
+| 33 | Token accounting per model (33a–b) | Efficiency | S–M | 22 | — (**33a approved 2026-12-08**; needs an API key) |
+| 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — |
+| 35 | Fewer tokens per session (35a–e) | Efficiency | M | 33a | Docs files and "run everything" |
+| 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -601,3 +605,113 @@ measured.
 - Optional local embeddings fused with BM25 (opt-in download).
 - Split the largest modules when next touched; more languages by demand.
 
+
+## Track: Efficiency (proposed 2026-12-08)
+
+Goal: fewer real tokens and less waiting per agent session, on every model
+Barnhouse is used with. Order: count tokens honestly per model first (33),
+because every later token claim depends on it; then latency (34) and session
+tokens (35), each measured on its own; model profiles (36) last, because only
+a live A/B can show they help. Nothing here is approved except 33a.
+
+Facts this plan rests on (Claude docs read 2026-12-08; verify before
+building):
+
+- Claude Opus 4.7 and later (including every Claude 5 model) use a tokenizer
+  that counts about 30% more tokens for the same text than earlier models.
+  ADR 0024's `ceil(chars / 3.5)` was checked against `o200k_base` only, so
+  packets may run over their budget in Claude tokens.
+- The token-counting endpoint (`/v1/messages/count_tokens`) is free
+  (rate-limited) and counts under the tokenizer of the model passed.
+- Claude Code hooks learn the model from `SessionStart` (`model`, not always
+  present) and `PostModelSwitch` (`to_model`); there is no model variable in
+  the environment.
+- `PostToolBatch` fires once per batch of parallel tool calls; `PostToolUse`
+  fires once per call, concurrently. Hook text over 10,000 characters is
+  replaced by a file path and a 2,000-character preview.
+- Command hooks accept `async: true` (not awaited) and an `if` rule
+  (for example `Edit(*.ts)`) that skips spawning the process.
+
+### Phase 33 — Token accounting per model
+
+- **33a — Calibrate against Claude's counts (approved 2026-12-08).** A
+  script sends a fixed corpus of rendered Barnhouse text (packets at 2,000
+  and 8,000 tokens, after-edit text, MCP terse and JSON results,
+  `tools/list`, instructions) from the public benchmark repositories only to
+  `count_tokens`, for one model per tokenizer generation (for example
+  `claude-haiku-4-5`, `claude-sonnet-5-5`). Report characters per token by
+  text kind and model, and the share of packets over budget in real tokens.
+  Needs `ANTHROPIC_API_KEY`; no other text leaves the machine. Store raw
+  counts under `docs/performance/results/`.
+- **33b — Per-model estimate.** If 33a shows a gap above ~5%, replace the
+  fixed 3.5 with a factor per tokenizer family (`[tokens] profile =
+  "claude" | "o200k" | "auto"`), chosen from the session's model when known
+  (record `model` from `SessionStart` and `PostModelSwitch` on the agent
+  session). Budgets stay in the model's own tokens. Measure: packets over
+  budget in real tokens per family; retrieval at the same real budget.
+
+### Phase 34 — Hook and query latency
+
+Starting point at 100,000 files (2026-12-08, after 28f): after-edit p95
+~670 ms (target < 500), `context_compile` clean p50 ~1.65 s, dirty search
+p50 ~720 ms vs 264 ms clean.
+
+- **34a — After-edit under 500 ms without losing freshness.** One
+  `git status` per hook, passed from the refresh to the pre-query sync
+  (~100 ms); no WAL checkpoint inside the hook (leave it to maintenance or
+  a later connection; ~80 ms); then re-profile the refresh writes (~255 ms).
+  Concurrency test 30× clean.
+- **34b — Fewer hook processes.** `PostToolUse` runs a process on every
+  Read, Grep, Glob and Bash call only to record activity: make those
+  handlers `async: true` (the agent never waits) and keep edits
+  synchronous. Check first that those events never produce output and that
+  nothing relies on their order relative to edits (attribution, read
+  records). Use the `if` rule so edits to unindexed files (images,
+  lock files) do not spawn a process. Evaluate `PostToolBatch` for parallel
+  edits: one refresh and one dependents text for the batch instead of N
+  concurrent processes competing for the write lock. Measure: hook
+  processes per session, edit-to-next-call wait, co-change recall
+  unchanged, deliveries identical for single edits.
+- **34c — `context_compile` at scale.** Profile first (`sample`); likely
+  candidates: per-repository candidate building, full-text lookups,
+  repeated workspace-map work. Parallel per-repository search if it holds
+  up. Measure p50/p95 at 10k/50k/100k and packet bytes unchanged.
+- **34d — Dirty queries.** Parallel stat of the files to check (left over
+  from Phase 28). Measure dirty search and compile p50/p95.
+- Kept parked: the `p28-lock` busy handler, unless "database is locked"
+  returns.
+
+### Phase 35 — Fewer tokens per session
+
+Needs a session benchmark first: replay sequences of 3–5 related queries
+and edits from the evaluation tasks and count total real tokens (33a's
+factor), recall and snippet coverage across the session, not per call.
+
+- **35a — Send once per session.** Packets and MCP results replace items
+  already delivered in the session with a one-line reference by id
+  (re-fetchable), as hooks already do; the cacheable part above the footer
+  stays byte-identical.
+- **35b — Snippets centred on the match.** A large symbol's window shows
+  the lines around the matched member instead of its first lines (open
+  since Phase 22). Measure: snippet coverage of changed lines and tokens.
+- **35c — Early stop.** End a packet when the score drops sharply instead
+  of filling the budget; ships opt-in until the frozen sets confirm no
+  recall loss.
+- **35d — Leftovers.** Compact memory index in hooks (Phase 31);
+  documentation files no longer force "run everything" in affected tests
+  (31% of replayed commits; needs a decision); per-repository path prefix
+  written once.
+- **35e — Tool surface per client.** Re-measure `tools/list` and upfront
+  tokens with 33a's counts; trim descriptions where Claude counts most.
+
+### Phase 36 — Model profiles
+
+- Profiles keyed by model family: default packet budget, after-edit cap,
+  which tools load upfront (`alwaysLoad`), instruction detail; terse text
+  vs JSON stays per client. Non-Claude clients: `o200k_base` counts, no
+  `alwaysLoad`.
+- Offline benchmarks cannot show that a smaller model needs smaller or
+  more explicit context; only a live A/B can (Phase 27 harness, harder
+  tasks, Haiku / Sonnet / Opus × with and without Barnhouse). Needs
+  approval and an API budget; without it, profiles change token counts
+  only and no benefit is claimed.
