@@ -29,6 +29,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - Path globs in package scope (`--package-path 'packages/*/src'`).
 - Optional `[context] memory_index` (off): non-binding memories appear in packets as one line each. An older Barnhouse rejects a config with this key.
 - Optional `[retention]` settings (`packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; 1–3650), off by default. `barnhouse db maintain` deletes older records, reports the counts (`--dry-run` only counts) and keeps anything tied to an open task or a checkpoint, packets with feedback or a follow-up packet, and sessions with remaining file changes or activity. Deleting a session deletes its delivery records. An older Barnhouse rejects a config with this section.
+- `barnhouse impact --tests` (and affected tests on `barnhouse_trace`): the test files that import the working tree's changes (or, with `--since`, the branch), directly or through other files, or "run everything" with the reason when the import graph cannot tell. Only static imports are followed.
 - After an edit that removes or renames a definition, the dependents list also names the imports and calls that still use the old name (`removed_symbols`; `imports_removed` and `calls_removed`, at most 20). They are matched by name and marked inferred. Nothing is reported while the file does not parse.
 
 ### Changed
