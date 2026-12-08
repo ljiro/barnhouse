@@ -229,6 +229,21 @@ fn run<T>(
             excluded.push(exclusion(&c, "budget".to_owned()));
         }
     }
+    if one_pass {
+        // A file taken because its best symbol did not fit may be followed
+        // by a smaller symbol of it, which then stands for the file.
+        let mut at = 0;
+        while at < included.len() {
+            let c = &included[at];
+            if c.kind == ItemKind::File && !c.mandatory && symbol_of_file(&included, c).is_some() {
+                let file = included.remove(at);
+                used = used.saturating_sub(file.estimated_tokens);
+                deferred_files.push(file);
+            } else {
+                at += 1;
+            }
+        }
+    }
     for c in deferred_files {
         let covered = symbol_of_file(&included, &c);
         if let Some(at) = covered {
@@ -502,6 +517,35 @@ mod tests {
         // Two passes fill with symbols before any file.
         let s = select(candidates(), &W, 20);
         assert_eq!(keys(&s), ["symbol:b#g", "symbol:a#f"]);
+    }
+
+    #[test]
+    fn one_pass_never_keeps_a_file_beside_its_symbol() {
+        let s = select_one_pass(
+            vec![
+                cand(
+                    "symbol:a#big",
+                    ItemKind::Symbol,
+                    0.9,
+                    100,
+                    Some(("a", Some((1, 90)))),
+                ),
+                cand("file:a", ItemKind::File, 0.7, 10, Some(("a", None))),
+                cand(
+                    "symbol:a#small",
+                    ItemKind::Symbol,
+                    0.2,
+                    5,
+                    Some(("a", Some((91, 95)))),
+                ),
+            ],
+            &W,
+            20,
+        );
+        assert_eq!(keys(&s), ["symbol:a#small"]);
+        assert_eq!(s.estimated_tokens, 5);
+        // It keeps the file's stronger evidence.
+        assert_eq!(s.included[0].features.relevance, 0.7);
     }
 
     #[test]
