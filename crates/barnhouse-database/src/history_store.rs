@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use barnhouse_domain::RepositoryId;
-use barnhouse_domain::history::{HistoryHit, HistoryQuery, StoredCommit};
+use barnhouse_domain::history::{HistoryGate, HistoryHit, HistoryQuery, StoredCommit};
 use barnhouse_domain::ports::{HistoryStore, StoreError};
 use barnhouse_shared::Timestamp;
 use rusqlite::types::Value;
@@ -148,6 +148,12 @@ impl HistoryStore for SqliteStore {
         if terms.is_empty() || q.commits == 0 {
             return Ok(Vec::new());
         }
+        let specific: BTreeSet<String> = q
+            .gate
+            .iter()
+            .flat_map(|g| g.terms.iter().map(|t| fts_term(t)))
+            .collect();
+        let mut passed: BTreeSet<String> = BTreeSet::new();
         // The staleness gate: only histories read at the commit of the
         // repository's current snapshot, and never unregistered repositories.
         // Each repository's newest commit time and commit count are computed
@@ -177,7 +183,7 @@ impl HistoryStore for SqliteStore {
         let mut matched: BTreeMap<i64, (f64, Candidate)> = BTreeMap::new();
         // One MATCH per term, in term order, so sums are reproducible.
         for term in terms {
-            let mut params = vec![Value::Text(term)];
+            let mut params = vec![Value::Text(term.clone())];
             params.extend(
                 q.repositories
                     .iter()
@@ -202,12 +208,22 @@ impl HistoryStore for SqliteStore {
             for c in &rows {
                 *frequency.entry(c.repository_id.clone()).or_insert(0) += 1;
             }
+            if let Some(gate) = q.gate.as_ref().filter(|_| specific.contains(&term)) {
+                for c in &rows {
+                    if is_specific(frequency[&c.repository_id], c.stored, q.commits, gate) {
+                        passed.insert(c.repository_id.clone());
+                    }
+                }
+            }
             for c in rows {
                 let weight = idf(c.stored, frequency[&c.repository_id]);
                 matched.entry(c.id).or_insert((0.0, c)).0 += weight;
             }
         }
         drop(stmt);
+        if q.gate.is_some() {
+            matched.retain(|_, (_, c)| passed.contains(&c.repository_id));
+        }
         let mut by_repo: BTreeMap<String, Vec<(f64, Candidate)>> = BTreeMap::new();
         for (_, (relevance, c)) in matched {
             let score = relevance * decay(c.newest - c.committed_at, q.half_life_days);
@@ -272,6 +288,13 @@ impl HistoryStore for SqliteStore {
 fn idf(stored: i64, matching: i64) -> f64 {
     let (stored, matching) = (stored as f64, matching as f64);
     (1.0 + (stored - matching + 0.5) / (matching + 0.5)).ln()
+}
+
+/// Whether a term found in `matching` of `stored` commits is specific: its
+/// matches fit the commits kept, or are a small enough share.
+#[allow(clippy::cast_precision_loss)]
+fn is_specific(matching: i64, stored: i64, commits: u32, gate: &HistoryGate) -> bool {
+    matching <= i64::from(commits) || matching as f64 <= gate.max_share * stored as f64
 }
 
 /// `0.5^(age_days / half_life_days)`; 1 without a (positive) half-life.

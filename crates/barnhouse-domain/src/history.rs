@@ -33,6 +33,21 @@ pub struct HistoryQuery {
     pub commits: u32,
     /// Recency half-life in days; `None` disables the recency decay.
     pub half_life_days: Option<f64>,
+    /// When set, a repository contributes hits only if it passes the gate.
+    #[serde(default)]
+    pub gate: Option<HistoryGate>,
+}
+
+/// Keeps generic tasks out of history: a repository passes if at least one
+/// of `terms` matches one of its stored commits but no more than
+/// `max(commits, max_share × stored)` of them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HistoryGate {
+    /// The query terms that may make a task specific (a subset of
+    /// [`HistoryQuery::terms`]; others are ignored).
+    pub terms: Vec<String>,
+    /// Largest share of a repository's commits a specific term matches.
+    pub max_share: f64,
 }
 
 /// A current file touched by a matching past commit; higher `score` is

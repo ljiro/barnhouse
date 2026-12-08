@@ -700,6 +700,7 @@ fn history_paths(f: &Fx, term: &str) -> Vec<String> {
             repositories: Vec::new(),
             commits: 10,
             half_life_days: None,
+            gate: None,
         })
         .unwrap()
         .into_iter()

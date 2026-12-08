@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::context::ItemKind;
-use barnhouse_domain::history::HistoryQuery;
+use barnhouse_domain::history::{HistoryGate, HistoryQuery};
 use barnhouse_domain::knowledge::{
     EvidenceClass, EvidenceFreshness, EvidenceItem, KnowledgeBackend, RepositoryRef, SourceState,
     file_ref,
@@ -49,6 +49,50 @@ pub(super) const HISTORY_PROXIMITY: f64 = 0.5;
 /// Longest commit subject quoted in a reason.
 pub(super) const HISTORY_SUBJECT_CHARS: usize = 60;
 
+/// Largest share of a repository's commits a term may match and still make
+/// a task specific (`context.similar_commits_gate`).
+const GATE_MAX_SHARE: f64 = 0.1;
+/// Words of maintenance work, which say nothing about the files involved.
+/// "fix", "add", "update" and the like are not search terms at all.
+const MAINTENANCE_WORDS: &[&str] = &[
+    "bump",
+    "changelog",
+    "chore",
+    "cleanup",
+    "dependencies",
+    "dependency",
+    "deps",
+    "docs",
+    "documentation",
+    "format",
+    "formatting",
+    "lint",
+    "linter",
+    "merge",
+    "minor",
+    "misc",
+    "readme",
+    "refactor",
+    "release",
+    "rename",
+    "typo",
+    "typos",
+    "upgrade",
+    "version",
+];
+
+/// The gate for a task's terms: maintenance words cannot make it specific.
+fn generic_query_gate(terms: &[String]) -> HistoryGate {
+    HistoryGate {
+        terms: terms
+            .iter()
+            .filter(|t| !MAINTENANCE_WORDS.contains(&t.as_str()))
+            .cloned()
+            .collect(),
+        max_share: GATE_MAX_SHARE,
+    }
+}
+
 /// A list's contribution to a fused score: 0 when absent, otherwise
 /// [`AGREEMENT_FLOOR`] plus the rest scaled by the list's score (0–1).
 fn presence(score: f64) -> f64 {
@@ -89,6 +133,21 @@ pub(super) fn history_reason(subject: &str) -> String {
     format!("changed with similar past commits: \"{escaped}\"")
 }
 
+/// The history search for a task's terms.
+pub(super) fn history_query(
+    terms: &[String],
+    repositories: &[RepositoryId],
+    gated: bool,
+) -> HistoryQuery {
+    HistoryQuery {
+        terms: terms.to_vec(),
+        repositories: repositories.to_vec(),
+        commits: HISTORY_COMMITS,
+        half_life_days: Some(HISTORY_HALF_LIFE_DAYS),
+        gate: gated.then(|| generic_query_gate(terms)),
+    }
+}
+
 /// Add the files of the best-matching past commits to `hits`, marked with
 /// their history rank score. Returns whether history found anything (only
 /// then is relevance fused).
@@ -96,19 +155,13 @@ pub(super) fn add_history_hits(
     store: &impl HistoryStore,
     repo_refs: &[RepositoryRef],
     backends: &[&dyn KnowledgeBackend],
-    terms: &[String],
-    repositories: &[RepositoryId],
+    query: &HistoryQuery,
     hits: &mut BTreeMap<String, CodeHit>,
     used_backends: &mut BTreeSet<String>,
 ) -> AppResult<bool> {
     let mut fused = false;
     let found = store
-        .search_history(&HistoryQuery {
-            terms: terms.to_vec(),
-            repositories: repositories.to_vec(),
-            commits: HISTORY_COMMITS,
-            half_life_days: Some(HISTORY_HALF_LIFE_DAYS),
-        })
+        .search_history(query)
         .map_err(|e| store_error("history search failed", e))?;
     // Evidence comes from the native index the history is gated to.
     let native = backends

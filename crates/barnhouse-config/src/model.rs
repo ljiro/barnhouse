@@ -148,6 +148,10 @@ pub struct ContextConfig {
     /// as search terms and short subjects). Opt-in: measured gains were not
     /// significant on the frozen sets (ADR 0035).
     pub similar_commits: bool,
+    /// With `similar_commits`, ignore a repository's history for generic
+    /// tasks: some task word other than a maintenance word ("bump", "typo",
+    /// "deps" …) must match a few of its commits. Opt-in (ADR 0036).
+    pub similar_commits_gate: bool,
     /// Packets list memories that are not binding as one line each (title and
     /// id, to be read with `memory show`) instead of their text. Off unless
     /// set.
@@ -231,6 +235,7 @@ impl Default for ContextConfig {
             prompt_time: false,
             session_end_nudge: false,
             similar_commits: false,
+            similar_commits_gate: false,
             memory_index: false,
             test_links: false,
             one_pass_selection: false,

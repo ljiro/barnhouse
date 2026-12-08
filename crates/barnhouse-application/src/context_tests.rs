@@ -1257,6 +1257,32 @@ fn history_reasons_quote_subjects_on_one_line() {
 }
 
 #[test]
+fn the_history_gate_leaves_generic_tasks_to_search() {
+    let f = fixture();
+    seed_history(
+        &f,
+        "backend",
+        None,
+        &[("Bump deps", "bump deps paginate", &["src/billing.ts"])],
+    );
+    let task = |t: &str| compile(&f, ContextRequest::new(t)).unwrap();
+    let off = packet_json(&task("bump deps"));
+    set_similar_commits(&f, true);
+    assert_ne!(packet_json(&task("bump deps")), off);
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}similar_commits_gate = true\n")).unwrap();
+    assert_eq!(packet_json(&task("bump deps")), off);
+    // A specific word brings history back.
+    assert!(
+        task("bump deps paginate")
+            .items
+            .iter()
+            .any(|i| !history_reasons(i).is_empty())
+    );
+}
+
+#[test]
 fn test_links_add_the_tested_source_only_when_enabled() {
     let f = fixture_with(&[(
         "web",

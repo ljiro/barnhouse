@@ -648,8 +648,11 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 &store,
                 set.repositories(),
                 &backends,
-                &terms.words,
-                &request.repositories,
+                &history::history_query(
+                    &terms.words,
+                    &request.repositories,
+                    cx.similar_commits_gate,
+                ),
                 &mut hits,
                 &mut used_backends,
             )?;

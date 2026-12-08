@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use barnhouse_domain::history::{HistoryHit, HistoryQuery, StoredCommit};
+use barnhouse_domain::history::{HistoryGate, HistoryHit, HistoryQuery, StoredCommit};
 use barnhouse_domain::ports::{
     HistoryStore, IndexStore, OpenMode, RepositoryStore, WorkspaceStore,
 };
@@ -127,6 +127,7 @@ fn query(terms: &str, commits: u32) -> HistoryQuery {
         repositories: vec![],
         commits,
         half_life_days: None,
+        gate: None,
     }
 }
 
@@ -342,6 +343,47 @@ fn rarer_terms_and_more_matches_score_higher() {
     // A repeated term counts once.
     let twice = store.search_history(&query("fix retry retry", 10)).unwrap();
     assert_eq!(twice, hits);
+}
+
+#[test]
+fn the_gate_needs_a_specific_term_per_repository() {
+    let (_d, store) = store();
+    index(&store, "backend", "h", &["a.ts", "b.ts"]);
+    // "deps" is in all 20 commits, "parser" in one.
+    let history: Vec<StoredCommit> = (0..20)
+        .map(|i| {
+            let (subject, path) = if i == 0 {
+                ("deps parser", "a.ts")
+            } else {
+                ("deps", "b.ts")
+            };
+            commit(&format!("s{i}"), i, subject, "", &[path])
+        })
+        .collect();
+    store
+        .replace_history(&rid("backend"), "h", &history, 1)
+        .unwrap();
+    let gated = |terms: &str, specific: &str, share: f64| {
+        let mut q = query(terms, 2);
+        q.gate = Some(HistoryGate {
+            terms: specific.split_whitespace().map(str::to_owned).collect(),
+            max_share: share,
+        });
+        store.search_history(&q).unwrap()
+    };
+    // Too common, unmatched, or not allowed to make the task specific.
+    assert!(gated("deps", "deps", 0.1).is_empty());
+    assert!(gated("deps absent", "deps absent", 0.1).is_empty());
+    assert!(gated("deps parser", "deps", 0.1).is_empty());
+    // A rare term opens the gate without changing the ranking.
+    let open = gated("deps parser", "deps parser", 0.1);
+    assert_eq!(
+        open,
+        store.search_history(&query("deps parser", 2)).unwrap()
+    );
+    assert_eq!(open[0].path, "a.ts");
+    // So does a large enough share.
+    assert!(!gated("deps", "deps", 1.0).is_empty());
 }
 
 #[test]

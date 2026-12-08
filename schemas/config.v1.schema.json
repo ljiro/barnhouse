@@ -263,6 +263,11 @@
           "type": "boolean",
           "default": false
         },
+        "similar_commits_gate": {
+          "description": "With `similar_commits`, ignore a repository's history for generic\ntasks: some task word other than a maintenance word (\"bump\", \"typo\",\n\"deps\" …) must match a few of its commits. Opt-in (ADR 0036).",
+          "type": "boolean",
+          "default": false
+        },
         "memory_index": {
           "description": "Packets list memories that are not binding as one line each (title and\nid, to be read with `memory show`) instead of their text. Off unless\nset.",
           "type": "boolean",
