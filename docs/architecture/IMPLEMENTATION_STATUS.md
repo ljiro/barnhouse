@@ -152,7 +152,10 @@ targets, session expiry and opt-in retention, Windows fixes. The after-edit
 hook at 100k files is ~0.7 s, against a 500 ms target that was not met.
 Windows CI passed on `9629df0` (2026-12-08).
 
-Proposed next phases (Efficiency track 33–36; 33a approved 2026-12-08):
+Phase 34a (**done**, ADR 0041): the edit hook runs `git status` once;
+after-edit p95 563 ms at 100k files (target 500 not met).
+
+Next phases (Efficiency track; 33 dropped, 34–36 approved 2026-12-08):
 [ROADMAP.md](ROADMAP.md).
 
 ## Interfaces

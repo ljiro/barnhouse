@@ -34,9 +34,9 @@ tests before claims.
 | 30 | Agent-facing result contracts | Tokens | M | — | — (**done**: ADRs 0037, 0039; [report](../performance/result-contracts-2026-12-08.md)) |
 | 31 | Memory quality | Team | M | — | — (**done**: ADR 0038) |
 | 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
-| 33 | Token accounting per model (33a–b) | Efficiency | S–M | 22 | — (**33a approved 2026-12-08**; needs an API key) |
-| 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — |
-| 35 | Fewer tokens per session (35a–e) | Efficiency | M | 33a | Docs files and "run everything" |
+| 33 | Token accounting per model (33a–b) | Efficiency | S–M | 22 | Dropped (user, 2026-12-08: no paid API key) |
+| 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — (**approved**; 34a done, target not met: ADR 0041) |
+| 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; docs files and "run everything" open |
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
@@ -640,6 +640,11 @@ building):
 
 ### Phase 33 — Token accounting per model
 
+**Dropped (2026-12-08):** counting needs an API key the user will not pay
+for. Token claims keep using `ceil(chars / 3.5)` and `o200k_base`, which
+likely under-count for Claude 4.7 and later; say so with every claim.
+`scripts/claude-tokens.py` is ready if a key ever exists.
+
 - **33a — Calibrate against Claude's counts (approved 2026-12-08).** A
   script sends a fixed corpus of rendered Barnhouse text (packets at 2,000
   and 8,000 tokens, after-edit text, MCP terse and JSON results,
@@ -664,7 +669,8 @@ Starting point at 100,000 files (2026-12-08, after 28f): after-edit p95
 ~670 ms (target < 500), `context_compile` clean p50 ~1.65 s, dirty search
 p50 ~720 ms vs 264 ms clean.
 
-- **34a — After-edit under 500 ms without losing freshness.** One
+- **34a — After-edit under 500 ms without losing freshness (done, target
+  not met: p95 563 ms; ADR 0041).** Planned: One
   `git status` per hook, passed from the refresh to the pre-query sync
   (~100 ms); no WAL checkpoint inside the hook (leave it to maintenance or
   a later connection; ~80 ms); then re-profile the refresh writes (~255 ms).
