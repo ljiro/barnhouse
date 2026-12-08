@@ -339,9 +339,15 @@ fn option_like_revisions_are_refused_without_side_effects() {
     }
     // Option text after a valid start is a (nonexistent) revision, not an
     // option: `--end-of-options` precedes it.
-    let embedded = format!("HEAD@{{--output={}}}", out.display());
-    assert!(valid_revision(&embedded));
-    assert!(g.changed_since(&repo, Some(&embedded)).is_err());
+    // The path is relative (Git would resolve it in the repository): an
+    // absolute Windows path holds `:` and `\`, which are refused anyway.
+    let embedded = "HEAD@{--output=embedded.txt}";
+    assert!(valid_revision(embedded));
+    assert!(g.changed_since(&repo, Some(embedded)).is_err());
+    assert!(
+        !repo.join("embedded.txt").exists(),
+        "--output must not create a file"
+    );
     assert!(!out.exists(), "--output must not create a file");
     assert!(!marker.exists(), "no injected command may run");
 }
@@ -362,7 +368,7 @@ fn option_like_paths_are_not_options() {
     // A repository whose directory and files look like options.
     let repo = tmp
         .path()
-        .join(format!("--output={}", out.display()).replace('/', "_"));
+        .join(format!("--output={}", out.display()).replace(['/', '\\', ':'], "_"));
     repo_with_commit(&repo);
     fs::write(repo.join("-n1"), "x").unwrap();
     git(&repo, &["add", "--", "-n1"]);
