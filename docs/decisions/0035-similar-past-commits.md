@@ -126,11 +126,11 @@ positive and TypeScript gains clearly, so it ships as an opt-in.
 
 ## Open items
 
-- Per-repository or per-language weighting (TypeScript gains, Go MRR trends
-  down).
-- Down-weighting generic maintenance queries ("bump", "fix typo", "update
-  deps") that match many unrelated commits.
-- Measure and, if needed, correct the memory-versus-code shift above.
-- Per-repository BM25 statistics, to remove the cross-repository coupling.
-- The remaining Phase 29 items (change-frequency prior, weight tuning,
-  test-to-source links, one-pass files and symbols).
+Phase 29 followed up (ADR 0036): a generic-query gate was built (opt-in, no
+measurable effect on the task sets); the memory-versus-code shift was
+measured and not corrected; per-repository term statistics were tried and
+rejected, so the shared BM25 statistics above remain; test-to-source links
+and one-pass selection were built.
+
+Still open: per-repository or per-language weighting, the change-frequency
+prior and general weight tuning.

@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-04 (Phase 29a) · test count last recorded 2026-12-04: 563.
+Last updated: 2026-12-08 (Phase 29) · test count last recorded 2026-12-08: 637.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -61,12 +61,13 @@ Last updated: 2026-12-04 (Phase 29a) · test count last recorded 2026-12-04: 563
 | Capability | Status |
 |---|---|
 | Deterministic, offline packet compilation (terms, backend search, seeds, import expansion, memories) | Implemented (`context compile`) |
-| Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented; estimates cover the rendered packet and packets are trimmed to fit, footer-last for prompt caches (ADR 0024); code cut for budget kept as signature lines (ADR 0025); Markdown grouped by file with score detail left to JSON (ADR 0026); a symbol covering its file keeps the file's rank (ADR 0032) |
+| Configurable ranking weights, de-duplication, disclosed token estimates, budget with mandatory constraints | Implemented; estimates cover the rendered packet and packets are trimmed to fit, footer-last for prompt caches (ADR 0024); code cut for budget kept as signature lines (ADR 0025); Markdown grouped by file with score detail left to JSON (ADR 0026); a symbol covering its file keeps the file's rank (ADR 0032); files and symbols decided in one ranked pass (ADR 0036, `one_pass_selection`, default on) |
 | Live, scoped, freshness-checked snippets | Implemented (native and codebase-memory `snippet` capability) |
 | Explain, expand, feedback; packets stored without source text | Implemented |
 | Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000; re-measured at each task's parent commit with paired intervals (ADR 0033, [report](../performance/honest-eval-2026-12-04.md)): frozen sets recall@10 0.729 vs grep 0.584, MRR 0.543 vs 0.298 at 2,000 tokens |
 | Ranking with content matches, repository affinity and test down-weighting, each shown as a reason | Implemented (ADR 0013) |
 | Similar past commits: files changed by past commits whose messages match the task, fused with search, reason "changed with similar past commits: …"; history read with `git log` at the snapshot's commit, search terms and screened subjects stored (migration 0015) | Implemented (ADR 0035), **opt-in** (`[context] similar_commits`, default off): better on tuning and held-out sets, no significant pooled change on the frozen sets ([report](../performance/similar-commits-2026-12-04.md)); +~340 tokens per packet at 8,000 |
+| Test-to-source links by file name (`test_links`); generic-query gate for history (`similar_commits_gate`) | Implemented (ADR 0036), **opt-in**; no measured gain |
 | Compact memory index: non-binding memories as one line each | Implemented (ADR 0038), **opt-in** (`[context] memory_index`, default off) |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
@@ -138,6 +139,11 @@ changes (`impact --tests`, `barnhouse_trace`), from static imports only, or
 "run everything" with the reason; after-edit context names imports and calls
 of removed or renamed definitions (inferred, by name); a commit-replay mode
 of the edit-context benchmark. 23e not adopted. Measured offline only.
+
+Phase 29 (**partly done**, ADR 0035, 0036): similar past commits (opt-in),
+one-pass selection (default), test links and generic-query gate (opt-in).
+Not done: change-frequency prior, feature-weight tuning, per-language
+weighting, correcting the memory-versus-code shift.
 
 Proposed next phases (15–21, none approved yet): [ROADMAP.md](ROADMAP.md).
 

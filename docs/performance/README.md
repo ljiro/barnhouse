@@ -37,6 +37,11 @@ Published measurements:
   Better on tuning and held-out sets; no significant pooled change on the
   frozen sets (TypeScript better); off by default.
 
+- [Retrieval experiments, Phase 29](phase29-retrieval-2026-12-08.md):
+  one-pass selection raises MRR on the frozen sets (now default), at the cost
+  of fewer signature lines; per-repository history statistics, test links and
+  the generic-query gate did not help.
+
 - [Go, Phase 19](go-2026-12-03.md): Go corpus (gin, chi, cobra) before and
   after native Go parsing; TypeScript and Python regression check.
 

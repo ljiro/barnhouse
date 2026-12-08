@@ -541,12 +541,18 @@ Each measured with Phase 26's method on its own:
   the feature. Open: per-repository or per-language weighting,
   down-weighting generic maintenance queries, the memory-versus-code shift,
   shared BM25 statistics across repositories.
-- Change-frequency prior.
-- Feature weights tuned on tuning sets, reported on the frozen held-out
-  set.
-- Test-to-source links (a matching test passes score to its source).
-- Files and symbols decided in one pass; combine scores instead of the
-  per-feature maximum (replaces 25c's fix if it measures at least as well).
+- **Change-frequency prior: not done.**
+- **Feature weights tuned on tuning sets: not done** beyond three constants
+  of the new features (no change). Per-repository or per-language history
+  weighting: not done.
+- **Test-to-source links (built, opt-in):** no measurable retrieval change.
+- **One-pass selection (done, default):** frozen MRR +0.071 at both budgets,
+  recall@10 no change; fewer signature lines (ADR 0036,
+  [report](../performance/phase29-retrieval-2026-12-08.md)). Replaces 25c's
+  fix; `one_pass_selection = false` restores it.
+- **Generic-query gate (built, opt-in):** changed 1 of 360 tasks.
+- **Per-repository history statistics: rejected** (worse than BM25).
+- **Memory-versus-code shift:** measured, not corrected.
 
 ### Phase 30 — Agent-facing result contracts
 

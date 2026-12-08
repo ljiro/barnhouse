@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-04
+- Since 2026-12-08 the default is one-pass selection (ADR 0036); this applies
+  with `one_pass_selection = false`.
 
 ## Context
 

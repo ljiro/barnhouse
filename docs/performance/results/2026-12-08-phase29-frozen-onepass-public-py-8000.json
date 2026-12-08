@@ -1,0 +1,2226 @@
+{
+ "method": "each task at its parent commit, indexed from scratch; relevant files added by the commit dropped; other repositories at their pinned commits",
+ "dataset": "public-py-frozen.json",
+ "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565",
+ "config_append": "[context]\none_pass_selection = true",
+ "seed_memories": 0,
+ "workspace_repos": [
+  "click",
+  "flask",
+  "httpx"
+ ],
+ "pinned": {
+  "click": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+  "flask": "49943b5a94413a530761350f04e896f76e8d620e",
+  "httpx": "e347fb5e93b91f7cf63a575f595f33db8d90fe20"
+ },
+ "skipped": [
+  "flask-a64588f8"
+ ],
+ "dropped_relevant": 3,
+ "fresh_index_checks": [],
+ "git": "git version 2.56.1",
+ "python": "3.9.6",
+ "platform": "macOS-27.2.1-arm64-arm-64bit",
+ "session_seconds": 160.9,
+ "barnhouse": "barnhouse 0.2.0",
+ "binary": "bh-p29b",
+ "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+ "budget": 8000,
+ "cases": [
+  {
+   "id": "click-051bb0f3",
+   "commit": "051bb0f30b545cf7426deef819811815297c2798",
+   "parent": "cd9bdd96a9dcc8e4ecabd45b5c244dbc70034484",
+   "relevant": [
+    "click:src/click/_termui_impl.py",
+    "click:src/click/utils.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 3462,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.16666666666666666,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 85199
+   },
+   "ranked": [
+    "click:src/click/_termui_impl.py",
+    "click:src/click/testing.py",
+    "click:src/click/shell_completion.py",
+    "click:src/click/_winconsole.py",
+    "click:src/click/utils.py",
+    "click:src/click/_compat.py",
+    "click:src/click/core.py",
+    "click:examples/repo/repo.py",
+    "httpx:httpx/_client.py",
+    "httpx:httpx/_transports/base.py"
+   ],
+   "eval_seconds": 0.18,
+   "index_seconds": 0.254,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-1ac08db9",
+   "commit": "1ac08db953684e10ed97adbbda81381efd82ce09",
+   "parent": "27b3ee2633f80aeb04d6e15c2fb3c91542efa32b",
+   "relevant": [
+    "click:src/click/shell_completion.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6564,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 42672
+   },
+   "ranked": [
+    "click:src/click/shell_completion.py",
+    "click:src/click/core.py",
+    "click:src/click/_textwrap.py",
+    "click:tests/test_shell_completion.py",
+    "click:src/click/parser.py",
+    "httpx:httpx/_status_codes.py",
+    "click:tests/test_formatting.py",
+    "click:src/click/_winconsole.py",
+    "flask:src/flask/sansio/app.py",
+    "click:src/click/testing.py"
+   ],
+   "eval_seconds": 0.215,
+   "index_seconds": 0.315,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-27b3ee26",
+   "commit": "27b3ee2633f80aeb04d6e15c2fb3c91542efa32b",
+   "parent": "679a7a0eccbdded7a6e85680bdaaf08003765e01",
+   "relevant": [
+    "click:src/click/shell_completion.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 3608,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 25682
+   },
+   "ranked": [
+    "click:src/click/shell_completion.py",
+    "flask:src/flask/cli.py",
+    "click:tests/test_shell_completion.py",
+    "flask:src/flask/sansio/app.py",
+    "click:examples/completion/completion.py",
+    "flask:src/flask/app.py",
+    "click:docs/shell-completion.md",
+    "click:tests/test_imports.py",
+    "click:src/click/types.py",
+    "click:examples/completion/README"
+   ],
+   "eval_seconds": 0.211,
+   "index_seconds": 0.29,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-399919f7",
+   "commit": "399919f740bfd26cb30d544877fafd03cfcd9091",
+   "parent": "ffcc7494c991c9197902fdf4995e11b2da3e9762",
+   "relevant": [
+    "click:src/click/termui.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 3711,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 56673
+   },
+   "ranked": [
+    "click:examples/termui/termui.py",
+    "click:src/click/testing.py",
+    "click:tests/test_termui.py",
+    "click:tests/test_utils.py",
+    "click:src/click/termui.py",
+    "click:src/click/_compat.py",
+    "click:tests/test_testing.py",
+    "click:tests/test_stream_lifecycle.py",
+    "click:tests/test_compat.py",
+    "click:src/click/_termui_impl.py"
+   ],
+   "eval_seconds": 0.153,
+   "index_seconds": 0.256,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-665736bc",
+   "commit": "665736bc85a19a7a2357c071394b4a545617faa3",
+   "parent": "8240d25bdbb8c081b745199620b8f2fe03b10579",
+   "relevant": [
+    "click:src/click/core.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 3296,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 101922
+   },
+   "ranked": [
+    "click:src/click/core.py",
+    "click:tests/test_shell_completion.py",
+    "click:examples/imagepipe/imagepipe.py",
+    "click:examples/complex/complex/cli.py",
+    "click:tests/test_basic.py",
+    "click:tests/test_formatting.py",
+    "click:tests/test_options.py",
+    "click:tests/test_defaults.py",
+    "click:docs/commands.md",
+    "flask:src/flask/cli.py"
+   ],
+   "eval_seconds": 0.204,
+   "index_seconds": 0.295,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-684b3f5b",
+   "commit": "684b3f5b5150761ec1c930bef300eb6169f483d8",
+   "parent": "1a994adbb114d402275a614942e2f838a654e648",
+   "relevant": [
+    "click:src/click/core.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6988,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 108074
+   },
+   "ranked": [
+    "click:src/click/core.py",
+    "click:src/click/exceptions.py",
+    "click:src/click/__init__.py",
+    "click:tests/test_info_dict.py",
+    "click:src/click/formatting.py",
+    "click:src/click/types.py",
+    "click:src/click/decorators.py",
+    "click:src/click/shell_completion.py",
+    "click:docs/arguments.md",
+    "click:docs/parameters.md"
+   ],
+   "eval_seconds": 0.155,
+   "index_seconds": 0.275,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-6f85d26d",
+   "commit": "6f85d26dcd50c1745e81040ed4f2b61f8bf293cf",
+   "parent": "df2e5ed8c4e89f51ff4eddb9600d913083613e62",
+   "relevant": [
+    "click:src/click/types.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 3339,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.037037037037037035,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 78088
+   },
+   "ranked": [
+    "httpx:httpx/_content.py",
+    "click:src/click/testing.py",
+    "flask:src/flask/json/tag.py",
+    "click:tests/test_stream_lifecycle.py",
+    "click:src/click/termui.py",
+    "flask:src/flask/ctx.py",
+    "click:src/click/__init__.py",
+    "click:tests/test_arguments.py",
+    "flask:tests/test_basic.py",
+    "flask:tests/type_check/typing_route.py"
+   ],
+   "eval_seconds": 0.178,
+   "index_seconds": 0.304,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-748a34d0",
+   "commit": "748a34d01e0f4f2e5f75e293c1dd8480b16c2068",
+   "parent": "8a1b1a33d739be05b7e91251e3c0dde77c5e152f",
+   "relevant": [
+    "click:src/click/shell_completion.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5683,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.034482758620689655,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 96378
+   },
+   "ranked": [
+    "click:src/click/shell_completion.py",
+    "click:src/click/parser.py",
+    "click:src/click/core.py",
+    "click:src/click/types.py",
+    "click:src/click/testing.py",
+    "click:tests/test_parser.py",
+    "click:src/click/utils.py",
+    "httpx:httpx/_status_codes.py",
+    "click:tests/test_termui.py",
+    "flask:src/flask/helpers.py"
+   ],
+   "eval_seconds": 0.183,
+   "index_seconds": 0.357,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-762c97ee",
+   "commit": "762c97eef7c1b3779678992f26a553a2a8c80793",
+   "parent": "8929d392781c8113bc569f388c15c47b94f86581",
+   "relevant": [
+    "click:src/click/core.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1894,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 86212
+   },
+   "ranked": [
+    "click:src/click/types.py",
+    "click:src/click/core.py",
+    "click:tests/test_shell_completion.py",
+    "httpx:httpx/_status_codes.py",
+    "click:tests/test_termui.py",
+    "click:tests/test_options.py",
+    "click:tests/test_normalization.py",
+    "click:src/click/__init__.py",
+    "click:src/click/_compat.py",
+    "click:src/click/termui.py"
+   ],
+   "eval_seconds": 0.195,
+   "index_seconds": 0.356,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-7eb57cff",
+   "commit": "7eb57cff7cd292fbd526eaf861c8f945ddeb07a3",
+   "parent": "1050d955ea5a219c72467ad832934ea80682b5fb",
+   "relevant": [
+    "click:src/click/_compat.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.027777777777777776,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 5834,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.015151515151515152,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 67913
+   },
+   "ranked": [
+    "click:tests/test_termui.py",
+    "click:tests/test_utils.py",
+    "click:tests/test_testing.py",
+    "click:examples/termui/termui.py",
+    "httpx:tests/client/test_event_hooks.py",
+    "httpx:httpx/_main.py",
+    "httpx:httpx/_client.py",
+    "httpx:httpx/_transports/base.py",
+    "httpx:tests/models/test_requests.py",
+    "click:src/click/testing.py"
+   ],
+   "eval_seconds": 0.227,
+   "index_seconds": 0.346,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-88b8e313",
+   "commit": "88b8e313f7ec09ddd16f33bded0b4c39d7935f58",
+   "parent": "1050d955ea5a219c72467ad832934ea80682b5fb",
+   "relevant": [
+    "click:src/click/testing.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5115,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 38968
+   },
+   "ranked": [
+    "click:src/click/testing.py",
+    "click:tests/test_testing.py",
+    "click:examples/aliases/aliases.py",
+    "click:src/click/types.py",
+    "click:src/click/_compat.py",
+    "click:src/click/utils.py",
+    "click:tests/typing/typing_aliased_group.py",
+    "click:src/click/decorators.py",
+    "click:src/click/_winconsole.py",
+    "click:src/click/_utils.py"
+   ],
+   "eval_seconds": 0.213,
+   "index_seconds": 0.348,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-9207bdc0",
+   "commit": "9207bdc073181b0699938a7d7b4d0b7dde23fe4f",
+   "parent": "648d7c403829013ade629d63ddbfe808f6b2b770",
+   "relevant": [
+    "click:src/click/exceptions.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.03333333333333333,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 4270,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.02127659574468085,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 72536
+   },
+   "ranked": [
+    "flask:src/flask/sansio/app.py",
+    "flask:src/flask/app.py",
+    "click:src/click/decorators.py",
+    "click:src/click/types.py",
+    "flask:tests/test_instance_config.py",
+    "httpx:tests/test_exceptions.py",
+    "click:src/click/core.py",
+    "httpx:httpx/_config.py",
+    "httpx:httpx/_transports/default.py",
+    "httpx:httpx/_transports/base.py"
+   ],
+   "eval_seconds": 0.208,
+   "index_seconds": 0.284,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-93ba0075",
+   "commit": "93ba0075f4881b858b61f89a753c7c10e330027e",
+   "parent": "240603f240a9ff179d834fede836060d897c6980",
+   "relevant": [
+    "click:src/click/termui.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7883,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 91507
+   },
+   "ranked": [
+    "click:src/click/termui.py",
+    "click:src/click/_compat.py",
+    "click:src/click/_termui_impl.py",
+    "click:src/click/core.py",
+    "click:src/click/testing.py",
+    "click:src/click/_winconsole.py",
+    "click:tests/test_termui.py",
+    "click:tests/test_utils.py",
+    "click:docs/conf.py",
+    "click:src/click/decorators.py"
+   ],
+   "eval_seconds": 0.179,
+   "index_seconds": 0.318,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-aef225df",
+   "commit": "aef225df47377a1bc3d967327b501f577dd5462c",
+   "parent": "648d7c403829013ade629d63ddbfe808f6b2b770",
+   "relevant": [
+    "click:src/click/formatting.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.07692307692307693,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 4335,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.016666666666666666,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 97059
+   },
+   "ranked": [
+    "flask:src/flask/sansio/app.py",
+    "click:src/click/types.py",
+    "click:src/click/core.py",
+    "click:src/click/decorators.py",
+    "flask:src/flask/json/provider.py",
+    "flask:src/flask/app.py",
+    "click:src/click/__init__.py",
+    "click:tests/test_formatting.py",
+    "flask:tests/test_instance_config.py",
+    "click:src/click/exceptions.py"
+   ],
+   "eval_seconds": 0.21,
+   "index_seconds": 0.365,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-bb0cd175",
+   "commit": "bb0cd175d574a06fb4a5a7276ebe9570bb5c083d",
+   "parent": "648d7c403829013ade629d63ddbfe808f6b2b770",
+   "relevant": [
+    "click:src/click/shell_completion.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5324,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 97987
+   },
+   "ranked": [
+    "click:src/click/shell_completion.py",
+    "click:docs/conf.py",
+    "click:src/click/exceptions.py",
+    "click:tests/test_shell_completion.py",
+    "flask:src/flask/cli.py",
+    "click:examples/completion/completion.py",
+    "click:src/click/core.py",
+    "click:src/click/types.py",
+    "flask:src/flask/sansio/app.py",
+    "flask:src/flask/app.py"
+   ],
+   "eval_seconds": 0.227,
+   "index_seconds": 0.357,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-bec59289",
+   "commit": "bec59289d8cf9b9b4010642b2fee483e5f8eeefc",
+   "parent": "916883afad450c0c9bbc4212817900949131adbd",
+   "relevant": [
+    "click:src/click/decorators.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5276,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.02564102564102564,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 82194
+   },
+   "ranked": [
+    "flask:src/flask/wrappers.py",
+    "flask:src/flask/sansio/scaffold.py",
+    "flask:src/flask/logging.py",
+    "click:src/click/decorators.py",
+    "click:src/click/utils.py",
+    "flask:tests/conftest.py",
+    "flask:tests/test_instance_config.py",
+    "flask:src/flask/cli.py",
+    "click:src/click/testing.py",
+    "click:src/click/types.py"
+   ],
+   "eval_seconds": 0.196,
+   "index_seconds": 0.392,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-bff780ff",
+   "commit": "bff780ff9df7a8d0a271db2f80c17c7be32dc2a1",
+   "parent": "2b8ba4f57414b62b60ae481398547dfce1694248",
+   "relevant": [
+    "click:src/click/_termui_impl.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 3150,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.010752688172043012,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 71808
+   },
+   "ranked": [
+    "flask:src/flask/testing.py",
+    "httpx:httpx/__version__.py",
+    "flask:src/flask/cli.py",
+    "click:src/click/shell_completion.py",
+    "flask:src/flask/app.py",
+    "click:tests/test_shell_completion.py",
+    "flask:tests/test_testing.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_status_codes.py",
+    "flask:docs/tutorial/layout.rst"
+   ],
+   "eval_seconds": 0.212,
+   "index_seconds": 0.345,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-d5da6358",
+   "commit": "d5da63588cdef9bf16596d40ea39d1e69954e4f5",
+   "parent": "648d7c403829013ade629d63ddbfe808f6b2b770",
+   "relevant": [
+    "click:src/click/core.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5146,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 96265
+   },
+   "ranked": [
+    "click:src/click/core.py",
+    "click:src/click/decorators.py",
+    "click:src/click/exceptions.py",
+    "click:src/click/types.py",
+    "click:src/click/parser.py",
+    "click:src/click/__init__.py",
+    "click:docs/conf.py",
+    "click:src/click/globals.py",
+    "flask:src/flask/cli.py",
+    "flask:src/flask/sansio/app.py"
+   ],
+   "eval_seconds": 0.203,
+   "index_seconds": 0.296,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-e39679ab",
+   "commit": "e39679ab8d0cf0a8ce203a881c5ae7f44fadaebc",
+   "parent": "648d7c403829013ade629d63ddbfe808f6b2b770",
+   "relevant": [
+    "click:src/click/testing.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.047619047619047616,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 3184,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.1,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 72536
+   },
+   "ranked": [
+    "flask:src/flask/sansio/app.py",
+    "flask:src/flask/app.py",
+    "flask:tests/test_instance_config.py",
+    "flask:tests/test_basic.py",
+    "click:src/click/types.py",
+    "httpx:tests/test_config.py",
+    "flask:src/flask/views.py",
+    "click:src/click/core.py",
+    "click:src/click/decorators.py",
+    "httpx:httpx/_config.py"
+   ],
+   "eval_seconds": 0.188,
+   "index_seconds": 0.335,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "click-ea76281c",
+   "commit": "ea76281c3f5ad062e9f24eb5deaa961ac6a5c0e7",
+   "parent": "648d7c403829013ade629d63ddbfe808f6b2b770",
+   "relevant": [
+    "click:src/click/shell_completion.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6037,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 97987
+   },
+   "ranked": [
+    "click:src/click/shell_completion.py",
+    "click:src/click/core.py",
+    "click:src/click/types.py",
+    "flask:src/flask/sansio/app.py",
+    "click:src/click/decorators.py",
+    "flask:src/flask/cli.py",
+    "flask:src/flask/app.py",
+    "click:tests/test_shell_completion.py",
+    "click:examples/completion/completion.py",
+    "click:docs/shell-completion.md"
+   ],
+   "eval_seconds": 0.191,
+   "index_seconds": 0.285,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-0ec9192c",
+   "commit": "0ec9192cf25f5187d6521f2539489fa8d55336bb",
+   "parent": "345f18442ceb29f9e365af99fc85bdc5986323d2",
+   "relevant": [
+    "flask:src/flask/__init__.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.125,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 3979,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.1,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 48089
+   },
+   "ranked": [
+    "flask:src/flask/json/tag.py",
+    "flask:src/flask/app.py",
+    "flask:src/flask/cli.py",
+    "flask:examples/celery/make_celery.py",
+    "flask:src/flask/testing.py",
+    "flask:tests/test_cli.py",
+    "flask:src/flask/ctx.py",
+    "flask:src/flask/__init__.py",
+    "flask:src/flask/py.typed",
+    "flask:src/flask/logging.py"
+   ],
+   "eval_seconds": 0.183,
+   "index_seconds": 0.322,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-17e146ad",
+   "commit": "17e146ad949b3d80438faf95e81b53c543cb50f5",
+   "parent": "8a72b741616556b4f739ea79ab502c2d2038844a",
+   "relevant": [
+    "flask:src/flask/cli.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 4134,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 125128
+   },
+   "ranked": [
+    "flask:src/flask/helpers.py",
+    "click:src/click/shell_completion.py",
+    "click:src/click/parser.py",
+    "click:examples/repo/repo.py",
+    "flask:src/flask/cli.py",
+    "flask:src/flask/json/tag.py",
+    "flask:src/flask/json/__init__.py",
+    "click:tests/test_termui.py",
+    "click:examples/aliases/aliases.py",
+    "click:src/click/types.py"
+   ],
+   "eval_seconds": 0.155,
+   "index_seconds": 0.279,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-1d5abfad",
+   "commit": "1d5abfadd7132c9a78e14e5ba6c07aed47115280",
+   "parent": "b97165db75c6f4e99c3307b4a5a1f3b0d9f4de25",
+   "relevant": [
+    "flask:src/flask/cli.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.06666666666666667,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 4914,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.012987012987012988,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 120428
+   },
+   "ranked": [
+    "click:src/click/types.py",
+    "click:src/click/shell_completion.py",
+    "click:src/click/exceptions.py",
+    "click:tests/test_termui.py",
+    "httpx:httpx/_urlparse.py",
+    "click:docs/conf.py",
+    "flask:docs/conf.py",
+    "click:tests/test_shell_completion.py",
+    "click:tests/test_options.py",
+    "httpx:httpx/_utils.py"
+   ],
+   "eval_seconds": 0.191,
+   "index_seconds": 0.263,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-2abb7513",
+   "commit": "2abb7513dc52e9d9f2c73dde91f3b89d8f9492e4",
+   "parent": "4911012cf426af25668e5d9beb756a732ca1a4f4",
+   "relevant": [
+    "flask:src/flask/config.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7511,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.058823529411764705,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 88880
+   },
+   "ranked": [
+    "click:src/click/types.py",
+    "flask:src/flask/config.py",
+    "flask:src/flask/helpers.py",
+    "click:src/click/utils.py",
+    "flask:src/flask/app.py",
+    "click:examples/aliases/aliases.py",
+    "flask:src/flask/cli.py",
+    "click:src/click/core.py",
+    "httpx:httpx/_types.py",
+    "flask:src/flask/scaffold.py"
+   ],
+   "eval_seconds": 0.179,
+   "index_seconds": 0.259,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-2e8fe7b2",
+   "commit": "2e8fe7b2f2b541a60c90c625446647b22c5cacc2",
+   "parent": "9659b11a45281662c6aa1194dc95b46b1f566ba6",
+   "relevant": [
+    "flask:src/flask/app.py",
+    "flask:src/flask/helpers.py",
+    "flask:src/flask/sessions.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.3333333333333333,
+    "reciprocal_rank": 0.1111111111111111,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1126,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.014925373134328358,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 115064
+   },
+   "ranked": [
+    "flask:src/flask/json/tag.py",
+    "click:src/click/_textwrap.py",
+    "flask:src/flask/config.py",
+    "flask:tests/test_basic.py",
+    "click:tests/typing/typing_confirmation_option.py",
+    "httpx:httpx/_decoders.py",
+    "click:tests/test_utils/test_style.py",
+    "click:src/click/__init__.py",
+    "flask:src/flask/sessions.py",
+    "click:src/click/utils.py"
+   ],
+   "eval_seconds": 0.147,
+   "index_seconds": 0.255,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-3f6b243c",
+   "commit": "3f6b243cec6859185ea4064e84b33c07cc7febf6",
+   "parent": "72c85e80c8ef9e6d5b5644f7bb23cdc175ca3873",
+   "relevant": [
+    "flask:src/flask/app.py",
+    "flask:src/flask/typing.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6310,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 53673
+   },
+   "ranked": [
+    "flask:src/flask/app.py",
+    "flask:src/flask/templating.py",
+    "flask:src/flask/ctx.py",
+    "flask:tests/test_blueprints.py",
+    "flask:tests/test_templating.py",
+    "flask:tests/typing/typing_route.py",
+    "flask:tests/test_async.py",
+    "flask:src/flask/typing.py",
+    "flask:tests/test_basic.py",
+    "flask:docs/appcontext.rst"
+   ],
+   "eval_seconds": 0.208,
+   "index_seconds": 0.349,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-4104f299",
+   "commit": "4104f29956b16f3e351462651ec3c6cc5a0dd069",
+   "parent": "66743d4f9d865775258c845db339d3fcccd016b5",
+   "relevant": [
+    "flask:src/flask/helpers.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.06666666666666667,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 6732,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.125,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 90978
+   },
+   "ranked": [
+    "flask:src/flask/app.py",
+    "flask:src/flask/cli.py",
+    "flask:src/flask/blueprints.py",
+    "flask:src/flask/testing.py",
+    "flask:docs/conf.py",
+    "flask:examples/celery/make_celery.py",
+    "flask:tests/test_helpers.py",
+    "httpx:httpx/_client.py",
+    "click:src/click/exceptions.py",
+    "flask:src/flask/ctx.py"
+   ],
+   "eval_seconds": 0.16,
+   "index_seconds": 0.272,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-438edcdf",
+   "commit": "438edcdf01c392619449a6bdbb18f6cf72ef7bb9",
+   "parent": "b7c1290528f907c9f41afcdfd33a2227c73e26d3",
+   "relevant": [
+    "flask:src/flask/app.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7308,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 63391
+   },
+   "ranked": [
+    "flask:src/flask/app.py",
+    "flask:src/flask/helpers.py",
+    "httpx:httpx/_urls.py",
+    "flask:tests/test_helpers.py",
+    "flask:tests/test_basic.py",
+    "flask:tests/test_blueprints.py",
+    "httpx:httpx/_client.py",
+    "flask:src/flask/sansio/blueprints.py",
+    "click:src/click/core.py",
+    "flask:src/flask/views.py"
+   ],
+   "eval_seconds": 0.216,
+   "index_seconds": 0.287,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-65271c10",
+   "commit": "65271c105f7c247ecffc9a7121815276e092bd10",
+   "parent": "90967ccb9ab1f757c2637a68ea2e16b8da2605f4",
+   "relevant": [
+    "flask:src/flask/app.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 4523,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.07142857142857142,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 110714
+   },
+   "ranked": [
+    "click:examples/imagepipe/imagepipe.py",
+    "click:examples/naval/naval.py",
+    "httpx:httpx/_main.py",
+    "httpx:httpx/_urls.py",
+    "flask:src/flask/blueprints.py",
+    "click:src/click/decorators.py",
+    "click:examples/colors/colors.py",
+    "flask:src/flask/sansio/blueprints.py",
+    "httpx:tests/test_main.py",
+    "httpx:tests/models/test_url.py"
+   ],
+   "eval_seconds": 0.159,
+   "index_seconds": 0.268,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-72c85e80",
+   "commit": "72c85e80c8ef9e6d5b5644f7bb23cdc175ca3873",
+   "parent": "0ec7f713d679ceed2c605e62ac5d38d579f29fa0",
+   "relevant": [
+    "flask:src/flask/sansio/blueprints.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7709,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 62854
+   },
+   "ranked": [
+    "flask:src/flask/sansio/blueprints.py",
+    "flask:src/flask/sansio/app.py",
+    "flask:src/flask/json/provider.py",
+    "flask:src/flask/blueprints.py",
+    "flask:src/flask/sansio/scaffold.py",
+    "flask:src/flask/views.py",
+    "flask:src/flask/wrappers.py",
+    "flask:tests/test_async.py",
+    "flask:tests/test_basic.py",
+    "flask:src/flask/app.py"
+   ],
+   "eval_seconds": 0.225,
+   "index_seconds": 0.373,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-80cf589a",
+   "commit": "80cf589a26d792820f135591eb8007bca891bf4f",
+   "parent": "cc80a47f5be6c60e53c42ef9378e6db3b0e183b1",
+   "relevant": [
+    "flask:src/flask/typing.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.043478260869565216,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 4622,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.02857142857142857,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 75274
+   },
+   "ranked": [
+    "flask:src/flask/logging.py",
+    "flask:src/flask/sansio/scaffold.py",
+    "flask:src/flask/sansio/blueprints.py",
+    "flask:src/flask/wrappers.py",
+    "flask:tests/test_user_error_handler.py",
+    "click:src/click/_compat.py",
+    "httpx:httpx/_transports/mock.py",
+    "flask:tests/test_logging.py",
+    "flask:src/flask/sansio/app.py",
+    "click:src/click/types.py"
+   ],
+   "eval_seconds": 0.161,
+   "index_seconds": 0.274,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-8239765a",
+   "commit": "8239765a4410d13d489e299a99e4a4c6951e190b",
+   "parent": "a05c0c6b7232aac38899234a6c4f071f9005a502",
+   "relevant": [
+    "flask:src/flask/app.py",
+    "flask:src/flask/ctx.py",
+    "flask:src/flask/helpers.py",
+    "flask:src/flask/templating.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.045454545454545456,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 3282,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.25,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 58805
+   },
+   "ranked": [
+    "flask:src/flask/signals.py",
+    "httpx:tests/conftest.py",
+    "httpx:httpx/_client.py",
+    "httpx:httpx/_status_codes.py",
+    "httpx:httpx/_transports/asgi.py",
+    "httpx:tests/test_content.py",
+    "httpx:httpx/_transports/mock.py",
+    "flask:tests/test_signals.py",
+    "flask:tests/test_async.py",
+    "httpx:docs/async.md"
+   ],
+   "eval_seconds": 0.167,
+   "index_seconds": 0.275,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-84c007d3",
+   "commit": "84c007d34f7f0b8737310fe4d67be12c463e0130",
+   "parent": "182ce3dd15dfa3537391c3efaf9c3ff407d134d4",
+   "relevant": [
+    "flask:src/flask/cli.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5978,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.09090909090909091,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 81595
+   },
+   "ranked": [
+    "flask:src/flask/cli.py",
+    "flask:tests/test_testing.py",
+    "flask:tests/test_basic.py",
+    "click:src/click/testing.py",
+    "flask:src/flask/app.py",
+    "flask:tests/test_cli.py",
+    "httpx:httpx/_urlparse.py",
+    "click:src/click/exceptions.py",
+    "flask:tests/test_blueprints.py",
+    "click:examples/completion/completion.py"
+   ],
+   "eval_seconds": 0.166,
+   "index_seconds": 0.26,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-8646edca",
+   "commit": "8646edca6f47e2cd57464081b3911218d4734f8d",
+   "parent": "a6367dac747c1e149c60767eee7e8aa9c281c58e",
+   "relevant": [
+    "flask:src/flask/sessions.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5210,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 74030
+   },
+   "ranked": [
+    "flask:src/flask/sessions.py",
+    "httpx:httpx/_models.py",
+    "flask:src/flask/globals.py",
+    "httpx:httpx/_client.py",
+    "flask:tests/test_basic.py",
+    "httpx:httpx/_urls.py",
+    "httpx:tests/client/test_cookies.py",
+    "httpx:httpx/_config.py",
+    "flask:docs/conf.py",
+    "httpx:tests/models/test_cookies.py"
+   ],
+   "eval_seconds": 0.185,
+   "index_seconds": 0.303,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-8705dd39",
+   "commit": "8705dd39c4fa563ea0fe0bf84c85da8fcc98b88d",
+   "parent": "9532cba45d2339e90ebf04f178b1e4f2064e7328",
+   "relevant": [
+    "flask:src/flask/sessions.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5236,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 69810
+   },
+   "ranked": [
+    "flask:src/flask/sessions.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_client.py",
+    "flask:src/flask/globals.py",
+    "httpx:httpx/_urls.py",
+    "flask:tests/test_basic.py",
+    "httpx:httpx/_config.py",
+    "httpx:tests/client/test_cookies.py",
+    "httpx:tests/models/test_cookies.py",
+    "httpx:tests/models/test_headers.py"
+   ],
+   "eval_seconds": 0.226,
+   "index_seconds": 0.349,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-8fdab74c",
+   "commit": "8fdab74cc80c39f45aa65da5dd029c8d262756c3",
+   "parent": "24ec38d6a0686f1a147420ebf4b31f5243e1cb42",
+   "relevant": [
+    "flask:src/flask/helpers.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 5400,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.011627906976744186,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 20018
+   },
+   "ranked": [
+    "click:examples/aliases/aliases.py",
+    "click:examples/repo/repo.py",
+    "click:src/click/core.py",
+    "httpx:httpx/_client.py",
+    "click:.pre-commit-config.yaml",
+    "httpx:tests/client/test_event_hooks.py",
+    "click:.github/workflows/pre-commit.yaml",
+    "click:docs/conf.py",
+    "click:src/click/shell_completion.py",
+    "click:src/click/decorators.py"
+   ],
+   "eval_seconds": 0.219,
+   "index_seconds": 0.355,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-9cb1a7a5",
+   "commit": "9cb1a7a52d7927071e2b737d52f902f006969e82",
+   "parent": "e1e4e82096efbf25aa3c65b706aec60f1b00dec7",
+   "relevant": [
+    "flask:src/flask/__init__.py",
+    "flask:src/flask/signals.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 2444,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 0.1,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 97210
+   },
+   "ranked": [
+    "flask:src/flask/signals.py",
+    "flask:tests/test_signals.py",
+    "flask:examples/tutorial/flaskr/auth.py",
+    "flask:tests/test_testing.py",
+    "flask:src/flask/__init__.py",
+    "click:src/click/core.py",
+    "flask:tests/test_converters.py",
+    "flask:docs/signals.rst",
+    "click:src/click/types.py",
+    "flask:src/flask/templating.py"
+   ],
+   "eval_seconds": 0.251,
+   "index_seconds": 0.317,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-b626a938",
+   "commit": "b626a9387900a9f717eb42765275adc0bf0875e3",
+   "parent": "c9a5660cfd0be150b598325697f6f19019af0ef8",
+   "relevant": [
+    "flask:src/flask/wrappers.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6792,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 65626
+   },
+   "ranked": [
+    "flask:src/flask/wrappers.py",
+    "flask:src/flask/json/provider.py",
+    "flask:src/flask/typing.py",
+    "flask:src/flask/helpers.py",
+    "flask:src/flask/app.py",
+    "httpx:httpx/_urls.py",
+    "flask:tests/test_basic.py",
+    "httpx:httpx/_models.py",
+    "click:src/click/core.py",
+    "flask:src/flask/scaffold.py"
+   ],
+   "eval_seconds": 0.2,
+   "index_seconds": 0.406,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "flask-cc80a47f",
+   "commit": "cc80a47f5be6c60e53c42ef9378e6db3b0e183b1",
+   "parent": "3f6b243cec6859185ea4064e84b33c07cc7febf6",
+   "relevant": [
+    "flask:src/flask/typing.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.07692307692307693,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 3615,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.043478260869565216,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 42602
+   },
+   "ranked": [
+    "httpx:httpx/_transports/asgi.py",
+    "httpx:httpx/_main.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_urls.py",
+    "flask:src/flask/json/provider.py",
+    "httpx:httpx/_transports/default.py",
+    "flask:src/flask/wrappers.py",
+    "httpx:tests/conftest.py",
+    "flask:src/flask/app.py",
+    "httpx:httpx/_transports/mock.py"
+   ],
+   "eval_seconds": 0.154,
+   "index_seconds": 0.286,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-15d09a3b",
+   "commit": "15d09a3bbc20372cd87e48f17f7c9381c8220a0f",
+   "parent": "7d7c4f15b8784e4a550d974139acfa64193b32c2",
+   "relevant": [
+    "httpx:httpx/_utils.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.1,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 2675,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.09090909090909091,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 44200
+   },
+   "ranked": [
+    "httpx:httpx/_urlparse.py",
+    "httpx:httpx/_config.py",
+    "httpx:httpx/_status_codes.py",
+    "httpx:tests/test_urlparse.py",
+    "httpx:httpx/_exceptions.py",
+    "httpx:tests/models/test_url.py",
+    "httpx:tests/client/test_proxies.py",
+    "httpx:tests/conftest.py",
+    "flask:src/flask/globals.py",
+    "httpx:httpx/_utils.py"
+   ],
+   "eval_seconds": 0.159,
+   "index_seconds": 0.274,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-18d7721c",
+   "commit": "18d7721c385bd06516d91b3e6e8c55c8af9ca7b6",
+   "parent": "f6866ce388266ac5c395b68ce7f664911fd09d2c",
+   "relevant": [
+    "httpx:httpx/_models.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5556,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.047619047619047616,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 35404
+   },
+   "ranked": [
+    "httpx:httpx/_exceptions.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_urls.py",
+    "httpx:httpx/_transports/default.py",
+    "httpx:httpx/_utils.py",
+    "click:docs/conf.py",
+    "click:src/click/core.py",
+    "click:src/click/types.py",
+    "httpx:httpx/_decoders.py",
+    "click:examples/aliases/aliases.py"
+   ],
+   "eval_seconds": 0.207,
+   "index_seconds": 0.332,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-26dc3921",
+   "commit": "26dc39213a2520f86b9b4e36bfa2eb2974116d5b",
+   "parent": "cca62060cb958e89078279e625a752aa0d02c40c",
+   "relevant": [
+    "httpx:httpx/_urlparse.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6302,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.07692307692307693,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 82456
+   },
+   "ranked": [
+    "httpx:httpx/_exceptions.py",
+    "httpx:httpx/_urls.py",
+    "httpx:httpx/_transports/default.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_urlparse.py",
+    "httpx:tests/models/test_url.py",
+    "httpx:httpx/_client.py",
+    "flask:src/flask/app.py",
+    "flask:src/flask/ctx.py",
+    "httpx:tests/test_exceptions.py"
+   ],
+   "eval_seconds": 0.18,
+   "index_seconds": 0.384,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-32e25497",
+   "commit": "32e25497a36e6222cc64a758c98275b450dac28d",
+   "parent": "472597fb6b63fc112f2e6ab52bab871a10b08929",
+   "relevant": [
+    "httpx:httpx/_utils.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 2697,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.008849557522123894,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 9140
+   },
+   "ranked": [
+    "httpx:httpx/_exceptions.py",
+    "flask:src/flask/cli.py",
+    "httpx:httpx/__version__.py",
+    "httpx:httpx/_transports/wsgi.py",
+    "flask:tests/test_cli.py",
+    "httpx:scripts/docs",
+    "httpx:scripts/lint",
+    "flask:docs/conf.py",
+    "httpx:scripts/check",
+    "click:docs/conf.py"
+   ],
+   "eval_seconds": 0.202,
+   "index_seconds": 0.397,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-472597fb",
+   "commit": "472597fb6b63fc112f2e6ab52bab871a10b08929",
+   "parent": "26dc39213a2520f86b9b4e36bfa2eb2974116d5b",
+   "relevant": [
+    "httpx:httpx/_multipart.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 3204,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.023809523809523808,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 62723
+   },
+   "ranked": [
+    "click:src/click/_compat.py",
+    "click:src/click/types.py",
+    "click:src/click/utils.py",
+    "click:src/click/testing.py",
+    "click:src/click/_winconsole.py",
+    "httpx:tests/test_asgi.py",
+    "flask:src/flask/globals.py",
+    "flask:src/flask/json/tag.py",
+    "httpx:tests/test_main.py",
+    "httpx:tests/test_wsgi.py"
+   ],
+   "eval_seconds": 0.256,
+   "index_seconds": 0.302,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-4b5a92e8",
+   "commit": "4b5a92e88e03443c2619f0905d756b159f9f0222",
+   "parent": "579a3f2fb8e1ebd151b8f3a6c1e9bc6dedf5f5bd",
+   "relevant": [
+    "httpx:httpx/_client.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.03225806451612903,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 6998,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 86524
+   },
+   "ranked": [
+    "httpx:httpx/_models.py",
+    "flask:src/flask/logging.py",
+    "flask:src/flask/wrappers.py",
+    "httpx:httpx/_urls.py",
+    "httpx:tests/test_utils.py",
+    "httpx:tests/models/test_responses.py",
+    "httpx:httpx/_config.py",
+    "httpx:httpx/_exceptions.py",
+    "flask:tests/test_logging.py",
+    "flask:tests/test_async.py"
+   ],
+   "eval_seconds": 0.166,
+   "index_seconds": 0.27,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-59df8190",
+   "commit": "59df8190a4c72c58238dda315ad446f1c132dcdc",
+   "parent": "e4241c6155c8a85789566b8fe10fa2291eea20f4",
+   "relevant": [
+    "httpx:httpx/_models.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7991,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.16666666666666666,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 76216
+   },
+   "ranked": [
+    "httpx:httpx/_models.py",
+    "flask:src/flask/wrappers.py",
+    "httpx:httpx/_exceptions.py",
+    "httpx:httpx/_config.py",
+    "httpx:httpx/_urls.py",
+    "httpx:tests/models/test_responses.py",
+    "flask:src/flask/helpers.py",
+    "httpx:httpx/_decoders.py",
+    "flask:src/flask/json/provider.py",
+    "flask:src/flask/app.py"
+   ],
+   "eval_seconds": 0.18,
+   "index_seconds": 0.336,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-73359503",
+   "commit": "733595037ac26d272f74ee6d702150b017913d11",
+   "parent": "a682f6f1c7f1c5e10c66ae5bef139aea37ef0c4e",
+   "relevant": [
+    "httpx:httpx/_transports/default.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7998,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 52156
+   },
+   "ranked": [
+    "httpx:httpx/_transports/default.py",
+    "httpx:httpx/_api.py",
+    "httpx:httpx/_client.py",
+    "httpx:httpx/_exceptions.py",
+    "httpx:httpx/_transports/mock.py",
+    "httpx:httpx/_transports/base.py",
+    "httpx:httpx/_transports/asgi.py",
+    "httpx:httpx/_transports/wsgi.py",
+    "httpx:httpx/_models.py",
+    "httpx:tests/client/test_event_hooks.py"
+   ],
+   "eval_seconds": 0.244,
+   "index_seconds": 0.31,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-85c5898d",
+   "commit": "85c5898d8e48011ab7b660fe8aac58910e45c84b",
+   "parent": "e486fbceea7a933baa4b52852681f9c6ac80ac96",
+   "relevant": [
+    "httpx:httpx/_decoders.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5568,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.1,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 41344
+   },
+   "ranked": [
+    "httpx:httpx/_decoders.py",
+    "click:examples/naval/naval.py",
+    "httpx:tests/test_main.py",
+    "httpx:httpx/_utils.py",
+    "click:src/click/_termui_impl.py",
+    "click:src/click/testing.py",
+    "click:src/click/core.py",
+    "click:docs/command-line-reference.md",
+    "click:src/click/_winconsole.py",
+    "flask:src/flask/ctx.py"
+   ],
+   "eval_seconds": 0.16,
+   "index_seconds": 0.309,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-88e84314",
+   "commit": "88e84314378b31336027363af862619c519a4a3a",
+   "parent": "c3585a5ccfa57bec653f3846b8625a27d11dcd5e",
+   "relevant": [
+    "httpx:httpx/_auth.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6120,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.1111111111111111,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 40262
+   },
+   "ranked": [
+    "httpx:httpx/_auth.py",
+    "httpx:httpx/_client.py",
+    "httpx:httpx/_status_codes.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_exceptions.py",
+    "httpx:tests/client/test_auth.py",
+    "flask:src/flask/wrappers.py",
+    "flask:src/flask/ctx.py",
+    "httpx:tests/test_auth.py",
+    "httpx:tests/models/test_cookies.py"
+   ],
+   "eval_seconds": 0.167,
+   "index_seconds": 0.288,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-920333ea",
+   "commit": "920333ea98118e9cf617f246905d7b202510941c",
+   "parent": "301b8fb03a81447c5b5ab1ca991202e10826fbda",
+   "relevant": [
+    "httpx:httpx/_urlparse.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5346,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0625,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 73550
+   },
+   "ranked": [
+    "httpx:httpx/_urls.py",
+    "httpx:httpx/_urlparse.py",
+    "click:src/click/core.py",
+    "httpx:httpx/_content.py",
+    "httpx:httpx/_client.py",
+    "httpx:tests/client/test_client.py",
+    "httpx:tests/models/test_queryparams.py",
+    "httpx:tests/test_utils.py",
+    "httpx:tests/test_config.py",
+    "flask:src/flask/sansio/scaffold.py"
+   ],
+   "eval_seconds": 0.163,
+   "index_seconds": 0.304,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-9ae170a9",
+   "commit": "9ae170a936df39f42a6ddf8eb2c27026e20bea7e",
+   "parent": "15d09a3bbc20372cd87e48f17f7c9381c8220a0f",
+   "relevant": [
+    "httpx:httpx/_urlparse.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 3730,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 59989
+   },
+   "ranked": [
+    "httpx:httpx/_urlparse.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_content.py",
+    "click:src/click/utils.py",
+    "httpx:httpx/_types.py",
+    "click:src/click/types.py",
+    "click:src/click/termui.py",
+    "httpx:httpx/_decoders.py",
+    "httpx:httpx/_client.py",
+    "click:tests/test_shell_completion.py"
+   ],
+   "eval_seconds": 0.196,
+   "index_seconds": 0.331,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-a682f6f1",
+   "commit": "a682f6f1c7f1c5e10c66ae5bef139aea37ef0c4e",
+   "parent": "f9abbbbb4898cac96420e5c5b9d34036a94d46bf",
+   "relevant": [
+    "httpx:httpx/_transports/asgi.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 6272,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 38134
+   },
+   "ranked": [
+    "httpx:httpx/_transports/asgi.py",
+    "httpx:httpx/_transports/mock.py",
+    "httpx:httpx/_transports/default.py",
+    "httpx:httpx/_transports/wsgi.py",
+    "httpx:httpx/_transports/base.py",
+    "httpx:tests/test_asgi.py",
+    "httpx:httpx/__init__.py",
+    "click:src/click/exceptions.py",
+    "httpx:httpx/_exceptions.py",
+    "httpx:httpx/_client.py"
+   ],
+   "eval_seconds": 0.154,
+   "index_seconds": 0.286,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-a934c36a",
+   "commit": "a934c36a859cd5cf6eac19cd8b76d60aaac7109a",
+   "parent": "f0fd91925bc8663b4ec3635c302aa07fe5f8e72e",
+   "relevant": [
+    "httpx:httpx/_urlparse.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 4629,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 105110
+   },
+   "ranked": [
+    "httpx:tests/test_urlparse.py",
+    "httpx:httpx/_urlparse.py",
+    "httpx:tests/test_exported_members.py",
+    "httpx:tests/conftest.py",
+    "flask:tests/test_helpers.py",
+    "click:tests/test_imports.py",
+    "httpx:tests/test_config.py",
+    "flask:tests/test_reqctx.py",
+    "flask:tests/test_apps/cliapp/importerrorapp.py",
+    "flask:tests/test_blueprints.py"
+   ],
+   "eval_seconds": 0.178,
+   "index_seconds": 0.254,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-abb994c0",
+   "commit": "abb994c0c24b4899f1f7a39e460ef8572f7e4431",
+   "parent": "fcf1bc73dbe13bc61d18a6e998237a5021d3341c",
+   "relevant": [
+    "httpx:httpx/_transports/wsgi.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7606,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 57996
+   },
+   "ranked": [
+    "httpx:httpx/_transports/wsgi.py",
+    "httpx:httpx/_exceptions.py",
+    "httpx:httpx/_transports/mock.py",
+    "httpx:httpx/_transports/default.py",
+    "httpx:httpx/_transports/asgi.py",
+    "httpx:httpx/_transports/base.py",
+    "httpx:tests/test_wsgi.py",
+    "httpx:httpx/_status_codes.py",
+    "flask:src/flask/app.py",
+    "httpx:tests/client/test_client.py"
+   ],
+   "eval_seconds": 0.233,
+   "index_seconds": 0.335,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-c1cc6b24",
+   "commit": "c1cc6b2462e95b84315c67bd5aefb33df73d06c4",
+   "parent": "4b5a92e88e03443c2619f0905d756b159f9f0222",
+   "relevant": [
+    "httpx:httpx/_auth.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7989,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.07692307692307693,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 59785
+   },
+   "ranked": [
+    "httpx:httpx/_auth.py",
+    "httpx:httpx/_urls.py",
+    "httpx:httpx/_client.py",
+    "httpx:httpx/_models.py",
+    "httpx:httpx/_urlparse.py",
+    "httpx:httpx/_exceptions.py",
+    "httpx:httpx/__init__.py",
+    "httpx:tests/client/test_auth.py",
+    "httpx:tests/client/test_event_hooks.py",
+    "httpx:httpx/_status_codes.py"
+   ],
+   "eval_seconds": 0.17,
+   "index_seconds": 0.32,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-c5e9c82c",
+   "commit": "c5e9c82c909d14884e1616a7a25ec44cf0694e98",
+   "parent": "ead8010a5782baf57517fb1a50b2b855d41f5161",
+   "relevant": [
+    "httpx:httpx/_client.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 2736,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0625,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 31619
+   },
+   "ranked": [
+    "httpx:httpx/_config.py",
+    "httpx:httpx/_types.py",
+    "httpx:httpx/_compat.py",
+    "httpx:httpx/_transports/default.py",
+    "click:tests/test_formatting.py",
+    "httpx:httpx/_api.py",
+    "httpx:httpx/_client.py",
+    "httpx:tests/test_config.py",
+    "flask:src/flask/cli.py",
+    "click:src/click/decorators.py"
+   ],
+   "eval_seconds": 0.164,
+   "index_seconds": 0.262,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-daec2bdc",
+   "commit": "daec2bdcdb96b8ce36dd12bb534ec16851937f44",
+   "parent": "ab8177c53a2676821cfac53d8f4b343c36f20cbf",
+   "relevant": [
+    "httpx:httpx/_urls.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.043478260869565216,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1041,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.01694915254237288,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 4047
+   },
+   "ranked": [
+    "click:src/click/types.py",
+    "click:src/click/termui.py",
+    "flask:src/flask/helpers.py",
+    "flask:src/flask/blueprints.py",
+    "flask:src/flask/sansio/app.py",
+    "click:tests/test_types/test_File.py",
+    "click:src/click/_textwrap.py",
+    "flask:src/flask/ctx.py",
+    "click:src/click/_compat.py",
+    "click:src/click/core.py"
+   ],
+   "eval_seconds": 0.22,
+   "index_seconds": 0.347,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-ee432c0d",
+   "commit": "ee432c0d3098375df258b6d5844e7569080b2369",
+   "parent": "df5dbc05580a4c3225e70153729e2a306d67a472",
+   "relevant": [
+    "httpx:httpx/_urlparse.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 5882,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 48096
+   },
+   "ranked": [
+    "httpx:httpx/_urlparse.py",
+    "httpx:httpx/_urls.py",
+    "httpx:httpx/_client.py",
+    "flask:src/flask/sansio/scaffold.py",
+    "httpx:tests/models/test_queryparams.py",
+    "httpx:tests/client/test_redirects.py",
+    "click:examples/imagepipe/imagepipe.py",
+    "click:src/click/types.py",
+    "flask:tests/test_helpers.py",
+    "click:tests/test_utils/test_echo_via_pager.py"
+   ],
+   "eval_seconds": 0.165,
+   "index_seconds": 0.324,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  },
+  {
+   "id": "httpx-f1157dbc",
+   "commit": "f1157dbc4102ac8e227a0a0bb12a877f592eff58",
+   "parent": "85c5898d8e48011ab7b660fe8aac58910e45c84b",
+   "relevant": [
+    "httpx:httpx/_client.py",
+    "httpx:httpx/_config.py",
+    "httpx:httpx/_utils.py"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.3333333333333333,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 4774,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.09090909090909091,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 64203
+   },
+   "ranked": [
+    "click:src/click/termui.py",
+    "click:tests/test_testing.py",
+    "click:tests/test_utils/test_echo.py",
+    "click:tests/test_stream_lifecycle.py",
+    "httpx:httpx/_utils.py",
+    "click:tests/test_utils/test_style.py",
+    "click:src/click/_textwrap.py",
+    "click:tests/test_formatting.py",
+    "httpx:httpx/_urlparse.py",
+    "flask:tests/test_logging.py"
+   ],
+   "eval_seconds": 0.154,
+   "index_seconds": 0.274,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "1f998c7b8e89e434e142342beeac836ec486303b9e6184e96cf3d320d46f3565"
+  }
+ ],
+ "measured_seconds": 29.6
+}

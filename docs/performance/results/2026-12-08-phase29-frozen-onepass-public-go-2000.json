@@ -1,0 +1,2235 @@
+{
+ "method": "each task at its parent commit, indexed from scratch; relevant files added by the commit dropped; other repositories at their pinned commits",
+ "dataset": "public-go-frozen.json",
+ "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae",
+ "config_append": "[context]\none_pass_selection = true",
+ "seed_memories": 0,
+ "workspace_repos": [
+  "chi",
+  "cobra",
+  "gin"
+ ],
+ "pinned": {
+  "chi": "c64ed7d6635f33a8b2feaff7dcfa55677023ac7d",
+  "cobra": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+  "gin": "eb4d4b52e5a0cf794e915ac2a62f0b0e3c631fa8"
+ },
+ "skipped": [
+  "chi-80d8da2a"
+ ],
+ "dropped_relevant": 2,
+ "fresh_index_checks": [],
+ "git": "git version 2.56.1",
+ "python": "3.9.6",
+ "platform": "macOS-27.2.1-arm64-arm-64bit",
+ "session_seconds": 146.0,
+ "barnhouse": "barnhouse 0.2.0",
+ "binary": "bh-p29b",
+ "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+ "budget": 2000,
+ "cases": [
+  {
+   "id": "chi-0265fcd7",
+   "commit": "0265fcd786c95e79fe50423a35fa2770ef36683a",
+   "parent": "cf537d4016bf258bd9bdbe0dccbfdeeac364423f",
+   "relevant": [
+    "chi:context.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.16666666666666666,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 2000,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0625,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 35283
+   },
+   "ranked": [
+    "gin:tree_test.go",
+    "gin:tree.go",
+    "gin:testdata/protoexample/test.pb.go",
+    "chi:middleware/compress.go",
+    "chi:middleware/compress_test.go",
+    "chi:context.go",
+    "chi:middleware/route_headers.go",
+    "gin:fs_test.go",
+    "gin:internal/bytesconv/bytesconv_test.go",
+    "gin:mode.go"
+   ],
+   "eval_seconds": 0.181,
+   "index_seconds": 0.316,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-1089a7c6",
+   "commit": "1089a7c69556f7dae6b0219dfea02662c92334a4",
+   "parent": "39703bcb03f609a904ec39e2fc82c2f2e3582134",
+   "relevant": [
+    "chi:chi.go",
+    "chi:mux.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 2000,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 53416
+   },
+   "ranked": [
+    "chi:mux.go",
+    "chi:tree.go",
+    "chi:context.go",
+    "gin:gin.go",
+    "chi:chi.go",
+    "chi:middleware/logger.go",
+    "gin:ginS/gins.go",
+    "chi:tree_test.go",
+    "gin:binding/validate_test.go",
+    "chi:middleware/get_head.go"
+   ],
+   "eval_seconds": 0.145,
+   "index_seconds": 0.307,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-1c2d011f",
+   "commit": "1c2d011f59c4b2fc2127f308f2b4171db2567f19",
+   "parent": "78591377377c708fc96f26e51320cf378930b9d2",
+   "relevant": [
+    "chi:middleware/url_format.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1427,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.007936507936507936,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 58708
+   },
+   "ranked": [
+    "gin:binding/json_test.go",
+    "gin:binding/binding_test.go",
+    "chi:_examples/rest/main.go",
+    "gin:context_test.go",
+    "gin:path.go",
+    "gin:codec/json/api.go",
+    "gin:routergroup_test.go",
+    "chi:middleware/supress_notfound.go",
+    "gin:gin_test.go",
+    "chi:middleware/strip_test.go"
+   ],
+   "eval_seconds": 0.121,
+   "index_seconds": 0.246,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-1f927a8e",
+   "commit": "1f927a8ec868a307ad892b454d2aacfab463d5d0",
+   "parent": "2c4d128ffd487f49b3e5cfeb70e3bdd39a2fe462",
+   "relevant": [
+    "chi:middleware/throttle.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1963,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.16666666666666666,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 77346
+   },
+   "ranked": [
+    "chi:middleware/throttle.go",
+    "chi:_examples/rest/main.go",
+    "chi:middleware/wrap_writer.go",
+    "gin:response_writer.go",
+    "chi:middleware/route_headers.go",
+    "chi:mux.go",
+    "chi:_examples/custom-handler/main.go",
+    "chi:chi.go",
+    "chi:middleware/throttle_test.go",
+    "chi:chain.go"
+   ],
+   "eval_seconds": 0.13,
+   "index_seconds": 0.263,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-60b4f5f5",
+   "commit": "60b4f5f52d70851dc4802f68ef96794302bdf854",
+   "parent": "9436cc85db0d35be06e66b91b4f74bbc0295b07b",
+   "relevant": [
+    "chi:mux.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1983,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 40296
+   },
+   "ranked": [
+    "chi:chi.go",
+    "chi:mux.go",
+    "chi:_examples/custom-handler/main.go",
+    "gin:gin.go",
+    "chi:context.go",
+    "gin:render/html.go",
+    "gin:ginS/gins.go",
+    "gin:routergroup.go",
+    "chi:middleware/profiler.go",
+    "chi:_examples/custom-method/main.go"
+   ],
+   "eval_seconds": 0.189,
+   "index_seconds": 0.318,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-67be7d9c",
+   "commit": "67be7d9cafdaeb4e04e887ff78d09e030ee43b00",
+   "parent": "7957c0d4ddaee560a01110145dbf2809ffdb6663",
+   "relevant": [
+    "chi:middleware/wrap_writer.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1970,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 17022
+   },
+   "ranked": [
+    "chi:middleware/wrap_writer.go",
+    "chi:middleware/compress.go",
+    "chi:_examples/rest/main.go",
+    "chi:chain.go",
+    "chi:middleware/route_headers.go",
+    "chi:chi.go",
+    "gin:response_writer.go",
+    "chi:mux.go",
+    "gin:utils.go",
+    "chi:_examples/custom-method/main.go"
+   ],
+   "eval_seconds": 0.128,
+   "index_seconds": 0.237,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-6ceb498b",
+   "commit": "6ceb498b221efa11f559602beb2463b8b52c2161",
+   "parent": "882c15e6462ce0630529d04c330e84942ebd059d",
+   "relevant": [
+    "chi:mux.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1990,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.16666666666666666,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 61726
+   },
+   "ranked": [
+    "chi:mux.go",
+    "chi:chi.go",
+    "chi:context.go",
+    "chi:mux_test.go",
+    "chi:tree.go",
+    "gin:gin.go",
+    "chi:_examples/rest/main.go",
+    "gin:ginS/gins.go",
+    "chi:_examples/rest/routes.md",
+    "cobra:command.go"
+   ],
+   "eval_seconds": 0.156,
+   "index_seconds": 0.337,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-78591377",
+   "commit": "78591377377c708fc96f26e51320cf378930b9d2",
+   "parent": "80d8da2a18da3e307518f6fc3abaac2aa15b4d30",
+   "relevant": [
+    "chi:mux.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1978,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 34182
+   },
+   "ranked": [
+    "chi:middleware/route_headers.go",
+    "chi:context.go",
+    "chi:tree.go",
+    "chi:mux.go",
+    "chi:chi.go",
+    "chi:middleware/compress.go",
+    "gin:gin.go",
+    "gin:logger.go",
+    "gin:tree.go",
+    "cobra:cobra.go"
+   ],
+   "eval_seconds": 0.152,
+   "index_seconds": 0.315,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-877e8762",
+   "commit": "877e8762059c039ca7953f5cb4fd57f7c41afca1",
+   "parent": "71307f9b7e4e9527638bc951c42b782cd1560331",
+   "relevant": [
+    "chi:middleware/compress.go",
+    "chi:middleware/realip.go",
+    "chi:middleware/route_headers.go",
+    "chi:tree.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.25,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1996,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.03225806451612903,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 62447
+   },
+   "ranked": [
+    "gin:binding/form_mapping.go",
+    "cobra:command.go",
+    "gin:context.go",
+    "chi:_examples/graceful/main.go",
+    "chi:middleware/heartbeat.go",
+    "chi:tree_test.go",
+    "chi:middleware/realip.go",
+    "gin:tree.go",
+    "cobra:command_test.go",
+    "gin:context_test.go"
+   ],
+   "eval_seconds": 0.166,
+   "index_seconds": 0.412,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-bec368ab",
+   "commit": "bec368abbd9096918ef56ba88f26f6b545baf2ae",
+   "parent": "7446950424da5c8a04d26f294da95f6c98a4174a",
+   "relevant": [
+    "chi:middleware/maybe.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1991,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.09090909090909091,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 45989
+   },
+   "ranked": [
+    "chi:middleware/maybe.go",
+    "chi:middleware/wrap_writer.go",
+    "cobra:doc/yaml_docs.go",
+    "chi:middleware/route_headers.go",
+    "chi:chi.go",
+    "chi:chain.go",
+    "chi:mux.go",
+    "cobra:doc/yaml_docs_test.go",
+    "chi:middleware/middleware.go",
+    "cobra:doc/md_docs_test.go"
+   ],
+   "eval_seconds": 0.12,
+   "index_seconds": 0.289,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-c1f2a7a1",
+   "commit": "c1f2a7a12e66b0ca0faf57adad98bf82c767df1f",
+   "parent": "1191921289e82fdc56f298a76ff254742f568ece",
+   "relevant": [
+    "chi:middleware/realip.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1991,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 45317
+   },
+   "ranked": [
+    "chi:middleware/realip.go",
+    "cobra:doc/yaml_docs.go",
+    "chi:middleware/route_headers.go",
+    "chi:chi.go",
+    "chi:chain.go",
+    "chi:middleware/realip_test.go",
+    "chi:mux.go",
+    "chi:_examples/todos-resource/main.go",
+    "cobra:doc/yaml_docs_test.go",
+    "chi:_examples/rest/main.go"
+   ],
+   "eval_seconds": 0.15,
+   "index_seconds": 0.25,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-cf537d40",
+   "commit": "cf537d4016bf258bd9bdbe0dccbfdeeac364423f",
+   "parent": "9040e95a07b47df59d96f3cb0e4bac107a931d46",
+   "relevant": [
+    "chi:middleware/throttle.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1979,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 38325
+   },
+   "ranked": [
+    "chi:middleware/throttle.go",
+    "chi:middleware/route_headers.go",
+    "chi:chi.go",
+    "chi:chain.go",
+    "chi:mux.go",
+    "chi:middleware/supress_notfound.go",
+    "chi:middleware/throttle_test.go",
+    "chi:middleware/middleware.go",
+    "chi:_examples/limits/main.go",
+    "gin:middleware_test.go"
+   ],
+   "eval_seconds": 0.148,
+   "index_seconds": 0.271,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-d7034fdf",
+   "commit": "d7034fdfdaefd10f1bc1a7b813bc979f2eda3a36",
+   "parent": "d04703412f631922c8dd1527c6500627174828c1",
+   "relevant": [
+    "chi:middleware/profiler.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1282,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 7891
+   },
+   "ranked": [
+    "chi:middleware/profiler.go",
+    "chi:path_value.go",
+    "chi:path_value_fallback.go",
+    "cobra:command.go",
+    "chi:path_value_test.go",
+    "chi:tree_test.go",
+    "chi:_examples/custom-method/main.go",
+    "chi:_examples/fileserver/main.go",
+    "chi:_examples/graceful/main.go",
+    "chi:_examples/hello-world/main.go"
+   ],
+   "eval_seconds": 0.104,
+   "index_seconds": 0.257,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-d9d5e318",
+   "commit": "d9d5e318c2701f0dfd1decf6f77566501d720d20",
+   "parent": "6ceb498b221efa11f559602beb2463b8b52c2161",
+   "relevant": [
+    "chi:middleware/wrap_writer.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1993,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.03571428571428571,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 79934
+   },
+   "ranked": [
+    "gin:response_writer.go",
+    "gin:context.go",
+    "gin:gin.go",
+    "chi:middleware/compress.go",
+    "chi:middleware/wrap_writer.go",
+    "chi:context.go",
+    "gin:context_test.go",
+    "gin:codec/json/api.go",
+    "chi:chi.go",
+    "gin:render/redirect.go"
+   ],
+   "eval_seconds": 0.215,
+   "index_seconds": 0.309,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-df0303d6",
+   "commit": "df0303d61b1dc0933b60c550f9a02e7784a42ed5",
+   "parent": "cbaac313e4f2c7140eba9863f2be951c7804139a",
+   "relevant": [
+    "chi:chi.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.058823529411764705,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1870,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.07692307692307693,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 46373
+   },
+   "ranked": [
+    "gin:gin.go",
+    "gin:routes_test.go",
+    "gin:gin_integration_test.go",
+    "gin:tree.go",
+    "cobra:completions.go",
+    "cobra:completions_test.go",
+    "gin:githubapi_test.go",
+    "gin:tree_test.go",
+    "gin:ginS/gins.go",
+    "gin:gin_test.go"
+   ],
+   "eval_seconds": 0.167,
+   "index_seconds": 0.32,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-e235052c",
+   "commit": "e235052c10146fb724439442fc9d9a23e19fe931",
+   "parent": "1be7ad938cc9c5b39a9dea01a5c518848928ab65",
+   "relevant": [
+    "chi:middleware/content_charset.go",
+    "chi:middleware/content_type.go",
+    "chi:mux.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.3333333333333333,
+    "reciprocal_rank": 0.1,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1998,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0625,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 34769
+   },
+   "ranked": [
+    "gin:binding/form_mapping.go",
+    "chi:middleware/route_headers.go",
+    "chi:_examples/graceful/main.go",
+    "cobra:command.go",
+    "chi:middleware/realip.go",
+    "chi:tree_test.go",
+    "gin:context.go",
+    "chi:middleware/compress.go",
+    "chi:tree.go",
+    "chi:middleware/content_charset.go"
+   ],
+   "eval_seconds": 0.145,
+   "index_seconds": 0.31,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-e846b830",
+   "commit": "e846b8304c769c4f1a51c9de06bebfaa4576bd88",
+   "parent": "72fbe460b5553948fdeaa9a9787bdb14390f1454",
+   "relevant": [
+    "chi:middleware/throttle.go",
+    "chi:middleware/wrap_writer.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1007,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.030303030303030304,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 91114
+   },
+   "ranked": [
+    "gin:binding/form.go",
+    "gin:gin.go",
+    "gin:binding/validate_test.go",
+    "gin:internal/bytesconv/bytesconv.go",
+    "gin:binding/binding_test.go",
+    "gin:context.go",
+    "gin:binding/form_mapping_benchmark_test.go",
+    "chi:_examples/todos-resource/main.go",
+    "gin:utils_test.go",
+    "gin:deprecated.go"
+   ],
+   "eval_seconds": 0.185,
+   "index_seconds": 0.323,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-ef31c0bf",
+   "commit": "ef31c0bff3f8061e6fba7085691e4970a3d1b7da",
+   "parent": "c1f2a7a12e66b0ca0faf57adad98bf82c767df1f",
+   "relevant": [
+    "chi:context.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.125,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1984,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.03571428571428571,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 91604
+   },
+   "ranked": [
+    "gin:context.go",
+    "gin:response_writer.go",
+    "gin:internal/bytesconv/bytesconv.go",
+    "gin:logger.go",
+    "gin:binding/binding_test.go",
+    "gin:path.go",
+    "gin:internal/bytesconv/bytesconv_test.go",
+    "chi:context.go",
+    "gin:binding/form_mapping.go",
+    "gin:context_test.go"
+   ],
+   "eval_seconds": 0.173,
+   "index_seconds": 0.267,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "chi-f10dc4a9",
+   "commit": "f10dc4a9cab53a47f600f518fcccaa044666e95f",
+   "parent": "ef31c0bff3f8061e6fba7085691e4970a3d1b7da",
+   "relevant": [
+    "chi:middleware/compress.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1975,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 80152
+   },
+   "ranked": [
+    "chi:middleware/compress.go",
+    "gin:response_writer.go",
+    "chi:middleware/route_headers.go",
+    "chi:chi.go",
+    "chi:middleware/compress_test.go",
+    "chi:chain.go",
+    "gin:context.go",
+    "gin:gin_test.go",
+    "chi:mux.go",
+    "chi:middleware/middleware.go"
+   ],
+   "eval_seconds": 0.2,
+   "index_seconds": 0.328,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-10cf7be9",
+   "commit": "10cf7be9972ee5b5994cf760ecba642309ac8685",
+   "parent": "4b9d00dfecd605048ddf3ad2a81afcab381ac1ae",
+   "relevant": [
+    "cobra:command.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1983,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 91624
+   },
+   "ranked": [
+    "gin:tree.go",
+    "cobra:command.go",
+    "gin:routergroup.go",
+    "cobra:cobra.go",
+    "gin:context.go",
+    "gin:ginS/gins.go",
+    "chi:mux.go",
+    "gin:gin.go",
+    "gin:routes_test.go",
+    "chi:chi.go"
+   ],
+   "eval_seconds": 0.13,
+   "index_seconds": 0.243,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-212ea407",
+   "commit": "212ea4078323771dc49b6f25a41d84efbaac3a4c",
+   "parent": "d4040ad8dbc351b7eb88b2ffcff6f3642bce8ce1",
+   "relevant": [
+    "cobra:command.go",
+    "cobra:completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 1973,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 60770
+   },
+   "ranked": [
+    "cobra:command.go",
+    "cobra:bash_completionsV2.go",
+    "cobra:completions.go",
+    "cobra:zsh_completions.go",
+    "cobra:active_help.go",
+    "cobra:bash_completions.go",
+    "cobra:fish_completions.go",
+    "cobra:powershell_completions.go"
+   ],
+   "eval_seconds": 0.189,
+   "index_seconds": 0.352,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-2169adb5",
+   "commit": "2169adb5749372c64cdd303864ae8a444da6350f",
+   "parent": "212ea4078323771dc49b6f25a41d84efbaac3a4c",
+   "relevant": [
+    "cobra:command.go",
+    "cobra:completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1995,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 73698
+   },
+   "ranked": [
+    "cobra:command.go",
+    "cobra:active_help.go",
+    "cobra:flag_groups.go",
+    "cobra:cobra.go",
+    "cobra:flag_groups_test.go",
+    "cobra:completions.go",
+    "cobra:command_test.go",
+    "cobra:active_help.md",
+    "cobra:doc/man_docs.go",
+    "cobra:doc/md_docs.go"
+   ],
+   "eval_seconds": 0.157,
+   "index_seconds": 0.325,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-22b61791",
+   "commit": "22b617914c8890ba20db7ceafcdc2ef4ca4817d3",
+   "parent": "dbf85f6104904d539cabceebec234e817fa0df0c",
+   "relevant": [
+    "cobra:command.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1851,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 68814
+   },
+   "ranked": [
+    "cobra:command.go",
+    "cobra:active_help.go",
+    "cobra:completions.go",
+    "cobra:command_test.go",
+    "cobra:doc/man_docs.go",
+    "cobra:doc/md_docs.go",
+    "cobra:doc/yaml_docs.go",
+    "cobra:flag_groups.go",
+    "cobra:doc/rest_docs.go",
+    "gin:tree.go"
+   ],
+   "eval_seconds": 0.167,
+   "index_seconds": 0.305,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-284f4101",
+   "commit": "284f4101043c4b1faebde411caec35a7b6e36494",
+   "parent": "4dd4b25de38418174a6e859e8a32eaccca32dccc",
+   "relevant": [
+    "cobra:fish_completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1962,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 52623
+   },
+   "ranked": [
+    "cobra:fish_completions.go",
+    "cobra:completions.go",
+    "cobra:fish_completions_test.go",
+    "cobra:fish_completions.md",
+    "cobra:bash_completions_test.go",
+    "cobra:completions_test.go",
+    "cobra:zsh_completions.go",
+    "cobra:zsh_completions.md",
+    "cobra:bash_completions.go"
+   ],
+   "eval_seconds": 0.139,
+   "index_seconds": 0.327,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-45360a55",
+   "commit": "45360a55ccccf909b35f4290242bfb8a6bfbef66",
+   "parent": "c8a20a16bafa2dc85d304b59b2e677c7f75a73a6",
+   "relevant": [
+    "cobra:completions.go",
+    "cobra:zsh_completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 1984,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 29260
+   },
+   "ranked": [
+    "cobra:completions.go",
+    "cobra:zsh_completions.go",
+    "cobra:command.go",
+    "cobra:bash_completions.go",
+    "cobra:doc/yaml_docs.go",
+    "cobra:completions_test.go",
+    "cobra:zsh_completions.md",
+    "chi:context.go",
+    "cobra:shell_completions.go",
+    "chi:middleware/compress.go"
+   ],
+   "eval_seconds": 0.245,
+   "index_seconds": 0.359,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-567ea8eb",
+   "commit": "567ea8ebc9b4385ae671486415cd203fc2a3bab9",
+   "parent": "3daa4b9c36617509a756832a3d0ee2b6f4b8c129",
+   "relevant": [
+    "cobra:powershell_completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1978,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 52479
+   },
+   "ranked": [
+    "cobra:powershell_completions.go",
+    "cobra:completions.go",
+    "cobra:powershell_completions.md",
+    "cobra:bash_completions_test.go",
+    "cobra:shell_completions.go",
+    "cobra:shell_completions.md",
+    "cobra:powershell_completions_test.go",
+    "cobra:command.go",
+    "cobra:bash_completionsV2.go",
+    "cobra:completions_test.go"
+   ],
+   "eval_seconds": 0.231,
+   "index_seconds": 0.373,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-5f2ec3c8",
+   "commit": "5f2ec3c897155c3346e77430932e3966e5cfa648",
+   "parent": "b9ca5949e2f58373e8e4c3823c213401f7d9d0e3",
+   "relevant": [
+    "cobra:completions.go",
+    "cobra:flag_groups.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 2000,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 57691
+   },
+   "ranked": [
+    "cobra:completions.go",
+    "cobra:command.go",
+    "cobra:flag_groups.go",
+    "cobra:bash_completions_test.go",
+    "cobra:completions_test.go",
+    "cobra:flag_groups_test.go",
+    "cobra:shell_completions.go",
+    "cobra:bash_completions.go",
+    "cobra:shell_completions.md",
+    "cobra:zsh_completions.go"
+   ],
+   "eval_seconds": 0.135,
+   "index_seconds": 0.245,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-6b0bd307",
+   "commit": "6b0bd3076cfafd1c108264ed1e4aa0c0fe3f8537",
+   "parent": "cc7e235fc26cfd0b5ae36c960f399eea4badaa3e",
+   "relevant": [
+    "cobra:command.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1987,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 76259
+   },
+   "ranked": [
+    "cobra:completions.go",
+    "cobra:command.go",
+    "cobra:doc/yaml_docs.go",
+    "cobra:command_test.go",
+    "cobra:completions_test.go",
+    "gin:tree.go",
+    "gin:gin.go",
+    "cobra:flag_groups.go",
+    "chi:_examples/rest/main.go",
+    "gin:auth.go"
+   ],
+   "eval_seconds": 0.142,
+   "index_seconds": 0.243,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-7039e1fa",
+   "commit": "7039e1fa214cfc1de404ed6540158c8fda64a758",
+   "parent": "fce8d8aeb08dc6afe413cc0af67a7fbb3cffec4c",
+   "relevant": [
+    "cobra:command.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1862,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 71268
+   },
+   "ranked": [
+    "cobra:command.go",
+    "cobra:active_help.go",
+    "cobra:command_test.go",
+    "cobra:completions.go",
+    "gin:version.go",
+    "cobra:active_help_test.go",
+    "chi:_examples/versions/go.mod",
+    "cobra:doc/md_docs.go",
+    "cobra:doc/yaml_docs.go",
+    "cobra:doc/rest_docs.go"
+   ],
+   "eval_seconds": 0.133,
+   "index_seconds": 0.262,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-70e53f62",
+   "commit": "70e53f62be77e03f376be845efacbd99c00024ca",
+   "parent": "2e8ba6f3087bda425da42af31f7373cd2c2c08c5",
+   "relevant": [
+    "cobra:args.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 2000,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 62999
+   },
+   "ranked": [
+    "cobra:args.go",
+    "cobra:args_test.go",
+    "cobra:command.go",
+    "cobra:completions_test.go",
+    "cobra:command_test.go",
+    "cobra:bash_completions_test.go",
+    "gin:binding/default_validator.go",
+    "cobra:doc/cmd_test.go",
+    "gin:testdata/protoexample/test.pb.go",
+    "gin:binding/binding.go"
+   ],
+   "eval_seconds": 0.173,
+   "index_seconds": 0.356,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-b4f979ae",
+   "commit": "b4f979ae352828a0153281b590771ce9588d67f8",
+   "parent": "bf11ab6321f2831be5390fdd71ab0bb2edbd9ed5",
+   "relevant": [
+    "cobra:command.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1999,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 41726
+   },
+   "ranked": [
+    "cobra:command.go",
+    "cobra:doc/man_docs.go",
+    "cobra:completions.go",
+    "cobra:completions_test.go",
+    "cobra:fish_completions_test.go",
+    "gin:utils.go",
+    "cobra:flag_groups.go",
+    "cobra:bash_completions_test.go",
+    "cobra:zsh_completions.go",
+    "gin:path.go"
+   ],
+   "eval_seconds": 0.166,
+   "index_seconds": 0.272,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-b9ca5949",
+   "commit": "b9ca5949e2f58373e8e4c3823c213401f7d9d0e3",
+   "parent": "ea94a3db55f84f026891709d82ebf25e17f89e0d",
+   "relevant": [
+    "cobra:command.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 2000,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 71291
+   },
+   "ranked": [
+    "cobra:cobra.go",
+    "gin:errors.go",
+    "cobra:command.go",
+    "cobra:bash_completions_test.go",
+    "gin:errors_test.go",
+    "gin:context.go",
+    "cobra:command_test.go",
+    "cobra:args.go",
+    "cobra:doc/cmd_test.go",
+    "cobra:bash_completions.go"
+   ],
+   "eval_seconds": 0.127,
+   "index_seconds": 0.267,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-bf11ab63",
+   "commit": "bf11ab6321f2831be5390fdd71ab0bb2edbd9ed5",
+   "parent": "fdffa5a4c760e30a38e596299b91c328ffd461bc",
+   "relevant": [
+    "cobra:args.go",
+    "cobra:bash_completions.go",
+    "cobra:command.go",
+    "cobra:completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.06666666666666667,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1979,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 92509
+   },
+   "ranked": [
+    "cobra:doc/yaml_docs.go",
+    "cobra:cobra.go",
+    "cobra:doc/md_docs_test.go",
+    "cobra:doc/man_docs_test.go",
+    "cobra:doc/rest_docs_test.go",
+    "gin:render/html.go",
+    "gin:recovery.go",
+    "cobra:doc/util.go",
+    "cobra:doc/md_docs.go",
+    "gin:context.go"
+   ],
+   "eval_seconds": 0.146,
+   "index_seconds": 0.249,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-c6b99719",
+   "commit": "c6b99719235fcb18d950f972f27d95fdb0347f02",
+   "parent": "430549841b79b3731b27df81e2752b729fd4ae43",
+   "relevant": [
+    "cobra:powershell_completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1976,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 49478
+   },
+   "ranked": [
+    "gin:logger.go",
+    "cobra:completions.go",
+    "cobra:command.go",
+    "gin:routergroup.go",
+    "cobra:doc/util.go",
+    "gin:binding/form_mapping_test.go",
+    "cobra:flag_groups.go",
+    "cobra:powershell_completions_test.go",
+    "gin:ginS/gins.go",
+    "gin:context.go"
+   ],
+   "eval_seconds": 0.138,
+   "index_seconds": 0.247,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-d4040ad8",
+   "commit": "d4040ad8dbc351b7eb88b2ffcff6f3642bce8ce1",
+   "parent": "23fc5e099f7bb8b8f979e3928cb1078b9c939daa",
+   "relevant": [
+    "cobra:powershell_completions.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1972,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.125,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 60001
+   },
+   "ranked": [
+    "cobra:completions.go",
+    "cobra:powershell_completions.go",
+    "cobra:command.go",
+    "cobra:bash_completions.go",
+    "chi:_examples/rest/main.go",
+    "gin:auth.go",
+    "cobra:powershell_completions.md",
+    "cobra:user_guide.md",
+    "chi:context.go",
+    "cobra:zsh_completions.go"
+   ],
+   "eval_seconds": 0.136,
+   "index_seconds": 0.258,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-d689184a",
+   "commit": "d689184a421607457a18131e0a2b602fec22e3b4",
+   "parent": "70e53f62be77e03f376be845efacbd99c00024ca",
+   "relevant": [
+    "cobra:cobra.go",
+    "cobra:command.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1974,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 74738
+   },
+   "ranked": [
+    "cobra:command.go",
+    "cobra:flag_groups.go",
+    "gin:tree.go",
+    "cobra:command_test.go",
+    "cobra:completions.go",
+    "cobra:active_help.go",
+    "cobra:cobra.go",
+    "gin:context.go",
+    "cobra:command_win.go",
+    "cobra:command_notwin.go"
+   ],
+   "eval_seconds": 0.133,
+   "index_seconds": 0.246,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-f25a3c6e",
+   "commit": "f25a3c6e0b4220c616a3b342b57b055c1256d318",
+   "parent": "923592041e4ae38e2ae5c3cc66c3eb1e0c27261f",
+   "relevant": [
+    "cobra:cobra.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.04,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1670,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.047619047619047616,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 70277
+   },
+   "ranked": [
+    "gin:render/html.go",
+    "gin:tree_test.go",
+    "cobra:doc/yaml_docs.go",
+    "gin:binding/form_mapping_benchmark_test.go",
+    "chi:_examples/rest/main.go",
+    "gin:doc.go",
+    "cobra:completions.go",
+    "gin:binding/binding.go",
+    "gin:binding/binding_nomsgpack.go",
+    "cobra:active_help.go"
+   ],
+   "eval_seconds": 0.147,
+   "index_seconds": 0.275,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-f911c0b8",
+   "commit": "f911c0b89c6e0c41b6ad218c9235d8706c36a1b2",
+   "parent": "7790bf97fd40e285913066cf65387ad281cd6c2e",
+   "relevant": [
+    "cobra:bash_completionsV2.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1969,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 29749
+   },
+   "ranked": [
+    "cobra:active_help.go",
+    "cobra:bash_completions.go",
+    "cobra:command.go",
+    "cobra:bash_completionsV2.go",
+    "cobra:cobra.go",
+    "cobra:bash_completions_test.go",
+    "cobra:active_help_test.go",
+    "cobra:command_test.go",
+    "cobra:active_help.md",
+    "gin:render/reader.go"
+   ],
+   "eval_seconds": 0.12,
+   "index_seconds": 0.225,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "cobra-fce8d8ae",
+   "commit": "fce8d8aeb08dc6afe413cc0af67a7fbb3cffec4c",
+   "parent": "a281c8b47b315fe428cf31ad5c38b526dc136f55",
+   "relevant": [
+    "cobra:command.go",
+    "cobra:flag_groups.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 1976,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 33122
+   },
+   "ranked": [
+    "cobra:flag_groups.go",
+    "cobra:command.go",
+    "cobra:completions.go",
+    "cobra:flag_groups_test.go",
+    "cobra:bash_completions.go",
+    "gin:binding/default_validator.go",
+    "gin:binding/binding.go",
+    "gin:binding/binding_nomsgpack.go",
+    "cobra:doc/man_docs.go",
+    "cobra:command_test.go"
+   ],
+   "eval_seconds": 0.136,
+   "index_seconds": 0.25,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-0eb99493",
+   "commit": "0eb99493c28b09cee339061b0d8a11c9a4f31399",
+   "parent": "afa0c31d97e1b112ccfe7652957f7d8514580c72",
+   "relevant": [
+    "gin:render/json.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1977,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 62293
+   },
+   "ranked": [
+    "gin:render/json.go",
+    "gin:render/render.go",
+    "gin:context.go",
+    "gin:gin.go",
+    "gin:internal/json/jsoniter.go",
+    "gin:render/xml.go",
+    "gin:errors.go",
+    "gin:utils.go",
+    "gin:binding/binding_nomsgpack.go",
+    "gin:render/html.go"
+   ],
+   "eval_seconds": 0.131,
+   "index_seconds": 0.223,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-234a6d4c",
+   "commit": "234a6d4c00cb77af9852aca0b8289745d5529b4b",
+   "parent": "df2753778e7bc5c2dd559361cf0c97b2b313e9bb",
+   "relevant": [
+    "gin:response_writer.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1990,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 25432
+   },
+   "ranked": [
+    "chi:middleware/wrap_writer.go",
+    "chi:_examples/rest/main.go",
+    "chi:middleware/compress.go",
+    "gin:response_writer.go",
+    "chi:middleware/logger_test.go",
+    "gin:response_writer_test.go",
+    "chi:context.go",
+    "chi:middleware/compress_test.go",
+    "chi:_examples/custom-method/main.go",
+    "chi:_examples/versions/main.go"
+   ],
+   "eval_seconds": 0.12,
+   "index_seconds": 0.229,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-39858a08",
+   "commit": "39858a0859c914bd26948fa950477e11bd8d3823",
+   "parent": "ed150e72544949a96e7eb0b7d1151cf1907068fb",
+   "relevant": [
+    "gin:binding/form_mapping.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1984,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 78702
+   },
+   "ranked": [
+    "gin:context.go",
+    "gin:binding/form_mapping.go",
+    "gin:binding/binding.go",
+    "gin:binding/uri.go",
+    "gin:binding/binding_nomsgpack.go",
+    "gin:binding/form.go",
+    "gin:gin.go",
+    "gin:render/html.go",
+    "gin:binding/binding_test.go",
+    "gin:binding/form_mapping_test.go"
+   ],
+   "eval_seconds": 0.15,
+   "index_seconds": 0.245,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-3c12d2a8",
+   "commit": "3c12d2a80e40930632fc4a4a4e1a45140f33fb12",
+   "parent": "61c2b1c28f0c5a754330545e31f02cd6d6f7944e",
+   "relevant": [
+    "gin:recovery.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1974,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.14285714285714285,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 77875
+   },
+   "ranked": [
+    "gin:recovery.go",
+    "gin:context.go",
+    "gin:internal/bytesconv/bytesconv.go",
+    "gin:recovery_test.go",
+    "chi:middleware/recoverer.go",
+    "gin:internal/bytesconv/bytesconv_test.go",
+    "gin:utils_test.go",
+    "gin:binding/form_mapping.go",
+    "chi:context.go",
+    "gin:utils.go"
+   ],
+   "eval_seconds": 0.135,
+   "index_seconds": 0.27,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-3d8e288c",
+   "commit": "3d8e288c64aa3d3064df6264ab1b5445a28b709d",
+   "parent": "2e2bd1f408fdaa5e522bc56972e3f109fd7502fd",
+   "relevant": [
+    "gin:recovery.go",
+    "gin:tree.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1994,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.058823529411764705,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 36625
+   },
+   "ranked": [
+    "chi:middleware/content_charset.go",
+    "chi:tree.go",
+    "gin:binding/form_mapping.go",
+    "chi:context.go",
+    "cobra:command.go",
+    "cobra:bash_completions.go",
+    "chi:middleware/content_charset_test.go",
+    "chi:tree_test.go",
+    "gin:context.go",
+    "cobra:args.go"
+   ],
+   "eval_seconds": 0.139,
+   "index_seconds": 0.284,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-41d8591e",
+   "commit": "41d8591eb16bf23732de9ae2b699d6cae54c2ae8",
+   "parent": "848e1cdd0d1525ce0a99b7e6a2a1cf0d84d76156",
+   "relevant": [
+    "gin:context.go",
+    "gin:logger.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1987,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 60082
+   },
+   "ranked": [
+    "gin:context.go",
+    "gin:errors.go",
+    "gin:binding/form_mapping.go",
+    "chi:context.go",
+    "gin:gin.go",
+    "chi:tree.go",
+    "gin:render/html.go",
+    "gin:tree.go",
+    "gin:context_test.go",
+    "gin:logger.go"
+   ],
+   "eval_seconds": 0.132,
+   "index_seconds": 0.245,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-45b805f6",
+   "commit": "45b805f6d59ba0b4f315adffe81ed4a82a51a591",
+   "parent": "17d0b553eac2a32fe82b06e3b4fa0d0cac3bff57",
+   "relevant": [
+    "gin:recovery.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 2000,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 37334
+   },
+   "ranked": [
+    "gin:recovery.go",
+    "gin:logger.go",
+    "gin:mode.go",
+    "chi:middleware/logger.go",
+    "gin:context.go",
+    "gin:recovery_test.go",
+    "gin:logger_test.go",
+    "cobra:command.go",
+    "chi:middleware/compress.go",
+    "cobra:bash_completions.go"
+   ],
+   "eval_seconds": 0.136,
+   "index_seconds": 0.248,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-59e9d4a7",
+   "commit": "59e9d4a794f12c4f9a6c7bed441b9644e5f6d99b",
+   "parent": "6a1d1218c3dbfc11427abc1ba39b86e81dff1e54",
+   "relevant": [
+    "gin:ginS/gins.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 2000,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.1111111111111111,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 63178
+   },
+   "ranked": [
+    "gin:ginS/gins.go",
+    "gin:binding/default_validator.go",
+    "gin:context.go",
+    "gin:gin.go",
+    "gin:debug.go",
+    "gin:routergroup.go",
+    "gin:recovery.go",
+    "gin:tree.go",
+    "gin:utils.go",
+    "gin:auth.go"
+   ],
+   "eval_seconds": 0.17,
+   "index_seconds": 0.29,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-674522db",
+   "commit": "674522db91d637d179c16c372d87756ea26fa089",
+   "parent": "8f7c340577e19245827f7ba71ef3e0143cc7eeee",
+   "relevant": [
+    "gin:binding/form_mapping.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1857,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 67020
+   },
+   "ranked": [
+    "gin:binding/form_mapping.go",
+    "gin:binding/binding.go",
+    "gin:binding/binding_nomsgpack.go",
+    "gin:context.go",
+    "gin:binding/uri.go",
+    "gin:auth.go",
+    "gin:tree.go",
+    "gin:binding/binding_test.go",
+    "gin:binding/xml.go",
+    "gin:recovery.go"
+   ],
+   "eval_seconds": 0.128,
+   "index_seconds": 0.24,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-67c9d4ee",
+   "commit": "67c9d4ee110e9adfe33063ef847dba56717c148a",
+   "parent": "bb824731032856460aa3ffc23bd90e11bf7d5199",
+   "relevant": [
+    "gin:render/json.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1998,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 69658
+   },
+   "ranked": [
+    "gin:context.go",
+    "gin:render/json.go",
+    "gin:render/render.go",
+    "gin:utils.go",
+    "gin:gin.go",
+    "gin:binding/binding_nomsgpack.go",
+    "gin:binding/json.go",
+    "gin:internal/json/jsoniter.go",
+    "gin:render/xml.go",
+    "gin:binding/binding.go"
+   ],
+   "eval_seconds": 0.143,
+   "index_seconds": 0.312,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-71496abe",
+   "commit": "71496abe6836462e2ed70436b7d72ea2a3585417",
+   "parent": "0eb99493c28b09cee339061b0d8a11c9a4f31399",
+   "relevant": [
+    "gin:gin.go",
+    "gin:ginS/gins.go",
+    "gin:render/html.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.4,
+    "estimated_tokens": 1991,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.3333333333333333,
+    "reciprocal_rank": 0.2,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 41327
+   },
+   "ranked": [
+    "gin:ginS/gins.go",
+    "gin:fs.go",
+    "gin:routergroup.go",
+    "gin:render/html.go",
+    "gin:context.go",
+    "gin:gin.go",
+    "chi:_examples/fileserver/main.go",
+    "gin:fs_test.go",
+    "gin:binding/binding.go",
+    "gin:binding/binding_nomsgpack.go"
+   ],
+   "eval_seconds": 0.14,
+   "index_seconds": 0.242,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-848e1cdd",
+   "commit": "848e1cdd0d1525ce0a99b7e6a2a1cf0d84d76156",
+   "parent": "c8af82af15dd00d684113334d12e05f589f33ff3",
+   "relevant": [
+    "gin:binding/plain.go",
+    "gin:debug.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.0,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 1967,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.023809523809523808,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 79779
+   },
+   "ranked": [
+    "gin:errors.go",
+    "gin:context.go",
+    "gin:binding/form_mapping.go",
+    "gin:render/json.go",
+    "gin:tree.go",
+    "gin:render/msgpack.go",
+    "gin:render/xml.go",
+    "gin:binding/validate_test.go",
+    "chi:context.go",
+    "gin:render/toml.go"
+   ],
+   "eval_seconds": 0.154,
+   "index_seconds": 0.285,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-9b1e3533",
+   "commit": "9b1e3533e2d17b6152b05efeab8280f450e68e52",
+   "parent": "f9bd00a6b7939b941fde3fdd239367f4a7d6b137",
+   "relevant": [
+    "gin:tree.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1978,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.3333333333333333,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 47763
+   },
+   "ranked": [
+    "chi:tree.go",
+    "gin:tree.go",
+    "chi:mux.go",
+    "gin:gin.go",
+    "chi:context.go",
+    "cobra:command.go",
+    "chi:tree_test.go",
+    "gin:context.go",
+    "gin:render/text.go",
+    "cobra:doc/md_docs.go"
+   ],
+   "eval_seconds": 0.168,
+   "index_seconds": 0.322,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-b38c59de",
+   "commit": "b38c59de7fef67400a1c98efeae700a689c45783",
+   "parent": "cf32d2dcf8c7534f59727c5e213e45f2412c593a",
+   "relevant": [
+    "gin:errors.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1997,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.1111111111111111,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 64048
+   },
+   "ranked": [
+    "gin:errors.go",
+    "gin:context.go",
+    "gin:tree.go",
+    "gin:gin.go",
+    "gin:logger.go",
+    "gin:response_writer.go",
+    "gin:errors_test.go",
+    "gin:auth.go",
+    "chi:middleware/wrap_writer.go",
+    "gin:binding/binding.go"
+   ],
+   "eval_seconds": 0.147,
+   "index_seconds": 0.242,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-cf477528",
+   "commit": "cf4775283ec30cda685355b5016c5abd2a56884e",
+   "parent": "688a429d19d8c804447bb889d3635e2c31a5564d",
+   "relevant": [
+    "gin:binding/yaml.go",
+    "gin:render/yaml.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 0.5,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1939,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.004901960784313725,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 104880
+   },
+   "ranked": [
+    "gin:binding/binding_nomsgpack.go",
+    "gin:render/yaml.go",
+    "gin:binding/binding.go",
+    "gin:go.mod",
+    "gin:codec/json/go_json.go",
+    "gin:context.go",
+    "gin:codec/json/json.go",
+    "chi:go.mod",
+    "gin:codec/json/sonic.go",
+    "gin:githubapi_test.go"
+   ],
+   "eval_seconds": 0.17,
+   "index_seconds": 0.294,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-dbd8a251",
+   "commit": "dbd8a2515093ad47cadc5c1fface89861a0b765c",
+   "parent": "b7d6308bcc84066df79a047ae363a6120fe87808",
+   "relevant": [
+    "gin:context.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1987,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 72398
+   },
+   "ranked": [
+    "gin:context.go",
+    "gin:render/json.go",
+    "gin:binding/binding_nomsgpack.go",
+    "gin:codec/json/jsoniter.go",
+    "gin:binding/binding.go",
+    "gin:response_writer.go",
+    "gin:context_test.go",
+    "chi:context.go",
+    "gin:middleware_test.go",
+    "gin:errors.go"
+   ],
+   "eval_seconds": 0.13,
+   "index_seconds": 0.246,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-e198f6e8",
+   "commit": "e198f6e859220afd35bc2fb2fd5d404d7c0882ca",
+   "parent": "cca98d2d266d3797a8bf70f5903c2fbe32e8bf86",
+   "relevant": [
+    "gin:render/reader.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1988,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 0.0,
+    "reciprocal_rank": 0.09090909090909091,
+    "precision_at_5": 0.0,
+    "estimated_tokens": 66611
+   },
+   "ranked": [
+    "gin:render/reader.go",
+    "gin:gin.go",
+    "gin:response_writer.go",
+    "chi:middleware/wrap_writer.go",
+    "gin:render/render.go",
+    "chi:_examples/rest/main.go",
+    "chi:middleware/route_headers.go",
+    "gin:binding/header.go",
+    "gin:context.go",
+    "gin:render/xml.go"
+   ],
+   "eval_seconds": 0.134,
+   "index_seconds": 0.239,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-e30123ad",
+   "commit": "e30123ad7314411664a693f23ed0ade498ccdaf0",
+   "parent": "3c12d2a80e40930632fc4a4a4e1a45140f33fb12",
+   "relevant": [
+    "gin:recovery.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.5,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1982,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 40514
+   },
+   "ranked": [
+    "gin:gin.go",
+    "gin:recovery.go",
+    "gin:auth.go",
+    "gin:binding/binding_nomsgpack.go",
+    "gin:internal/bytesconv/bytesconv_test.go",
+    "gin:binding/binding.go",
+    "gin:render/html.go",
+    "chi:middleware/route_headers.go",
+    "gin:context.go",
+    "gin:recovery_test.go"
+   ],
+   "eval_seconds": 0.169,
+   "index_seconds": 0.299,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-e4c2a276",
+   "commit": "e4c2a2762448fbd094463a2022e97bc5be98ec63",
+   "parent": "a4ac275e079d46d493965491d686bfe72d121e85",
+   "relevant": [
+    "gin:context.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1976,
+    "snippet_hit": false
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 0.25,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 77156
+   },
+   "ranked": [
+    "gin:context.go",
+    "gin:gin.go",
+    "chi:context.go",
+    "gin:routergroup.go",
+    "chi:chi.go",
+    "gin:tree.go",
+    "chi:_examples/rest/main.go",
+    "chi:tree.go",
+    "chi:mux.go",
+    "gin:routes_test.go"
+   ],
+   "eval_seconds": 0.127,
+   "index_seconds": 0.231,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  },
+  {
+   "id": "gin-f9bd00a6",
+   "commit": "f9bd00a6b7939b941fde3fdd239367f4a7d6b137",
+   "parent": "28172fa68206b2ced9df3417fad50bcabd6d9eb6",
+   "relevant": [
+    "gin:context.go"
+   ],
+   "barnhouse": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 1996,
+    "snippet_hit": true
+   },
+   "baseline": {
+    "recall_at_10": 1.0,
+    "reciprocal_rank": 1.0,
+    "precision_at_5": 0.2,
+    "estimated_tokens": 80737
+   },
+   "ranked": [
+    "gin:context.go",
+    "gin:render/data.go",
+    "gin:binding/binding.go",
+    "gin:binding/binding_nomsgpack.go",
+    "gin:binding/form_mapping.go",
+    "gin:gin.go",
+    "gin:context_test.go",
+    "gin:routergroup.go",
+    "gin:render/xml.go",
+    "gin:binding/form_mapping_test.go"
+   ],
+   "eval_seconds": 0.152,
+   "index_seconds": 0.251,
+   "binary_sha256": "c88321dee68a36e2ffbc75c559e1b5a0969bfcf724fab94f76cdf20c261db7e2",
+   "dataset_sha256": "fc9d8d52a6e8fbce18743b5a12a68867876736a30600de5ceed2d8bf0be900ae"
+  }
+ ],
+ "measured_seconds": 25.5
+}
