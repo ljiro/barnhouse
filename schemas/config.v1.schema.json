@@ -279,9 +279,9 @@
           "default": false
         },
         "one_pass_selection": {
-          "description": "Decide files and symbols in one ranked pass, combining a file's\nrelevance with its best symbol's, instead of symbols first and the\nlarger value (ADR 0032). Opt-in (ADR 0036).",
+          "description": "Decide files and symbols in one ranked pass, combining a file's\nrelevance with its best symbol's, instead of symbols first and the\nlarger value (ADR 0032). On unless set to `false` (ADR 0036).",
           "type": "boolean",
-          "default": false
+          "default": true
         }
       },
       "additionalProperties": false

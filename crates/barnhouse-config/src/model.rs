@@ -162,7 +162,7 @@ pub struct ContextConfig {
     pub test_links: bool,
     /// Decide files and symbols in one ranked pass, combining a file's
     /// relevance with its best symbol's, instead of symbols first and the
-    /// larger value (ADR 0032). Opt-in (ADR 0036).
+    /// larger value (ADR 0032). On unless set to `false` (ADR 0036).
     pub one_pass_selection: bool,
 }
 
@@ -238,7 +238,7 @@ impl Default for ContextConfig {
             similar_commits_gate: false,
             memory_index: false,
             test_links: false,
-            one_pass_selection: false,
+            one_pass_selection: true,
         }
     }
 }

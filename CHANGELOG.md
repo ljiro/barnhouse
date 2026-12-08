@@ -33,11 +33,12 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - After an edit that removes or renames a definition, the dependents list also names the imports and calls that still use the old name (`removed_symbols`; `imports_removed` and `calls_removed`, at most 20). They are matched by name and marked inferred. Nothing is reported while the file does not parse.
 - Optional `[context] similar_commits_gate` (off): with `similar_commits`, a repository's history is ignored for generic tasks ("bump deps", "fix typo").
 - Optional `[context] test_links` (off): adds the source file a matched test file is named after.
-- Optional `[context] one_pass_selection` (off): decides files and symbols in one ranked pass.
+- `[context] one_pass_selection` (on): see Changed.
 - An older Barnhouse rejects a config with any of these three keys.
 
 ### Changed
 
+- Context packets decide files and symbols in one ranked pass, combining a file's relevance with its best symbol's, so packets order and choose items differently. On 178 held-back benchmark tasks the first relevant file ranked higher (mean reciprocal rank 0.55 → 0.62); this does not measure agent task success (ADR 0036). `[context] one_pass_selection = false` restores the previous selection.
 - The error for an ambiguous symbol name lists up to 10 exact ids, ranked (exported, non-test, most callers, path), and counts the rest. It listed every match by path.
 - `barnhouse db maintain` also ends idle agent sessions.
 - Agent sessions with no hook event for 24 hours are marked ended (reason `expired`) when another session starts; their next hook event reactivates them.

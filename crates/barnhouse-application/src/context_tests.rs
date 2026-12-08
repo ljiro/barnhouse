@@ -301,7 +301,7 @@ fn compilation_is_deterministic() {
 fn items_that_do_not_fit_are_kept_as_signatures() {
     let f = fixture();
     let mut req = ContextRequest::new(TASK);
-    req.token_budget = Some(300);
+    req.token_budget = Some(320);
     let small = compile(&f, req).unwrap();
     let outlined: Vec<&ContextItem> = small.items.iter().filter(|i| i.outline).collect();
     assert!(!outlined.is_empty(), "{:?}", keys(&small));
@@ -309,7 +309,7 @@ fn items_that_do_not_fit_are_kept_as_signatures() {
     assert!(small.items.iter().any(|i| !i.outline), "full items remain");
     let md = render_markdown(&small);
     assert!(md.contains("## Also relevant (signature only"), "{md}");
-    assert!(small.estimated_tokens <= 300, "{md}");
+    assert!(small.estimated_tokens <= 320, "{md}");
     let totals: Vec<f64> = small.items.iter().map(|i| i.score.total).collect();
     assert!(
         small.items.iter().any(|i| i.mandatory) || totals.windows(2).all(|w| w[0] >= w[1]),

@@ -88,7 +88,7 @@ pub fn select<T>(
 }
 
 /// [`select`] with files and symbols decided in one ranked pass
-/// (`context.one_pass_selection`). A file's best symbol first takes the
+/// (`context.one_pass_selection`, the default). A file's best symbol first takes the
 /// file's evidence, with the two relevances combined as independent signals
 /// (`1 - (1 - a)(1 - b)`) rather than the larger one, so it ranks at or
 /// above its file; a file is then covered if one of its symbols is already
