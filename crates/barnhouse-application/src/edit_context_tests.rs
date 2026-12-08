@@ -3,11 +3,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use barnhouse_database::{SqliteStore, SqliteStoreProvider};
-use barnhouse_domain::WorkspaceId;
+use barnhouse_domain::map::{LinkKind, RepositoryLink};
 use barnhouse_domain::memory::{
     Actor, DecisionKind, MemoryCategory, MemoryDraft, MemoryScope, MemoryType,
 };
 use barnhouse_domain::ports::{ActivityFilter, AgentStore, OpenMode};
+use barnhouse_domain::{RepositoryId, WorkspaceId};
 use barnhouse_repositories::GitCli;
 use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
@@ -823,4 +824,60 @@ fn package_memories_are_given_before_editing_their_files() {
     assert!(ctx.memories.iter().any(|m| m.scoped), "{:?}", ctx.memories);
     let text = render_before_edit("backend:src/users/service.ts", &ctx.memories, usize::MAX).0;
     assert!(text.starts_with("Barnhouse: approved team knowledge that applies to"));
+}
+
+#[test]
+fn route_clients_match_the_workspace_map() {
+    let f = fixture();
+    // Two route files and more calls than a link keeps as evidence, so the
+    // cap is shared between the files.
+    let route = "app.get('/api/items', (req, res) => res.json([]));\n";
+    fs::write(f.root.join("backend/src/items.ts"), route).unwrap();
+    fs::write(f.root.join("backend/src/more.ts"), route).unwrap();
+    for i in 0..25 {
+        fs::write(
+            f.root.join(format!("frontend/src/c{i:02}.ts")),
+            "export function load() { fetch('/api/items'); fetch('/api/users/1'); }\n",
+        )
+        .unwrap();
+    }
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            &f.layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+    let map = crate::map::workspace_map(&SqliteStoreProvider, &f.layout).unwrap();
+    let mut cited = 0;
+    for repo in ["backend", "frontend"] {
+        let id = RepositoryId::new(repo).unwrap();
+        for path in [
+            "src/server.ts",
+            "src/items.ts",
+            "src/more.ts",
+            "src/users/model.ts",
+            "src/api.ts",
+            "src/none.ts",
+        ] {
+            let select = |links: &[RepositoryLink]| -> Vec<(String, String, String, u32)> {
+                links
+                    .iter()
+                    .filter(|l| l.to == id && matches!(l.kind, LinkKind::HttpCall))
+                    .flat_map(|l| {
+                        l.evidence
+                            .iter()
+                            .filter(|e| e.target_path.as_deref() == Some(path))
+                            .map(|e| (l.from.to_string(), l.label.clone(), e.path.clone(), e.line))
+                    })
+                    .collect()
+            };
+            let narrow =
+                crate::map::http_links_into(&SqliteStoreProvider, &f.layout, &id, path).unwrap();
+            assert_eq!(select(&narrow), select(&map.links), "{repo}:{path}");
+            cited += select(&narrow).len();
+        }
+    }
+    assert!(cited > 10, "{cited}");
 }

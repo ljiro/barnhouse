@@ -11,12 +11,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use barnhouse_config as config;
-use barnhouse_domain::RepositoryId;
 use barnhouse_domain::map::{
     LinkEvidence, LinkKind, MAX_LINK_EVIDENCE, RepositoryLink, RepositoryNode, WorkspaceMap,
 };
 use barnhouse_domain::ports::{IndexStore, OpenMode, SearchStore, StoreProvider};
 use barnhouse_domain::search::{ApiCallRow, EndpointRow, ImportRow};
+use barnhouse_domain::{RepositoryId, SymbolKind};
 use barnhouse_shared::Timestamp;
 use barnhouse_workspace::{PathScope, WorkspaceLayout};
 
@@ -217,6 +217,65 @@ pub fn link_repositories(repos: &[RepositoryFacts]) -> Vec<RepositoryLink> {
         }
     }
     links.into_values().collect()
+}
+
+/// The HTTP-call links of [`workspace_map`] into `repo` that can cite a
+/// route defined in `path`, without reading imports or file lists. Empty when
+/// there is no other repository or the file defines no route. Callers still
+/// select the evidence for `path`: the cap on evidence counts every route.
+pub(crate) fn http_links_into<P: StoreProvider<Store: crate::stores::KnowledgeStores>>(
+    stores: &P,
+    layout: &WorkspaceLayout,
+    repo: &RepositoryId,
+    path: &str,
+) -> AppResult<Vec<RepositoryLink>> {
+    let cfg = config::load(&layout.config_path())?;
+    let ids: Vec<RepositoryId> = cfg
+        .repositories
+        .iter()
+        .filter_map(|e| RepositoryId::new(&e.id).ok())
+        .collect();
+    if !ids.contains(repo) || ids.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let store = stores
+        .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+        .map_err(|e| {
+            AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+        })?;
+    let err = |e| AppError::store("map failed", e);
+    let Some(snapshot) = store.current_snapshot(repo).map_err(err)? else {
+        return Ok(Vec::new());
+    };
+    let defines_route = store
+        .snapshot_file(&snapshot.id, path)
+        .map_err(err)?
+        .is_some_and(|f| {
+            f.extraction
+                .symbols
+                .iter()
+                .any(|s| s.kind == SymbolKind::ApiEndpoint)
+        });
+    if !defines_route {
+        return Ok(Vec::new());
+    }
+    let mut facts = Vec::new();
+    for id in &ids {
+        if store.current_snapshot(id).map_err(err)?.is_none() {
+            continue;
+        }
+        let mut f = RepositoryFacts {
+            id: Some(id.clone()),
+            ..RepositoryFacts::default()
+        };
+        if id == repo {
+            f.endpoints = store.current_endpoints(id).map_err(err)?;
+        } else {
+            f.calls = store.current_api_calls(id).map_err(err)?;
+        }
+        facts.push(f);
+    }
+    Ok(link_repositories(&facts))
 }
 
 /// Package names declared by `package.json` files of the current snapshot,

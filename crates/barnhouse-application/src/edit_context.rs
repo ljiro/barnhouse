@@ -729,10 +729,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             Err(e) => warnings.push(format!("dependents unavailable: {e}")),
         }
         // HTTP clients of routes defined in the file.
-        match self.knowledge.map(layout) {
-            Ok(map) => {
-                for link in map
-                    .links
+        match crate::map::http_links_into(&self.stores, layout, repo, path) {
+            Ok(links) => {
+                for link in links
                     .iter()
                     .filter(|l| &l.to == repo && matches!(l.kind, LinkKind::HttpCall))
                 {
