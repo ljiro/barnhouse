@@ -1,0 +1,175 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "030b6bb9cb1a510e6cde261683639eb65024917d",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {
+    "10000": {
+      "tracked_files": 10000,
+      "source_files": 10000,
+      "cold_index_s": 1.16,
+      "noop_index_s": 0.141,
+      "database_bytes": 58703872,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 55.0,
+          "p95_ms": 56.0,
+          "max_ms": 56.1
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 205.0,
+          "p95_ms": 217.6,
+          "max_ms": 251.6
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 118.1,
+          "p95_ms": 128.6,
+          "max_ms": 130.0
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 272.1,
+          "p95_ms": 291.9,
+          "max_ms": 315.0
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 6.9,
+          "p95_ms": 7.5,
+          "max_ms": 7.7,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 106.3,
+          "p95_ms": 115.2,
+          "max_ms": 119.0,
+          "with_output": 25
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      }
+    },
+    "50000": {
+      "tracked_files": 50000,
+      "source_files": 50000,
+      "cold_index_s": 8.73,
+      "noop_index_s": 0.546,
+      "database_bytes": 296300544,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 147.8,
+          "p95_ms": 157.6,
+          "max_ms": 158.3
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 888.0,
+          "p95_ms": 900.7,
+          "max_ms": 1086.0
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 391.7,
+          "p95_ms": 409.0,
+          "max_ms": 409.5
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 1178.7,
+          "p95_ms": 1244.6,
+          "max_ms": 1352.1
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 10.1,
+          "p95_ms": 11.9,
+          "max_ms": 12.2,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 364.2,
+          "p95_ms": 385.7,
+          "max_ms": 392.1,
+          "with_output": 25
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      }
+    },
+    "100000": {
+      "tracked_files": 100000,
+      "source_files": 100000,
+      "cold_index_s": 20.45,
+      "noop_index_s": 1.101,
+      "database_bytes": 593694720,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 265.0,
+          "p95_ms": 266.5,
+          "max_ms": 272.3
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 1730.6,
+          "p95_ms": 2150.7,
+          "max_ms": 2197.5
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 795.1,
+          "p95_ms": 1191.9,
+          "max_ms": 1573.9
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 2216.0,
+          "p95_ms": 2614.8,
+          "max_ms": 2730.1
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 14.9,
+          "p95_ms": 17.6,
+          "max_ms": 17.6,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 683.2,
+          "p95_ms": 728.0,
+          "max_ms": 767.6,
+          "with_output": 21
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      }
+    }
+  }
+}

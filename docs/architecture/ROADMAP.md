@@ -29,7 +29,7 @@ tests before claims.
 | 25 | Tool surface and long sessions (25a–d) | Tokens | L | 24 | — (**done**: ADRs 0030–0032; 25d measured, not adopted) |
 | 26 | Honest evaluation | Evidence | S–M | — | — (**done**: ADR 0033, [report](../performance/honest-eval-2026-12-04.md)) |
 | 27 | Live-agent A/B | Evidence | M | 26 | — (**harness built; two pilots hit a ceiling, no result yet**: [report](../performance/live-ab-2026-12-05.md)) |
-| 28 | Scale and robustness | Platform | M–L | — | Skipped for now (user, 2026-12-04) |
+| 28 | Scale and robustness | Platform | M–L | — | — (**done**, after-edit target not met: ADR 0040, [report](../performance/scale-2026-12-08.md)) |
 | 29 | Retrieval from history and tuning | Retrieval | M | 26 | — (**done**: ADRs 0035, 0036; one-pass selection default; [report](../performance/phase29-retrieval-2026-12-08.md)) |
 | 30 | Agent-facing result contracts | Tokens | M | — | — (**done**: ADRs 0037, 0039; [report](../performance/result-contracts-2026-12-08.md)) |
 | 31 | Memory quality | Team | M | — | — (**done**: ADR 0038) |
@@ -514,6 +514,12 @@ checks differ, was 26).
   ([report](../performance/live-ab-2026-12-05.md)).
 
 ### Phase 28 — Scale and robustness
+
+Result (ADR 0040, [report](../performance/scale-2026-12-08.md)): at 100,000
+files the after-edit hook went from 2.9 s to ~0.7 s (p95 728 ms; target
+under 500 ms **not met**, roadmap 34a), clean search 407 → 265 ms and dirty
+search 1,186 → 795 ms (p50). No-op indexing is 15–28% slower and the
+database 7–9% larger. Windows CI not yet green.
 
 - 100k+-file benchmark on two public repositories: index time, size,
   query and hook latency (p50/p95).

@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-08 (Phase 29) · test count last recorded 2026-12-08: 637.
+Last updated: 2026-12-08 (Phase 28) · test count last recorded 2026-12-08: 638.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -21,7 +21,7 @@ Last updated: 2026-12-08 (Phase 29) · test count last recorded 2026-12-08: 637.
 | Call sites for TS/JS and Python (resolved at query time) | Implemented (migration 0010) | `trace`, `impact` |
 | Go: symbols (functions, `Type.Method`, structs, interfaces, fields), imports resolved through `go.mod` module paths to package files, gin/echo/chi/`net/http` routes, `net/http` client calls, call sites (package, same-package and receiver-type resolution) | Implemented (ADR 0021) | `index` |
 | Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
-| Always-fresh index: targeted re-index of given files, refresh queue (no lost updates), hook-triggered refresh, size/mtime/untracked/HEAD check before queries, working-tree freshness | Implemented (ADR 0015, migration 0011) | `index refresh`, `watch`, `index status` |
+| Always-fresh index: targeted re-index of given files, refresh queue (no lost updates), hook-triggered refresh, size/mtime/untracked/HEAD check before queries, working-tree freshness; refreshes proportional to the change and pre-query checks limited to files Git cannot vouch for (every file where attributes can hide a change) | Implemented (ADRs 0015, 0040; migrations 0011, 0016, 0017) | `index refresh`, `watch`, `index status` |
 | Background file-watching daemon | Not implemented (`watch_files` warns; `watch` polls in the foreground) | — |
 
 ## B. Knowledge Engine — interface implemented
@@ -109,7 +109,7 @@ warning says so); the after-edit context matches them by name (ADR 0039); change
 | Commit history per repository (migration 0015), compacted by `db maintain` with the other full-text tables | Implemented (ADR 0035) | `db maintain` |
 | Migrations tested against committed real databases (schemas v3–v17, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Workflow committed (ADR 0020); **not yet run on GitHub** | `.github/workflows/release.yml` |
-| Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py` |
+| Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context, scale (10k–200k files) | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py`, `scripts/scale-benchmark.py` |
 
 ## Roadmap (approved phases)
 
@@ -145,7 +145,15 @@ one-pass selection (default), test links and generic-query gate (opt-in).
 Not done: change-frequency prior, feature-weight tuning, per-language
 weighting, correcting the memory-versus-code shift.
 
-Proposed next phases (15–21, none approved yet): [ROADMAP.md](ROADMAP.md).
+Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
+the change, pre-query checks limited to files Git cannot vouch for (with
+the attributes guard), dependents that read only the rows around their
+targets, session expiry and opt-in retention, Windows fixes. The after-edit
+hook at 100k files is ~0.7 s, against a 500 ms target that was not met.
+Windows CI is not yet green.
+
+Proposed next phases (Efficiency track 33–36; 33a approved 2026-12-08):
+[ROADMAP.md](ROADMAP.md).
 
 ## Interfaces
 
