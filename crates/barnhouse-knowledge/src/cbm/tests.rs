@@ -61,8 +61,11 @@ impl CbmTransport for Replay {
                 .copied()
                 .unwrap_or_else(|| panic!("unexpected tool {tool}"))
         };
-        let root = self.root.to_string_lossy();
-        Ok(body.replace("{{ROOT}}", &root))
+        // The placeholder sits inside a JSON string, and Windows paths contain
+        // backslashes, so insert the path's JSON-escaped form, not the raw path.
+        let root = serde_json::to_string(self.root.to_string_lossy().as_ref()).unwrap();
+        let root = &root[1..root.len() - 1];
+        Ok(body.replace("{{ROOT}}", root))
     }
 }
 
