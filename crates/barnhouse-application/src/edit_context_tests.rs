@@ -881,3 +881,98 @@ fn route_clients_match_the_workspace_map() {
     }
     assert!(cited > 10, "{cited}");
 }
+
+fn dependents_of_file(f: &Fx, target: &str) -> FileContext {
+    svc()
+        .file_context(&f.layout, target, true, &CancelToken::new())
+        .unwrap()
+}
+
+fn removed_users(ctx: &FileContext) -> Vec<(&str, &str, &str)> {
+    ctx.dependents
+        .iter()
+        .filter(|d| d.relationship.ends_with("_removed"))
+        .map(|d| (d.path.as_str(), d.relationship.as_str(), d.target.as_str()))
+        .collect()
+}
+
+/// Write and index `files` of the backend repository, so a following edit
+/// has them in its previous snapshot.
+fn add_backend_files(f: &Fx, files: &[(&str, &str)]) {
+    for (path, content) in files {
+        edit_and_refresh(f, &format!("backend/{path}"), content);
+    }
+}
+
+const LIB: &str = "export function parseUser(raw: string) { return raw; }
+export function formatUser(raw: string) { return raw; }
+export default function loadUser() { return 1; }
+";
+
+#[test]
+fn removed_functions_are_matched_to_imports_and_calls_only() {
+    let f = fixture();
+    add_backend_files(
+        &f,
+        &[
+            ("src/lib.ts", LIB),
+            (
+                "src/user.ts",
+                "import loadUser, { parseUser } from './lib';
+export function read() { loadUser(); return parseUser('a'); }
+",
+            ),
+            (
+                "src/other.ts",
+                "import { formatUser } from 'some-package';
+export function show(x: any) { x.parseUser(); return formatUser('a'); }
+",
+            ),
+        ],
+    );
+    edit_and_refresh(&f, "backend/src/lib.ts", "export const unrelated = 1;\n");
+    let ctx = dependents_of_file(&f, "backend:src/lib.ts");
+    assert_eq!(ctx.removed_symbols, ["formatUser", "loadUser", "parseUser"]);
+    // Not the package's `formatUser`, a method of another object, or calls
+    // through a default import.
+    assert_eq!(
+        removed_users(&ctx),
+        [
+            ("src/user.ts", "imports_removed", "parseUser"),
+            ("src/user.ts", "calls_removed", "parseUser"),
+        ]
+    );
+}
+
+#[test]
+fn moved_and_reexported_code_is_not_removed() {
+    let f = fixture();
+    add_backend_files(
+        &f,
+        &[
+            ("src/lib.ts", LIB),
+            (
+                "src/user.ts",
+                "import { parseUser } from './lib';\nexport const a = parseUser('a');\n",
+            ),
+        ],
+    );
+    add_backend_files(&f, &[("src/moved.ts", LIB)]);
+    edit_and_refresh(
+        &f,
+        "backend/src/lib.ts",
+        "export { parseUser, formatUser, default as loadUser } from './moved';\n",
+    );
+    let ctx = dependents_of_file(&f, "backend:src/lib.ts");
+    assert!(removed_users(&ctx).is_empty(), "{ctx:?}");
+    assert!(ctx.removed_symbols.is_empty(), "{ctx:?}");
+}
+
+#[test]
+fn a_half_typed_edit_removes_nothing() {
+    let f = fixture();
+    let rel = "backend/src/users/service.ts";
+    edit_and_refresh(&f, rel, "export class UserService {\n  fin(");
+    let ctx = dependents_of_file(&f, "backend:src/users/service.ts");
+    assert!(ctx.removed_symbols.is_empty(), "{ctx:?}");
+}

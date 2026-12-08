@@ -72,10 +72,10 @@ pub struct Dependent {
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u32>,
-    /// The calling symbol, for `calls`.
+    /// The calling symbol, for `calls` and `calls_removed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caller: Option<String>,
-    /// `imports`, `calls` or `http`.
+    /// `imports`, `calls`, `http`, `imports_removed` or `calls_removed`.
     pub relationship: String,
     /// What it uses: the file, a symbol, or `METHOD /route`.
     pub target: String,
@@ -106,6 +106,10 @@ pub struct FileContext {
     pub memories: Vec<CitedMemory>,
     /// Symbols whose definition differs from the previous index of the file.
     pub changed_symbols: Vec<String>,
+    /// Definitions gone since the previous index of the file (removed or
+    /// renamed). Their users are in `dependents`, matched by name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub removed_symbols: Vec<String>,
     pub dependents: Vec<Dependent>,
     /// More dependents exist than were returned.
     pub truncated: bool,
@@ -247,7 +251,7 @@ fn cited(m: MemoryRecord) -> CitedMemory {
 
 /// Qualified names of symbols defined in a stored file version, with the
 /// hash of each definition.
-fn definitions(x: &barnhouse_domain::Extraction) -> HashMap<String, String> {
+pub(crate) fn definitions(x: &barnhouse_domain::Extraction) -> HashMap<String, String> {
     x.symbols
         .iter()
         .filter(|s| s.kind != SymbolKind::ApiEndpoint)
@@ -398,6 +402,8 @@ fn dependent_groups(file_path: &str, deps: &[Dependent]) -> Vec<String> {
         };
         let label = match d.relationship.as_str() {
             "calls" => format!("calls {}", d.target),
+            "imports_removed" => format!("imports removed {}", d.target),
+            "calls_removed" => format!("calls removed {}", d.target),
             "http" => format!("sends {}", d.target),
             _ if d.target == file_path => "imports".to_owned(),
             _ => format!("imports {}", d.target),
@@ -480,8 +486,17 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, 
         }
         format!(" (definitions changed since the previous index: {names})")
     };
+    let removed = if ctx.removed_symbols.is_empty() {
+        String::new()
+    } else {
+        let names = listing(
+            &ctx.removed_symbols[..ctx.removed_symbols.len().min(HEADER_SYMBOLS)],
+            ctx.removed_symbols.len(),
+        );
+        format!(" (removed or renamed: {})", one_line(&names))
+    };
     let (mut text, shown) = fit(
-        format!("Barnhouse: code that depends on {file}{changed}:"),
+        format!("Barnhouse: code that depends on {file}{changed}{removed}:"),
         dependent_groups(&ctx.path, &ctx.dependents),
         max,
         &format!("barnhouse impact {file}"),
@@ -606,11 +621,12 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             path: path.to_owned(),
             memories: Vec::new(),
             changed_symbols: Vec::new(),
+            removed_symbols: Vec::new(),
             dependents: Vec::new(),
             truncated: false,
             warnings: Vec::new(),
         };
-        let current_defs = {
+        let (current_defs, current_file) = {
             let store = self
                 .stores
                 .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
@@ -618,17 +634,19 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             let current = store
                 .current_snapshot(repo)
                 .map_err(|e| store_error("snapshot lookup failed", e))?;
-            let defs = match &current {
+            let file = match &current {
                 Some(c) => store
                     .snapshot_file(&c.id, path)
-                    .map_err(|e| store_error("snapshot lookup failed", e))?
-                    .map(|f| definitions(&f.extraction))
-                    .unwrap_or_default(),
+                    .map_err(|e| store_error("snapshot lookup failed", e))?,
                 None => {
                     warnings.push(format!("`{repo}` is not indexed"));
-                    HashMap::new()
+                    None
                 }
             };
+            let defs = file
+                .as_ref()
+                .map(|f| definitions(&f.extraction))
+                .unwrap_or_default();
             let mut symbols: Vec<String> = defs.keys().cloned().collect();
             symbols.sort();
             ctx.memories = store
@@ -640,8 +658,11 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             Self::add_package_memories(&store, ws, repo, path, &mut ctx.memories)?;
             if dependents && current.is_some() {
                 ctx.changed_symbols = Self::changed_symbols(&store, repo, path, &defs)?;
+                if let Some(file) = &file {
+                    ctx.removed_symbols = crate::removed::removed_definitions(&store, repo, file)?;
+                }
             }
-            defs
+            (defs, file)
         };
         if !dependents || current_defs.is_empty() && !warnings.is_empty() {
             ctx.warnings = warnings;
@@ -659,6 +680,30 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             self.dependents_of(layout, repo, path, &symbols, &mut warnings, cancel);
         ctx.dependents = dependents;
         ctx.truncated = truncated;
+        // Not through `impact`: a removed name resolves to nothing there.
+        if let Some(file) = current_file.filter(|_| !ctx.removed_symbols.is_empty()) {
+            let store = self
+                .stores
+                .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+                .map_err(|e| store_error("cannot open workspace database", e))?;
+            let importers = ctx
+                .dependents
+                .iter()
+                .filter(|d| d.relationship == "imports" && d.repository_id == repo.as_str())
+                .map(|d| d.path.clone())
+                .collect();
+            let (mut found, more) = crate::removed::users_of_removed(
+                &store,
+                repo,
+                &file,
+                &ctx.removed_symbols,
+                &importers,
+            )?;
+            // First, so the character cap does not cut them.
+            found.append(&mut ctx.dependents);
+            ctx.dependents = found;
+            ctx.truncated |= more;
+        }
         ctx.warnings = warnings;
         Ok(ctx)
     }

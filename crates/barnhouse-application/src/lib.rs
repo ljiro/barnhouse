@@ -19,6 +19,7 @@ pub mod knowledge;
 pub mod map;
 pub mod memory;
 mod paths;
+mod removed;
 pub mod repository;
 pub mod setup;
 pub mod stores;
