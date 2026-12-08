@@ -388,6 +388,14 @@ pub trait SearchStore {
         needles: &[String],
     ) -> Result<Vec<crate::search::ImportRow>, StoreError>;
 
+    /// [`current_imports`](Self::current_imports) with a binding that
+    /// imports, or is locally called, one of `names`.
+    fn current_imports_binding(
+        &self,
+        repository: &RepositoryId,
+        names: &[String],
+    ) -> Result<Vec<crate::search::ImportRow>, StoreError>;
+
     /// Which of `paths` are files of the current snapshot.
     fn current_paths_among(
         &self,

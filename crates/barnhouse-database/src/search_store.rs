@@ -316,6 +316,31 @@ impl SearchStore for SqliteStore {
         )
     }
 
+    fn current_imports_binding(
+        &self,
+        repository: &RepositoryId,
+        names: &[String],
+    ) -> Result<Vec<ImportRow>, StoreError> {
+        // A quoted name in the stored bindings: no row is decoded to find
+        // the few that match.
+        let sql = format!(
+            "SELECT {IMPORT_COLUMNS}
+             FROM file_imports i CROSS JOIN files f ON f.id = i.file_id {CURRENT}
+             WHERE EXISTS (SELECT 1 FROM json_each(?1) n
+                           WHERE instr(i.bindings_json, '\"' || n.value || '\"') > 0)
+               AND r.id = ?2
+             ORDER BY f.path, i.line, i.id"
+        );
+        self.collect(
+            &sql,
+            vec![
+                Value::Text(json_list(names)),
+                Value::Text(repository.as_str().to_owned()),
+            ],
+            import_row,
+        )
+    }
+
     fn current_imports_matching(
         &self,
         repository: &RepositoryId,

@@ -139,17 +139,19 @@ pub(crate) fn users_of_removed<S: SearchStore>(
     importers: &BTreeSet<String>,
 ) -> AppResult<(Vec<Dependent>, bool)> {
     let err = |e| AppError::store("index lookup failed", e);
+    let removed = &removed[..removed.len().min(MAX_NAMES)];
+    // Only rows naming one of these are read: no repository-wide loads.
+    let short: Vec<String> = removed.iter().map(|q| last(q).to_owned()).collect();
     let edited = Edited {
         file,
         importers,
         defined: store
-            .current_symbols(repo)
+            .current_symbols_named(repo, &short)
             .map_err(err)?
             .into_iter()
             .map(|s| s.name)
             .collect(),
     };
-    let removed = &removed[..removed.len().min(MAX_NAMES)];
     let dependent =
         |from: &str, line: u32, caller: Option<&String>, kind: &str, name: &str| Dependent {
             repository_id: repo.to_string(),
@@ -164,7 +166,7 @@ pub(crate) fn users_of_removed<S: SearchStore>(
     // (file, local name) bound to something else, e.g. a default import or
     // a package's function of that name: its calls are not about these.
     let mut bound_elsewhere: HashMap<String, BTreeSet<String>> = HashMap::new();
-    for row in store.current_imports(repo).map_err(err)? {
+    for row in store.current_imports_binding(repo, &short).map_err(err)? {
         if !edited.comparable(&row.path) {
             continue;
         }
@@ -190,7 +192,7 @@ pub(crate) fn users_of_removed<S: SearchStore>(
             }
         }
     }
-    for call in store.current_calls(repo).map_err(err)? {
+    for call in store.current_calls_named(repo, &short).map_err(err)? {
         if !edited.comparable(&call.path) {
             continue;
         }
