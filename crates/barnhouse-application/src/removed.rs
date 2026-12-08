@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use barnhouse_domain::ports::{IndexStore, SearchStore};
+use barnhouse_domain::ports::SearchStore;
 use barnhouse_domain::search::{CallRow, ImportRow};
 use barnhouse_domain::{ExportKind, FileStatus, RepositoryId, StoredFile};
 
@@ -26,23 +26,9 @@ fn last(qualified: &str) -> &str {
 /// defined nor passed on (re-exported, imported) by the current one. Nothing
 /// while either version does not parse cleanly: a half-typed edit is not a
 /// removal.
-pub(crate) fn removed_definitions<S: IndexStore>(
-    store: &S,
-    repo: &RepositoryId,
-    now: &StoredFile,
-) -> AppResult<Vec<String>> {
-    let err = |e| AppError::store("snapshot lookup failed", e);
-    if now.status != FileStatus::Parsed {
-        return Ok(Vec::new());
-    }
-    let Some(prev) = store.previous_snapshot(repo).map_err(err)? else {
-        return Ok(Vec::new());
-    };
-    let Some(old) = store.snapshot_file(&prev.id, &now.path).map_err(err)? else {
-        return Ok(Vec::new());
-    };
-    if old.status != FileStatus::Parsed {
-        return Ok(Vec::new());
+pub(crate) fn removed_definitions(old: &StoredFile, now: &StoredFile) -> Vec<String> {
+    if old.status != FileStatus::Parsed || now.status != FileStatus::Parsed {
+        return Vec::new();
     }
     let current = definitions(&now.extraction);
     let x = &now.extraction;
@@ -62,7 +48,7 @@ pub(crate) fn removed_definitions<S: IndexStore>(
         .collect();
     // Top-level names first: only those can be imported.
     removed.sort_by(|a, b| (a.contains('.'), a).cmp(&(b.contains('.'), b)));
-    Ok(removed)
+    removed
 }
 
 /// Source files whose names can refer to each other.

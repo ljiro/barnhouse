@@ -24,7 +24,7 @@ use barnhouse_domain::memory::{MemoryQuery, MemoryRecord, MemoryStatus};
 use barnhouse_domain::ports::{
     AgentStore, FileChangeFilter, GitInspector, IndexStore, MemoryStore, OpenMode, StoreProvider,
 };
-use barnhouse_domain::{RepositoryId, SymbolKind, WorkspaceId};
+use barnhouse_domain::{RepositoryId, StoredFile, SymbolKind, WorkspaceId};
 use barnhouse_shared::{CancelToken, Timestamp, Uid};
 use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
@@ -564,29 +564,29 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         Ok(())
     }
 
-    /// Symbols whose definition differs between the previous and the current
-    /// index of `path` (new or changed; removed ones have no definition left
-    /// to look up callers for).
-    fn changed_symbols(
+    /// The version of `path` in the previous index: `None` without a
+    /// previous index, `Some(None)` when the file was not in it.
+    fn previous_file(
         store: &P::Store,
         repo: &RepositoryId,
         path: &str,
-        current: &HashMap<String, String>,
-    ) -> AppResult<Vec<String>> {
-        let Some(prev) = store
-            .previous_snapshot(repo)
-            .map_err(|e| store_error("snapshot lookup failed", e))?
-        else {
-            return Ok(Vec::new());
+    ) -> AppResult<Option<Option<StoredFile>>> {
+        let err = |e| store_error("snapshot lookup failed", e);
+        let Some(prev) = store.previous_snapshot(repo).map_err(err)? else {
+            return Ok(None);
         };
-        let Some(old) = store
-            .snapshot_file(&prev.id, path)
-            .map_err(|e| store_error("snapshot lookup failed", e))?
-        else {
+        store.snapshot_file(&prev.id, path).map(Some).map_err(err)
+    }
+
+    /// Symbols whose definition differs between the previous version of the
+    /// file (`None`: it is new) and the current one (new or changed; removed
+    /// ones have no definition left to look up callers for).
+    fn changed_symbols(old: Option<&StoredFile>, current: &HashMap<String, String>) -> Vec<String> {
+        let Some(old) = old else {
             // New file: everything in it is new.
             let mut all: Vec<String> = current.keys().cloned().collect();
             all.sort();
-            return Ok(all);
+            return all;
         };
         let old = definitions(&old.extraction);
         let changed: Vec<String> = current
@@ -606,7 +606,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             .cloned()
             .collect();
         innermost.sort_by(|a, b| (!old.contains_key(a), a).cmp(&(!old.contains_key(b), b)));
-        Ok(innermost)
+        innermost
     }
 
     fn compute(
@@ -660,10 +660,13 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 .map(cited)
                 .collect();
             Self::add_package_memories(&store, ws, repo, path, &mut ctx.memories)?;
-            if dependents && current.is_some() {
-                ctx.changed_symbols = Self::changed_symbols(&store, repo, path, &defs)?;
-                if let Some(file) = &file {
-                    ctx.removed_symbols = crate::removed::removed_definitions(&store, repo, file)?;
+            if dependents
+                && current.is_some()
+                && let Some(old) = Self::previous_file(&store, repo, path)?
+            {
+                ctx.changed_symbols = Self::changed_symbols(old.as_ref(), &defs);
+                if let (Some(old), Some(now)) = (&old, &file) {
+                    ctx.removed_symbols = crate::removed::removed_definitions(old, now);
                 }
             }
             (defs, file)
