@@ -30,6 +30,36 @@ const CURRENT: &str = "JOIN snapshot_files sf ON sf.file_id = f.id
      JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id AND r.status <> 'unregistered'
      JOIN index_snapshots s ON s.id = sf.snapshot_id";
 
+const IMPORT_COLUMNS: &str = "f.path, i.specifier, i.kind, i.type_only, i.line, i.bindings_json";
+const CALL_COLUMNS: &str = "f.path, c.line, y.qualified_name, c.callee, c.receiver";
+
+fn import_row(row: &rusqlite::Row<'_>) -> Result<ImportRow, StoreError> {
+    let kind: String = row.get(2).map_err(backend)?;
+    Ok(ImportRow {
+        path: row.get(0).map_err(backend)?,
+        specifier: row.get(1).map_err(backend)?,
+        kind: parse(&kind, ImportKind::parse, "import kind")?,
+        type_only: row.get(3).map_err(backend)?,
+        line: row.get(4).map_err(backend)?,
+        bindings: parse_bindings(&row.get::<_, String>(5).map_err(backend)?),
+    })
+}
+
+fn call_row(row: &rusqlite::Row<'_>) -> Result<CallRow, StoreError> {
+    Ok(CallRow {
+        path: row.get(0).map_err(backend)?,
+        line: row.get(1).map_err(backend)?,
+        caller: row.get(2).map_err(backend)?,
+        callee: row.get(3).map_err(backend)?,
+        receiver: row.get(4).map_err(backend)?,
+    })
+}
+
+/// A JSON array of strings, for `json_each`.
+fn json_list(values: &[String]) -> String {
+    serde_json::Value::from(values.to_vec()).to_string()
+}
+
 fn corrupt(what: String) -> StoreError {
     StoreError::Corrupt(what)
 }
@@ -275,24 +305,69 @@ impl SearchStore for SqliteStore {
 
     fn current_imports(&self, repository: &RepositoryId) -> Result<Vec<ImportRow>, StoreError> {
         let sql = format!(
-            "SELECT f.path, i.specifier, i.kind, i.type_only, i.line, i.bindings_json
+            "SELECT {IMPORT_COLUMNS}
              FROM files f {CURRENT} JOIN file_imports i ON i.file_id = f.id
-             WHERE r.id = ? ORDER BY f.path, i.line"
+             WHERE r.id = ? ORDER BY f.path, i.line, i.id"
         );
         self.collect(
             &sql,
             vec![Value::Text(repository.as_str().to_owned())],
-            |row| {
-                let kind: String = row.get(2).map_err(backend)?;
-                Ok(ImportRow {
-                    path: row.get(0).map_err(backend)?,
-                    specifier: row.get(1).map_err(backend)?,
-                    kind: parse(&kind, ImportKind::parse, "import kind")?,
-                    type_only: row.get(3).map_err(backend)?,
-                    line: row.get(4).map_err(backend)?,
-                    bindings: parse_bindings(&row.get::<_, String>(5).map_err(backend)?),
-                })
-            },
+            import_row,
+        )
+    }
+
+    fn current_imports_matching(
+        &self,
+        repository: &RepositoryId,
+        importers: &[String],
+        needles: &[String],
+    ) -> Result<Vec<ImportRow>, StoreError> {
+        // Relative specifiers start with `.`: a range of the specifier index.
+        let sql = format!(
+            "WITH wanted (id) AS (
+                 SELECT i.id FROM json_each(?1) p
+                 CROSS JOIN files f ON f.repository_id = ?3 AND f.path = p.value
+                 CROSS JOIN file_imports i ON i.file_id = f.id
+                 UNION
+                 SELECT i.id FROM file_imports i
+                 WHERE i.specifier >= '.' AND i.specifier < '/'
+                   AND (EXISTS (SELECT 1 FROM json_each(?2) n
+                                WHERE instr(i.specifier, n.value) > 0)
+                        OR rtrim(i.specifier, '/') LIKE '%.')
+             )
+             SELECT {IMPORT_COLUMNS}
+             FROM wanted w CROSS JOIN file_imports i ON i.id = w.id
+             CROSS JOIN files f ON f.id = i.file_id {CURRENT}
+             WHERE r.id = ?3 ORDER BY f.path, i.line, i.id"
+        );
+        self.collect(
+            &sql,
+            vec![
+                Value::Text(json_list(importers)),
+                Value::Text(json_list(needles)),
+                Value::Text(repository.as_str().to_owned()),
+            ],
+            import_row,
+        )
+    }
+
+    fn current_paths_among(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<Vec<String>, StoreError> {
+        let sql = format!(
+            "SELECT f.path FROM json_each(?1) p
+             CROSS JOIN files f ON f.repository_id = ?2 AND f.path = p.value {CURRENT}
+             WHERE r.id = ?2"
+        );
+        self.collect(
+            &sql,
+            vec![
+                Value::Text(json_list(paths)),
+                Value::Text(repository.as_str().to_owned()),
+            ],
+            |row| row.get(0).map_err(backend),
         )
     }
 
@@ -347,7 +422,7 @@ impl SearchStore for SqliteStore {
 
     fn current_calls(&self, repository: &RepositoryId) -> Result<Vec<CallRow>, StoreError> {
         let sql = format!(
-            "SELECT f.path, c.line, y.qualified_name, c.callee, c.receiver
+            "SELECT {CALL_COLUMNS}
              FROM files f {CURRENT} JOIN symbol_calls c ON c.file_id = f.id
              LEFT JOIN symbols y ON y.id = c.caller_symbol_id
              WHERE r.id = ? ORDER BY f.path, c.line, c.id"
@@ -355,15 +430,29 @@ impl SearchStore for SqliteStore {
         self.collect(
             &sql,
             vec![Value::Text(repository.as_str().to_owned())],
-            |row| {
-                Ok(CallRow {
-                    path: row.get(0).map_err(backend)?,
-                    line: row.get(1).map_err(backend)?,
-                    caller: row.get(2).map_err(backend)?,
-                    callee: row.get(3).map_err(backend)?,
-                    receiver: row.get(4).map_err(backend)?,
-                })
-            },
+            call_row,
+        )
+    }
+
+    fn current_calls_named(
+        &self,
+        repository: &RepositoryId,
+        names: &[String],
+    ) -> Result<Vec<CallRow>, StoreError> {
+        let sql = format!(
+            "SELECT {CALL_COLUMNS}
+             FROM symbol_calls c CROSS JOIN files f ON f.id = c.file_id {CURRENT}
+             LEFT JOIN symbols y ON y.id = c.caller_symbol_id
+             WHERE c.callee IN (SELECT value FROM json_each(?1)) AND r.id = ?2
+             ORDER BY f.path, c.line, c.id"
+        );
+        self.collect(
+            &sql,
+            vec![
+                Value::Text(json_list(names)),
+                Value::Text(repository.as_str().to_owned()),
+            ],
+            call_row,
         )
     }
 
@@ -375,6 +464,27 @@ impl SearchStore for SqliteStore {
         self.collect(
             &sql,
             vec![Value::Text(repository.as_str().to_owned())],
+            symbol_hit,
+        )
+    }
+
+    fn current_symbols_named(
+        &self,
+        repository: &RepositoryId,
+        names: &[String],
+    ) -> Result<Vec<SymbolHit>, StoreError> {
+        let sql = format!(
+            "SELECT {SYMBOL_COLUMNS}
+             FROM symbols y CROSS JOIN files f ON f.id = y.file_id {CURRENT}
+             WHERE y.name IN (SELECT value FROM json_each(?1)) AND r.id = ?2
+             ORDER BY f.path, y.start_line, y.id"
+        );
+        self.collect(
+            &sql,
+            vec![
+                Value::Text(json_list(names)),
+                Value::Text(repository.as_str().to_owned()),
+            ],
             symbol_hit,
         )
     }

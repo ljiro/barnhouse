@@ -364,6 +364,37 @@ pub struct SizeReport {
 
 /// Lexical search over current snapshots (backs the native knowledge backend).
 pub trait SearchStore {
+    /// [`current_calls`](Self::current_calls) whose callee is in `names`.
+    fn current_calls_named(
+        &self,
+        repository: &RepositoryId,
+        names: &[String],
+    ) -> Result<Vec<crate::search::CallRow>, StoreError>;
+
+    /// [`current_symbols`](Self::current_symbols) named one of `names`.
+    fn current_symbols_named(
+        &self,
+        repository: &RepositoryId,
+        names: &[String],
+    ) -> Result<Vec<crate::search::SymbolHit>, StoreError>;
+
+    /// [`current_imports`](Self::current_imports) of the files `importers`,
+    /// plus relative imports whose specifier contains one of `needles` or
+    /// ends in `.` or `..` (it then names a directory only by position).
+    fn current_imports_matching(
+        &self,
+        repository: &RepositoryId,
+        importers: &[String],
+        needles: &[String],
+    ) -> Result<Vec<crate::search::ImportRow>, StoreError>;
+
+    /// Which of `paths` are files of the current snapshot.
+    fn current_paths_among(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> Result<Vec<String>, StoreError>;
+
     fn search_symbols(
         &self,
         query: &crate::search::StoreSearch,
