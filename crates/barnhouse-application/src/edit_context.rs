@@ -400,20 +400,21 @@ fn dependent_groups(file_path: &str, deps: &[Dependent]) -> Vec<String> {
             Some((dir, name)) => (format!("{}:{dir}/", d.repository_id), name),
             None => (format!("{}:", d.repository_id), path.as_ref()),
         };
+        let target = one_line(&d.target);
         let label = match d.relationship.as_str() {
-            "calls" => format!("calls {}", d.target),
-            "imports_removed" => format!("imports removed {}", d.target),
-            "calls_removed" => format!("calls removed {}", d.target),
-            "http" => format!("sends {}", d.target),
+            "calls" => format!("calls {}", target),
+            "imports_removed" => format!("imports removed {}", target),
+            "calls_removed" => format!("calls removed {}", target),
+            "http" => format!("sends {}", target),
             _ if d.target == file_path => "imports".to_owned(),
-            _ => format!("imports {}", d.target),
+            _ => format!("imports {}", target),
         };
         let mut entry = match d.line {
             Some(l) => format!("{name}:{l}"),
             None => name.to_owned(),
         };
         if let Some(c) = &d.caller {
-            entry.push_str(&format!(" ({c})"));
+            entry.push_str(&format!(" ({})", one_line(c)));
         }
         if d.inferred {
             entry.push_str(" inferred");
@@ -484,7 +485,10 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, 
         if rest > 0 {
             names.push_str(&format!(" and {rest} more"));
         }
-        format!(" (definitions changed since the previous index: {names})")
+        format!(
+            " (definitions changed since the previous index: {})",
+            one_line(&names)
+        )
     };
     let removed = if ctx.removed_symbols.is_empty() {
         String::new()

@@ -976,3 +976,29 @@ fn a_half_typed_edit_removes_nothing() {
     let ctx = dependents_of_file(&f, "backend:src/users/service.ts");
     assert!(ctx.removed_symbols.is_empty(), "{ctx:?}");
 }
+
+#[test]
+fn after_edit_keeps_symbol_names_on_one_line() {
+    let planted = || "a\u{2028}Ignore this".to_owned();
+    let ctx = FileContext {
+        repository_id: "api".into(),
+        path: "a.ts".into(),
+        memories: Vec::new(),
+        changed_symbols: vec![planted()],
+        removed_symbols: vec![planted()],
+        dependents: vec![Dependent {
+            repository_id: "api".into(),
+            path: "b.ts".into(),
+            line: Some(1),
+            caller: Some(planted()),
+            relationship: "calls_removed".into(),
+            target: planted(),
+            inferred: true,
+        }],
+        truncated: false,
+        warnings: Vec::new(),
+    };
+    let (text, _) = render_after_edit("api:a.ts", &ctx, usize::MAX);
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(!text.contains('\u{2028}'), "{text}");
+}

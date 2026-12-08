@@ -51,6 +51,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - The freshness check before a query ignored its time budget and cancellation while comparing files.
 - Pruning after an index update scanned whole tables, so edit refreshes slowed down as more files were edited.
 - On Windows, hooks and `index refresh` ignored files in subdirectories given as absolute paths.
+- Symbol names in after-edit text are kept on one line, like paths and titles.
 
 ## [0.1.0] — 2026-12-07
 
