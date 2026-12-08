@@ -38,6 +38,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Changed
 
+- The after-edit hook runs `git status` once instead of twice (the check before its dependents query reuses the refresh's result), which makes it about 17 ms faster at 10,000 files and 120 ms at 100,000.
 - Context packets decide files and symbols in one ranked pass, combining a file's relevance with its best symbol's, so packets order and choose items differently. On 178 held-back benchmark tasks the first relevant file ranked higher (mean reciprocal rank 0.55 → 0.62); packets under about 2,000 tokens list fewer signature-only lines. This does not measure agent task success (ADR 0036). `[context] one_pass_selection = false` restores the previous selection.
 - The error for an ambiguous symbol name lists up to 10 exact ids, ranked (exported, non-test, most callers, path), and counts the rest. It listed every match by path.
 - `barnhouse db maintain` also ends idle agent sessions.

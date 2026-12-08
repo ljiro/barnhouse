@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 use std::io::{IsTerminal, Write as _};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use barnhouse_application::trim::{Budgeted, Trimmed, trim_page, trim_trace};
 use barnhouse_application::{
@@ -32,8 +33,21 @@ fn repositories() -> LocalRepositoryService<SqliteStoreProvider, GitCli> {
     LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
 }
 
+static HOOK_GIT: OnceLock<GitCli> = OnceLock::new();
+
+/// The Git handle of this process: one that reuses `git status` once after
+/// [`reuse_git_status`].
+pub(crate) fn git() -> GitCli {
+    HOOK_GIT.get().cloned().unwrap_or_default()
+}
+
+/// For the hook process only (see [`GitCli::reusing_status`]).
+pub(crate) fn reuse_git_status() {
+    let _ = HOOK_GIT.set(GitCli::new().reusing_status());
+}
+
 pub(crate) fn indexer() -> LocalIndexService<SqliteStoreProvider, GitCli> {
-    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+    LocalIndexService::new(SqliteStoreProvider, git())
 }
 
 /// Install a Ctrl-C handler: the first press requests cancellation (jobs stop

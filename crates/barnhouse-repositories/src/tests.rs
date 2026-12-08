@@ -458,3 +458,19 @@ fn inherited_git_environment_does_not_redirect_calls() {
     assert!(status.success(), "child check failed");
     assert!(!marker.exists());
 }
+
+#[test]
+fn a_reused_status_answers_one_further_call_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    let g = GitCli::new().reusing_status();
+    let reported = |g: &GitCli| g.working_state(&repo).unwrap().paths;
+    assert!(reported(&g).is_empty());
+    fs::write(repo.join("b.txt"), "b").unwrap();
+    // A clone shares the one reuse; the call after it looks again.
+    assert!(reported(&g.clone()).is_empty());
+    assert_eq!(reported(&g), ["b.txt"]);
+    // Without opting in, every call looks.
+    assert_eq!(reported(&GitCli::new()), ["b.txt"]);
+}

@@ -28,11 +28,11 @@ const MAX_EVENT_BYTES: usize = 1024 * 1024;
 const CLI_BRIEF_CHARS: usize = 20_000;
 
 fn edit_context() -> LocalEditContextService<SqliteStoreProvider, GitCli> {
-    LocalEditContextService::new(SqliteStoreProvider, GitCli::new())
+    LocalEditContextService::new(SqliteStoreProvider, crate::commands::git())
 }
 
 fn service() -> LocalAgentService<SqliteStoreProvider, GitCli> {
-    LocalAgentService::new(SqliteStoreProvider, GitCli::new())
+    LocalAgentService::new(SqliteStoreProvider, crate::commands::git())
 }
 
 fn local_user() -> Actor {
@@ -398,6 +398,9 @@ fn parent_of(pid: u32) -> Option<u32> {
 }
 
 fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
+    // The agent waits for this process, and the refresh and the check before
+    // the query look at the working tree at the same moment.
+    crate::commands::reuse_git_status();
     let Some(bytes) = read_stdin(claude_code::MAX_HOOK_INPUT_BYTES).map_err(|e| e.to_string())?
     else {
         return Ok(()); // Oversized input (e.g. a huge Write): nothing to record.

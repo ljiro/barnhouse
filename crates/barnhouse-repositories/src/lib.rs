@@ -21,10 +21,12 @@ mod gh;
 mod log;
 mod porcelain;
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use barnhouse_domain::ports::{
@@ -74,11 +76,15 @@ const REDIRECTING_ENV: &[&str] = &[
     "GIT_PROXY_COMMAND",
 ];
 
+type StatusByRoot = HashMap<PathBuf, Vec<u8>>;
+
 /// [`GitInspector`] backed by the `git` executable.
 #[derive(Debug, Clone)]
 pub struct GitCli {
     program: PathBuf,
     timeout: Duration,
+    /// See [`GitCli::reusing_status`]: outputs not yet reused, by root.
+    status_once: Option<Arc<Mutex<StatusByRoot>>>,
 }
 
 impl Default for GitCli {
@@ -98,6 +104,7 @@ impl GitCli {
         Self {
             program: PathBuf::from("git"),
             timeout: DEFAULT_TIMEOUT,
+            status_once: None,
         }
     }
 
@@ -105,7 +112,48 @@ impl GitCli {
         Self {
             program: program.into(),
             timeout: DEFAULT_TIMEOUT,
+            status_once: None,
         }
+    }
+
+    /// Let each `git status` of a root answer one further call, shared with
+    /// clones. For short-lived processes that look twice at one moment (the
+    /// edit hook: refresh, then the check before the query). Never for
+    /// long-running ones.
+    #[must_use]
+    pub fn reusing_status(mut self) -> Self {
+        self.status_once = Some(Arc::default());
+        self
+    }
+
+    /// Porcelain v2 status of `root`.
+    fn status(&self, root: &Path) -> Result<Vec<u8>, GitError> {
+        let cache = self.status_once.as_ref();
+        let lock = |m: &'_ Mutex<StatusByRoot>| {
+            m.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(root)
+        };
+        if let Some(reused) = cache.and_then(|m| lock(m)) {
+            return Ok(reused);
+        }
+        let status = self.run_ok(
+            Some(root),
+            [
+                "status",
+                "--porcelain=v2",
+                "--branch",
+                "-z",
+                "--untracked-files=normal",
+                "--ignore-submodules=dirty",
+            ],
+        )?;
+        if let Some(m) = cache {
+            m.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(root.to_owned(), status.clone());
+        }
+        Ok(status)
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
@@ -379,17 +427,7 @@ impl GitInspector for GitCli {
         root: &Path,
     ) -> Result<barnhouse_domain::ports::WorkingState, GitError> {
         let root = canonical(root)?;
-        let status = self.run_ok(
-            Some(&root),
-            [
-                "status",
-                "--porcelain=v2",
-                "--branch",
-                "-z",
-                "--untracked-files=normal",
-                "--ignore-submodules=dirty",
-            ],
-        )?;
+        let status = self.status(&root)?;
         let parsed = parse_status_v2(&status)?;
         Ok(barnhouse_domain::ports::WorkingState {
             head_commit: parsed.head_commit,
@@ -601,17 +639,7 @@ impl GitInspector for GitCli {
 
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
         let root = canonical(root)?;
-        let status = self.run_ok(
-            Some(&root),
-            [
-                "status",
-                "--porcelain=v2",
-                "--branch",
-                "-z",
-                "--untracked-files=normal",
-                "--ignore-submodules=dirty",
-            ],
-        )?;
+        let status = self.status(&root)?;
         let parsed = parse_status_v2(&status)?;
         Ok(GitSnapshot {
             head_commit: parsed.head_commit,
