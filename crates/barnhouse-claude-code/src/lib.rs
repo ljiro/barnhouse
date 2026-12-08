@@ -25,6 +25,8 @@
 //!   2026-12-03. Barnhouse blocks at most once per session and never while
 //!   `stop_hook_active` is true.
 //! - Hook failures are non-blocking; matching hooks run in parallel.
+//! - `async: true` (command hooks): not awaited, `timeout` not enforced,
+//!   killed at the end of a `claude -p` run; checked 2026-12-08.
 //!
 //! Prompts, transcripts, tool output and file contents are never read
 //! beyond deserialization and never stored.
@@ -49,11 +51,11 @@ pub const SEARCH_TOOLS: [&str; 2] = ["Grep", "Glob"];
 /// Shell commands: only that one ran, never the command text.
 pub const COMMAND_TOOLS: [&str; 1] = ["Bash"];
 
-/// Every tool the `PostToolUse` hook listens to, as a matcher.
-pub fn tool_matcher() -> String {
-    FILE_TOOLS
+/// `PostToolUse` tools that are only recorded: their hook never prints, so
+/// it runs in the background.
+pub fn background_matcher() -> String {
+    READ_TOOLS
         .iter()
-        .chain(&READ_TOOLS)
         .chain(&SEARCH_TOOLS)
         .chain(&COMMAND_TOOLS)
         .copied()
@@ -287,7 +289,8 @@ pub fn stop_output(reason: &str) -> String {
 /// `.claude/settings.json` or `.claude/settings.local.json`). Uses the exec
 /// form (`command` plus `args`): no shell is involved. `prompt_context` adds
 /// the `UserPromptSubmit` hook (which passes every prompt to Barnhouse);
-/// `session_end_nudge` adds the `Stop` hook.
+/// `session_end_nudge` adds the `Stop` hook. `PostToolUse` has two groups:
+/// edits are awaited (they return context), the rest run in the background.
 pub fn settings(
     program: &str,
     workspace: Option<&str>,
@@ -299,10 +302,15 @@ pub fn settings(
         args.extend(["--workspace", w]);
     }
     let handler = |timeout: u32| json!({ "type": "command", "command": program, "args": args, "timeout": timeout });
+    let mut background = handler(10);
+    background["async"] = json!(true);
     let mut hooks = json!({
         "SessionStart": [{ "hooks": [handler(15)] }],
         "PreToolUse": [{ "matcher": FILE_TOOLS.join("|"), "hooks": [handler(10)] }],
-        "PostToolUse": [{ "matcher": tool_matcher(), "hooks": [handler(10)] }],
+        "PostToolUse": [
+            { "matcher": FILE_TOOLS.join("|"), "hooks": [handler(10)] },
+            { "matcher": background_matcher(), "hooks": [background] },
+        ],
         "SessionEnd": [{ "hooks": [handler(5)] }],
         "PreCompact": [{ "hooks": [handler(10)] }],
     });
@@ -554,10 +562,13 @@ mod tests {
             start["args"],
             json!(["hooks", "claude-code", "run", "--workspace", "/w"])
         );
-        assert_eq!(
-            s["hooks"]["PostToolUse"][0]["matcher"],
-            "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash"
-        );
+        let post = &s["hooks"]["PostToolUse"];
+        assert_eq!(post[0]["matcher"], "Write|Edit|MultiEdit|NotebookEdit");
+        assert!(post[0]["hooks"][0].get("async").is_none());
+        assert_eq!(post[1]["matcher"], "Read|Grep|Glob|Bash");
+        assert_eq!(post[1]["hooks"][0]["async"], true);
+        // Only those two matchers are ever in the background.
+        assert_eq!(s.to_string().matches("\"async\"").count(), 1);
         assert!(
             s["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"]
                 .as_u64()

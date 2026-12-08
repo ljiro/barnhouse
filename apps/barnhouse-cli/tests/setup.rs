@@ -107,3 +107,36 @@ fn setup_shows_writes_and_removes() {
         .assert()
         .code(2);
 }
+
+/// Settings from before Phase 34b: one awaited `PostToolUse` group.
+#[test]
+fn older_claude_code_hooks_are_reported_updated_and_removed() {
+    let (_tmp, root, home) = workspace();
+    let path = root.join(".claude/settings.json");
+    let run = |args: &[&str]| {
+        barnhouse(&root, &home).args(args).assert().success();
+    };
+    let read = || -> Value { serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap() };
+    let doctor = || {
+        let out = barnhouse(&root, &home).arg("doctor").output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    run(&["setup", "claude-code", "--yes"]);
+    let current = read();
+    assert!(!doctor().contains("out of date"));
+
+    let mut old = current.clone();
+    let post = old["hooks"]["PostToolUse"].as_array_mut().unwrap();
+    post.truncate(1);
+    post[0]["matcher"] = "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash".into();
+    fs::write(&path, old.to_string()).unwrap();
+    assert!(doctor().contains("out of date"));
+
+    run(&["setup", "claude-code", "--yes"]);
+    assert_eq!(read()["hooks"], current["hooks"]);
+    for settings in [old, current] {
+        fs::write(&path, settings.to_string()).unwrap();
+        run(&["setup", "claude-code", "--remove", "--yes"]);
+        assert!(read().get("hooks").is_none());
+    }
+}
