@@ -67,7 +67,9 @@ pub(super) fn add_test_links(
     let mut tests: Vec<(f64, RepositoryId, String)> = hits
         .values()
         .filter_map(|h| {
-            let path = h.evidence.path.as_deref().filter(|p| is_test_path(p))?;
+            // By name, not `is_test_path`: `test_x.py` may sit beside its source.
+            let path = h.evidence.path.as_deref()?;
+            source_name(path)?;
             let score = 0.6 * h.best_rank + 0.4 * h.terms.len() as f64 / n_terms;
             Some((score, h.evidence.repository_id.clone(), path.to_owned()))
         })

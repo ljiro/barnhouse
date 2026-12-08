@@ -1311,3 +1311,29 @@ fn test_links_add_the_tested_source_only_when_enabled() {
     assert!(linked(&packet), "{:?}", keys(&packet));
     assert!(keys(&packet).contains(&"file:web:src/slug.ts"));
 }
+
+#[test]
+fn test_links_follow_a_python_test_beside_its_source() {
+    let f = fixture_with(&[(
+        "web",
+        &[
+            ("pkg/slug.py", "def normalize(v):\n    return v\n"),
+            (
+                "pkg/test_slug.py",
+                "# trailing hyphen collapse\ndef checks_trailing_hyphen():\n    pass\n",
+            ),
+        ],
+    )]);
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}\n[context]\ntest_links = true\n")).unwrap();
+    let packet = compile(&f, ContextRequest::new("trailing hyphen collapse")).unwrap();
+    assert!(
+        packet.items.iter().any(|i| i
+            .reasons
+            .iter()
+            .any(|r| r == "tested by web:pkg/test_slug.py")),
+        "{:?}",
+        keys(&packet)
+    );
+}
