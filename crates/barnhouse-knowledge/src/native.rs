@@ -29,10 +29,12 @@ use barnhouse_shared::CancelToken;
 
 use crate::calls::{Binding, CallIndex, Strength, SymbolKey};
 use crate::resolve::{
-    GoTarget, PyTarget, SpecifierKind, classify, dir_of, is_go, is_python, resolve_go,
-    resolve_python, resolve_relative,
+    GoTarget, PyTarget, SpecifierKind, classify, dir_of, is_go, is_python, relative_candidates,
+    resolve_go, resolve_python, resolve_relative,
 };
 
+/// Callers in more files than this are resolved with the full index.
+const NARROW_CALLER_FILES: usize = 2_000;
 /// Backend identifier of the native index.
 pub const NATIVE_BACKEND_ID: &str = "native";
 /// Relationship name produced by import tracing.
@@ -322,12 +324,27 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         let files = self.store.current_files(repository).map_err(store_err)?;
         let snapshot = files.first().map(|f| f.snapshot.clone());
         let paths: BTreeSet<String> = files.into_iter().map(|f| f.path).collect();
+        let rows = self.store.current_imports(repository).map_err(store_err)?;
+        let graph = std::rc::Rc::new(self.build_graph(repository, snapshot, &paths, rows)?);
+        self.graph_cache
+            .borrow_mut()
+            .insert(repository.clone(), std::rc::Rc::clone(&graph));
+        Ok(graph)
+    }
+
+    /// Resolve import `rows` against the file set `paths`.
+    fn build_graph(
+        &self,
+        repository: &RepositoryId,
+        snapshot: Option<SnapshotRef>,
+        paths: &BTreeSet<String>,
+        mut rows: Vec<ImportRow>,
+    ) -> BackendResult<ImportGraph> {
         let mut graph = ImportGraph {
             snapshot,
             outgoing: BTreeMap::new(),
             incoming: BTreeMap::new(),
         };
-        let mut rows = self.store.current_imports(repository).map_err(store_err)?;
         // Python `from pkg import name`: a name that is a submodule
         // (`pkg/name.py`) gets its own import of that module.
         let mut split = Vec::new();
@@ -344,7 +361,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                     return true;
                 }
                 let sub = format!("{}.{}", template.specifier, b.imported);
-                match resolve_python(&template.path, &sub, &paths) {
+                match resolve_python(&template.path, &sub, paths) {
                     Some(PyTarget::File(f))
                         if crate::resolve::python_module(&f)
                             .is_some_and(|m| m.ends_with(&b.imported)) =>
@@ -411,7 +428,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                 continue;
             }
             let target = if is_python(&row.path) {
-                match resolve_python(&row.path, &row.specifier, &paths) {
+                match resolve_python(&row.path, &row.specifier, paths) {
                     Some(PyTarget::File(path)) => Target::File(path),
                     Some(PyTarget::Package(name)) => Target::Package(name),
                     None => continue,
@@ -419,7 +436,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             } else {
                 match classify(&row.specifier) {
                     SpecifierKind::Relative => {
-                        match resolve_relative(&row.path, &row.specifier, &paths) {
+                        match resolve_relative(&row.path, &row.specifier, paths) {
                             Some(path) => Target::File(path),
                             None => continue,
                         }
@@ -441,10 +458,6 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                 .or_default()
                 .push((target, row));
         }
-        let graph = std::rc::Rc::new(graph);
-        self.graph_cache
-            .borrow_mut()
-            .insert(repository.clone(), std::rc::Rc::clone(&graph));
         Ok(graph)
     }
 
@@ -454,6 +467,21 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             return Ok(std::rc::Rc::clone(i));
         }
         let graph = self.graph(repository)?;
+        let symbols = self.store.current_symbols(repository).map_err(store_err)?;
+        let calls = self.store.current_calls(repository).map_err(store_err)?;
+        let index = std::rc::Rc::new(Self::build_calls(&graph, &symbols, calls));
+        self.call_cache
+            .borrow_mut()
+            .insert(repository.clone(), std::rc::Rc::clone(&index));
+        Ok(index)
+    }
+
+    /// Index `calls` against `symbols` and the import bindings of `graph`.
+    fn build_calls(
+        graph: &ImportGraph,
+        symbols: &[SymbolHit],
+        calls: Vec<barnhouse_domain::search::CallRow>,
+    ) -> CallIndex {
         let mut bindings: BTreeMap<String, BTreeMap<String, Binding>> = BTreeMap::new();
         let mut stars: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (from, targets) in &graph.outgoing {
@@ -534,7 +562,6 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             .chain(graph.incoming.keys())
             .filter(|p| is_go(p))
             .collect();
-        let symbols = self.store.current_symbols(repository).map_err(store_err)?;
         let mut go_dirs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
         for p in go_files
             .into_iter()
@@ -548,26 +575,108 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                 siblings.extend(files.iter().filter(|s| *s != f).cloned());
             }
         }
-        let calls = self.store.current_calls(repository).map_err(store_err)?;
-        let index = std::rc::Rc::new(CallIndex::new(&symbols, calls, bindings, stars));
-        self.call_cache
-            .borrow_mut()
-            .insert(repository.clone(), std::rc::Rc::clone(&index));
-        Ok(index)
+        CallIndex::new(symbols, calls, bindings, stars)
     }
 
-    /// A symbol start node as a call-graph key.
+    /// The import graph and call index holding what a depth-1 impact on the
+    /// files `paths` and the symbols `keys` of them can use, read without
+    /// loading the repository. `None` when that cannot be told from the rows
+    /// alone (Python and Go resolve against the whole file set).
+    fn narrow(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+        keys: &[SymbolKey],
+    ) -> BackendResult<Option<(std::rc::Rc<ImportGraph>, std::rc::Rc<CallIndex>)>> {
+        let whole_set = |p: &str| is_python(p) || is_go(p);
+        // An import means a file by naming it or its directory, or by ending
+        // in `.`/`..` (`..` can mean `a.ts` or `a/index.ts`).
+        let mut needles = BTreeSet::new();
+        for path in paths {
+            let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+            let stem = name.split('.').next().unwrap_or_default();
+            if whole_set(path) || stem.is_empty() {
+                return Ok(None);
+            }
+            needles.insert(stem.to_owned());
+            if stem == "index" {
+                let parent = dir.rsplit('/').next().unwrap_or_default();
+                if !parent.is_empty() {
+                    needles.insert(parent.to_owned());
+                }
+            }
+        }
+        let names: BTreeSet<String> = keys
+            .iter()
+            .map(|k| {
+                k.qualified
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        let names: Vec<String> = names.into_iter().collect();
+        let calls = self
+            .store
+            .current_calls_named(repository, &names)
+            .map_err(store_err)?;
+        let callers: BTreeSet<&str> = calls.iter().map(|c| c.path.as_str()).collect();
+        if callers.len() > NARROW_CALLER_FILES || callers.iter().any(|p| whole_set(p)) {
+            return Ok(None);
+        }
+        let Some(snapshot) = self.store.current_snapshot(repository).map_err(store_err)? else {
+            return Ok(None);
+        };
+        let importers: Vec<String> = callers.iter().map(|p| (*p).to_owned()).collect();
+        let needles: Vec<String> = needles.into_iter().collect();
+        let mut rows = self
+            .store
+            .current_imports_matching(repository, &importers, &needles)
+            .map_err(store_err)?;
+        // A Python or Go import cannot mean one of `paths`.
+        rows.retain(|r| !whole_set(&r.path));
+        // Names a called name may stand for (`import { a as b }`).
+        let mut wanted: BTreeSet<String> = names.iter().cloned().collect();
+        for binding in rows.iter().flat_map(|r| &r.bindings) {
+            if names.binary_search(&binding.local).is_ok() {
+                wanted.insert(binding.imported.clone());
+            }
+        }
+        let symbols = self
+            .store
+            .current_symbols_named(repository, &wanted.into_iter().collect::<Vec<_>>())
+            .map_err(store_err)?;
+        let candidates: BTreeSet<String> = rows
+            .iter()
+            .flat_map(|r| relative_candidates(&r.path, &r.specifier))
+            .collect();
+        let existing: BTreeSet<String> = self
+            .store
+            .current_paths_among(repository, &candidates.into_iter().collect::<Vec<_>>())
+            .map_err(store_err)?
+            .into_iter()
+            .collect();
+        let snapshot = SnapshotRef {
+            repository_id: repository.clone(),
+            snapshot_id: snapshot.id,
+            commit_sha: snapshot.commit_sha,
+        };
+        let graph = self.build_graph(repository, Some(snapshot), &existing, rows)?;
+        let index = Self::build_calls(&graph, &symbols, calls);
+        // A symbol not found by its last name segment needs the full index.
+        if !keys.iter().all(|k| index.defines(&k.path, &k.qualified)) {
+            return Ok(None);
+        }
+        Ok(Some((std::rc::Rc::new(graph), std::rc::Rc::new(index))))
+    }
+
+    /// A symbol start node as a call-graph key (not checked to exist).
     fn symbol_key(&self, node: &NodeRef) -> BackendResult<(RepositoryId, SymbolKey)> {
         let NodeRef::Symbol { qualified_name, .. } = node else {
             return Err(BackendError::InvalidRequest("expected a symbol".into()));
         };
         let (repo, path) = self.node_file(node)?;
-        let index = self.call_index(&repo)?;
-        if !index.defines(&path, qualified_name) {
-            return Err(BackendError::InvalidRequest(format!(
-                "symbol `{qualified_name}` is not defined in {repo}:{path}"
-            )));
-        }
         Ok((
             repo,
             SymbolKey {
@@ -635,8 +744,10 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
     }
 
     /// Breadth-first call traversal from symbols.
+    #[allow(clippy::too_many_arguments)]
     fn call_trace(
         &self,
+        (graph, index): (&ImportGraph, &CallIndex),
         repository: &RepositoryId,
         starts: &[SymbolKey],
         direction: Direction,
@@ -644,8 +755,6 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         limit: u32,
         cancel: &CancelToken,
     ) -> BackendResult<Page<TraceStep>> {
-        let index = self.call_index(repository)?;
-        let graph = self.graph(repository)?;
         let Some(snapshot) = graph.snapshot.clone() else {
             return Ok(Page::empty());
         };
@@ -798,8 +907,10 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
     }
 
     /// Breadth-first traversal from `starts`, bounded by depth and limit.
+    #[allow(clippy::too_many_arguments)]
     fn traverse(
         &self,
+        graph: &ImportGraph,
         repository: &RepositoryId,
         starts: &[String],
         direction: Direction,
@@ -807,7 +918,6 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         limit: u32,
         cancel: &CancelToken,
     ) -> BackendResult<Page<TraceStep>> {
-        let graph = self.graph(repository)?;
         let mut steps = Vec::new();
         let mut seen_edges = HashSet::new();
         let mut visited: HashSet<String> = starts.iter().cloned().collect();
@@ -840,7 +950,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                     break;
                 }
                 if let Some(step) =
-                    self.import_step(&graph, repository, &from, &target, row, depth + 1)
+                    self.import_step(graph, repository, &from, &target, row, depth + 1)
                 {
                     steps.push(step);
                 }
@@ -1167,12 +1277,17 @@ impl<S: IndexStore + SearchStore, G: GitInspector> DependencyTrace for NativeBac
             && (request.relationships.is_empty() || wants(CALLS))
         {
             let (repo, key) = self.symbol_key(&request.start)?;
-            if request.relationships.is_empty()
-                && !self
-                    .call_index(&repo)?
-                    .is_callable(&key.path, &key.qualified)
-            {
+            let index = self.call_index(&repo)?;
+            if !index.defines(&key.path, &key.qualified) {
+                return Err(BackendError::InvalidRequest(format!(
+                    "symbol `{}` is not defined in {repo}:{}",
+                    key.qualified, key.path
+                )));
+            }
+            let graph = self.graph(&repo)?;
+            if request.relationships.is_empty() && !index.is_callable(&key.path, &key.qualified) {
                 return self.traverse(
+                    &graph,
                     &repo,
                     &[key.path],
                     request.direction,
@@ -1182,6 +1297,7 @@ impl<S: IndexStore + SearchStore, G: GitInspector> DependencyTrace for NativeBac
                 );
             }
             return self.call_trace(
+                (&graph, &index),
                 &repo,
                 &[key],
                 request.direction,
@@ -1195,6 +1311,7 @@ impl<S: IndexStore + SearchStore, G: GitInspector> DependencyTrace for NativeBac
         }
         let (repo, path) = self.node_file(&request.start)?;
         self.traverse(
+            &*self.graph(&repo)?,
             &repo,
             &[path],
             request.direction,
@@ -1209,6 +1326,19 @@ impl<S: IndexStore + SearchStore, G: GitInspector> ImpactAnalysis for NativeBack
     fn impact(
         &self,
         request: &ImpactRequest,
+        cancel: &CancelToken,
+    ) -> BackendResult<Page<TraceStep>> {
+        self.analyze_impact(request, true, cancel)
+    }
+}
+
+impl<S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'_, S, G> {
+    /// Impact analysis; with `narrowing`, one step reads only the rows
+    /// around the targets (same result as reading the whole repository).
+    fn analyze_impact(
+        &self,
+        request: &ImpactRequest,
+        narrowing: bool,
         cancel: &CancelToken,
     ) -> BackendResult<Page<TraceStep>> {
         if request.targets.is_empty() {
@@ -1243,13 +1373,41 @@ impl<S: IndexStore + SearchStore, G: GitInspector> ImpactAnalysis for NativeBack
                 by_repo.entry(repo).or_default().push(path);
             }
         }
+        // One step needs only the rows around the targets.
+        let mut narrow = BTreeMap::new();
+        if narrowing && request.depth == 1 {
+            for (repo, paths) in &by_repo {
+                check(cancel)?;
+                let keys = symbols.get(repo).map_or(&[][..], Vec::as_slice);
+                if let Some(data) = self.narrow(repo, paths, keys)? {
+                    narrow.insert(repo.clone(), data);
+                }
+            }
+        }
+        for (repo, keys) in &symbols {
+            if narrow.contains_key(repo) {
+                continue; // checked while narrowing
+            }
+            let index = self.call_index(repo)?;
+            if let Some(key) = keys.iter().find(|k| !index.defines(&k.path, &k.qualified)) {
+                return Err(BackendError::InvalidRequest(format!(
+                    "symbol `{}` is not defined in {repo}:{}",
+                    key.qualified, key.path
+                )));
+            }
+        }
         let mut items = Vec::new();
         for (repo, keys) in symbols {
             let remaining = request.limit.saturating_sub(items.len() as u32);
             if remaining == 0 {
                 break;
             }
+            let (graph, index) = match narrow.get(&repo) {
+                Some(data) => data.clone(),
+                None => (self.graph(&repo)?, self.call_index(&repo)?),
+            };
             let page = self.call_trace(
+                (&graph, &index),
                 &repo,
                 &keys,
                 Direction::Incoming,
@@ -1264,7 +1422,12 @@ impl<S: IndexStore + SearchStore, G: GitInspector> ImpactAnalysis for NativeBack
             if remaining == 0 {
                 break;
             }
+            let graph = match narrow.get(&repo) {
+                Some((graph, _)) => graph.clone(),
+                None => self.graph(&repo)?,
+            };
             let page = self.traverse(
+                &graph,
                 &repo,
                 &paths,
                 Direction::Incoming,

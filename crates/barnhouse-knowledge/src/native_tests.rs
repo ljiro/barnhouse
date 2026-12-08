@@ -981,3 +981,239 @@ fn go_packages_imports_and_calls() {
         vec!["api/server_test.go#TestHandle->api/server.go#Handle [derived]"]
     );
 }
+
+/// Every relative import form, name resolution rule and fallback the
+/// narrowed impact lookup has to reproduce.
+const NARROW_FILES: &[(&str, &str)] = &[
+    (
+        "a.ts",
+        "export function top() {}\nexport function shared() {}\n",
+    ),
+    ("index.ts", "export function rootIndex() {}\n"),
+    (
+        "lib/index.ts",
+        "export function entry() {}\nexport default function main() {}\n",
+    ),
+    (
+        "lib/util.ts",
+        "export function help() {}\nexport function dup() {}\n",
+    ),
+    ("lib/util/index.ts", "export function shadowed() {}\n"),
+    ("lib.ts", "export function entry() {}\n"),
+    (
+        "lib/user.service.ts",
+        "export class UserService {\n  static make() { return new UserService(); }\n  run() { this.stop(); }\n  stop() {}\n}\n",
+    ),
+    ("lib/types.d.ts", "export interface Shape { id: string }\n"),
+    ("lib/view.tsx", "export function View() { return null; }\n"),
+    (
+        "lib/deep/leaf.ts",
+        "import { entry } from '..';\nimport main from '../';\nimport { help } from '../util.js';\nimport { top } from '../..';\nimport { rootIndex } from '../../.';\nexport function leaf() { entry(); main(); help(); top(); rootIndex(); }\n",
+    ),
+    (
+        "lib/deep/other.ts",
+        "import { help as assist } from './../util';\nimport * as u from '../util';\nimport { UserService as Users } from '../user.service';\nimport type { Shape } from '../types';\nimport { View } from '../view.jsx';\nimport { entry } from './x/..';\nexport function other() { assist(); u.dup(); Users.make(); View(); entry(); }\n",
+    ),
+    (
+        "lib/barrel.ts",
+        "export * from './util';\nexport { entry } from '.';\n",
+    ),
+    (
+        "app/main.ts",
+        "import { help } from '../lib/util'; import { top } from '../a';\nimport { dup } from '../lib/barrel';\nimport express from 'express';\nimport { shared as help2 } from '../a';\nimport { gone } from './missing';\nexport function start() { help(); top(); dup(); help2(); unique(); express(); }\nhelp();\n",
+    ),
+    (
+        "app/alias.ts",
+        "import { shared as onlyOne } from '../a';\nexport function go() { onlyOne(); leaf(); shadowed(); }\n",
+    ),
+    (
+        "app/one.ts",
+        "export function onlyOne() {}\nexport function unique() {}\nexport function dup() {}\n",
+    ),
+    (
+        "app/star.ts",
+        "export * from '../lib/util';\nimport * as all from '../lib';\nexport function s() { all.entry(); obj.help(); a.b.top(); }\n",
+    ),
+    (
+        "tools/gen.py",
+        "def generate():\n    emit()\n\ndef emit():\n    pass\n\ndef pyonly():\n    pass\n",
+    ),
+    (
+        "tools/user.py",
+        "from .gen import pyonly\n\ndef use():\n    pyonly()\n",
+    ),
+    (
+        "cmd/main.go",
+        "package main\n\nfunc Run() { help2() }\n\nfunc help2() {}\n",
+    ),
+];
+
+/// Impact of `targets` read narrowly and from the whole repository.
+fn assert_same_impact(f: &Fx, targets: &[NodeRef], limit: u32) -> usize {
+    let request = ImpactRequest {
+        targets: targets.to_vec(),
+        depth: 1,
+        limit,
+    };
+    let run = |narrowing| {
+        backend(f, &CLEAN)
+            .analyze_impact(&request, narrowing, &CancelToken::new())
+            .map_err(|e| e.to_string())
+    };
+    let (narrow, full) = (run(true), run(false));
+    assert_eq!(narrow, full, "{targets:?} limit {limit}");
+    full.map_or(0, |p| p.items.len())
+}
+
+/// Compare every file, every symbol and every file with its symbols.
+/// Returns (steps seen, files narrowed).
+fn compare_all(f: &Fx) -> (usize, usize) {
+    let store: &SqliteStore = &f.store;
+    let files = store.current_files(&repo_id()).unwrap();
+    let symbols = store.current_symbols(&repo_id()).unwrap();
+    let (mut steps, mut narrowed) = (0, 0);
+    for hit in &files {
+        let keys: Vec<SymbolKey> = symbols
+            .iter()
+            .filter(|s| s.path == hit.path)
+            .map(|s| SymbolKey {
+                path: s.path.clone(),
+                qualified: s.qualified_name.clone(),
+            })
+            .collect();
+        let node = |k: &SymbolKey| NodeRef::Symbol {
+            repository_id: repo_id(),
+            qualified_name: k.qualified.clone(),
+            path: Some(k.path.clone()),
+        };
+        let mut together = vec![file(&hit.path)];
+        together.extend(keys.iter().map(node));
+        for limit in [1, 3, 200] {
+            steps += assert_same_impact(f, &[file(&hit.path)], limit);
+            steps += assert_same_impact(f, &together, limit);
+            for k in &keys {
+                steps += assert_same_impact(f, &[node(k)], limit);
+            }
+        }
+        let b = backend(f, &CLEAN);
+        let paths = [hit.path.clone()];
+        narrowed += usize::from(b.narrow(&repo_id(), &paths, &keys).unwrap().is_some());
+    }
+    (steps, narrowed)
+}
+
+#[test]
+fn narrowed_impact_matches_the_whole_repository() {
+    let f = fixture_files(NARROW_FILES, true);
+    let (steps, narrowed) = compare_all(&f);
+    assert!(steps > 100, "{steps}");
+    assert!(narrowed >= 12, "{narrowed}");
+    // Directory forms reach files that are not called `index`.
+    let page = backend(&f, &CLEAN)
+        .analyze_impact(
+            &ImpactRequest {
+                targets: vec![file("lib.ts")],
+                depth: 1,
+                limit: 50,
+            },
+            true,
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert!(!page.items.is_empty());
+    // An undefined symbol is the same error both ways.
+    assert_same_impact(
+        &f,
+        &[NodeRef::Symbol {
+            repository_id: repo_id(),
+            qualified_name: "nope".into(),
+            path: Some("a.ts".into()),
+        }],
+        10,
+    );
+    assert_same_impact(&f, &[file("no/such.ts")], 10);
+}
+
+/// The same comparison over generated trees: random layouts, specifier
+/// spellings and colliding names.
+#[test]
+fn narrowed_impact_matches_on_generated_trees() {
+    const PATHS: &[&str] = &[
+        "index.ts",
+        "a.ts",
+        "a/index.ts",
+        "a/b.ts",
+        "a/b.tsx",
+        "a/b/index.js",
+        "a/b/c.ts",
+        "a/b/a.service.ts",
+        "b.js",
+        "b/index.d.ts",
+        "b/a.mts",
+        "c.d.ts",
+        "c/index.tsx",
+    ];
+    const SPECIFIERS: &[&str] = &[
+        ".",
+        "./",
+        "..",
+        "../",
+        "../..",
+        "./a",
+        "../a",
+        "./a.js",
+        "./b",
+        "../b",
+        "./b.js",
+        "./b.jsx",
+        "./b/",
+        "./c",
+        "../c",
+        "./a/b",
+        "./a/..",
+        "./b/.",
+        "./index",
+        "../index.js",
+        "./a.service",
+        "./a.mjs",
+        "../../a",
+    ];
+    const NAMES: &[&str] = &["one", "two", "three"];
+    let mut seed = 7_u64;
+    let mut next = move |n: usize| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 33) as usize % n
+    };
+    let mut total = 0;
+    for _ in 0..8 {
+        let mut sources = Vec::new();
+        for path in PATHS {
+            if next(6) == 0 {
+                continue;
+            }
+            let mut text = String::new();
+            let mut body = String::new();
+            for _ in 0..next(5) {
+                let spec = SPECIFIERS[next(SPECIFIERS.len())];
+                let (imported, local) = (NAMES[next(3)], NAMES[next(3)]);
+                match next(5) {
+                    0 => text += &format!("import {{ {imported} as {local} }} from '{spec}';\n"),
+                    1 => text += &format!("import {local} from '{spec}';\n"),
+                    2 => text += &format!("import * as {local} from '{spec}';\n"),
+                    3 => text += &format!("export * from '{spec}';\n"),
+                    _ => text += &format!("import {{ {local} }} from '{spec}';\n"),
+                }
+                body += &format!("  {local}();\n  {local}.{imported}();\n");
+            }
+            let defined = NAMES[next(3)];
+            text += &format!(
+                "export function {defined}() {{\n{body}  {}();\n}}\n",
+                NAMES[next(3)]
+            );
+            sources.push((*path, text));
+        }
+        let files: Vec<(&str, &str)> = sources.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        total += compare_all(&fixture_files(&files, true)).0;
+    }
+    assert!(total > 500, "{total}");
+}

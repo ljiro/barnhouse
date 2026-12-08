@@ -94,42 +94,37 @@ pub fn resolve_relative(
     specifier: &str,
     files: &BTreeSet<String>,
 ) -> Option<String> {
+    relative_candidates(importer, specifier)
+        .into_iter()
+        .find(|p| files.contains(p))
+}
+
+/// The paths a relative `specifier` could mean, best first.
+pub(crate) fn relative_candidates(importer: &str, specifier: &str) -> Vec<String> {
     if classify(specifier) != SpecifierKind::Relative {
-        return None;
+        return Vec::new();
     }
     let base_dir = importer.rsplit_once('/').map_or("", |(dir, _)| dir);
-    let target = join_within_root(base_dir, specifier)?;
-    let exists = |p: &str| (!p.is_empty() && files.contains(p)).then(|| p.to_owned());
-
-    if let Some(hit) = exists(&target) {
-        return Some(hit);
-    }
+    let Some(target) = join_within_root(base_dir, specifier) else {
+        return Vec::new();
+    };
+    let mut out = vec![target.clone()];
     for (js, ts_list) in JS_TO_TS {
         if let Some(stem) = target.strip_suffix(js) {
-            for ts in *ts_list {
-                if let Some(hit) = exists(&format!("{stem}{ts}")) {
-                    return Some(hit);
-                }
-            }
+            out.extend(ts_list.iter().map(|ts| format!("{stem}{ts}")));
         }
     }
-    for ext in PROBE_EXTENSIONS {
-        if let Some(hit) = exists(&format!("{target}{ext}")) {
-            return Some(hit);
-        }
-    }
+    out.extend(PROBE_EXTENSIONS.iter().map(|ext| format!("{target}{ext}")));
     let dir = target.trim_end_matches('/');
-    for ext in PROBE_EXTENSIONS {
-        let index = if dir.is_empty() {
+    out.extend(PROBE_EXTENSIONS.iter().map(|ext| {
+        if dir.is_empty() {
             format!("index{ext}")
         } else {
             format!("{dir}/index{ext}")
-        };
-        if let Some(hit) = exists(&index) {
-            return Some(hit);
         }
-    }
-    None
+    }));
+    out.retain(|p| !p.is_empty());
+    out
 }
 
 /// Go sources.
