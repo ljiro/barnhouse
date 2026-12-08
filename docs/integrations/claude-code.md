@@ -13,7 +13,7 @@ independent of the [MCP server](../api/MCP_TOOLS.md); use either or both.
 | `SessionStart` (startup, resume, clear, compact, fork) | Records the session. If a task is focused, adds its **recovery brief** to the session context: latest checkpoint and next steps, files changed since, how the repositories moved, task memories. At most 9,000 characters (Claude Code caps hook context at 10,000). After `compact`, memories given earlier in the session are given again at the next edit (ADR 0024) |
 | `PostToolUse` for `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Records the file path, attributed to the focused task, re-indexes the file, and adds **what depends on it**: importers, callers of the symbols whose definition changed, HTTP clients of its routes, and imports and calls still naming a removed or renamed definition (matched by name, marked inferred), one line per directory; at most 3,000 characters. After 12 files in a session, a count and `barnhouse impact <file>` instead of the list (ADR 0028). Paths outside registered repositories are ignored |
 | `PreCompact` (manual, auto) | Prints, as instructions for the compaction summary, the Barnhouse references of the session to keep by id: its task, approved memories given, context packets compiled, files edited (nothing for a session Barnhouse has not seen). Each can be fetched again after compaction (`barnhouse_task_recover`, `barnhouse_memory_get`, `barnhouse_context_explain`). Read-only (ADR 0031) |
-| `PostToolUse` for `Read` | Adds the file path to the [activity timeline](../decisions/0012-agent-activity.md) (never its contents) |
+| `PostToolUse` for `Read` (in the background, as for the next two) | Adds the file path to the [activity timeline](../decisions/0012-agent-activity.md) (never its contents) |
 | `PostToolUse` for `Grep`, `Glob` | Adds the directory searched to the timeline (never the pattern) |
 | `PostToolUse` for `Bash` | Records that a command ran (never the command text) |
 | `SessionEnd` | Marks the session ended |
@@ -67,7 +67,10 @@ always exits 0 and reports problems on stderr.
        "SessionStart": [{ "hooks": [{ "type": "command", "command": "/usr/local/bin/barnhouse",
          "args": ["hooks", "claude-code", "run", "--workspace", "/path/to/workspace"], "timeout": 15 }] }],
        "PreToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
-       "PostToolUse": [{ "matcher": "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash", "hooks": [{ "…": "same handler", "timeout": 10 }] }],
+       "PostToolUse": [
+         { "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "…": "same handler", "timeout": 10 }] },
+         { "matcher": "Read|Grep|Glob|Bash", "hooks": [{ "…": "same handler", "timeout": 10, "async": true }] }
+       ],
        "SessionEnd": [{ "hooks": [{ "…": "same handler", "timeout": 5 }] }],
        "PreCompact": [{ "hooks": [{ "…": "same handler", "timeout": 10 }] }]
      }
@@ -90,12 +93,16 @@ If your Claude Code version does not support exec-form `args`, use a single
 `command` string instead, quoting the workspace path:
 `"/usr/local/bin/barnhouse hooks claude-code run --workspace '/path/to/workspace'"`.
 
-**Upgrading from an earlier Barnhouse:** older settings only listen to
-`Write|Edit|MultiEdit|NotebookEdit`. They keep working, but to see reads and
-searches on the activity timeline, re-run `barnhouse hooks claude-code
-settings` and replace the `PostToolUse` matcher with
-`Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash`. For context before
-edits, add the `PreToolUse` entry as printed.
+**Background hooks:** reads, searches and commands are only recorded, so
+their hook has `async: true` and Claude Code does not wait for it
+([ADR 0042](../decisions/0042-background-activity-hooks.md)). The last of
+them can be lost at the end of a `claude -p` run. Use Claude Code 2.1.119 or
+later; which version introduced `async` is not documented.
+
+**Upgrading from an earlier Barnhouse:** older settings keep working. Run
+`barnhouse setup claude-code` again (or replace the `PostToolUse` and
+`PreToolUse` entries with the printed ones) to record reads and searches
+without waiting and to get context before edits.
 
 ## Working with it
 

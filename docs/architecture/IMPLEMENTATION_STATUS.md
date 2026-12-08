@@ -155,6 +155,10 @@ Windows CI passed on `9629df0` (2026-12-08).
 Phase 34a (**done**, ADR 0041): the edit hook runs `git status` once;
 after-edit p95 563 ms at 100k files (target 500 not met).
 
+Phase 34b (**done**, ADR 0042): Claude Code's read, search and command hooks
+run in the background; session writes by concurrent hooks are atomic. **Not
+verified in a live Claude Code session.**
+
 Next phases (Efficiency track; 33 dropped, 34–36 approved 2026-12-08):
 [ROADMAP.md](ROADMAP.md).
 

@@ -12,6 +12,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Upgrade notes
 
+- Claude Code: run `barnhouse setup claude-code` again (`doctor` reports old hooks as out of date). Read, search and command hooks now run in the background (`async`), so the agent no longer waits for them (about 5 ms each in a small workspace; not checked in a live session). Use Claude Code 2.1.119 or later (ADR 0042).
 - Package-scoped memories now apply only to their package: a packet includes one only when matching code lies under its path, no longer for any code in the repository. They are also given before editing a file they cover. Run `barnhouse memory search --scope package` and check each path; use repository scope for knowledge meant for the whole repository.
 - A package path containing `*` is read as a glob.
 - Database migrations 0016 (three indexes) and 0017 (which files queries check) run automatically on first use, after the usual pre-migration backup. Run `barnhouse index` once afterwards; until a full run, queries keep checking every file.
@@ -51,6 +52,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Fixed
 
+- Concurrent hooks of one agent session could reopen a session that had just ended, or drop one of its first events.
 - A hook or query could fail with `Query returned no rows` while another process pruned old index data.
 - Opening an up-to-date database no longer takes the write lock, so commands and hooks no longer queue behind other writers just to start.
 - An MCP server could be attributed to a long-dead session whose client process id had been reused.

@@ -675,17 +675,14 @@ p50 ~720 ms vs 264 ms clean.
   (~100 ms); no WAL checkpoint inside the hook (leave it to maintenance or
   a later connection; ~80 ms); then re-profile the refresh writes (~255 ms).
   Concurrency test 30× clean.
-- **34b — Fewer hook processes.** `PostToolUse` runs a process on every
-  Read, Grep, Glob and Bash call only to record activity: make those
-  handlers `async: true` (the agent never waits) and keep edits
-  synchronous. Check first that those events never produce output and that
-  nothing relies on their order relative to edits (attribution, read
-  records). Use the `if` rule so edits to unindexed files (images,
-  lock files) do not spawn a process. Evaluate `PostToolBatch` for parallel
-  edits: one refresh and one dependents text for the batch instead of N
-  concurrent processes competing for the write lock. Measure: hook
-  processes per session, edit-to-next-call wait, co-change recall
-  unchanged, deliveries identical for single edits.
+- **34b — Fewer waits on hooks. Done** (ADR 0042). Read, Grep, Glob and Bash
+  `PostToolUse` hooks are `async`; edits stay synchronous. This does **not**
+  reduce the number of hook processes. The wait removed is ~5 ms per call in
+  a small workspace; not verified in a live session. Fixed first: a
+  session-write race between concurrent hooks. Not adopted: `if` rules (one
+  rule per handler, no negation; skipped files would lose attribution and
+  refresh) and `PostToolBatch` (no matcher, so a process after every batch;
+  delays the edit refresh).
 - **34c — `context_compile` at scale.** Profile first (`sample`); likely
   candidates: per-repository candidate building, full-text lookups,
   repeated workspace-map work. Parallel per-repository search if it holds
