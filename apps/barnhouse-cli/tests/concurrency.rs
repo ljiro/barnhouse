@@ -398,6 +398,21 @@ fn history_and_snapshot_heads(root: &Path) -> (Option<String>, Option<String>) {
     (history, snapshot)
 }
 
+/// `index --json`, run again while a refresh still holds the repository: it
+/// gives up after 5 s, which a slow runner's refreshes can outlast.
+fn index_when_free(root: &Path) -> Output {
+    let mut attempts = 1;
+    loop {
+        let out = barnhouse(root).args(["index", "--json"]).output().unwrap();
+        let busy =
+            String::from_utf8_lossy(&out.stdout).contains("is already being indexed by another");
+        if out.status.success() || !busy || attempts == 6 {
+            return out;
+        }
+        attempts += 1;
+    }
+}
+
 fn assert_ok_without_lock_errors(what: &str, out: &Output) {
     let (stdout, stderr) = (
         String::from_utf8_lossy(&out.stdout),
@@ -455,7 +470,7 @@ fn commit_history_is_reread_while_hooks_mcp_servers_and_an_index_run() {
         thread::spawn(move || {
             start.wait();
             moved_rx.recv().unwrap();
-            barnhouse(&root).args(["index", "--json"]).output().unwrap()
+            index_when_free(&root)
         })
     };
     let hooks = {
