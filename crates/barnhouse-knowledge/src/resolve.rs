@@ -94,37 +94,41 @@ pub fn resolve_relative(
     specifier: &str,
     files: &BTreeSet<String>,
 ) -> Option<String> {
-    relative_candidates(importer, specifier)
-        .into_iter()
-        .find(|p| files.contains(p))
+    relative_candidates(importer, specifier).find(|p| files.contains(p))
 }
 
-/// The paths a relative `specifier` could mean, best first.
-pub(crate) fn relative_candidates(importer: &str, specifier: &str) -> Vec<String> {
-    if classify(specifier) != SpecifierKind::Relative {
-        return Vec::new();
-    }
+/// The paths a relative `specifier` could mean, best first. Built one at a
+/// time: resolving every import of a repository usually stops early.
+pub(crate) fn relative_candidates(importer: &str, specifier: &str) -> impl Iterator<Item = String> {
     let base_dir = importer.rsplit_once('/').map_or("", |(dir, _)| dir);
-    let Some(target) = join_within_root(base_dir, specifier) else {
-        return Vec::new();
-    };
-    let mut out = vec![target.clone()];
-    for (js, ts_list) in JS_TO_TS {
-        if let Some(stem) = target.strip_suffix(js) {
-            out.extend(ts_list.iter().map(|ts| format!("{stem}{ts}")));
-        }
-    }
-    out.extend(PROBE_EXTENSIONS.iter().map(|ext| format!("{target}{ext}")));
-    let dir = target.trim_end_matches('/');
-    out.extend(PROBE_EXTENSIONS.iter().map(|ext| {
-        if dir.is_empty() {
-            format!("index{ext}")
-        } else {
-            format!("{dir}/index{ext}")
-        }
-    }));
-    out.retain(|p| !p.is_empty());
-    out
+    let target = (classify(specifier) == SpecifierKind::Relative)
+        .then(|| join_within_root(base_dir, specifier))
+        .flatten();
+    target.into_iter().flat_map(|target| {
+        let dir = target.trim_end_matches('/').to_owned();
+        let exact = std::iter::once(target.clone());
+        let js = target.clone();
+        let typescript = JS_TO_TS.iter().flat_map(move |(ext, ts_list)| {
+            let stem = js.strip_suffix(ext).map(str::to_owned);
+            stem.into_iter()
+                .flat_map(|stem| ts_list.iter().map(move |ts| format!("{stem}{ts}")))
+        });
+        let extended = PROBE_EXTENSIONS
+            .iter()
+            .map(move |ext| format!("{target}{ext}"));
+        let index = PROBE_EXTENSIONS.iter().map(move |ext| {
+            if dir.is_empty() {
+                format!("index{ext}")
+            } else {
+                format!("{dir}/index{ext}")
+            }
+        });
+        exact
+            .chain(typescript)
+            .chain(extended)
+            .chain(index)
+            .filter(|p| !p.is_empty())
+    })
 }
 
 /// Go sources.
