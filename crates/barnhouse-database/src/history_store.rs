@@ -1,16 +1,15 @@
 //! SQLite implementation of [`HistoryStore`]: commit history per repository
 //! with a contentless FTS5 index of commit search terms (migration 0015).
 //!
-//! Scoring: a matching commit scores the sum, over the query terms it
-//! matches, of `ln(1 + (N - n + 0.5) / (n + 0.5))`, where `N` is the number
-//! of commits stored for its repository and `n` how many of them match the
-//! term, times `0.5^(age_days / half_life_days)` with the age measured from
-//! the repository's newest stored commit. All statistics are per
-//! repository (one MATCH per term), so replacing one repository's history
-//! never moves another's scores, and scores do not depend on the wall
-//! clock. Each repository keeps its best `commits` commits (ties: newer
-//! first, then sha); every current-snapshot file they touched becomes a hit
-//! with the commit's score.
+//! Scoring: a matching commit scores `-bm25(history_fts)` (subject and body
+//! weighted equally) times `0.5^(age_days / half_life_days)`, where the age
+//! is measured from the newest stored commit of the same repository, so
+//! scores do not depend on the wall clock. Each repository keeps its best
+//! `commits` commits (ties: newer first, then sha); every current-snapshot
+//! file they touched becomes a hit with the commit's score. BM25 statistics
+//! are pooled over every stored commit (as for content search), so one
+//! repository's scores move when another's history is replaced; a history
+//! replaced twice scores exactly like one written once.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,8 +36,7 @@ struct Candidate {
     subject: String,
     committed_at: i64,
     newest: i64,
-    /// Commits stored for the repository.
-    stored: i64,
+    relevance: f64,
 }
 
 impl HistoryStore for SqliteStore {
@@ -139,7 +137,7 @@ impl HistoryStore for SqliteStore {
     }
 
     fn search_history(&self, q: &HistoryQuery) -> Result<Vec<HistoryHit>, StoreError> {
-        let terms: BTreeSet<String> = q
+        let terms: Vec<String> = q
             .terms
             .iter()
             .filter(|t| !t.trim().is_empty())
@@ -148,26 +146,26 @@ impl HistoryStore for SqliteStore {
         if terms.is_empty() || q.commits == 0 {
             return Ok(Vec::new());
         }
-        let specific: BTreeSet<String> = q
+        let passed = q
             .gate
-            .iter()
-            .flat_map(|g| g.terms.iter().map(|t| fts_term(t)))
-            .collect();
-        let mut passed: BTreeSet<String> = BTreeSet::new();
+            .as_ref()
+            .map(|g| self.specific_repositories(g, q.commits))
+            .transpose()?;
         // The staleness gate: only histories read at the commit of the
         // repository's current snapshot, and never unregistered repositories.
-        // Each repository's newest commit time and commit count are computed
-        // once (one pass over `history_commits`), not once per matching row.
+        let mut params = vec![Value::Text(terms.join(" OR "))];
+        // Each repository's newest commit time is computed once (one pass
+        // over `history_commits`), not once per matching row.
         let mut sql = String::from(
-            "WITH stats (repository_id, newest, stored) AS MATERIALIZED (
-                 SELECT repository_id, MAX(committed_at), COUNT(*) FROM history_commits
+            "WITH newest (repository_id, committed_at) AS MATERIALIZED (
+                 SELECT repository_id, MAX(committed_at) FROM history_commits
                  GROUP BY repository_id
              )
              SELECT c.id, c.repository_id, c.sha, c.subject, c.committed_at,
-                    n.newest, n.stored
+                    n.committed_at, -bm25(history_fts)
              FROM history_fts
              JOIN history_commits c ON c.id = history_fts.rowid
-             JOIN stats n ON n.repository_id = c.repository_id
+             JOIN newest n ON n.repository_id = c.repository_id
              JOIN history_state h ON h.repository_id = c.repository_id
              JOIN repositories r ON r.id = c.repository_id AND r.status <> 'unregistered'
              JOIN index_snapshots s ON s.id = r.current_snapshot_id AND s.commit_sha = h.head_sha
@@ -178,59 +176,38 @@ impl HistoryStore for SqliteStore {
                 " AND c.repository_id IN ({})",
                 vec!["?"; q.repositories.len()].join(", ")
             ));
-        }
-        let mut stmt = self.conn.prepare_cached(&sql).map_err(backend)?;
-        let mut matched: BTreeMap<i64, (f64, Candidate)> = BTreeMap::new();
-        // One MATCH per term, in term order, so sums are reproducible.
-        for term in terms {
-            let mut params = vec![Value::Text(term.clone())];
             params.extend(
                 q.repositories
                     .iter()
                     .map(|r| Value::Text(r.as_str().to_owned())),
             );
-            let rows = stmt
-                .query_map(params_from_iter(params), |r| {
-                    Ok(Candidate {
-                        id: r.get(0)?,
-                        repository_id: r.get(1)?,
-                        sha: r.get(2)?,
-                        subject: r.get(3)?,
-                        committed_at: r.get(4)?,
-                        newest: r.get(5)?,
-                        stored: r.get(6)?,
-                    })
+        }
+        let mut stmt = self.conn.prepare_cached(&sql).map_err(backend)?;
+        let rows = stmt
+            .query_map(params_from_iter(params), |r| {
+                Ok(Candidate {
+                    id: r.get(0)?,
+                    repository_id: r.get(1)?,
+                    sha: r.get(2)?,
+                    subject: r.get(3)?,
+                    committed_at: r.get(4)?,
+                    newest: r.get(5)?,
+                    relevance: r.get(6)?,
                 })
-                .map_err(backend)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(backend)?;
-            let mut frequency: BTreeMap<String, i64> = BTreeMap::new();
-            for c in &rows {
-                *frequency.entry(c.repository_id.clone()).or_insert(0) += 1;
-            }
-            if let Some(gate) = q.gate.as_ref().filter(|_| specific.contains(&term)) {
-                for c in &rows {
-                    if is_specific(frequency[&c.repository_id], c.stored, q.commits, gate) {
-                        passed.insert(c.repository_id.clone());
-                    }
-                }
-            }
-            for c in rows {
-                let weight = idf(c.stored, frequency[&c.repository_id]);
-                matched.entry(c.id).or_insert((0.0, c)).0 += weight;
-            }
-        }
-        drop(stmt);
-        if q.gate.is_some() {
-            matched.retain(|_, (_, c)| passed.contains(&c.repository_id));
-        }
+            })
+            .map_err(backend)?;
         let mut by_repo: BTreeMap<String, Vec<(f64, Candidate)>> = BTreeMap::new();
-        for (_, (relevance, c)) in matched {
-            let score = relevance * decay(c.newest - c.committed_at, q.half_life_days);
+        for row in rows {
+            let c = row.map_err(backend)?;
+            let score = c.relevance * decay(c.newest - c.committed_at, q.half_life_days);
             by_repo
                 .entry(c.repository_id.clone())
                 .or_default()
                 .push((score, c));
+        }
+        drop(stmt);
+        if let Some(passed) = &passed {
+            by_repo.retain(|repo, _| passed.contains(repo));
         }
 
         let mut paths = self
@@ -282,19 +259,51 @@ impl HistoryStore for SqliteStore {
     }
 }
 
-/// Inverse document frequency of a term found in `matching` of a
-/// repository's `stored` commits (positive even for a term in all of them).
-#[allow(clippy::cast_precision_loss)]
-fn idf(stored: i64, matching: i64) -> f64 {
-    let (stored, matching) = (stored as f64, matching as f64);
-    (1.0 + (stored - matching + 0.5) / (matching + 0.5)).ln()
+impl SqliteStore {
+    /// Repositories passing the gate: one of its terms matches some of their
+    /// commits, and either no more than are kept or a small enough share.
+    fn specific_repositories(
+        &self,
+        gate: &HistoryGate,
+        commits: u32,
+    ) -> Result<BTreeSet<String>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT c.repository_id, COUNT(*),
+                        (SELECT COUNT(*) FROM history_commits a
+                         WHERE a.repository_id = c.repository_id)
+                 FROM history_fts
+                 JOIN history_commits c ON c.id = history_fts.rowid
+                 WHERE history_fts MATCH ?1
+                 GROUP BY c.repository_id",
+            )
+            .map_err(backend)?;
+        let mut passed = BTreeSet::new();
+        for term in gate.terms.iter().filter(|t| !t.trim().is_empty()) {
+            let rows = stmt
+                .query_map([fts_term(term)], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                })
+                .map_err(backend)?;
+            for row in rows {
+                let (repository, matching, stored) = row.map_err(backend)?;
+                if is_specific(matching, stored, commits, gate.max_share) {
+                    passed.insert(repository);
+                }
+            }
+        }
+        Ok(passed)
+    }
 }
 
-/// Whether a term found in `matching` of `stored` commits is specific: its
-/// matches fit the commits kept, or are a small enough share.
 #[allow(clippy::cast_precision_loss)]
-fn is_specific(matching: i64, stored: i64, commits: u32, gate: &HistoryGate) -> bool {
-    matching <= i64::from(commits) || matching as f64 <= gate.max_share * stored as f64
+fn is_specific(matching: i64, stored: i64, commits: u32, max_share: f64) -> bool {
+    matching <= i64::from(commits) || matching as f64 <= max_share * stored as f64
 }
 
 /// `0.5^(age_days / half_life_days)`; 1 without a (positive) half-life.

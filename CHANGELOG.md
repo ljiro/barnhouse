@@ -38,7 +38,6 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Changed
 
-- With `[context] similar_commits` on, past commits are scored by how rare each matching task word is within their own repository, instead of BM25 over all repositories together: another repository's history no longer changes a packet. Retrieval quality of the new scoring is not yet measured.
 - The error for an ambiguous symbol name lists up to 10 exact ids, ranked (exported, non-test, most callers, path), and counts the rest. It listed every match by path.
 - `barnhouse db maintain` also ends idle agent sessions.
 - Agent sessions with no hook event for 24 hours are marked ended (reason `expired`) when another session starts; their next hook event reactivates them.

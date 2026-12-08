@@ -59,8 +59,8 @@ pub struct HistoryHit {
     pub path: String,
     pub commit_sha: String,
     pub subject: String,
-    /// Summed per-repository IDF of the query terms the commit matches, times
-    /// `0.5^(age_days / half_life_days)`, where age is measured from the newest stored commit
+    /// `-bm25(subject, body)` of the commit times `0.5^(age_days /
+    /// half_life_days)`, where age is measured from the newest stored commit
     /// of the same repository (so scores do not depend on the wall clock).
     pub score: f64,
     /// 1-based rank of the commit within its repository.
