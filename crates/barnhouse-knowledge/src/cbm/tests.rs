@@ -61,12 +61,31 @@ impl CbmTransport for Replay {
                 .copied()
                 .unwrap_or_else(|| panic!("unexpected tool {tool}"))
         };
-        // The placeholder sits inside a JSON string, and Windows paths contain
-        // backslashes, so insert the path's JSON-escaped form, not the raw path.
-        let root = serde_json::to_string(self.root.to_string_lossy().as_ref()).unwrap();
+        // The placeholder sits inside a JSON string: insert the escaped form.
+        let root = serde_json::to_string(&reported_path(&self.root.to_string_lossy())).unwrap();
         let root = &root[1..root.len() - 1];
         Ok(body.replace("{{ROOT}}", root))
     }
+}
+
+/// A root as codebase-memory reports it (`cbm_canonical_path`, then
+/// `cbm_normalize_path_sep`): on Windows without the `\\?\` prefix that
+/// `std::fs::canonicalize` adds, and with forward slashes. Appending
+/// `/backend` to a verbatim path would not work, as `/` is no separator there.
+fn reported_path(canonical: &str) -> String {
+    canonical
+        .strip_prefix(r"\\?\")
+        .unwrap_or(canonical)
+        .replace('\\', "/")
+}
+
+#[test]
+fn fake_backend_reports_windows_roots_like_codebase_memory() {
+    assert_eq!(
+        reported_path(r"\\?\C:\Users\me\Temp\.tmp1"),
+        "C:/Users/me/Temp/.tmp1"
+    );
+    assert_eq!(reported_path("/private/tmp/x"), "/private/tmp/x");
 }
 
 fn repo_id(s: &str) -> RepositoryId {
