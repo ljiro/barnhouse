@@ -519,7 +519,7 @@ Result (ADR 0040, [report](../performance/scale-2026-12-08.md)): at 100,000
 files the after-edit hook went from 2.9 s to ~0.7 s (p95 728 ms; target
 under 500 ms **not met**, roadmap 34a), clean search 407 → 265 ms and dirty
 search 1,186 → 795 ms (p50). No-op indexing is 15–28% slower and the
-database 7–9% larger. Windows CI not yet green.
+database 7–9% larger. Windows CI passed on `9629df0`.
 
 - 100k+-file benchmark on two public repositories: index time, size,
   query and hook latency (p50/p95).

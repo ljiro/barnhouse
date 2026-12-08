@@ -150,7 +150,7 @@ the change, pre-query checks limited to files Git cannot vouch for (with
 the attributes guard), dependents that read only the rows around their
 targets, session expiry and opt-in retention, Windows fixes. The after-edit
 hook at 100k files is ~0.7 s, against a 500 ms target that was not met.
-Windows CI is not yet green.
+Windows CI passed on `9629df0` (2026-12-08).
 
 Proposed next phases (Efficiency track 33–36; 33a approved 2026-12-08):
 [ROADMAP.md](ROADMAP.md).

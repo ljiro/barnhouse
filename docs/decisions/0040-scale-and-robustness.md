@@ -81,7 +81,7 @@ attributes the remainder to:
 - a second `git status` for the pre-query sync, ~100 ms;
 - the tree walk, ~40 ms.
 
-Windows CI is not yet green (two path tests in `barnhouse-repositories`).
+Windows CI passed on `9629df0` (2026-12-08), after test-only path fixes.
 These are offline measurements on one synthetic tree and one machine. No
 effect on agent task success was measured.
 
