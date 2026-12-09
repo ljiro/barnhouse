@@ -10,8 +10,18 @@ use std::panic::Location;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Waits and holds shorter than this are not recorded.
-pub(crate) const SLOW: Duration = Duration::from_millis(250);
+/// Waits and holds shorter than this are not recorded: 250 ms, or
+/// `BARNHOUSE_DIAG_MIN_MS` (read once per process).
+pub(crate) fn slow() -> Duration {
+    static SLOW: OnceLock<Duration> = OnceLock::new();
+    *SLOW.get_or_init(|| {
+        let ms = std::env::var("BARNHOUSE_DIAG_MIN_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(250);
+        Duration::from_millis(ms)
+    })
+}
 
 /// Whether `BARNHOUSE_DIAG_FILE` is set (read once per process).
 pub(crate) fn enabled() -> bool {
@@ -42,7 +52,7 @@ pub(crate) struct Timing {
 
 impl Timing {
     pub(crate) fn record_wait(&self) {
-        if self.wait >= SLOW {
+        if self.wait >= slow() {
             tracing::debug!(
                 target: "barnhouse::diag",
                 kind = "tx_wait",
@@ -57,7 +67,7 @@ impl Timing {
 
     pub(crate) fn record_hold(&self) {
         let hold = self.acquired.elapsed();
-        if hold >= SLOW {
+        if hold >= slow() {
             tracing::debug!(
                 target: "barnhouse::diag",
                 kind = "tx_hold",
@@ -187,7 +197,7 @@ mod tests {
 
     fn hold_long(store: &SqliteStore, diag: bool) {
         let tx = store.write_tx_at(diag, Location::caller()).unwrap();
-        std::thread::sleep(SLOW + Duration::from_millis(50));
+        std::thread::sleep(slow() + Duration::from_millis(50));
         tx.commit().unwrap();
     }
 

@@ -22,7 +22,9 @@ fn barnhouse(cwd: &Path) -> Command {
     cmd.current_dir(cwd)
         .env_remove("BARNHOUSE_WORKSPACE")
         .env_remove("BARNHOUSE_LOG")
-        .env("BARNHOUSE_DIAG_FILE", diag_file(cwd));
+        .env("BARNHOUSE_DIAG_FILE", diag_file(cwd))
+        // Short holds too: a commit's fsync cost shows on a slow runner.
+        .env("BARNHOUSE_DIAG_MIN_MS", "20");
     cmd
 }
 
