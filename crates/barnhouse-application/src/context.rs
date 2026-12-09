@@ -1129,6 +1129,25 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             item.rank = u32::try_from(i + 1).unwrap_or(u32::MAX);
         }
         let mut excluded = selection.excluded;
+        if cx.early_stop {
+            // End at a sharp drop in score (ADR 0044). Items are in rank
+            // order; the dropped ones are listed as exclusions.
+            let scores: Vec<(bool, f64)> =
+                items.iter().map(|i| (i.mandatory, i.score.total)).collect();
+            let keep = barnhouse_context::early_stop_len(&scores);
+            for item in items.split_off(keep) {
+                selection.estimated_tokens = selection
+                    .estimated_tokens
+                    .saturating_sub(item.estimated_tokens);
+                excluded.push(barnhouse_domain::context::Exclusion {
+                    key: item.key,
+                    kind: item.kind,
+                    reason: "early stop: score dropped sharply".into(),
+                    estimated_tokens: item.estimated_tokens,
+                    score: item.score.total,
+                });
+            }
+        }
         excluded.extend(excluded_early);
         excluded.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.key.cmp(&b.key)));
         let excluded_total = u32::try_from(excluded.len()).unwrap_or(u32::MAX);

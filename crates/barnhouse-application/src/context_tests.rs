@@ -1404,3 +1404,49 @@ fn a_shortened_form_never_cuts_a_centred_window() {
     assert_eq!(lines[5], "  // zebra", "{text}");
     assert_eq!(lines[15], "… lines 16–141 not shown", "{text}");
 }
+
+#[test]
+fn early_stop_is_off_by_default_and_only_trims_the_tail() {
+    let mut files: Vec<(String, String)> = Vec::new();
+    for i in 0..12 {
+        let body = if i < 3 {
+            format!("export function ledger{i}() {{ return \"ledger audit trail\"; }}\n")
+        } else {
+            format!("export function other{i}() {{ return \"ledger\"; }}\n")
+        };
+        files.push((format!("src/f{i}.ts"), body));
+    }
+    let refs: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let f = fixture_with(&[("app", &refs)]);
+    let request = || ContextRequest::new("ledger audit trail");
+    let keys = |p: &ContextPacket| p.items.iter().map(|i| i.key.clone()).collect::<Vec<_>>();
+    let off = compile(&f, request()).unwrap();
+    assert!(
+        !off.excluded
+            .iter()
+            .any(|e| e.reason.starts_with("early stop")),
+        "{:?}",
+        off.excluded
+    );
+
+    let path = f.layout.config_path();
+    let mut cfg = fs::read_to_string(&path).unwrap();
+    cfg.push_str("\n[context]\nearly_stop = true\n");
+    fs::write(&path, cfg).unwrap();
+    let on = compile(&f, request()).unwrap();
+    // Deterministic, a prefix of the full packet, at least the minimum kept.
+    assert_eq!(keys(&on), keys(&compile(&f, request()).unwrap()));
+    assert!(keys(&off).starts_with(&keys(&on)));
+    assert!(on.items.len() >= off.items.len().min(barnhouse_context::EARLY_STOP_MIN_ITEMS));
+    assert!(on.estimated_tokens <= off.estimated_tokens);
+    for e in on
+        .excluded
+        .iter()
+        .filter(|e| e.reason.starts_with("early stop"))
+    {
+        assert!(!keys(&on).contains(&e.key));
+    }
+}

@@ -167,6 +167,10 @@ pub struct ContextConfig {
     /// Show a long symbol by its signature and the lines holding the most
     /// task words, instead of its first lines. Opt-in (ADR 0043).
     pub centred_snippets: bool,
+    /// End a packet at the first item (after the fifth) scoring below 60% of
+    /// the item before it, instead of filling the budget; mandatory items
+    /// stay. Opt-in, effect unmeasured (ADR 0044).
+    pub early_stop: bool,
 }
 
 /// Ages after which `barnhouse db maintain` deletes stored records. Each is
@@ -243,6 +247,7 @@ impl Default for ContextConfig {
             test_links: false,
             one_pass_selection: true,
             centred_snippets: false,
+            early_stop: false,
         }
     }
 }

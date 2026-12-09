@@ -68,6 +68,29 @@ pub struct Selection<T> {
     pub mandatory_over_budget: bool,
 }
 
+/// A kept item whose score is below this share of the previous kept item's
+/// ends the packet (`context.early_stop`, ADR 0044).
+pub const EARLY_STOP_RATIO: f64 = 0.6;
+/// Items always kept before the early stop can apply.
+pub const EARLY_STOP_MIN_ITEMS: usize = 5;
+
+/// How many items of a ranked list to keep when ending at a sharp drop.
+///
+/// `items` are `(mandatory, score)` in rank order (mandatory first, then by
+/// descending score). Mandatory items and the first
+/// [`EARLY_STOP_MIN_ITEMS`] items are always kept; after that the list ends
+/// before the first item scoring below [`EARLY_STOP_RATIO`] of the item
+/// before it. Pure and deterministic.
+pub fn early_stop_len(items: &[(bool, f64)]) -> usize {
+    for i in EARLY_STOP_MIN_ITEMS.max(1)..items.len() {
+        let (mandatory, score) = items[i];
+        if !mandatory && score < EARLY_STOP_RATIO * items[i - 1].1 {
+            return i;
+        }
+    }
+    items.len()
+}
+
 fn contains(outer: (u32, u32), inner: (u32, u32)) -> bool {
     outer.0 <= inner.0 && inner.1 <= outer.1 && outer != inner
 }
@@ -609,5 +632,33 @@ mod tests {
         assert_eq!(keys(&s), vec!["memory:constraint"]);
         assert!(s.mandatory_over_budget);
         assert_eq!(s.excluded[0].key, "symbol:x");
+    }
+
+    #[test]
+    fn early_stop_ends_at_a_sharp_drop_after_the_minimum() {
+        let scores = |v: &[f64]| v.iter().map(|s| (false, *s)).collect::<Vec<_>>();
+        // Gradual decline never stops.
+        let slow = scores(&[0.9, 0.8, 0.7, 0.62, 0.55, 0.5, 0.45, 0.4]);
+        assert_eq!(early_stop_len(&slow), slow.len());
+        // A drop below 60% of the previous item ends the list before it.
+        let sharp = scores(&[0.9, 0.85, 0.8, 0.78, 0.7, 0.6, 0.3, 0.29]);
+        assert_eq!(early_stop_len(&sharp), 6);
+        // A drop inside the minimum is ignored.
+        let early = scores(&[0.9, 0.2, 0.19, 0.18, 0.17, 0.16]);
+        assert_eq!(early_stop_len(&early), early.len());
+        assert_eq!(early_stop_len(&[]), 0);
+        // Deterministic.
+        assert_eq!(early_stop_len(&sharp), early_stop_len(&sharp));
+    }
+
+    #[test]
+    fn early_stop_keeps_mandatory_items() {
+        let mut v: Vec<(bool, f64)> = (0..4).map(|_| (true, 0.1)).collect();
+        v.extend([(false, 0.9), (false, 0.8), (false, 0.2), (false, 0.1)]);
+        assert_eq!(early_stop_len(&v), 6);
+        let all: Vec<(bool, f64)> = (0..8)
+            .map(|i| (true, if i < 6 { 0.9 } else { 0.1 }))
+            .collect();
+        assert_eq!(early_stop_len(&all), 8);
     }
 }
