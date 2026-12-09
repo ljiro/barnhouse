@@ -426,6 +426,13 @@ pub trait SearchStore {
         repository: &RepositoryId,
     ) -> Result<Vec<crate::search::FileHit>, StoreError>;
 
+    /// One file of a repository's current snapshot, by path.
+    fn current_file(
+        &self,
+        repository: &RepositoryId,
+        path: &str,
+    ) -> Result<Option<crate::search::FileHit>, StoreError>;
+
     /// Imports of every file in a repository's current snapshot.
     fn current_imports(
         &self,

@@ -600,7 +600,24 @@ fn file_search_lookup_and_listings() {
     );
 
     let backend = RepositoryId::new("backend").unwrap();
-    assert_eq!(store.current_files(&backend).unwrap().len(), 2);
+    let files = store.current_files(&backend).unwrap();
+    assert_eq!(files.len(), 2);
+    for f in &files {
+        let one = store.current_file(&backend, &f.path).unwrap();
+        assert_eq!(one.as_ref(), Some(f), "one file equals its row of the list");
+    }
+    assert!(
+        store
+            .current_file(&backend, "missing.ts")
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .current_file(&other, &files[0].path)
+            .unwrap()
+            .is_none()
+    );
     let imports = store.current_imports(&backend).unwrap();
     assert_eq!(imports.len(), 1);
     assert_eq!(

@@ -1155,11 +1155,12 @@ impl<S: IndexStore + SearchStore, G: GitInspector> SnippetSource for NativeBacke
                 path,
             } => {
                 self.repository(repository_id)?;
-                let files = self.store.current_files(repository_id).map_err(store_err)?;
-                let Some(hit) = files.iter().find(|f| &f.path == path) else {
-                    return Ok(None);
-                };
-                (self.file_evidence(hit), hit.path.clone(), None)
+                let hit = self
+                    .store
+                    .current_file(repository_id, path)
+                    .map_err(store_err)?;
+                let Some(hit) = hit else { return Ok(None) };
+                (self.file_evidence(&hit), hit.path.clone(), None)
             }
             NodeRef::External { .. } => return Ok(None),
         };
@@ -1170,10 +1171,8 @@ impl<S: IndexStore + SearchStore, G: GitInspector> SnippetSource for NativeBacke
         check(cancel)?;
         let indexed_hash = self
             .store
-            .current_files(&evidence.repository_id)
+            .current_file(&evidence.repository_id, &path)
             .map_err(store_err)?
-            .into_iter()
-            .find(|f| f.path == path)
             .map(|f| f.content_hash);
         let matches_index =
             indexed_hash.as_deref() == Some(blake3::hash(&excerpt.bytes).to_hex().as_str());

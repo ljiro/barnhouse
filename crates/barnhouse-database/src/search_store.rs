@@ -303,6 +303,26 @@ impl SearchStore for SqliteStore {
         )
     }
 
+    fn current_file(
+        &self,
+        repository: &RepositoryId,
+        path: &str,
+    ) -> Result<Option<FileHit>, StoreError> {
+        let sql = format!(
+            "SELECT {FILE_COLUMNS} FROM files f {CURRENT}
+             WHERE f.repository_id = ?1 AND f.path = ?2 AND r.id = ?1 LIMIT 1"
+        );
+        let mut hits = self.collect(
+            &sql,
+            vec![
+                Value::Text(repository.as_str().to_owned()),
+                Value::Text(path.to_owned()),
+            ],
+            file_hit,
+        )?;
+        Ok(hits.pop())
+    }
+
     fn current_imports(&self, repository: &RepositoryId) -> Result<Vec<ImportRow>, StoreError> {
         let sql = format!(
             "SELECT {IMPORT_COLUMNS}
