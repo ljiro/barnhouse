@@ -12,8 +12,8 @@ pub mod tokens;
 pub use recovery::render_recovery;
 pub use render::{render_item, render_markdown};
 pub use select::{
-    Candidate, EARLY_STOP_MIN_ITEMS, EARLY_STOP_RATIO, Location, Selection, early_stop_len, select,
-    select_one_pass,
+    Candidate, EARLY_STOP_MIN_ITEMS, EARLY_STOP_TOP_RATIO, Location, Selection, early_stop_len,
+    select, select_one_pass,
 };
 pub use terms::{Terms, extract_terms};
 pub use tokens::{estimate_text, estimate_tokens};

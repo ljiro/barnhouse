@@ -68,23 +68,29 @@ pub struct Selection<T> {
     pub mandatory_over_budget: bool,
 }
 
-/// A kept item whose score is below this share of the previous kept item's
-/// ends the packet (`context.early_stop`, ADR 0044).
-pub const EARLY_STOP_RATIO: f64 = 0.6;
+/// A kept item scoring below this share of the top item's score ends the
+/// packet (`context.early_stop`, ADR 0044). Chosen by the Phase 35c sweep: a
+/// step rule against the previous item never fired at 0.6, and 0.8 lost
+/// recall; 0.7 cut tokens without losing any.
+pub const EARLY_STOP_TOP_RATIO: f64 = 0.7;
 /// Items always kept before the early stop can apply.
 pub const EARLY_STOP_MIN_ITEMS: usize = 5;
 
-/// How many items of a ranked list to keep when ending at a sharp drop.
+/// How many items of a ranked list to keep when ending at a score floor.
 ///
 /// `items` are `(mandatory, score)` in rank order (mandatory first, then by
 /// descending score). Mandatory items and the first
 /// [`EARLY_STOP_MIN_ITEMS`] items are always kept; after that the list ends
-/// before the first item scoring below [`EARLY_STOP_RATIO`] of the item
-/// before it. Pure and deterministic.
+/// before the first non-mandatory item scoring below
+/// [`EARLY_STOP_TOP_RATIO`] of the highest non-mandatory score. Pure and
+/// deterministic.
 pub fn early_stop_len(items: &[(bool, f64)]) -> usize {
-    for i in EARLY_STOP_MIN_ITEMS.max(1)..items.len() {
-        let (mandatory, score) = items[i];
-        if !mandatory && score < EARLY_STOP_RATIO * items[i - 1].1 {
+    let Some(&(_, top)) = items.iter().find(|(mandatory, _)| !mandatory) else {
+        return items.len();
+    };
+    let start = EARLY_STOP_MIN_ITEMS.max(1);
+    for (i, &(mandatory, score)) in items.iter().enumerate().skip(start) {
+        if !mandatory && score < EARLY_STOP_TOP_RATIO * top {
             return i;
         }
     }
@@ -635,20 +641,23 @@ mod tests {
     }
 
     #[test]
-    fn early_stop_ends_at_a_sharp_drop_after_the_minimum() {
+    fn early_stop_ends_below_a_share_of_the_top_score_after_the_minimum() {
         let scores = |v: &[f64]| v.iter().map(|s| (false, *s)).collect::<Vec<_>>();
-        // Gradual decline never stops.
-        let slow = scores(&[0.9, 0.8, 0.7, 0.62, 0.55, 0.5, 0.45, 0.4]);
-        assert_eq!(early_stop_len(&slow), slow.len());
-        // A drop below 60% of the previous item ends the list before it.
-        let sharp = scores(&[0.9, 0.85, 0.8, 0.78, 0.7, 0.6, 0.3, 0.29]);
-        assert_eq!(early_stop_len(&sharp), 6);
-        // A drop inside the minimum is ignored.
+        // Everything stays above 70% of the top score: never stops.
+        let high = scores(&[0.9, 0.85, 0.8, 0.75, 0.72, 0.7, 0.66, 0.64]);
+        assert_eq!(early_stop_len(&high), high.len());
+        // The first item below 0.7 * 0.9 = 0.63 ends the list before it,
+        // even when the decline is gradual.
+        let low = scores(&[0.9, 0.85, 0.8, 0.78, 0.7, 0.64, 0.62, 0.61]);
+        assert_eq!(early_stop_len(&low), 6);
+        // The first five items stay however low they score.
         let early = scores(&[0.9, 0.2, 0.19, 0.18, 0.17, 0.16]);
-        assert_eq!(early_stop_len(&early), early.len());
+        assert_eq!(early_stop_len(&early), 5);
+        let short = scores(&[0.9, 0.2, 0.19]);
+        assert_eq!(early_stop_len(&short), 3);
         assert_eq!(early_stop_len(&[]), 0);
         // Deterministic.
-        assert_eq!(early_stop_len(&sharp), early_stop_len(&sharp));
+        assert_eq!(early_stop_len(&low), early_stop_len(&low));
     }
 
     #[test]

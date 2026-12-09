@@ -1150,7 +1150,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         }
         let mut excluded = selection.excluded;
         if cx.early_stop {
-            // End at a sharp drop in score (ADR 0044). Items are in rank
+            // End below a share of the top score (ADR 0044). Items are in rank
             // order; the dropped ones are listed as exclusions.
             let scores: Vec<(bool, f64)> =
                 items.iter().map(|i| (i.mandatory, i.score.total)).collect();
@@ -1162,7 +1162,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 excluded.push(barnhouse_domain::context::Exclusion {
                     key: item.key,
                     kind: item.kind,
-                    reason: "early stop: score dropped sharply".into(),
+                    reason: "early stop: score below the early-stop floor".into(),
                     estimated_tokens: item.estimated_tokens,
                     score: item.score.total,
                 });

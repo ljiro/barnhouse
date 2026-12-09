@@ -289,7 +289,7 @@
           "default": false
         },
         "early_stop": {
-          "description": "End a packet at the first item (after the fifth) scoring below 60% of\nthe item before it, instead of filling the budget; mandatory items\nstay. Opt-in, effect unmeasured (ADR 0044).",
+          "description": "End a packet at the first item (after the fifth) scoring below 70% of\nthe top item's score, instead of filling the budget; mandatory items\nstay. Opt-in; saves tokens without recall loss in offline evals\n(ADR 0044).",
           "type": "boolean",
           "default": false
         }
