@@ -720,7 +720,12 @@ factor), recall and snippet coverage across the session, not per call.
   lines that were not shown; it is fixed.
 - **35c — Early stop.** End a packet when the score drops sharply instead
   of filling the budget; ships opt-in until the frozen sets confirm no
-  recall loss. Built, opt-in (`early_stop`), **unmeasured** (ADR 0044).
+  recall loss. Built, opt-in (`early_stop`). Measured: the step rule (below
+  0.6 of the previous item) never fires; the rule is now "below 70% of the
+  top score", which saves 1.9% (2,000) and 5.5% (8,000) of tokens with no
+  recall loss on the pooled sets and the frozen sets, and stays off because
+  agent task success is not measured (ADR 0044,
+  [report](../performance/phase35c-early-stop-2026-12-09.md)).
 - **35d — Leftovers (part done, ADR 0045: compaction note groups files,
   tens of tokens per compaction; no hook memory index, since before-edit
   text is the memory content; dependents already grouped).** Compact memory index in hooks (Phase 31);
