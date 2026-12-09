@@ -683,10 +683,13 @@ p50 ~720 ms vs 264 ms clean.
   rule per handler, no negation; skipped files would lose attribution and
   refresh) and `PostToolBatch` (no matcher, so a process after every batch;
   delays the edit refresh).
-- **34c — `context_compile` at scale.** Profile first (`sample`); likely
-  candidates: per-repository candidate building, full-text lookups,
-  repeated workspace-map work. Parallel per-repository search if it holds
-  up. Measure p50/p95 at 10k/50k/100k and packet bytes unchanged.
+- **34c — `context_compile` at scale. Done (ADR 0047).** The profile
+  contradicted the guesses: ~40% of a compile was each snippet listing every
+  file of the repository, ~19% the whole import graph for five one-step
+  traces, ~7% a second `git status`. All three fixed; packets unchanged.
+  Clean p50 at 100,000 files 1,670 → 385 ms, dirty 2,130 → 844 ms (10,000
+  files: 202 → 73, 266 → 136); no other metric moved. Parallel
+  per-repository search was not tried (one repository measured).
 - **34d — Dirty queries.** Parallel stat of the files to check (left over
   from Phase 28). Measure dirty search and compile p50/p95.
 - Kept parked: the `p28-lock` busy handler, unless "database is locked"

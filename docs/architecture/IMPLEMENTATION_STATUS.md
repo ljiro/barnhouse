@@ -163,6 +163,11 @@ Phase 34b (**done**, ADR 0042): Claude Code's read, search and command hooks
 run in the background; session writes by concurrent hooks are atomic. **Not
 verified in a live Claude Code session.**
 
+Phase 34c (**done**, ADR 0047): `context compile` at 100,000 files 1,670 →
+385 ms clean and 2,130 → 844 ms dirty (p50); snippets look up one file, file
+traces read only their rows (Python and Go still read everything), the sync's
+`git status` serves the freshness labels; packets unchanged.
+
 Next phases (Efficiency track; 33 dropped, 34–36 approved 2026-12-08):
 [ROADMAP.md](ROADMAP.md).
 

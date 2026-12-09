@@ -1,0 +1,120 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "19cdcc58c212c8127677bab954a94bf483c83be8",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {
+    "10000": {
+      "tracked_files": 10000,
+      "source_files": 10000,
+      "cold_index_s": 1.15,
+      "noop_index_s": 0.134,
+      "database_bytes": 58712064,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 56.0,
+          "p95_ms": 57.4,
+          "max_ms": 59.4
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 73.3,
+          "p95_ms": 76.1,
+          "max_ms": 78.5
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 118.7,
+          "p95_ms": 127.2,
+          "max_ms": 132.8
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 135.6,
+          "p95_ms": 143.4,
+          "max_ms": 144.5
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 6.6,
+          "p95_ms": 7.1,
+          "max_ms": 7.2,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 89.0,
+          "p95_ms": 95.5,
+          "max_ms": 95.7,
+          "with_output": 25
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      }
+    },
+    "100000": {
+      "tracked_files": 100000,
+      "source_files": 100000,
+      "cold_index_s": 18.92,
+      "noop_index_s": 1.081,
+      "database_bytes": 593694720,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 262.7,
+          "p95_ms": 264.8,
+          "max_ms": 265.5
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 385.9,
+          "p95_ms": 388.4,
+          "max_ms": 388.7
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 715.6,
+          "p95_ms": 725.1,
+          "max_ms": 725.7
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 845.0,
+          "p95_ms": 857.2,
+          "max_ms": 865.7
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 12.6,
+          "p95_ms": 14.8,
+          "max_ms": 15.3,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 541.8,
+          "p95_ms": 553.8,
+          "max_ms": 558.6,
+          "with_output": 21
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      }
+    }
+  }
+}
