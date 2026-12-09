@@ -9,10 +9,14 @@ nor the grep baseline can see the change.
 
 Per task and binary it records, for Barnhouse and the baseline, recall@10,
 reciprocal rank, precision@5 and estimated tokens (from `barnhouse eval` on
-that one task), and for Barnhouse `snippet_hit`: whether a snippet in the
-packet (not a signature-only line) covers a line the commit changed in a
-relevant file. A relevant file the commit deleted or renamed counts as
-changed throughout.
+that one task), and for Barnhouse `snippet_hit`: whether the packet shows
+(in a snippet, not a signature-only line) a line the commit changed in a
+relevant file, and `shown_coverage`: the share of those changed lines it
+shows. A relevant file the commit deleted or renamed counts as changed
+throughout for the hit and is left out of the share (a task with only
+such files has share 0 in every run). Before ADR 0043,
+`snippet_hit` used the symbol's whole line range, shown or not, so older
+results are higher and not comparable.
 
 Relevant files the commit added do not exist at the parent and cannot be
 found by any system: they are dropped (so recall here is not comparable
@@ -75,6 +79,7 @@ import time
 
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@", re.M)
 WHOLE_FILE = [(1, 10**9)]
+GAP = re.compile(r"^… lines (\d+)–(\d+) not shown$")
 
 
 def git(repo, *args, check=True):
@@ -141,16 +146,47 @@ def changed_lines(repo, parent, commit, path):
     return ranges
 
 
-def snippet_hit(packet, relevant_ranges):
+def shown_lines(item):
+    """File lines whose text a packet item actually shows. A snippet starts
+    at `evidence.lines[0]`; "lines a–b not shown" markers skip a range. (The
+    evidence range itself is the whole symbol, not what is shown.)"""
+    e = item.get("evidence")
+    if item.get("outline") or not item.get("snippet") or not e or not e.get("lines"):
+        return set()
+    n, shown = e["lines"][0], set()
+    for line in item["snippet"].split("\n"):
+        gap = GAP.match(line)
+        if gap:
+            n = int(gap.group(2)) + 1
+        else:
+            shown.add(n)
+            n += 1
+    return shown
+
+
+def shown_by_file(packet):
+    out = {}
     for item in packet["items"]:
-        e = item.get("evidence")
-        if item.get("outline") or not item.get("snippet") or not e or not e.get("lines"):
-            continue
-        ranges = relevant_ranges.get(f"{e['repository_id']}:{e.get('path')}")
-        a, b = e["lines"]
-        if ranges and any(a <= hi and lo <= b for lo, hi in ranges):
-            return True
-    return False
+        lines = shown_lines(item)
+        if lines:
+            e = item["evidence"]
+            out.setdefault(f"{e['repository_id']}:{e.get('path')}", set()).update(lines)
+    return out
+
+
+def coverage(shown, relevant_ranges):
+    """(snippet_hit, shown_coverage): whether any changed line is shown, and
+    the share of changed lines shown. Deleted or renamed files count for the
+    hit but not for the share (they have no line list)."""
+    hit, total, covered = False, 0, 0
+    for ref, ranges in relevant_ranges.items():
+        lines = shown.get(ref, set())
+        hit = hit or any(lo <= n <= hi for n in lines for lo, hi in ranges)
+        if ranges != WHOLE_FILE:
+            changed = {n for lo, hi in ranges for n in range(lo, hi + 1)}
+            total += len(changed)
+            covered += len(changed & lines)
+    return hit, covered / total if total else 0.0
 
 
 def metrics(s):
@@ -177,6 +213,12 @@ def memory_shift(packet):
             "memories_in_top10": sum(1 for i in items[:10] if i["kind"] == "memory")}
 
 
+def describe(b):
+    """The progress line of one scored task."""
+    return (f"recall@10 {b['recall_at_10']:.2f} rr {b['reciprocal_rank']:.2f} "
+            f"snippet {b['snippet_hit']}")
+
+
 def score(bh, case, relevant, ranges, budget, seeded=False):
     one = dict(case, relevant=relevant)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -196,7 +238,8 @@ def score(bh, case, relevant, ranges, budget, seeded=False):
         args += ["--repo", r]
     packet = json.loads(bh.run(*args))["data"]
     b = metrics(row["barnhouse"])
-    b["snippet_hit"] = snippet_hit(packet, ranges)
+    b["snippet_hit"], b["shown_coverage"] = coverage(shown_by_file(packet), ranges)
+    b["packet_estimate"] = packet["estimated_tokens"]
     if seeded:
         b.update(memory_shift(packet))
     return {"barnhouse": b, "baseline": metrics(row["baseline"]),
@@ -353,9 +396,8 @@ def run_all(a, binaries, labels, hashes, dataset_sha, cases, repos, work, starte
                     done[(bh.label, budget)][case["id"]] = row
                     with open(partial[(bh.label, budget)], "a") as f:
                         f.write(json.dumps(row) + "\n")
-                    b = row["barnhouse"]
-                    print(f"{bh.label} {budget} {case['id']}: recall@10 {b['recall_at_10']:.2f} "
-                          f"rr {b['reciprocal_rank']:.2f} snippet {b['snippet_hit']}", file=sys.stderr)
+                    print(f"{bh.label} {budget} {case['id']}: {describe(row['barnhouse'])}",
+                          file=sys.stderr)
                 if fresh is not None:
                     shutil.rmtree(fresh, ignore_errors=True)
     finally:

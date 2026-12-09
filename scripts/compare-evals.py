@@ -21,7 +21,7 @@ import argparse
 import json
 import random
 
-METRICS = ["recall_at_10", "reciprocal_rank", "precision_at_5", "snippet_hit", "estimated_tokens"]
+METRICS = ["recall_at_10", "reciprocal_rank", "precision_at_5", "snippet_hit", "shown_coverage", "estimated_tokens"]
 # Only in runs made with `eval-at-parent.py --seed-memories`; counts, so a
 # significant difference is reported as "higher" or "lower".
 SHIFT_METRICS = ["memory_items", "code_items", "memories_in_top10"]
