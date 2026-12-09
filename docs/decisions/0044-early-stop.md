@@ -7,7 +7,7 @@
 ## Context
 
 A packet fills its budget with the highest-ranked items that fit
-([ADR 0032](0032-one-pass-selection.md), [ADR 0036](0036-defaults-after-frozen-sets.md)).
+([ADR 0032](0032-covering-symbols-keep-their-files-rank.md), [ADR 0036](0036-one-pass-selection-and-retrieval-experiments.md)).
 At 8,000 tokens the candidate caps bind before the budget, so the tail often
 holds items far weaker than the head. Those cost tokens in every call.
 
