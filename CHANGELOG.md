@@ -58,6 +58,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Fixed
 
+- A search, a context packet or a memory search that began while `barnhouse db maintain` was compacting could fail with `storage error: … vtable constructor failed: <table>`. SQLite returned a schema-changed error (`VACUUM` and `PRAGMA optimize` change the schema) without re-preparing; such reads now run again, up to eight times, and only on that error (ADR 0049).
 - Concurrent hooks of one agent session could reopen a session that had just ended, or drop one of its first events.
 - A hook or query could fail with `Query returned no rows` while another process pruned old index data.
 - Opening an up-to-date database no longer takes the write lock, so commands and hooks no longer queue behind other writers just to start.
