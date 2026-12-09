@@ -70,6 +70,7 @@ Last updated: 2026-12-08 (Phase 28) · test count last recorded 2026-12-08: 638.
 | Test-to-source links by file name (`test_links`); generic-query gate for history (`similar_commits_gate`) | Implemented (ADR 0036), **opt-in**; no measured gain |
 | Early stop at a sharp score drop (`early_stop`) | Implemented (ADR 0044), **opt-in**; effect not measured |
 | Snippets centred on the task's words (`centred_snippets`) | Implemented (ADR 0043), **opt-in**; benefit not measured |
+| Compaction note lists edited files grouped by repository and directory | Implemented (ADR 0045); saves ~60% of that line on a 20-file sample, nothing for one file |
 | Compact memory index: non-binding memories as one line each | Implemented (ADR 0038), **opt-in** (`[context] memory_index`, default off) |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 

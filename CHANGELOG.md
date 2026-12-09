@@ -35,6 +35,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - Optional `[context] similar_commits_gate` (off): with `similar_commits`, a repository's history is ignored for generic tasks ("bump deps", "fix typo").
 - Optional `[context] test_links` (off): adds the source file a matched test file is named after.
 - Optional `[context] early_stop` (off): a packet ends at the first item after the fifth that scores below 60% of the item before it, instead of filling the budget; mandatory items stay. Its effect has not been measured. An older Barnhouse rejects a config with this key (ADR 0044).
+- The PreCompact note writes the repository and directory of edited files once per group (`backend:src/users/ a.ts, b.ts`) and words the memories line more briefly; ids and titles are unchanged (ADR 0045).
 - Optional `[context] centred_snippets` (off): a symbol too long to show whole keeps its signature and shows the lines holding the most task words, instead of its first lines, when those hold more of them. Its benefit has not been measured. An older Barnhouse rejects a config with this key (ADR 0043).
 - `[context] one_pass_selection` (on): see Changed.
 - An older Barnhouse rejects a config with any of these three keys.
