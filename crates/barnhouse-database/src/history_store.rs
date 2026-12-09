@@ -20,7 +20,7 @@ use barnhouse_shared::Timestamp;
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension, params, params_from_iter};
 
-use crate::store::{SqliteStore, backend};
+use crate::store::{SqliteStore, backend, retry_schema_change};
 
 const SECONDS_PER_DAY: f64 = 86_400.0;
 
@@ -137,6 +137,12 @@ impl HistoryStore for SqliteStore {
     }
 
     fn search_history(&self, q: &HistoryQuery) -> Result<Vec<HistoryHit>, StoreError> {
+        retry_schema_change(|| self.search_history_once(q))
+    }
+}
+
+impl SqliteStore {
+    fn search_history_once(&self, q: &HistoryQuery) -> Result<Vec<HistoryHit>, StoreError> {
         let terms: Vec<String> = q
             .terms
             .iter()

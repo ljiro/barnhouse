@@ -14,8 +14,45 @@ use crate::migrations;
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 
+/// Message prefix of a [`rusqlite::ErrorCode::SchemaChanged`] error.
+const SCHEMA_CHANGED: &str = "the database schema changed during the query";
+
+/// How many times a read that raced a schema change is run again.
+const SCHEMA_RETRIES: usize = 8;
+
 pub(crate) fn backend(e: rusqlite::Error) -> StoreError {
-    StoreError::Backend(e.to_string())
+    match e {
+        rusqlite::Error::SqliteFailure(f, _) if f.code == ErrorCode::SchemaChanged => {
+            StoreError::Backend(format!("{SCHEMA_CHANGED}: {e}"))
+        }
+        e => StoreError::Backend(e.to_string()),
+    }
+}
+
+/// Runs a read again when another connection changed the schema under it
+/// (`db maintain`'s `VACUUM` and `PRAGMA optimize` do, ADR 0049).
+///
+/// Connecting a full-text table prepares a statement of its own while the
+/// outer statement is being prepared. If the schema changes in between,
+/// SQLite returns `SQLITE_SCHEMA` (`vtable constructor failed: <table>`)
+/// without its usual re-prepare, so the whole read is simply run again. Only
+/// that error is retried, and only for reads that touch full-text tables:
+/// they are idempotent, and write transactions hold the write lock before
+/// they prepare anything, so the schema cannot change under them.
+pub(crate) fn retry_schema_change<T>(
+    mut read: impl FnMut() -> Result<T, StoreError>,
+) -> Result<T, StoreError> {
+    let mut retries = 0;
+    loop {
+        match read() {
+            Err(StoreError::Backend(m))
+                if m.starts_with(SCHEMA_CHANGED) && retries < SCHEMA_RETRIES =>
+            {
+                retries += 1;
+            }
+            other => return other,
+        }
+    }
 }
 
 /// Opens [`SqliteStore`]s.

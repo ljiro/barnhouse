@@ -12,7 +12,7 @@ use barnhouse_domain::{
 use rusqlite::types::Value;
 use rusqlite::{Row, params_from_iter};
 
-use crate::store::{SqliteStore, backend};
+use crate::store::{SqliteStore, backend, retry_schema_change};
 
 /// The trigram tokenizer needs at least this many characters per term.
 const MIN_FTS_TERM: usize = 3;
@@ -177,13 +177,17 @@ impl SqliteStore {
         params: Vec<Value>,
         map: fn(&Row<'_>) -> Result<T, StoreError>,
     ) -> Result<Vec<T>, StoreError> {
-        let mut stmt = self.conn.prepare_cached(sql).map_err(backend)?;
-        let mut rows = stmt.query(params_from_iter(params)).map_err(backend)?;
-        let mut out = Vec::new();
-        while let Some(row) = rows.next().map_err(backend)? {
-            out.push(map(row)?);
-        }
-        Ok(out)
+        retry_schema_change(|| {
+            let mut stmt = self.conn.prepare_cached(sql).map_err(backend)?;
+            let mut rows = stmt
+                .query(params_from_iter(params.iter()))
+                .map_err(backend)?;
+            let mut out = Vec::new();
+            while let Some(row) = rows.next().map_err(backend)? {
+                out.push(map(row)?);
+            }
+            Ok(out)
+        })
     }
 }
 

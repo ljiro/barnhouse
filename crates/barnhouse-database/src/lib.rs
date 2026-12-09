@@ -16,6 +16,8 @@ mod context_store;
 mod history_store;
 mod index_store;
 mod maintenance;
+#[cfg(test)]
+mod maintenance_race_tests;
 mod memory_store;
 mod migrations;
 mod retention;

@@ -13,7 +13,7 @@ use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 
-use crate::store::{SqliteStore, backend, insert_event};
+use crate::store::{SqliteStore, backend, insert_event, retry_schema_change};
 
 const COLUMNS: &str = "m.id, m.lineage_id, m.version, m.scope, m.repository_id, m.package_path,
      m.scope_ref, m.memory_type, m.category, m.title, m.content, m.confidence, m.status,
@@ -469,7 +469,7 @@ impl MemoryStore for SqliteStore {
         sql.push_str(&format!(" ORDER BY {order} LIMIT ? OFFSET ?"));
         params.push(Value::Integer(i64::from(q.limit.max(1))));
         params.push(Value::Integer(i64::from(q.offset)));
-        query_records(&self.conn, &sql, params)
+        retry_schema_change(|| query_records(&self.conn, &sql, params.clone()))
     }
 
     fn memories_citing(
