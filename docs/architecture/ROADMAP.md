@@ -710,7 +710,7 @@ factor), recall and snippet coverage across the session, not per call.
   lines that were not shown; it is fixed.
 - **35c — Early stop.** End a packet when the score drops sharply instead
   of filling the budget; ships opt-in until the frozen sets confirm no
-  recall loss.
+  recall loss. Built, opt-in (`early_stop`), **unmeasured** (ADR 0044).
 - **35d — Leftovers.** Compact memory index in hooks (Phase 31);
   documentation files no longer force "run everything" in affected tests
   (31% of replayed commits; needs a decision); per-repository path prefix
