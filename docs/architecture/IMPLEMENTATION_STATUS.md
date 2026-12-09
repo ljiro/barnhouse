@@ -69,7 +69,8 @@ Last updated: 2026-12-08 (Phase 28) · test count last recorded 2026-12-08: 638.
 | Similar past commits: files changed by past commits whose messages match the task, fused with search, reason "changed with similar past commits: …"; history read with `git log` at the snapshot's commit, search terms and screened subjects stored (migration 0015) | Implemented (ADR 0035), **opt-in** (`[context] similar_commits`, default off): better on tuning and held-out sets, no significant pooled change on the frozen sets ([report](../performance/similar-commits-2026-12-04.md)); +~340 tokens per packet at 8,000 |
 | Test-to-source links by file name (`test_links`); generic-query gate for history (`similar_commits_gate`) | Implemented (ADR 0036), **opt-in**; no measured gain |
 | Early stop at a sharp score drop (`early_stop`) | Implemented (ADR 0044), **opt-in**; effect not measured |
-| Snippets centred on the task's words (`centred_snippets`) | Implemented (ADR 0043), **opt-in**; benefit not measured |
+| Tool list trimmed (ADR 0046): 3,216 → 3,144 `o200k_base` tokens for `tools/list` plus instructions; `scripts/tool-list-sizes.py`; effect on agent tool use not measured |
+| Snippets centred on the task's words (`centred_snippets`) | Implemented (ADR 0043), **opt-in**; measured: no significant change |
 | Compaction note lists edited files grouped by repository and directory | Implemented (ADR 0045); saves ~60% of that line on a 20-file sample, nothing for one file |
 | Compact memory index: non-binding memories as one line each | Implemented (ADR 0038), **opt-in** (`[context] memory_index`, default off) |
 | Contracts as first-class records; agent-specific tokenizers | Not started |

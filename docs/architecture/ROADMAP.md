@@ -719,6 +719,9 @@ factor), recall and snippet coverage across the session, not per call.
   written once.
 - **35e — Tool surface per client.** Re-measure `tools/list` and upfront
   tokens with 33a's counts; trim descriptions where Claude counts most.
+  Done (ADR 0046): `tools/list` 3,093 → 3,021 `o200k_base` tokens (all with
+  instructions 3,216 → 3,144; the four upfront tools 1,030 → 996). Small:
+  ADR 0029 had trimmed most. Agent effect not measured.
 
 ### Phase 36 — Model profiles
 

@@ -1,0 +1,23 @@
+item                                  desc ch schema ch  total ch  tokens
+barnhouse_status                          175       461       695     148
+barnhouse_workspace_map                   127        46       239      45
+barnhouse_search                          152      1029      1240     272  alwaysLoad
+barnhouse_trace                           169      1053      1280     302  alwaysLoad
+barnhouse_file_context                    169       443       677     148  alwaysLoad
+barnhouse_memory_search                   148       956      1170     253
+barnhouse_memory_get                       53       177       293      63
+barnhouse_memory_propose                  138      1470      1675     380
+barnhouse_memory_update                   117       471       654     146
+barnhouse_context_compile                 156      1078      1302     274  alwaysLoad
+barnhouse_context_expand                   81       275       423      91
+barnhouse_context_explain                 124       171       363      75
+barnhouse_task_list                        92       296       450     102
+barnhouse_task_get                        115       167       343      71
+barnhouse_task_create                      96       426       586     123
+barnhouse_task_update                     136       532       732     167
+barnhouse_task_checkpoint                 157       404       629     142
+barnhouse_task_recover                    158       167       390      83
+barnhouse_context_feedback                117       407       593     136
+tools total                                                 13734    3021
+server instructions                                           632     123
+all                                                         14366    3144
