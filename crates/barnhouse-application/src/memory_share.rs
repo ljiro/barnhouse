@@ -532,25 +532,18 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         ws: &WorkspaceId,
         statuses: Vec<MemoryStatus>,
     ) -> AppResult<Vec<MemoryRecord>> {
-        let mut out = Vec::new();
-        loop {
-            let page = store
-                .search_memories(
-                    ws,
-                    &MemoryQuery {
-                        statuses: statuses.clone(),
-                        limit: 200,
-                        offset: out.len() as u32,
-                        ..MemoryQuery::default()
-                    },
-                )
-                .map_err(|e| store_error("memory listing failed", e))?;
-            if page.is_empty() {
-                break;
-            }
-            out.extend(page);
-        }
-        Ok(out)
+        // One query: paging with OFFSET sorts every row again for each page,
+        // which made this quadratic in the number of memories.
+        store
+            .search_memories(
+                ws,
+                &MemoryQuery {
+                    statuses,
+                    limit: u32::MAX,
+                    ..MemoryQuery::default()
+                },
+            )
+            .map_err(|e| store_error("memory listing failed", e))
     }
 
     /// What an existing file holds relative to this workspace's versions of
