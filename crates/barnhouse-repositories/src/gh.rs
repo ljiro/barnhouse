@@ -212,6 +212,21 @@ mod tests {
         assert!(parse_review_comments(b"{}").is_err());
     }
 
+    /// Run `call` again while the fake program is "Text file busy" (ETXTBSY):
+    /// a parallel test's `fork` can briefly hold the script's write handle.
+    #[cfg(unix)]
+    fn when_not_busy<T>(call: impl Fn() -> Result<T, ReviewError>) -> Result<T, ReviewError> {
+        for _ in 0..40 {
+            match call() {
+                Err(e) if e.to_string().contains("Text file busy") => {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                other => return other,
+            }
+        }
+        call()
+    }
+
     #[cfg(unix)]
     #[test]
     fn runs_gh_api_without_a_shell() {
@@ -225,14 +240,12 @@ mod tests {
         )
         .unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let c = GhCli::with_program(&fake)
-            .review_comments(dir.path(), 5)
-            .unwrap();
+        let c =
+            when_not_busy(|| GhCli::with_program(&fake).review_comments(dir.path(), 5)).unwrap();
         assert_eq!(c[0].path, "repos/{owner}/{repo}/pulls/comments");
 
         std::fs::write(&fake, "#!/bin/sh\necho 'not logged in' >&2\nexit 4\n").unwrap();
-        let err = GhCli::with_program(&fake)
-            .review_comments(dir.path(), 5)
+        let err = when_not_busy(|| GhCli::with_program(&fake).review_comments(dir.path(), 5))
             .unwrap_err();
         assert!(err.to_string().contains("not logged in"), "{err}");
         let err = GhCli::with_program(dir.path().join("missing"))
