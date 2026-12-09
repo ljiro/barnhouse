@@ -22,7 +22,7 @@ Measured with `scripts/tool-list-sizes.py` (name, description and
 | 19 tools, tokens | 3,093 | 3,021 |
 | server instructions, characters / tokens | 632 / 123 | 632 / 123 |
 | all, tokens | 3,216 | 3,144 |
-| four `alwaysLoad` tools, tokens | 1,030 | 996 |
+| four `alwaysLoad` tools, tokens | 1,029 | 996 |
 
 Per tool, tokens before → after: status 159 → 148, workspace_map 45,
 search 279 → 272 (up front), trace 305 → 302 (up front), file_context
@@ -31,7 +31,7 @@ search 279 → 272 (up front), trace 305 → 302 (up front), file_context
 context_expand 91, context_explain 75, task_list 102, task_get 71,
 task_create 130 → 123, task_update 171 → 167, task_checkpoint 142,
 task_recover 83, context_feedback 136. Characters per tool are in
-`docs/performance/tool-list-sizes-2026-12-09.txt`.
+`docs/performance/tool-list-sizes-2026-12-09.txt` (after) and `…-before.txt`.
 
 ## Decisions
 
@@ -56,7 +56,7 @@ task_recover 83, context_feedback 136. Characters per tool are in
 
 ## Consequences
 
-- The saving is small: 72 tokens (2.2%) of 3,216, 34 of them upfront.
+- The saving is small: 72 tokens (2.2%) of 3,216, 33 of them upfront.
   Larger cuts would mean removing parameters or shortening the memory-type
   enum (about 370 characters in two schemas), which models need to choose a
   valid value; not done.
