@@ -211,7 +211,7 @@ fn pre_compact_names_what_to_keep() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("Files edited: api:src/users.ts."),
+        stdout.contains("Files edited: api:src/ users.ts."),
         "{stdout}"
     );
     // A session Barnhouse never saw: nothing to add.

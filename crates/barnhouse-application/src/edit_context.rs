@@ -205,6 +205,31 @@ const NOTE_MEMORIES: u32 = 10;
 const NOTE_PACKETS: usize = 5;
 const NOTE_FILES: usize = 20;
 
+/// Files as `repo:dir/ a, b; repo:other/ c`: the repository and directory
+/// are written once per group, groups in order of first appearance.
+fn grouped_files(paths: &[(String, String)], total: usize) -> String {
+    let mut groups: Vec<(String, Vec<&str>)> = Vec::new();
+    for (repo, path) in paths {
+        let (dir, name) = match path.rsplit_once('/') {
+            Some((dir, name)) => (format!("{repo}:{dir}/"), name),
+            None => (format!("{repo}:"), path.as_str()),
+        };
+        match groups.iter_mut().find(|(g, _)| *g == dir) {
+            Some((_, names)) => names.push(name),
+            None => groups.push((dir, vec![name])),
+        }
+    }
+    let mut s = groups
+        .iter()
+        .map(|(dir, names)| format!("{dir} {}", names.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ");
+    if total > paths.len() {
+        s.push_str(&format!(" and {} more", total - paths.len()));
+    }
+    s
+}
+
 /// `a, b, c and N more`.
 fn listing(items: &[String], total: usize) -> String {
     let mut s = items.join(", ");
@@ -913,7 +938,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         }
         if !memories.is_empty() {
             lines.push(format!(
-                "- Approved memories given: {} (`barnhouse_memory_get` with the id).",
+                "- Memories given: {} (`barnhouse_memory_get` by id).",
                 memories.join("; ")
             ));
         }
@@ -954,20 +979,19 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             })
             .map_err(err)?;
         if !changes.is_empty() {
-            let files: Vec<String> = changes
+            let paths: Vec<(String, String)> = changes
                 .iter()
                 .take(NOTE_FILES)
                 .map(|c| {
-                    format!(
-                        "{}:{}",
-                        c.repository_id,
-                        note_value(&c.path, NOTE_PATH_CHARS)
+                    (
+                        c.repository_id.to_string(),
+                        note_value(&c.path, NOTE_PATH_CHARS),
                     )
                 })
                 .collect();
             lines.push(format!(
                 "- Files edited: {}.",
-                listing(&files, changes.len())
+                grouped_files(&paths, changes.len())
             ));
         }
 
