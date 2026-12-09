@@ -25,6 +25,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - The same budget on `barnhouse_file_context` and `barnhouse context file`: memories are kept before dependents.
 - Trace and impact steps carry `path_evidence`, the weakest evidence class on the path to the step, so a resolved call reached through a guessed one is visible. MCP results include it only when it differs from the step's own class.
 - `BARNHOUSE_DIAG_FILE=<path>` appends a JSON line whenever a refresh leaves paths queued (process id, reason, elapsed time, paths), for diagnosing slow machines. Nothing extra is printed.
+- With `BARNHOUSE_DIAG_FILE` set, the same file also records lock contention, one JSON line each (process id, command, `file:line` of the write): `tx_wait` / `tx_hold` for a write transaction that waited or was held 250 ms or more, `busy_timeout` when SQLite gave up after 5 s, `index_lock_wait` / `index_lock_refused` / `index_lock_hold` for the per-repository index lock. Unset, nothing is timed or written. The concurrency tests print the file when they fail.
 - `memory propose` and `memory update` warn about up to three possibly duplicate or possibly conflicting memories, and about weak wording or evidence. Nothing is blocked.
 - `barnhouse memory audit` (read-only; `--strict` exits 7 when it reports anything).
 - Path globs in package scope (`--package-path 'packages/*/src'`).
