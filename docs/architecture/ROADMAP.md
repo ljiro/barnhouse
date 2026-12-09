@@ -705,8 +705,8 @@ factor), recall and snippet coverage across the session, not per call.
 - **35b — Snippets centred on the match.** A large symbol's window shows
   the lines around the matched member instead of its first lines (open
   since Phase 22). Measure: snippet coverage of changed lines and tokens.
-  Built, opt-in (`centred_snippets`), **not yet measured** (ADR 0043). The
-  session benchmark exists, not yet run. The old snippet metric counted
+  Built, opt-in (`centred_snippets`), measured: **no significant change**,
+  stays off (ADR 0043). Repeat share in the session benchmark 0.19-0.22. The old snippet metric counted
   lines that were not shown; it is fixed.
 - **35c — Early stop.** End a packet when the score drops sharply instead
   of filling the budget; ships opt-in until the frozen sets confirm no

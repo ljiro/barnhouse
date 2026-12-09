@@ -1,6 +1,6 @@
 # ADR 0043: Count shown lines, and offer snippets centred on the task
 
-- Status: accepted for the metric; centred snippets opt-in and unmeasured
+- Status: accepted for the metric; centred snippets opt-in, measured: no change
 - Date: 2026-12-09
 - Phase: 35 (35b and the session benchmark)
 
@@ -40,9 +40,14 @@ shown by 15 of 200 lines counted as covering all 200.
    code already shown, to decide whether sending items once per session
    (35a) is worth building. Its follow-up queries are synthetic.
 
-## Not measured
+## Results
 
-No benchmark has been run: neither the effect of centred snippets on shown
-coverage and tokens, nor the repeat share. The setting stays off unless a
-pooled tuning and held-out run shows a significant gain and the frozen sets
-confirm it. Agent task success is not measured by any of this.
+Pooled tuning and held-out (360 tasks, budgets 2,000 and 8,000):
+[report](../performance/phase35-snippets-session-2026-12-09.md). Centred
+snippets changed nothing significantly: `snippet_hit` +0.008 at both budgets
+(p=0.46, 0.51), `shown_coverage` +0.006 and +0.008, tokens within noise,
+ranking identical. The setting stays off and the frozen sets were not run.
+The session benchmark puts the share of tokens repeating shown code at 0.19
+(2,000) and 0.22 (8,000), on synthetic follow-up queries.
+
+Agent task success is not measured by any of this.
