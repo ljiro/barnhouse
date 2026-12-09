@@ -354,4 +354,5 @@ fn ranking_defaults_follow_adr_0036() {
     assert!(ContextConfig::default().one_pass_selection);
     assert!(!ContextConfig::default().similar_commits_gate);
     assert!(!ContextConfig::default().test_links);
+    assert!(!ContextConfig::default().centred_snippets);
 }

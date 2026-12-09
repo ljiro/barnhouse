@@ -1337,3 +1337,70 @@ fn test_links_follow_a_python_test_beside_its_source() {
         keys(&packet)
     );
 }
+
+#[test]
+fn centred_snippets_show_the_matched_lines_of_a_long_symbol() {
+    let mut source = String::from("export class Mailer {\n");
+    for i in 0..90 {
+        source.push_str(&format!("  step{i}() {{ return {i}; }}\n"));
+    }
+    source.push_str("  deliver() { return \"bounce backoff\"; }\n}\n");
+    let files: &[(&str, &str)] = &[("src/mailer.ts", &source)];
+    let f = fixture_with(&[("mail", files)]);
+    let request = || ContextRequest::new("Mailer bounce backoff");
+    let shown = |p: &ContextPacket| {
+        p.items
+            .iter()
+            .filter(|i| i.key.ends_with("Mailer"))
+            .filter_map(|i| i.snippet.clone())
+            .collect::<String>()
+    };
+    let off = compile(&f, request()).unwrap();
+    assert!(!shown(&off).contains("bounce backoff"), "{}", shown(&off));
+
+    let path = f.layout.config_path();
+    let mut cfg = fs::read_to_string(&path).unwrap();
+    cfg.push_str("\n[context]\ncentred_snippets = true\n");
+    fs::write(&path, cfg).unwrap();
+    let on = compile(&f, request()).unwrap();
+    let text = shown(&on);
+    assert!(text.starts_with("export class Mailer {"), "{text}");
+    assert!(text.contains("bounce backoff"), "{text}");
+    assert!(text.contains("not shown"), "{text}");
+    assert_eq!(text, shown(&compile(&f, request()).unwrap()));
+}
+
+#[test]
+fn a_shortened_form_never_cuts_a_centred_window() {
+    // The first 15 lines hold as many task words as any 12-line window, the
+    // 57-line window holds more than the first 60.
+    let mut source = String::from("export class Mailer {\n");
+    for i in 1..140 {
+        source.push_str(&match i {
+            5 => "  // zebra\n".to_owned(),
+            90 => "  // bounce\n".to_owned(),
+            120 => "  // backoff\n".to_owned(),
+            _ => format!("  step{i}() {{ return {i}; }}\n"),
+        });
+    }
+    source.push_str("}\n");
+    let files: &[(&str, &str)] = &[("src/mailer.ts", &source)];
+    let f = fixture_with(&[("mail", files)]);
+    let path = f.layout.config_path();
+    let mut cfg = fs::read_to_string(&path).unwrap();
+    cfg.push_str("\n[context]\ncentred_snippets = true\n");
+    fs::write(&path, cfg).unwrap();
+    let mut request = ContextRequest::new("Mailer zebra bounce backoff");
+    request.token_budget = Some(400);
+    let packet = compile(&f, request).unwrap();
+    let text = packet
+        .items
+        .iter()
+        .find(|i| i.key.ends_with("Mailer"))
+        .and_then(|i| i.snippet.clone())
+        .unwrap_or_else(|| panic!("{:?}", keys(&packet)));
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 16, "{text}");
+    assert_eq!(lines[5], "  // zebra", "{text}");
+    assert_eq!(lines[15], "… lines 16–141 not shown", "{text}");
+}

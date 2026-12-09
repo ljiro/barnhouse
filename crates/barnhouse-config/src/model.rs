@@ -164,6 +164,9 @@ pub struct ContextConfig {
     /// relevance with its best symbol's, instead of symbols first and the
     /// larger value (ADR 0032). On unless set to `false` (ADR 0036).
     pub one_pass_selection: bool,
+    /// Show a long symbol by its signature and the lines holding the most
+    /// task words, instead of its first lines. Opt-in (ADR 0043).
+    pub centred_snippets: bool,
 }
 
 /// Ages after which `barnhouse db maintain` deletes stored records. Each is
@@ -239,6 +242,7 @@ impl Default for ContextConfig {
             memory_index: false,
             test_links: false,
             one_pass_selection: true,
+            centred_snippets: false,
         }
     }
 }

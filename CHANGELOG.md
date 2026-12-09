@@ -34,6 +34,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - After an edit that removes or renames a definition, the dependents list also names the imports and calls that still use the old name (`removed_symbols`; `imports_removed` and `calls_removed`, at most 20). They are matched by name and marked inferred. Nothing is reported while the file does not parse.
 - Optional `[context] similar_commits_gate` (off): with `similar_commits`, a repository's history is ignored for generic tasks ("bump deps", "fix typo").
 - Optional `[context] test_links` (off): adds the source file a matched test file is named after.
+- Optional `[context] centred_snippets` (off): a symbol too long to show whole keeps its signature and shows the lines holding the most task words, instead of its first lines, when those hold more of them. Its benefit has not been measured. An older Barnhouse rejects a config with this key (ADR 0043).
 - `[context] one_pass_selection` (on): see Changed.
 - An older Barnhouse rejects a config with any of these three keys.
 

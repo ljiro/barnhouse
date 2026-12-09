@@ -42,6 +42,7 @@ use crate::knowledge::{repo_id, resolve_node};
 use crate::paths::is_test_path;
 
 mod history;
+mod snippet;
 mod test_links;
 use history::fused_relevance;
 #[cfg(test)]
@@ -65,6 +66,9 @@ const MAX_FILE_CANDIDATES: usize = 30;
 /// Code hits expanded through imports.
 const EXPANSION_SOURCES: usize = 5;
 const SNIPPET_LINES: u32 = 60;
+/// Lines of a long symbol searched for its centred window (the most a
+/// backend returns).
+const CENTRED_READ_LINES: u32 = 200;
 /// Exclusions listed in a packet (all are counted).
 const MAX_LISTED_EXCLUSIONS: usize = 50;
 
@@ -715,6 +719,12 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         } else {
             Vec::new()
         };
+        // Centred snippets read further into a long symbol to find the match.
+        let read_lines = if cx.centred_snippets {
+            CENTRED_READ_LINES
+        } else {
+            SNIPPET_LINES
+        };
         for (relevance, key, h) in code {
             let over = match h.kind {
                 ItemKind::Symbol => {
@@ -738,6 +748,8 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             }
             let mut evidence = h.evidence;
             let mut snippet = None;
+            // The first line of the text read.
+            let mut read_from = None;
             if h.kind == ItemKind::Symbol
                 && let Some(native_ref) = evidence.native_ref.clone()
                 && let Some((path, qualified)) = symbol_parts(&native_ref)
@@ -753,16 +765,37 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 order.sort_by_key(|b| b.descriptor().id != evidence.backend);
                 let found = order.iter().find_map(|b| {
                     b.snippets()
-                        .and_then(|s| s.snippet(&node, SNIPPET_LINES, cancel).ok().flatten())
+                        .and_then(|s| s.snippet(&node, read_lines, cancel).ok().flatten())
                         .map(|(ev, text)| (b.descriptor().id == evidence.backend, ev, text))
                 });
                 if let Some((same_backend, ev, text)) = found {
+                    read_from = ev.lines.map(|(start, _)| start);
                     evidence.freshness = ev.freshness;
                     if same_backend {
                         evidence.summary = ev.summary;
                     }
                     snippet = Some(text);
                 }
+            }
+            // The window around the task's words, when it shows more of them
+            // than the first lines do (`context.centred_snippets`).
+            let mut centred_short = None;
+            // The first lines, without a window: what is cut to shorten.
+            let mut head_source = None;
+            if cx.centred_snippets
+                && let Some(text) = snippet.take()
+            {
+                // A text read from another line than the item's (a second
+                // definition of the name) cannot be numbered: not centred.
+                let range = evidence
+                    .lines
+                    .filter(|(start, _)| read_from == Some(*start));
+                let window = |shown| snippet::centred(&text, range, &terms.words, shown);
+                let lines: Vec<&str> = text.lines().take(SNIPPET_LINES as usize).collect();
+                let first = lines.join("\n");
+                centred_short = window(HEAD_LINES);
+                snippet = Some(window(SNIPPET_LINES as usize).unwrap_or_else(|| first.clone()));
+                head_source = Some(first);
             }
             if let Some(text) = &snippet {
                 snippets.insert(key.clone(), text.clone());
@@ -789,9 +822,13 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 source_confidence: evidence.confidence.unwrap_or(0.5),
                 total: 0.0,
             };
-            // A long symbol can be shown by its first lines if it does not
-            // fit whole (ADR 0027).
-            let short = snippet.as_deref().and_then(|text| head_of(text, &evidence));
+            // A long symbol can be shown in part if it does not fit whole
+            // (ADR 0027): its first lines, or the centred window.
+            let short = head_source
+                .as_deref()
+                .or(snippet.as_deref())
+                .and_then(|text| head_of(text, &evidence))
+                .map(|head| centred_short.unwrap_or(head));
             let short_tokens = short.as_ref().map(|text| {
                 item_cost(ContextItem {
                     key: key.clone(),
