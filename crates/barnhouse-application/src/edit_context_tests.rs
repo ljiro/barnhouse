@@ -183,16 +183,30 @@ fn deliver(f: &Fx, session: &str, moment: Moment) -> Delivery {
 
 fn edit_and_refresh(f: &Fx, rel: &str, content: &str) {
     fs::write(f.root.join(rel), content).unwrap();
-    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
-        .refresh(
-            &f.layout,
-            &RefreshRequest {
-                paths: vec![f.root.join(rel).display().to_string()],
-                ..Default::default()
-            },
-            &CancelToken::new(),
-        )
-        .unwrap();
+    // A `git` child forked by a parallel test holds a copy of a just-released
+    // index lock until it execs, so a refresh can find the lock taken for a
+    // moment (outcome `Deferred`, paths stay queued): try again.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let report = LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+            .refresh(
+                &f.layout,
+                &RefreshRequest {
+                    paths: vec![f.root.join(rel).display().to_string()],
+                    ..Default::default()
+                },
+                &CancelToken::new(),
+            )
+            .unwrap();
+        let deferred = report
+            .repositories
+            .iter()
+            .any(|r| r.outcome == crate::RefreshOutcome::Deferred);
+        if !deferred || std::time::Instant::now() > deadline {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 fn store(f: &Fx) -> SqliteStore {

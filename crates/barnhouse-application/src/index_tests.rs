@@ -346,6 +346,24 @@ fn refresh(f: &Fx, paths: &[String]) -> RefreshReport {
         .unwrap()
 }
 
+/// Run `refresh` until no repository is deferred. A `git` child forked by a
+/// parallel test holds a copy of a just-released index lock until it execs, so
+/// a refresh can find the lock taken for a moment; its paths stay queued.
+fn settled(refresh: impl Fn() -> RefreshReport) -> RefreshReport {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let report = refresh();
+        let deferred = report
+            .repositories
+            .iter()
+            .any(|r| r.outcome == RefreshOutcome::Deferred);
+        if !deferred || std::time::Instant::now() > deadline {
+            return report;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn symbol_names(f: &Fx, repo: &str, path: &str) -> Vec<String> {
     let s = store(f);
     let id = RepositoryId::new(repo).unwrap();
@@ -363,14 +381,12 @@ fn refresh_reindexes_reported_paths_and_empties_the_queue() {
     let file = f.root.join("api/src/index.ts");
     fs::write(&file, "export function apiRenamed() { return 2; }\n").unwrap();
     fs::write(f.root.join("api/src/new.ts"), "export const fresh = 1;\n").unwrap();
-    let report = refresh(
-        &f,
-        &[
-            file.display().to_string(),
-            "api:src/new.ts".into(),
-            "/elsewhere/x.ts".into(),
-        ],
-    );
+    let paths = [
+        file.display().to_string(),
+        "api:src/new.ts".into(),
+        "/elsewhere/x.ts".into(),
+    ];
+    let report = settled(|| refresh(&f, &paths));
     assert_eq!(report.ignored, 1);
     assert_eq!(report.repositories.len(), 1, "only repositories with work");
     let api = &report.repositories[0];
@@ -405,7 +421,7 @@ fn refresh_after_head_moved_runs_an_incremental_full_index() {
     let dir = f.root.join("api");
     fs::write(dir.join("src/other.ts"), "export const other = 1;\n").unwrap();
     commit_all(&dir, "second");
-    let report = refresh(&f, &["api:src/index.ts".into()]);
+    let report = settled(|| refresh(&f, &["api:src/index.ts".into()]));
     assert_eq!(report.repositories[0].outcome, RefreshOutcome::FullIndex);
     assert_eq!(symbol_names(&f, "api", "src/other.ts"), vec!["other"]);
     assert_eq!(status(&f, "api").freshness.state, FreshnessState::Fresh);
@@ -519,7 +535,7 @@ fn status_compares_the_index_with_the_working_tree() {
     refresh(&f, &["api:src/index.ts".into()]);
     assert_eq!(status(&f, "api").queued, 1);
     drop(lock);
-    refresh(&f, &[]);
+    settled(|| refresh(&f, &[]));
     let st = status(&f, "api");
     assert_eq!((st.queued, st.changed_files), (0, Some(0)));
     assert_eq!(st.freshness.state, FreshnessState::Fresh);
@@ -734,17 +750,19 @@ fn history_is_read_once_per_head() {
 
     // An edit without a commit (the hook path) only compares heads.
     fs::write(dir.join("src/index.ts"), "export function edited() {}\n").unwrap();
-    let report = counting_svc(&git)
-        .refresh(
-            &f.layout,
-            &RefreshRequest {
-                paths: vec!["api:src/index.ts".into()],
-                budget: Some(Duration::from_secs(5)),
-                ..Default::default()
-            },
-            &CancelToken::new(),
-        )
-        .unwrap();
+    let report = settled(|| {
+        counting_svc(&git)
+            .refresh(
+                &f.layout,
+                &RefreshRequest {
+                    paths: vec!["api:src/index.ts".into()],
+                    budget: Some(Duration::from_secs(5)),
+                    ..Default::default()
+                },
+                &CancelToken::new(),
+            )
+            .unwrap()
+    });
     assert_eq!(report.repositories[0].outcome, RefreshOutcome::Refreshed);
     assert_eq!(git.reads(), 1);
 }
