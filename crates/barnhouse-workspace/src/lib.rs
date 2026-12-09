@@ -246,6 +246,42 @@ impl WorkspaceLayout {
 #[derive(Debug)]
 pub struct IndexLock {
     _file: File,
+    /// Set with `BARNHOUSE_DIAG_FILE`: the repository and when it was taken.
+    diag: Option<(String, Instant)>,
+}
+
+impl Drop for IndexLock {
+    fn drop(&mut self) {
+        if let Some((repository, since)) = &self.diag {
+            let hold = since.elapsed();
+            if hold >= DIAG_SLOW {
+                tracing::debug!(
+                    target: "barnhouse::diag",
+                    kind = "index_lock_hold",
+                    pid = std::process::id(),
+                    cmd = %diag_command(),
+                    repository = %repository,
+                    hold_ms = hold.as_millis() as u64,
+                    "index lock held"
+                );
+            }
+        }
+    }
+}
+
+/// Waits and holds shorter than this are not recorded.
+const DIAG_SLOW: Duration = Duration::from_millis(250);
+
+fn diag_enabled() -> bool {
+    std::env::var_os("BARNHOUSE_DIAG_FILE").is_some()
+}
+
+fn diag_command() -> String {
+    std::env::args()
+        .skip(1)
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Open `path` and take an exclusive advisory lock, waiting up to `wait`.
@@ -312,8 +348,26 @@ impl WorkspaceLayout {
         fs::create_dir_all(&dir).map_err(io_err(&dir))?;
         self.ensure_within_root(&dir)?;
         let path = dir.join(format!("index-{repository_id}.lock"));
-        match lock_file(&path, wait)? {
-            Some(file) => Ok(IndexLock { _file: file }),
+        let diag = diag_enabled();
+        let started = Instant::now();
+        let locked = lock_file(&path, wait)?;
+        let waited = started.elapsed();
+        if diag && (waited >= DIAG_SLOW || locked.is_none()) {
+            tracing::debug!(
+                target: "barnhouse::diag",
+                kind = if locked.is_some() { "index_lock_wait" } else { "index_lock_refused" },
+                pid = std::process::id(),
+                cmd = %diag_command(),
+                repository = %repository_id,
+                wait_ms = waited.as_millis() as u64,
+                "index lock wait"
+            );
+        }
+        match locked {
+            Some(file) => Ok(IndexLock {
+                _file: file,
+                diag: diag.then(|| (repository_id.to_owned(), Instant::now())),
+            }),
             None => Err(WorkspaceError::IndexInProgress {
                 repository: repository_id.to_owned(),
             }),

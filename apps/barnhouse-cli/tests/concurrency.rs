@@ -68,8 +68,36 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
+/// Owns a test's temporary directory and, when the test fails, prints the
+/// diagnostic file (lock holders and waiters, why paths stayed queued) so a
+/// CI log names who held a lock too long. At most the last 200 records.
+struct Scratch {
+    tmp: tempfile::TempDir,
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !thread::panicking() {
+            return;
+        }
+        let path = fs::canonicalize(self.tmp.path())
+            .unwrap_or_else(|_| self.tmp.path().to_owned())
+            .join("diag.jsonl");
+        let records = fs::read_to_string(&path).unwrap_or_default();
+        let lines: Vec<&str> = records.lines().collect();
+        let shown = &lines[lines.len().saturating_sub(200)..];
+        eprintln!(
+            "--- diagnostic records ({} of {}) from {} ---\n{}\n--- end of diagnostic records ---",
+            shown.len(),
+            lines.len(),
+            path.display(),
+            shown.join("\n")
+        );
+    }
+}
+
 /// A workspace with one indexed repository and one source file per session.
-fn workspace() -> (tempfile::TempDir, PathBuf) {
+fn workspace() -> (Scratch, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap().join("ws");
     fs::create_dir(&root).unwrap();
@@ -94,7 +122,7 @@ fn workspace() -> (tempfile::TempDir, PathBuf) {
         .assert()
         .success();
     barnhouse(&root).args(["index", "-q"]).assert().success();
-    (tmp, root)
+    (Scratch { tmp }, root)
 }
 
 fn hook(root: &Path, input: &Value) -> Output {
@@ -627,4 +655,27 @@ fn db_maintain_runs_alongside_hooks_mcp_servers_and_an_index() {
     // Every session's edit is still found after the VACUUM.
     assert_edits_searchable(&root);
     barnhouse(&root).args(["doctor"]).assert().success();
+}
+
+/// Diagnostics are opt-in: without `BARNHOUSE_DIAG_FILE` no record or file
+/// is written, whoever holds what.
+#[test]
+fn no_diagnostic_file_is_written_without_the_variable() {
+    let (tmp, root) = workspace();
+    let path = diag_file(&root);
+    fs::remove_file(&path).ok();
+    barnhouse(&root)
+        .env_remove("BARNHOUSE_DIAG_FILE")
+        .args(["index", "--full", "-q"])
+        .assert()
+        .success();
+    all_at_once(&root, |root, i| {
+        barnhouse(root)
+            .env_remove("BARNHOUSE_DIAG_FILE")
+            .args(["memory", "search", &format!("m{i}")])
+            .assert()
+            .success();
+    });
+    assert!(!path.exists(), "{}", path.display());
+    drop(tmp);
 }

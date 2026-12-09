@@ -25,8 +25,21 @@ pub(crate) fn backend(e: rusqlite::Error) -> StoreError {
         rusqlite::Error::SqliteFailure(f, _) if f.code == ErrorCode::SchemaChanged => {
             StoreError::Backend(format!("{SCHEMA_CHANGED}: {e}"))
         }
-        e => StoreError::Backend(e.to_string()),
+        e => {
+            if crate::diag::enabled() && is_busy(&e) {
+                crate::diag::record_busy(&"statement", None, &e.to_string());
+            }
+            StoreError::Backend(e.to_string())
+        }
     }
+}
+
+fn is_busy(e: &rusqlite::Error) -> bool {
+    matches!(
+        e,
+        rusqlite::Error::SqliteFailure(f, _)
+            if matches!(f.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
 }
 
 /// Runs a read again when another connection changed the schema under it
@@ -81,9 +94,50 @@ impl SqliteStore {
     /// reads first fails at once in WAL mode (`SQLITE_BUSY_SNAPSHOT`) when
     /// another process committed in between. `new_unchecked` keeps `&self`;
     /// the connection is not shared across threads (SqliteStore is !Sync).
-    pub(crate) fn write_tx(&self) -> Result<rusqlite::Transaction<'_>, StoreError> {
-        rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)
-            .map_err(backend)
+    ///
+    /// With `BARNHOUSE_DIAG_FILE` set, waits and holds over 250 ms and a busy
+    /// timeout are recorded with the caller's `file:line`.
+    #[track_caller]
+    pub(crate) fn write_tx(&self) -> Result<crate::diag::WriteTx<'_>, StoreError> {
+        self.write_tx_at(crate::diag::enabled(), std::panic::Location::caller())
+    }
+
+    pub(crate) fn write_tx_at(
+        &self,
+        diag: bool,
+        site: &'static std::panic::Location<'static>,
+    ) -> Result<crate::diag::WriteTx<'_>, StoreError> {
+        let begin = || {
+            rusqlite::Transaction::new_unchecked(
+                &self.conn,
+                rusqlite::TransactionBehavior::Immediate,
+            )
+        };
+        if !diag {
+            return begin()
+                .map(|tx| crate::diag::WriteTx::new(tx, None))
+                .map_err(backend);
+        }
+        let started = std::time::Instant::now();
+        match begin() {
+            Ok(tx) => {
+                let acquired = std::time::Instant::now();
+                let timing = crate::diag::Timing {
+                    site,
+                    wait: acquired - started,
+                    acquired,
+                };
+                Ok(crate::diag::WriteTx::new(tx, Some(timing)))
+            }
+            Err(e) => {
+                if is_busy(&e) {
+                    crate::diag::record_busy(&site, Some(started.elapsed()), &e.to_string());
+                    Err(StoreError::Backend(e.to_string()))
+                } else {
+                    Err(backend(e))
+                }
+            }
+        }
     }
 
     /// Open a database.
