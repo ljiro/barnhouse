@@ -27,7 +27,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use barnhouse_domain::ports::{
     ChangeSet, ChangedPath, CommitLogRequest, CommitRecord, FileStatus, GitError, GitInspector,
@@ -76,7 +76,12 @@ const REDIRECTING_ENV: &[&str] = &[
     "GIT_PROXY_COMMAND",
 ];
 
-type StatusByRoot = HashMap<PathBuf, Vec<u8>>;
+type StatusByRoot = HashMap<PathBuf, (Instant, Vec<u8>)>;
+
+/// How old a status may be to answer a further call in
+/// [`GitInspector::sharing_status`] (the first look and the one after it
+/// belong to one query, not to a long refresh between them).
+const SHARED_STATUS_MAX_AGE: Duration = Duration::from_secs(1);
 
 /// [`GitInspector`] backed by the `git` executable.
 #[derive(Debug, Clone)]
@@ -85,6 +90,8 @@ pub struct GitCli {
     timeout: Duration,
     /// See [`GitCli::reusing_status`]: outputs not yet reused, by root.
     status_once: Option<Arc<Mutex<StatusByRoot>>>,
+    /// With `status_once`: the oldest status that may be reused.
+    status_max_age: Option<Duration>,
 }
 
 impl Default for GitCli {
@@ -105,6 +112,7 @@ impl GitCli {
             program: PathBuf::from("git"),
             timeout: DEFAULT_TIMEOUT,
             status_once: None,
+            status_max_age: None,
         }
     }
 
@@ -113,6 +121,7 @@ impl GitCli {
             program: program.into(),
             timeout: DEFAULT_TIMEOUT,
             status_once: None,
+            status_max_age: None,
         }
     }
 
@@ -123,16 +132,20 @@ impl GitCli {
     #[must_use]
     pub fn reusing_status(mut self) -> Self {
         self.status_once = Some(Arc::default());
+        self.status_max_age = None;
         self
     }
 
     /// Porcelain v2 status of `root`.
     fn status(&self, root: &Path) -> Result<Vec<u8>, GitError> {
         let cache = self.status_once.as_ref();
+        let max_age = self.status_max_age;
         let lock = |m: &'_ Mutex<StatusByRoot>| {
             m.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(root)
+                .filter(|(at, _)| max_age.is_none_or(|age| at.elapsed() <= age))
+                .map(|(_, status)| status)
         };
         if let Some(reused) = cache.and_then(|m| lock(m)) {
             return Ok(reused);
@@ -151,7 +164,7 @@ impl GitCli {
         if let Some(m) = cache {
             m.lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .insert(root.to_owned(), status.clone());
+                .insert(root.to_owned(), (Instant::now(), status.clone()));
         }
         Ok(status)
     }
@@ -381,6 +394,13 @@ impl GitCli {
 }
 
 impl GitInspector for GitCli {
+    fn sharing_status(&self) -> Self {
+        Self {
+            status_max_age: Some(SHARED_STATUS_MAX_AGE),
+            ..self.clone().reusing_status()
+        }
+    }
+
     fn version(&self) -> Result<String, GitError> {
         let out = self.run_ok(None, ["--version"])?;
         Ok(String::from_utf8_lossy(&out).trim().to_owned())

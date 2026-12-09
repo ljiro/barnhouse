@@ -474,3 +474,23 @@ fn a_reused_status_answers_one_further_call_only() {
     // Without opting in, every call looks.
     assert_eq!(reported(&GitCli::new()), ["b.txt"]);
 }
+
+#[test]
+fn a_shared_status_answers_the_next_look_only_while_it_is_young() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    let reported = |g: &GitCli| g.working_state(&repo).unwrap().paths;
+    let base = GitCli::new();
+    let g = base.sharing_status();
+    assert!(reported(&g).is_empty());
+    fs::write(repo.join("b.txt"), "b").unwrap();
+    // The look right after reuses the first; the one after it looks again.
+    assert!(reported(&g).is_empty());
+    assert_eq!(reported(&g), ["b.txt"]);
+    // An old status is not reused. Each query takes its own sharing copy.
+    fs::write(repo.join("c.txt"), "c").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1_100));
+    assert_eq!(reported(&g), ["b.txt", "c.txt"]);
+    assert_eq!(reported(&base), ["b.txt", "c.txt"]);
+}

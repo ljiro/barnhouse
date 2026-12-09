@@ -862,6 +862,19 @@ pub struct WorkingState {
 
 /// Read-only Git inspection. Implementations must never modify repositories.
 pub trait GitInspector {
+    /// A copy (clones of it share the effect) for one query that looks at
+    /// the working tree twice in a row, such as a sync followed by a
+    /// freshness check: where Git is slow, the second look may reuse the
+    /// first one's answer when it is under a second old. Use it for one
+    /// query only. Results can differ only by changes made in between.
+    #[must_use]
+    fn sharing_status(&self) -> Self
+    where
+        Self: Clone,
+    {
+        self.clone()
+    }
+
     /// Version string of the Git implementation.
     fn version(&self) -> Result<String, GitError>;
 

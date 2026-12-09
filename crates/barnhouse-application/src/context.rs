@@ -332,9 +332,12 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             request.repositories.iter().cloned().collect()
         };
 
+        // The sync and the freshness labels look at the working tree one
+        // after the other: the second may reuse the first's `git status`.
+        let git = self.git.sharing_status();
         let verified = if cfg.indexing.auto_refresh {
             let scope: Vec<String> = repos.iter().map(|r| r.to_string()).collect();
-            crate::knowledge::sync_before_query(&self.stores, &self.git, layout, &scope)
+            crate::knowledge::sync_before_query(&self.stores, &git, layout, &scope)
         } else {
             Vec::new()
         };
@@ -344,8 +347,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        let set =
-            Backends::assemble(&store, &self.git, &cfg, layout, backend_order)?.verified(verified);
+        let set = Backends::assemble(&store, &git, &cfg, layout, backend_order)?.verified(verified);
         let backends = set.list();
         let terms = extract_terms(&request.task);
         let n_terms = terms.words.len().max(1) as f64;
