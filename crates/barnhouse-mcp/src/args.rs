@@ -150,7 +150,7 @@ pub struct SearchArgs {
     /// Repository-relative path prefix.
     #[serde(default)]
     pub path_prefix: Option<String>,
-    /// Page size (1-200, default 10).
+    /// Page size (1-200). Default 10.
     #[serde(default)]
     pub limit: Option<u32>,
     /// `next_cursor` from a previous page.
@@ -206,8 +206,7 @@ pub struct TraceToolArgs {
 pub struct FileContextArgs {
     /// The file: `repo:path` or an absolute path inside a registered repository.
     pub path: String,
-    /// Also list what depends on the file (importers, callers of changed
-    /// symbols, HTTP clients of its routes). Default true.
+    /// Also list what depends on it. Default true.
     #[serde(default = "default_true")]
     pub dependents: bool,
     /// Keep only the memories, then dependents, that fit this many tokens (estimated).
@@ -260,7 +259,7 @@ pub struct MemoryProposeArgs {
     #[schemars(schema_with = "memory_type")]
     pub memory_type: MemoryType,
     pub title: String,
-    /// Distilled knowledge (at most 8000 characters); never transcripts or credentials.
+    /// Distilled knowledge, at most 8000 characters.
     pub content: String,
     /// `observed` must cite indexed sources; `derived` follows from sources; `learned` otherwise.
     #[serde(default = "learned")]
@@ -285,7 +284,7 @@ pub struct MemoryProposeArgs {
     /// Free-text note recorded as a source.
     #[serde(default)]
     pub note: Option<String>,
-    /// 0-1; omit rather than guess.
+    /// 0-1 (omit rather than guess).
     #[serde(default)]
     pub confidence: Option<f64>,
     /// Memory this one should replace once a human approves it.
@@ -345,7 +344,6 @@ pub struct ContextCompileArgs {
     /// Session id; session-scoped memories are included.
     #[serde(default)]
     pub session_ref: Option<String>,
-    /// Recorded with the packet.
     #[serde(default)]
     pub agent_role: Option<String>,
 }
@@ -469,7 +467,7 @@ pub(crate) fn schema<T: JsonSchema>() -> Value {
 }
 
 /// `Option` fields: absence is the default, so `null` is not offered (it
-/// would contradict enum schemas); empty-list defaults and number formats
+/// would contradict enum schemas); empty-list and `false` defaults and number formats
 /// say nothing; a documented range `(1-200)` becomes `minimum`/`maximum`.
 fn tidy_property(p: &mut serde_json::Map<String, Value>) {
     if let Some(Value::Array(types)) = p.get("type") {
@@ -487,6 +485,9 @@ fn tidy_property(p: &mut serde_json::Map<String, Value>) {
         p.remove("default");
     }
     p.remove("format");
+    if p.get("default") == Some(&Value::Bool(false)) {
+        p.remove("default");
+    }
     let range = p
         .get("description")
         .and_then(Value::as_str)
@@ -549,5 +550,26 @@ mod tests {
         assert_eq!(s["properties"]["limit"]["maximum"], 200);
         assert_eq!(s["properties"]["limit"]["default"], 10);
         assert_eq!(s["properties"]["query"]["type"], "string");
+    }
+
+    /// Moving a range out of a description must not leave stray
+    /// punctuation behind, and `false` defaults are not listed.
+    #[test]
+    fn every_tool_schema_reads_cleanly() {
+        for tool in crate::tools::TOOLS {
+            let text = (tool.to_json())["inputSchema"].to_string();
+            assert!(!text.contains("\"default\":false"), "{}: {text}", tool.name);
+            assert!(
+                !text.contains("\"description\":\";"),
+                "{}: {text}",
+                tool.name
+            );
+            assert!(
+                !text.contains("\"description\":\")"),
+                "{}: {text}",
+                tool.name
+            );
+            assert!(!text.contains("default 10)"), "{}: {text}", tool.name);
+        }
     }
 }

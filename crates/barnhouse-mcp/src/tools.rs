@@ -108,7 +108,7 @@ pub static TOOLS: &[ToolDef] = &[
         "Workspace status",
         Read,
         StatusArgs,
-        "Status of the workspace (id, schema, repositories, warnings), its repositories' Git state, index freshness and coverage, or the code-intelligence backends. Re-indexing is done by the user with `barnhouse index`."
+        "Workspace status (repositories, warnings), repository Git state, index freshness and coverage, or the code-intelligence backends. Only the user re-indexes (`barnhouse index`)."
     ),
     tool!(
         "barnhouse_workspace_map",
@@ -157,7 +157,7 @@ pub static TOOLS: &[ToolDef] = &[
         "Propose a memory",
         Record,
         MemoryProposeArgs,
-        "Propose a new memory. It is recorded as a proposal authored by this agent and only becomes approved knowledge when a human approves it. Cite sources; never include credentials or transcripts."
+        "Propose a new memory; it becomes approved knowledge only when a human approves it. Cite sources; never include credentials or transcripts."
     ),
     tool!(
         "barnhouse_memory_update",
@@ -206,7 +206,7 @@ pub static TOOLS: &[ToolDef] = &[
         "Create a task",
         Record,
         TaskCreateArgs,
-        "Record a task to work on. With start, it becomes the focused task that hook-reported work is attributed to."
+        "Record a task. With start, it becomes the focused task that hook-reported work is attributed to."
     ),
     tool!(
         "barnhouse_task_update",
