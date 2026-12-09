@@ -690,8 +690,15 @@ p50 ~720 ms vs 264 ms clean.
   Clean p50 at 100,000 files 1,670 → 385 ms, dirty 2,130 → 844 ms (10,000
   files: 202 → 73, 266 → 136); no other metric moved. Parallel
   per-repository search was not tried (one repository measured).
-- **34d — Dirty queries.** Parallel stat of the files to check (left over
-  from Phase 28). Measure dirty search and compile p50/p95.
+- **34d — Dirty queries. Done (ADR 0048).** The profile found no stat
+  cost to parallelise: the dirty set's check is under 4 ms (11 files), and
+  even with every file forced into the check (attributes) `lstat` is ~65 ms
+  against ~3.3 s of Git. What was there: `git status` three times per dirty
+  query, twice per clean one. One status now serves every look of a query:
+  search at 100,000 files 266 → 155 ms clean, 730 → 506 ms dirty; compile
+  dirty 862 → 748 ms; hooks, indexing unchanged (a first version regressed
+  the after-edit hook by ~110 ms; caught, fixed, re-measured). The refresh
+  (~350 ms of a dirty query) is untouched.
 - Kept parked: the `p28-lock` busy handler, unless "database is locked"
   returns.
 

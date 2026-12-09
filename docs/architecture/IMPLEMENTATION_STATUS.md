@@ -168,6 +168,11 @@ Phase 34c (**done**, ADR 0047): `context compile` at 100,000 files 1,670 →
 traces read only their rows (Python and Go still read everything), the sync's
 `git status` serves the freshness labels; packets unchanged.
 
+Phase 34d (**done**, ADR 0048): one `git status` serves the sync, its
+refresh and the freshness labels of a query; 100,000 files: search 266 → 155
+ms clean and 730 → 506 ms dirty (p50), compile dirty 862 → 748 ms. No
+parallel stats: the profile showed no stat cost to parallelise.
+
 Next phases (Efficiency track; 33 dropped, 34–36 approved 2026-12-08):
 [ROADMAP.md](ROADMAP.md).
 
