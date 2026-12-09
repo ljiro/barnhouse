@@ -1102,6 +1102,81 @@ fn compare_all(f: &Fx) -> (usize, usize) {
     (steps, narrowed)
 }
 
+/// Depth-1 file traces after `prepare_file_traces` (one narrow read for the
+/// files given) against the same traces from the whole repository. Returns
+/// (steps seen, backends that used a narrow graph).
+fn compare_prepared_traces(f: &Fx) -> (usize, usize) {
+    let store: &SqliteStore = &f.store;
+    let all: Vec<String> = store
+        .current_files(&repo_id())
+        .unwrap()
+        .into_iter()
+        .map(|h| h.path)
+        .collect();
+    let cancel = CancelToken::new();
+    let (mut steps, mut narrowed) = (0, 0);
+    // One file at a time, and every file together.
+    let mut groups: Vec<Vec<String>> = all.iter().map(|p| vec![p.clone()]).collect();
+    groups.push(all.clone());
+    for group in groups {
+        let nodes: Vec<NodeRef> = group.iter().map(|p| file(p)).collect();
+        let prepared = backend(f, &CLEAN);
+        prepared.prepare_file_traces(&nodes, &cancel);
+        narrowed += usize::from(
+            prepared
+                .narrow_trace_cache
+                .borrow()
+                .contains_key(&repo_id()),
+        );
+        let plain = backend(f, &CLEAN);
+        for path in &group {
+            for direction in [Direction::Outgoing, Direction::Incoming, Direction::Both] {
+                for limit in [1, 3, 20] {
+                    let request = TraceRequest {
+                        start: file(path),
+                        direction,
+                        depth: 1,
+                        relationships: Vec::new(),
+                        limit,
+                    };
+                    let run = |b: &NativeBackend<'_, SqliteStore, FakeGit>| {
+                        b.trace(&request, &cancel).map_err(|e| e.to_string())
+                    };
+                    let (narrow, full) = (run(&prepared), run(&plain));
+                    assert_eq!(narrow, full, "{path} {direction:?} limit {limit}");
+                    steps += full.map_or(0, |p| p.items.len());
+                }
+            }
+        }
+    }
+    (steps, narrowed)
+}
+
+#[test]
+fn prepared_file_traces_match_the_whole_repository() {
+    let f = fixture_files(NARROW_FILES, true);
+    let (steps, narrowed) = compare_prepared_traces(&f);
+    assert!(steps > 100, "{steps}");
+    assert!(narrowed >= 12, "{narrowed}");
+    // A depth of 2 never uses the narrow graph.
+    let b = backend(&f, &CLEAN);
+    b.prepare_file_traces(&[file("lib/util.ts")], &CancelToken::new());
+    let deep = |b: &NativeBackend<'_, SqliteStore, FakeGit>| {
+        b.trace(
+            &TraceRequest {
+                start: file("lib/util.ts"),
+                direction: Direction::Incoming,
+                depth: 2,
+                relationships: Vec::new(),
+                limit: 50,
+            },
+            &CancelToken::new(),
+        )
+        .unwrap()
+    };
+    assert_eq!(deep(&b), deep(&backend(&f, &CLEAN)));
+}
+
 #[test]
 fn narrowed_impact_matches_the_whole_repository() {
     let f = fixture_files(NARROW_FILES, true);
@@ -1213,7 +1288,9 @@ fn narrowed_impact_matches_on_generated_trees() {
             sources.push((*path, text));
         }
         let files: Vec<(&str, &str)> = sources.iter().map(|(p, t)| (*p, t.as_str())).collect();
-        total += compare_all(&fixture_files(&files, true)).0;
+        let f = fixture_files(&files, true);
+        total += compare_all(&f).0;
+        total += compare_prepared_traces(&f).0;
     }
     assert!(total > 500, "{total}");
 }

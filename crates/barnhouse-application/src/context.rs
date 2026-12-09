@@ -560,6 +560,24 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     })
                     .collect();
                 sources.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+                // The first few files are traced next; backends may read what
+                // those traces need together.
+                let mut first = BTreeSet::new();
+                let starts: Vec<NodeRef> = sources
+                    .iter()
+                    .filter(|(_, _, repo, path)| {
+                        first.len() < EXPANSION_SOURCES && first.insert((repo, path))
+                    })
+                    .map(|(_, _, repo, path)| NodeRef::File {
+                        repository_id: repo.clone(),
+                        path: path.clone(),
+                    })
+                    .collect();
+                for backend in &backends {
+                    if let Some(trace) = backend.dependency_trace() {
+                        trace.prepare_file_traces(&starts, cancel);
+                    }
+                }
                 let mut seen_files = BTreeSet::new();
                 for (_, score, repo, path) in sources {
                     if seen_files.len() >= EXPANSION_SOURCES {

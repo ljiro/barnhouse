@@ -99,6 +99,32 @@ enum Target {
     Package(String),
 }
 
+/// Names a relative import can use to mean one of `paths`: the file or its
+/// directory (`index`), or ending in `.`/`..` (`..` can mean `a.ts` or
+/// `a/index.ts`; checked in the query). `None` when that cannot be told
+/// from the rows alone (Python and Go resolve against the whole file set).
+fn import_needles(paths: &[String]) -> Option<Vec<String>> {
+    let mut needles = BTreeSet::new();
+    for path in paths {
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let stem = name.split('.').next().unwrap_or_default();
+        if is_python(path) || is_go(path) || stem.is_empty() {
+            return None;
+        }
+        needles.insert(stem.to_owned());
+        if stem == "index" {
+            let parent = dir.rsplit('/').next().unwrap_or_default();
+            if !parent.is_empty() {
+                needles.insert(parent.to_owned());
+            }
+        }
+    }
+    Some(needles.into_iter().collect())
+}
+
+/// The files whose depth-1 import traces a narrow graph answers, and it.
+type NarrowTraceGraph = (BTreeSet<String>, std::rc::Rc<ImportGraph>);
+
 /// Native backend over a store (read-only use) and a Git inspector.
 pub struct NativeBackend<'a, S, G> {
     store: &'a S,
@@ -110,6 +136,8 @@ pub struct NativeBackend<'a, S, G> {
     /// Whether evidence is labelled with the repository's freshness.
     label_freshness: bool,
     graph_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<ImportGraph>>>,
+    /// Per repository: files whose depth-1 import traces a narrow graph answers.
+    narrow_trace_cache: RefCell<HashMap<RepositoryId, NarrowTraceGraph>>,
     call_cache: RefCell<HashMap<RepositoryId, std::rc::Rc<CallIndex>>>,
     /// Repositories whose index was just checked against the working tree.
     verified: std::collections::HashSet<RepositoryId>,
@@ -197,6 +225,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             descriptor,
             freshness_cache: RefCell::new(HashMap::new()),
             graph_cache: RefCell::new(HashMap::new()),
+            narrow_trace_cache: RefCell::new(HashMap::new()),
             call_cache: RefCell::new(HashMap::new()),
             verified: std::collections::HashSet::new(),
             label_freshness: true,
@@ -618,23 +647,9 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         keys: &[SymbolKey],
     ) -> BackendResult<Option<(std::rc::Rc<ImportGraph>, std::rc::Rc<CallIndex>)>> {
         let whole_set = |p: &str| is_python(p) || is_go(p);
-        // An import means a file by naming it or its directory, or by ending
-        // in `.`/`..` (`..` can mean `a.ts` or `a/index.ts`).
-        let mut needles = BTreeSet::new();
-        for path in paths {
-            let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-            let stem = name.split('.').next().unwrap_or_default();
-            if whole_set(path) || stem.is_empty() {
-                return Ok(None);
-            }
-            needles.insert(stem.to_owned());
-            if stem == "index" {
-                let parent = dir.rsplit('/').next().unwrap_or_default();
-                if !parent.is_empty() {
-                    needles.insert(parent.to_owned());
-                }
-            }
-        }
+        let Some(needles) = import_needles(paths) else {
+            return Ok(None);
+        };
         let names: BTreeSet<String> = keys
             .iter()
             .map(|k| {
@@ -658,7 +673,6 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             return Ok(None);
         };
         let importers: Vec<String> = callers.iter().map(|p| (*p).to_owned()).collect();
-        let needles: Vec<String> = needles.into_iter().collect();
         let mut rows = self
             .store
             .current_imports_matching(repository, &importers, &needles)
@@ -676,6 +690,23 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             .store
             .current_symbols_named(repository, &wanted.into_iter().collect::<Vec<_>>())
             .map_err(store_err)?;
+        let graph = self.narrow_graph(repository, snapshot, rows)?;
+        let index = Self::build_calls(&graph, &symbols, calls);
+        // A symbol not found by its last name segment needs the full index.
+        if !keys.iter().all(|k| index.defines(&k.path, &k.qualified)) {
+            return Ok(None);
+        }
+        Ok(Some((std::rc::Rc::new(graph), std::rc::Rc::new(index))))
+    }
+
+    /// The import graph of `rows` alone, resolved against the files they can
+    /// name (whole-repository resolution is not needed for relative imports).
+    fn narrow_graph(
+        &self,
+        repository: &RepositoryId,
+        snapshot: barnhouse_domain::SnapshotSummary,
+        rows: Vec<ImportRow>,
+    ) -> BackendResult<ImportGraph> {
         let candidates: BTreeSet<String> = rows
             .iter()
             .flat_map(|r| relative_candidates(&r.path, &r.specifier))
@@ -691,13 +722,30 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             snapshot_id: snapshot.id,
             commit_sha: snapshot.commit_sha,
         };
-        let graph = self.build_graph(repository, Some(snapshot), &existing, rows)?;
-        let index = Self::build_calls(&graph, &symbols, calls);
-        // A symbol not found by its last name segment needs the full index.
-        if !keys.iter().all(|k| index.defines(&k.path, &k.qualified)) {
+        self.build_graph(repository, Some(snapshot), &existing, rows)
+    }
+
+    /// Read the import rows a depth-1 trace of `paths` can use, in both
+    /// directions, instead of the whole repository. `None` when that cannot
+    /// be told from the rows alone.
+    fn narrow_trace_graph(
+        &self,
+        repository: &RepositoryId,
+        paths: &[String],
+    ) -> BackendResult<Option<ImportGraph>> {
+        let Some(needles) = import_needles(paths) else {
             return Ok(None);
-        }
-        Ok(Some((std::rc::Rc::new(graph), std::rc::Rc::new(index))))
+        };
+        let Some(snapshot) = self.store.current_snapshot(repository).map_err(store_err)? else {
+            return Ok(None);
+        };
+        let mut rows = self
+            .store
+            .current_imports_matching(repository, paths, &needles)
+            .map_err(store_err)?;
+        // A Python or Go import cannot mean one of `paths`.
+        rows.retain(|r| !is_python(&r.path) && !is_go(&r.path));
+        self.narrow_graph(repository, snapshot, rows).map(Some)
     }
 
     /// A symbol start node as a call-graph key (not checked to exist).
@@ -1338,8 +1386,18 @@ impl<S: IndexStore + SearchStore, G: GitInspector> DependencyTrace for NativeBac
             return Ok(Page::empty());
         }
         let (repo, path) = self.node_file(&request.start)?;
+        let narrow = self
+            .narrow_trace_cache
+            .borrow()
+            .get(&repo)
+            .filter(|(paths, _)| request.depth == 1 && paths.contains(&path))
+            .map(|(_, graph)| std::rc::Rc::clone(graph));
+        let graph = match narrow {
+            Some(graph) => graph,
+            None => self.graph(&repo)?,
+        };
         self.traverse(
-            &*self.graph(&repo)?,
+            &graph,
             &repo,
             &[path],
             request.direction,
@@ -1347,6 +1405,39 @@ impl<S: IndexStore + SearchStore, G: GitInspector> DependencyTrace for NativeBac
             request.limit,
             cancel,
         )
+    }
+
+    fn prepare_file_traces(&self, files: &[NodeRef], cancel: &CancelToken) {
+        let mut by_repo: BTreeMap<&RepositoryId, BTreeSet<String>> = BTreeMap::new();
+        for file in files {
+            if let NodeRef::File {
+                repository_id,
+                path,
+            } = file
+            {
+                by_repo
+                    .entry(repository_id)
+                    .or_default()
+                    .insert(path.clone());
+            }
+        }
+        for (repo, paths) in by_repo {
+            if check(cancel).is_err() || self.repository(repo).is_err() {
+                return;
+            }
+            if self.graph_cache.borrow().contains_key(repo)
+                || self.narrow_trace_cache.borrow().contains_key(repo)
+            {
+                continue;
+            }
+            let list: Vec<String> = paths.iter().cloned().collect();
+            // Best effort: a trace without the narrow graph reads the whole repository.
+            if let Ok(Some(graph)) = self.narrow_trace_graph(repo, &list) {
+                self.narrow_trace_cache
+                    .borrow_mut()
+                    .insert(repo.clone(), (paths, std::rc::Rc::new(graph)));
+            }
+        }
     }
 }
 

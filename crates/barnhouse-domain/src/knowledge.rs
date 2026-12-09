@@ -540,6 +540,11 @@ pub trait SnippetSource {
 pub trait DependencyTrace {
     fn trace(&self, request: &TraceRequest, cancel: &CancelToken)
     -> BackendResult<Page<TraceStep>>;
+
+    /// Hint: depth-1 traces from these file nodes follow. A backend may read
+    /// what they need together instead of per call. Never changes results,
+    /// and may do nothing.
+    fn prepare_file_traces(&self, _files: &[NodeRef], _cancel: &CancelToken) {}
 }
 
 pub trait ImpactAnalysis {
