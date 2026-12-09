@@ -1,5 +1,9 @@
 # Retrieval experiments, Phase 29 (2026-12-08)
 
+> **Correction (2026-12-09, [ADR 0043](../decisions/0043-centred-snippets-and-shown-lines.md)):** the snippet metric here
+> counted a symbol's whole line range, not the lines shown. Its rates are
+> upper bounds and its differences have not been re-measured.
+
 Decision: [ADR 0036](../decisions/0036-one-pass-selection-and-retrieval-experiments.md).
 One-pass selection raises MRR and is now the default. Per-repository history
 statistics made retrieval worse and were removed. Test links, the

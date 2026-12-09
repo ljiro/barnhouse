@@ -1,5 +1,9 @@
 # ADR 0024: Honest token accounting and delivery fixes
 
+> **Correction (2026-12-09, [ADR 0043](0043-centred-snippets-and-shown-lines.md)):** the snippet metric here
+> counted a symbol's whole line range, not the lines shown. Its rates are
+> upper bounds and its differences have not been re-measured.
+
 - Status: accepted
 - Date: 2026-12-03
 

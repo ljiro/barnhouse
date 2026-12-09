@@ -1,5 +1,9 @@
 # Honest evaluation, Phase 26 (2026-12-04)
 
+> **Correction (2026-12-09, [ADR 0043](../decisions/0043-centred-snippets-and-shown-lines.md)):** the snippet metric here
+> counted a symbol's whole line range, not the lines shown. Its rates are
+> upper bounds and its differences have not been re-measured.
+
 Every retrieval number before this report was measured with each task at the
 pinned commit, which already contains the task's change: the change's own
 new names could match the task. Here every task is scored at its **parent
