@@ -236,9 +236,12 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         f: impl FnOnce(Backends<'_, P::Store, G>) -> AppResult<T>,
     ) -> AppResult<T> {
         let cfg = config::load(&layout.config_path())?;
+        // The sync, its refresh and the freshness labels look at the working
+        // tree one after the other: they may share one `git status`.
+        let git = self.git.sharing_status();
         let verified = match sync {
             Some(repos) if cfg.indexing.auto_refresh => {
-                sync_before_query(&self.stores, &self.git, layout, repos)
+                sync_before_query(&self.stores, &git, layout, repos)
             }
             _ => Vec::new(),
         };
@@ -248,8 +251,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
-        let backends =
-            Backends::assemble(&store, &self.git, &cfg, layout, None)?.verified(verified);
+        let backends = Backends::assemble(&store, &git, &cfg, layout, None)?.verified(verified);
         f(backends)
     }
 }

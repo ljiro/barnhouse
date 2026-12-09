@@ -332,8 +332,8 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             request.repositories.iter().cloned().collect()
         };
 
-        // The sync and the freshness labels look at the working tree one
-        // after the other: the second may reuse the first's `git status`.
+        // The sync, its refresh and the freshness labels look at the working
+        // tree one after the other: they may share one `git status`.
         let git = self.git.sharing_status();
         let verified = if cfg.indexing.auto_refresh {
             let scope: Vec<String> = repos.iter().map(|r| r.to_string()).collect();

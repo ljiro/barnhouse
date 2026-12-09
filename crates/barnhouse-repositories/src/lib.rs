@@ -78,9 +78,9 @@ const REDIRECTING_ENV: &[&str] = &[
 
 type StatusByRoot = HashMap<PathBuf, (Instant, Vec<u8>)>;
 
-/// How old a status may be to answer a further call in
-/// [`GitInspector::sharing_status`] (the first look and the one after it
-/// belong to one query, not to a long refresh between them).
+/// How old a status may be to answer later looks of one query in
+/// [`GitInspector::sharing_status`] (the looks of a query are close together;
+/// a long refresh between them means Git is asked again).
 const SHARED_STATUS_MAX_AGE: Duration = Duration::from_secs(1);
 
 /// [`GitInspector`] backed by the `git` executable.
@@ -139,16 +139,24 @@ impl GitCli {
     /// Porcelain v2 status of `root`.
     fn status(&self, root: &Path) -> Result<Vec<u8>, GitError> {
         let cache = self.status_once.as_ref();
-        let max_age = self.status_max_age;
-        let lock = |m: &'_ Mutex<StatusByRoot>| {
-            m.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(root)
-                .filter(|(at, _)| max_age.is_none_or(|age| at.elapsed() <= age))
-                .map(|(_, status)| status)
-        };
-        if let Some(reused) = cache.and_then(|m| lock(m)) {
-            return Ok(reused);
+        if let Some(m) = cache {
+            let mut shared = m.lock().unwrap_or_else(PoisonError::into_inner);
+            match self.status_max_age {
+                // One further call, however old (short-lived hook processes).
+                None => {
+                    if let Some((_, reused)) = shared.remove(root) {
+                        return Ok(reused);
+                    }
+                }
+                // Every call within the window.
+                Some(age) => {
+                    if let Some((at, reused)) = shared.get(root)
+                        && at.elapsed() <= age
+                    {
+                        return Ok(reused.clone());
+                    }
+                }
+            }
         }
         let status = self.run_ok(
             Some(root),
@@ -395,6 +403,10 @@ impl GitCli {
 
 impl GitInspector for GitCli {
     fn sharing_status(&self) -> Self {
+        // A process that already reuses statuses (the edit hook) keeps its own rule.
+        if self.status_once.is_some() {
+            return self.clone();
+        }
         Self {
             status_max_age: Some(SHARED_STATUS_MAX_AGE),
             ..self.clone().reusing_status()

@@ -476,7 +476,7 @@ fn a_reused_status_answers_one_further_call_only() {
 }
 
 #[test]
-fn a_shared_status_answers_the_next_look_only_while_it_is_young() {
+fn a_shared_status_answers_every_look_while_it_is_young() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("r");
     repo_with_commit(&repo);
@@ -485,12 +485,30 @@ fn a_shared_status_answers_the_next_look_only_while_it_is_young() {
     let g = base.sharing_status();
     assert!(reported(&g).is_empty());
     fs::write(repo.join("b.txt"), "b").unwrap();
-    // The look right after reuses the first; the one after it looks again.
+    // Looks within the window (clones included) reuse the first status.
     assert!(reported(&g).is_empty());
-    assert_eq!(reported(&g), ["b.txt"]);
-    // An old status is not reused. Each query takes its own sharing copy.
-    fs::write(repo.join("c.txt"), "c").unwrap();
+    assert!(reported(&g.clone()).is_empty());
+    // An old status is not reused; the new one answers the following looks.
     std::thread::sleep(std::time::Duration::from_millis(1_100));
-    assert_eq!(reported(&g), ["b.txt", "c.txt"]);
+    assert_eq!(reported(&g), ["b.txt"]);
+    fs::write(repo.join("c.txt"), "c").unwrap();
+    assert_eq!(reported(&g), ["b.txt"]);
+    // Other copies and plain inspectors always look; each query takes its own.
     assert_eq!(reported(&base), ["b.txt", "c.txt"]);
+    assert_eq!(reported(&base.sharing_status()), ["b.txt", "c.txt"]);
+}
+
+#[test]
+fn sharing_keeps_the_once_rule_of_a_reusing_inspector() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    let reported = |g: &GitCli| g.working_state(&repo).unwrap().paths;
+    let hook = GitCli::new().reusing_status();
+    assert!(reported(&hook).is_empty());
+    fs::write(repo.join("b.txt"), "b").unwrap();
+    // The copy shares the hook's stored status once, as the hook itself would.
+    let query = hook.sharing_status();
+    assert!(reported(&query).is_empty());
+    assert_eq!(reported(&query), ["b.txt"]);
 }
