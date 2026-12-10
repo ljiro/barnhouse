@@ -159,6 +159,14 @@ fn never_delivered_needs_an_old_enough_approved_memory() {
 }
 
 #[test]
+fn nothing_is_never_delivered_where_nothing_is_tracked() {
+    let now = Timestamp::parse("2026-12-20T00:00:00Z").unwrap();
+    let old = approved("old", "2026-11-01T00:00:00Z");
+    assert!(usage_findings(std::slice::from_ref(&old), &[], 14, now).is_empty());
+    assert!(usage_findings(std::slice::from_ref(&old), &[used(&old, 0, 0, 0)], 14, now).is_empty());
+}
+
+#[test]
 fn irrelevant_needs_three_ratings_and_more_irrelevant_than_useful() {
     let now = Timestamp::parse("2026-12-20T00:00:00Z").unwrap();
     let m = approved("m", "2026-12-19T00:00:00Z");

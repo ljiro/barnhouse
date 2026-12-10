@@ -293,6 +293,9 @@ pub fn usage_findings(
 ) -> Vec<UsageFinding> {
     let cutoff = now.minus_days(i64::from(days));
     let by_lineage: BTreeMap<Uid, &MemoryUsage> = usage.iter().map(|u| (u.lineage_id, u)).collect();
+    // No memory delivered at all: hooks are not running here, so "never
+    // delivered" says nothing.
+    let tracked = usage.iter().any(|u| u.delivered > 0);
     let mut out = Vec::new();
     for m in records
         .iter()
@@ -300,7 +303,7 @@ pub fn usage_findings(
     {
         let u = by_lineage.get(&m.lineage_id);
         let delivered = u.map_or(0, |u| u.delivered);
-        if delivered == 0 && m.created_at < cutoff {
+        if tracked && delivered == 0 && m.created_at < cutoff {
             out.push(UsageFinding {
                 id: m.id,
                 title: m.title.clone(),
