@@ -23,8 +23,8 @@ stores!(
     KnowledgeStores: RepositoryStore, IndexStore, SearchStore, HistoryStore
 );
 stores!(
-    /// Engineering memory, verified against the index.
-    MemoryStores: IndexStore, SearchStore, MemoryStore
+    /// Engineering memory, verified against the index (`ContextStore`: usage counts for the audit).
+    MemoryStores: IndexStore, SearchStore, MemoryStore, ContextStore
 );
 stores!(
     /// Context compilation: knowledge and memory, packets.
@@ -32,7 +32,7 @@ stores!(
 );
 stores!(
     /// Tasks, sessions and recovery briefs (which include task memories).
-    AgentStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, AgentStore
+    AgentStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, ContextStore, AgentStore
 );
 stores!(
     /// The activity timeline.

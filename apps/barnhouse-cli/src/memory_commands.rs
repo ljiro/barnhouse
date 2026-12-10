@@ -338,6 +338,17 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                         p.second_title
                     );
                 }
+                if !report.usage.is_empty() {
+                    let _ = writeln!(
+                        s,
+                        "Usage over the last {} days (advisory, not counted above):",
+                        report.usage_days
+                    );
+                    for u in &report.usage {
+                        let _ = writeln!(s, "  {}  {}", short(&u.id), u.title);
+                        let _ = writeln!(s, "      {}", u.finding);
+                    }
+                }
                 s
             });
             Ok(if *strict && !report.is_clean() {

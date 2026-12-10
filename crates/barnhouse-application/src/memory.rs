@@ -9,7 +9,7 @@ use barnhouse_domain::memory::{
     MemoryRecord, MemoryScope, MemorySource, MemoryStatus, MemoryVerification, SourceKind,
 };
 use barnhouse_domain::ports::{
-    IndexStore, MemoryStore, OpenMode, SearchStore, StoreError, StoreProvider,
+    ContextStore, IndexStore, MemoryStore, OpenMode, SearchStore, StoreError, StoreProvider,
 };
 use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
 use barnhouse_shared::{Timestamp, Uid};
@@ -811,13 +811,22 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
     }
 
     fn audit(&self, layout: &WorkspaceLayout) -> AppResult<AuditReport> {
-        let (_, ws, store) = self.open(layout, false)?;
+        let (cfg, ws, store) = self.open(layout, false)?;
         let records = Self::all_memories(
             &store,
             &ws,
             vec![MemoryStatus::Approved, MemoryStatus::Proposed],
         )?;
-        Ok(audit_records(&records))
+        let mut report = audit_records(&records);
+        // Counts cover as many days as activity is kept (14 by default).
+        let days = cfg.activity.unwrap_or_default().retention_days;
+        let now = Timestamp::now();
+        let usage = store
+            .memory_usage(&ws, now.minus_days(i64::from(days)))
+            .map_err(|e| store_error("cannot read memory usage", e))?;
+        report.usage = usage_findings(&records, &usage, days, now);
+        report.usage_days = days;
+        Ok(report)
     }
 }
 

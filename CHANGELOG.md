@@ -20,6 +20,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Added
 
+- `barnhouse memory audit` also reports, as advisory `usage` findings (text and JSON; never counted by `--strict`), approved memories never delivered to an agent in the last `[activity] retention_days` days (default 14) and memories rated irrelevant more often than useful (at least 3 ratings). Counts come from tables already kept (`context_deliveries`, `context_feedback`); no new data, no migration.
 - `max_tokens` on `barnhouse_search` and `--max-tokens` on `barnhouse search`: keeps the leading results that fit the estimated budget, reports `budget: {shown, total}` and never drops warnings. Without it, results are unchanged.
 - The same budget on `barnhouse_trace` (including `impact`) and `barnhouse trace` / `impact`: the nearest steps are kept.
 - The same budget on `barnhouse_file_context` and `barnhouse context file`: memories are kept before dependents.

@@ -635,6 +635,9 @@ fn audit_reports_and_fails_only_with_strict() {
     let report = json(barnhouse(&root).args(["memory", "audit"]), 0);
     assert_eq!(report["data"]["checked"], 2);
     assert_eq!(report["data"]["total_pairs"], 1);
+    // Usage findings are advisory and reported separately.
+    assert_eq!(report["data"]["usage"], serde_json::json!([]));
+    assert_eq!(report["data"]["usage_days"], 14);
     barnhouse(&root)
         .args(["memory", "audit", "--strict"])
         .assert()

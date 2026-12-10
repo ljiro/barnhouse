@@ -5,11 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use barnhouse_domain::context::MemoryUsage;
 use barnhouse_domain::memory::{
     MemoryDraft, MemoryRecord, MemoryScope, MemorySource, MemoryType, MemoryVerification,
     SourceKind,
 };
-use barnhouse_shared::Uid;
+use barnhouse_shared::{Timestamp, Uid};
 use serde::Serialize;
 
 use crate::edit_context::one_line;
@@ -264,6 +265,63 @@ pub struct AuditReport {
     /// Closest first, at most [`MAX_AUDIT_PAIRS`].
     pub pairs: Vec<AuditPair>,
     pub total_pairs: u64,
+    /// Advisory findings from how approved memories were delivered and
+    /// rated. Never makes the report unclean (so `--strict` ignores them).
+    pub usage: Vec<UsageFinding>,
+    /// Days the usage counts cover (the activity retention).
+    pub usage_days: u32,
+}
+
+/// Ratings needed before "rated irrelevant" is said at all.
+pub const MIN_RATINGS: u64 = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UsageFinding {
+    pub id: Uid,
+    pub title: String,
+    pub finding: String,
+}
+
+/// Usage advice for approved memories. `usage` covers the last `days` days
+/// (`now - days` onwards); a memory is "never delivered" only if it is
+/// older than that window too. Deterministic: ordered like `records`.
+pub fn usage_findings(
+    records: &[MemoryRecord],
+    usage: &[MemoryUsage],
+    days: u32,
+    now: Timestamp,
+) -> Vec<UsageFinding> {
+    let cutoff = now.minus_days(i64::from(days));
+    let by_lineage: BTreeMap<Uid, &MemoryUsage> = usage.iter().map(|u| (u.lineage_id, u)).collect();
+    let mut out = Vec::new();
+    for m in records
+        .iter()
+        .filter(|m| m.status == barnhouse_domain::memory::MemoryStatus::Approved)
+    {
+        let u = by_lineage.get(&m.lineage_id);
+        let delivered = u.map_or(0, |u| u.delivered);
+        if delivered == 0 && m.created_at < cutoff {
+            out.push(UsageFinding {
+                id: m.id,
+                title: m.title.clone(),
+                finding: format!("usage: never delivered to an agent in the last {days} days"),
+            });
+        }
+        if let Some(u) = u
+            && u.useful + u.irrelevant >= MIN_RATINGS
+            && u.irrelevant > u.useful
+        {
+            out.push(UsageFinding {
+                id: m.id,
+                title: m.title.clone(),
+                finding: format!(
+                    "usage: rated irrelevant {} times and useful {} in the last {days} days",
+                    u.irrelevant, u.useful
+                ),
+            });
+        }
+    }
+    out
 }
 
 impl AuditReport {
