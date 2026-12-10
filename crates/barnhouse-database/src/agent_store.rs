@@ -6,7 +6,9 @@ use barnhouse_domain::agent::{
     TaskStatus,
 };
 use barnhouse_domain::memory::{Actor, ActorKind};
-use barnhouse_domain::ports::{ActivityFilter, AgentStore, FileChangeFilter, StoreError};
+use barnhouse_domain::ports::{
+    ActivityFilter, AgentStore, FileChangeFilter, HookWrites, StoreError,
+};
 use barnhouse_domain::{Event, RepositoryId, WorkspaceId};
 use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::{OptionalExtension, Row, params};
@@ -137,6 +139,165 @@ fn fk_not_found(what: String) -> impl Fn(rusqlite::Error) -> StoreError {
         }
         other => backend(other),
     }
+}
+
+fn insert_activity_rows(
+    conn: &rusqlite::Connection,
+    entries: &[NewActivity],
+) -> Result<(), StoreError> {
+    for e in entries {
+        conn.execute(
+            "INSERT INTO activity (workspace_id, occurred_at, source, kind, actor, session_id,
+                     task_id, tool, target, summary, result_count, packet_id, duration_ms, is_error)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                e.workspace_id.as_str(),
+                e.occurred_at.to_rfc3339(),
+                e.source.as_str(),
+                e.kind.as_str(),
+                e.actor,
+                e.session_id.map(|s| s.to_string()),
+                e.task_id.map(|t| t.to_string()),
+                e.tool,
+                e.target,
+                e.summary,
+                e.result_count,
+                e.packet_id.map(|p| p.to_string()),
+                e.duration_ms.map(|d| i64::try_from(d).unwrap_or(i64::MAX)),
+                e.is_error,
+            ],
+        )
+        .map_err(backend)?;
+    }
+    Ok(())
+}
+
+fn prune_activity_rows(
+    conn: &rusqlite::Connection,
+    workspace: &WorkspaceId,
+    before: Timestamp,
+    keep: u32,
+) -> Result<u64, StoreError> {
+    let old = conn
+        .execute(
+            "DELETE FROM activity WHERE workspace_id = ?1 AND occurred_at < ?2",
+            params![workspace.as_str(), before.to_rfc3339()],
+        )
+        .map_err(backend)?;
+    let excess = conn
+        .execute(
+            "DELETE FROM activity WHERE workspace_id = ?1 AND id <= (
+                 SELECT id FROM activity WHERE workspace_id = ?1
+                 ORDER BY id DESC LIMIT 1 OFFSET ?2)",
+            params![workspace.as_str(), keep],
+        )
+        .map_err(backend)?;
+    Ok((old + excess) as u64)
+}
+
+fn record_file_change_rows(
+    conn: &rusqlite::Connection,
+    changes: &[FileChange],
+) -> Result<(), StoreError> {
+    for c in changes {
+        // `task_id` may be NULL, which UNIQUE treats as distinct: match
+        // existing rows explicitly.
+        let updated = conn
+            .execute(
+                "UPDATE file_changes SET change_count = change_count + ?5, last_at = ?6,
+                         tool = COALESCE(?7, tool)
+                     WHERE session_id = ?1 AND task_id IS ?2 AND repository_id = ?3 AND path = ?4",
+                params![
+                    c.session_id.to_string(),
+                    c.task_id.map(|t| t.to_string()),
+                    c.repository_id.as_str(),
+                    c.path,
+                    c.count,
+                    c.last_at.to_rfc3339(),
+                    c.tool,
+                ],
+            )
+            .map_err(backend)?;
+        if updated == 0 {
+            conn.execute(
+                "INSERT INTO file_changes (session_id, task_id, repository_id, path, tool,
+                         change_count, first_at, last_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    c.session_id.to_string(),
+                    c.task_id.map(|t| t.to_string()),
+                    c.repository_id.as_str(),
+                    c.path,
+                    c.tool,
+                    c.count,
+                    c.first_at.to_rfc3339(),
+                    c.last_at.to_rfc3339(),
+                ],
+            )
+            .map_err(fk_not_found(format!("session {}", c.session_id)))?;
+        }
+    }
+    Ok(())
+}
+
+fn forget_delivered_rows(
+    conn: &rusqlite::Connection,
+    session: &Uid,
+    prefix: &str,
+) -> Result<usize, StoreError> {
+    // substr, not LIKE: keys may contain `_` and `%`.
+    conn.execute(
+        "DELETE FROM context_deliveries
+         WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2",
+        params![session.to_string(), prefix],
+    )
+    .map_err(backend)
+}
+
+fn record_delivered_rows(
+    conn: &rusqlite::Connection,
+    session: &Uid,
+    items: &[(String, String)],
+    at: Timestamp,
+) -> Result<(), StoreError> {
+    for (key, fingerprint) in items {
+        conn.prepare_cached(
+            "INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (session_id, item_key) DO UPDATE SET
+                     fingerprint = excluded.fingerprint, delivered_at = excluded.delivered_at",
+        )
+        .map_err(backend)?
+        .execute(params![
+            session.to_string(),
+            key,
+            fingerprint,
+            at.to_rfc3339()
+        ])
+        .map_err(backend)?;
+    }
+    Ok(())
+}
+
+fn expire_session_rows(
+    conn: &rusqlite::Connection,
+    workspace: &WorkspaceId,
+    idle_before: Timestamp,
+    at: Timestamp,
+) -> Result<u64, StoreError> {
+    let ended = conn
+        .execute(
+            "UPDATE agent_sessions SET status = 'ended', end_reason = ?4, ended_at = ?3
+             WHERE workspace_id = ?1 AND last_seen_at < ?2 AND status = 'active'",
+            params![
+                workspace.as_str(),
+                idle_before.to_rfc3339(),
+                at.to_rfc3339(),
+                SESSION_EXPIRED
+            ],
+        )
+        .map_err(backend)?;
+    Ok(ended as u64)
 }
 
 fn upsert_session(tx: &rusqlite::Connection, s: &AgentSession) -> Result<(), StoreError> {
@@ -411,21 +572,45 @@ impl AgentStore for SqliteStore {
         // Immediate: no other writer between the lookup and the write.
         let tx = self.write_tx()?;
         let found = self.find_session(&seen.workspace_id, &seen.client.kind, &seen.external_id)?;
-        let session = match found {
-            Some(mut s) => {
-                s.reactivate_if_expired();
-                s.task_id = seen.task_id.or(s.task_id);
-                s.last_seen_at = seen.last_seen_at;
-                if seen.client.version.is_some() {
-                    s.client.version.clone_from(&seen.client.version);
-                }
-                s
-            }
-            None => seen.clone(),
-        };
+        let session = AgentSession::touched(found, seen);
         upsert_session(&tx, &session)?;
         tx.commit().map_err(backend)?;
         Ok(session)
+    }
+
+    fn apply_hook_writes(&self, w: &HookWrites) -> Result<Option<AgentSession>, StoreError> {
+        // Immediate: nothing else writes between the check and the writes.
+        let tx = self.write_tx()?;
+        let found = self.find_session(
+            &w.seen.workspace_id,
+            &w.seen.client.kind,
+            &w.seen.external_id,
+        )?;
+        let touched = AgentSession::touched(found, &w.seen);
+        if touched != w.expected {
+            return Ok(None);
+        }
+        let session = w.save.clone().unwrap_or(touched);
+        upsert_session(&tx, &session)?;
+        for e in &w.events {
+            insert_event(&tx, e, &json(&e.payload)?)?;
+        }
+        if let Some((ws, idle_before, at)) = &w.expire_idle {
+            expire_session_rows(&tx, ws, *idle_before, *at)?;
+        }
+        if let Some(prefix) = &w.forget_delivered {
+            forget_delivered_rows(&tx, &session.id, prefix)?;
+        }
+        record_file_change_rows(&tx, &w.file_changes)?;
+        if !w.delivered.is_empty() {
+            record_delivered_rows(&tx, &session.id, &w.delivered, w.delivered_at)?;
+        }
+        insert_activity_rows(&tx, &w.activity)?;
+        if let Some((ws, before, keep)) = &w.prune_activity {
+            prune_activity_rows(&tx, ws, *before, *keep)?;
+        }
+        tx.commit().map_err(backend)?;
+        Ok(Some(session))
     }
 
     fn save_session(&self, s: &AgentSession, event: Option<&Event>) -> Result<(), StoreError> {
@@ -470,30 +655,7 @@ impl AgentStore for SqliteStore {
 
     fn insert_activity(&self, entries: &[NewActivity]) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        for e in entries {
-            tx.execute(
-                "INSERT INTO activity (workspace_id, occurred_at, source, kind, actor, session_id,
-                     task_id, tool, target, summary, result_count, packet_id, duration_ms, is_error)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-                params![
-                    e.workspace_id.as_str(),
-                    e.occurred_at.to_rfc3339(),
-                    e.source.as_str(),
-                    e.kind.as_str(),
-                    e.actor,
-                    e.session_id.map(|s| s.to_string()),
-                    e.task_id.map(|t| t.to_string()),
-                    e.tool,
-                    e.target,
-                    e.summary,
-                    e.result_count,
-                    e.packet_id.map(|p| p.to_string()),
-                    e.duration_ms.map(|d| i64::try_from(d).unwrap_or(i64::MAX)),
-                    e.is_error,
-                ],
-            )
-            .map_err(backend)?;
-        }
+        insert_activity_rows(&tx, entries)?;
         tx.commit().map_err(backend)
     }
 
@@ -503,23 +665,7 @@ impl AgentStore for SqliteStore {
         before: Timestamp,
         keep: u32,
     ) -> Result<u64, StoreError> {
-        let old = self
-            .conn
-            .execute(
-                "DELETE FROM activity WHERE workspace_id = ?1 AND occurred_at < ?2",
-                params![workspace.as_str(), before.to_rfc3339()],
-            )
-            .map_err(backend)?;
-        let excess = self
-            .conn
-            .execute(
-                "DELETE FROM activity WHERE workspace_id = ?1 AND id <= (
-                     SELECT id FROM activity WHERE workspace_id = ?1
-                     ORDER BY id DESC LIMIT 1 OFFSET ?2)",
-                params![workspace.as_str(), keep],
-            )
-            .map_err(backend)?;
-        Ok((old + excess) as u64)
+        prune_activity_rows(&self.conn, workspace, before, keep)
     }
 
     fn list_activity(
@@ -579,44 +725,7 @@ impl AgentStore for SqliteStore {
 
     fn record_file_changes(&self, changes: &[FileChange]) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        for c in changes {
-            // `task_id` may be NULL, which UNIQUE treats as distinct: match
-            // existing rows explicitly.
-            let updated = tx
-                .execute(
-                    "UPDATE file_changes SET change_count = change_count + ?5, last_at = ?6,
-                         tool = COALESCE(?7, tool)
-                     WHERE session_id = ?1 AND task_id IS ?2 AND repository_id = ?3 AND path = ?4",
-                    params![
-                        c.session_id.to_string(),
-                        c.task_id.map(|t| t.to_string()),
-                        c.repository_id.as_str(),
-                        c.path,
-                        c.count,
-                        c.last_at.to_rfc3339(),
-                        c.tool,
-                    ],
-                )
-                .map_err(backend)?;
-            if updated == 0 {
-                tx.execute(
-                    "INSERT INTO file_changes (session_id, task_id, repository_id, path, tool,
-                         change_count, first_at, last_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        c.session_id.to_string(),
-                        c.task_id.map(|t| t.to_string()),
-                        c.repository_id.as_str(),
-                        c.path,
-                        c.tool,
-                        c.count,
-                        c.first_at.to_rfc3339(),
-                        c.last_at.to_rfc3339(),
-                    ],
-                )
-                .map_err(fk_not_found(format!("session {}", c.session_id)))?;
-            }
-        }
+        record_file_change_rows(&tx, changes)?;
         tx.commit().map_err(backend)
     }
 
@@ -680,14 +789,7 @@ impl AgentStore for SqliteStore {
     }
 
     fn forget_delivered(&self, session: &Uid, prefix: &str) -> Result<usize, StoreError> {
-        // substr, not LIKE: keys may contain `_` and `%`.
-        self.conn
-            .execute(
-                "DELETE FROM context_deliveries
-                 WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2",
-                params![session.to_string(), prefix],
-            )
-            .map_err(backend)
+        forget_delivered_rows(&self.conn, session, prefix)
     }
 
     fn record_delivered(
@@ -697,22 +799,7 @@ impl AgentStore for SqliteStore {
         at: Timestamp,
     ) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        for (key, fingerprint) in items {
-            tx.prepare_cached(
-                "INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT (session_id, item_key) DO UPDATE SET
-                     fingerprint = excluded.fingerprint, delivered_at = excluded.delivered_at",
-            )
-            .map_err(backend)?
-            .execute(params![
-                session.to_string(),
-                key,
-                fingerprint,
-                at.to_rfc3339()
-            ])
-            .map_err(backend)?;
-        }
+        record_delivered_rows(&tx, session, items, at)?;
         tx.commit().map_err(backend)
     }
 
@@ -741,20 +828,7 @@ impl AgentStore for SqliteStore {
         idle_before: Timestamp,
         at: Timestamp,
     ) -> Result<u64, StoreError> {
-        let ended = self
-            .conn
-            .execute(
-                "UPDATE agent_sessions SET status = 'ended', end_reason = ?4, ended_at = ?3
-                 WHERE workspace_id = ?1 AND last_seen_at < ?2 AND status = 'active'",
-                params![
-                    workspace.as_str(),
-                    idle_before.to_rfc3339(),
-                    at.to_rfc3339(),
-                    SESSION_EXPIRED
-                ],
-            )
-            .map_err(backend)?;
-        Ok(ended as u64)
+        expire_session_rows(&self.conn, workspace, idle_before, at)
     }
 
     fn session_for_process(

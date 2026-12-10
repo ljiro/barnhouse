@@ -759,160 +759,163 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let err = |e| store_error("cannot record agent event", e);
         let at = event.occurred_at.unwrap_or_else(Timestamp::now);
         let focus = store.focus(&ws).map_err(err)?;
-        // One transaction, because hooks of one session run concurrently
-        // (reads in the background): only the session start and end below
-        // write the status. Work is attributed to the task focused when it
-        // is reported.
-        let mut session = store
-            .touch_session(&AgentSession {
-                id: Uid::new(),
-                workspace_id: ws.clone(),
-                client: event.client.clone(),
-                external_id: event.session_id.clone(),
-                task_id: focus,
-                status: SessionStatus::Active,
-                start_source: None,
-                end_reason: None,
-                started_at: at,
-                last_seen_at: at,
-                ended_at: None,
-            })
-            .map_err(err)?;
-        let event_type = event.event_type();
-        let mut recorded = Vec::new();
-        let mut ignored = 0;
-        let mut brief = None;
-        let mut activity: Vec<ActivityInput> = Vec::new();
-        let actor = event.client.kind.clone();
-        let entry = |kind: ActivityKind, session: &AgentSession| {
-            let mut i = ActivityInput::new(ActivitySource::Hook, kind, actor.clone());
-            i.session_id = Some(session.id);
-            i.occurred_at = Some(at);
-            i
+        // One transaction for everything the hook records, because hooks of
+        // one session run concurrently (reads in the background): only the
+        // session start and end write the status. Work is attributed to the
+        // task focused when it is reported. The plan below only reads; the
+        // writes land together in `apply_hook`.
+        let seen = AgentSession {
+            id: Uid::new(),
+            workspace_id: ws.clone(),
+            client: event.client.clone(),
+            external_id: event.session_id.clone(),
+            task_id: focus,
+            status: SessionStatus::Active,
+            start_source: None,
+            end_reason: None,
+            started_at: at,
+            last_seen_at: at,
+            ended_at: None,
         };
-        match event.body {
-            AgentEventBody::SessionStarted { source } => {
-                session.status = SessionStatus::Active;
-                session.start_source = source.clone();
-                session.end_reason = None;
-                session.ended_at = None;
-                let e = session_event(
-                    &ws,
-                    &session,
-                    EventType::AgentSessionStarted,
-                    serde_json::json!({ "source": source }),
-                );
-                store.save_session(&session, Some(&e)).map_err(err)?;
-                // Once per session start, never per edit.
-                let now = Timestamp::now();
-                store
-                    .expire_sessions(&ws, now.minus_days(SESSION_IDLE_DAYS), now)
-                    .map_err(err)?;
-                // Compaction summarises earlier context away: memories given
-                // before it may be gone, so they can be given again.
-                if source.as_deref() == Some("compact") {
-                    store
-                        .forget_delivered(&session.id, "memory:")
-                        .map_err(err)?;
-                }
-                let mut started = entry(ActivityKind::SessionStarted, &session);
-                started.summary = source;
-                activity.push(started);
-                if let Some(id) = focus
-                    && let Some(task) = store.get_task(&id).map_err(err)?
-                {
-                    let mut given = entry(ActivityKind::ContextInjected, &session);
-                    given.tool = Some("recovery brief".into());
-                    given.target = Some(format!("task {}", short(&task.id)));
-                    given.summary = Some(task.title.clone());
-                    activity.push(given);
-                    brief = Some(self.brief(layout, &cfg, &ws, &store, task)?);
-                }
-            }
-            AgentEventBody::FilesModified { paths, tool } => {
-                let roots = repository_roots(layout, &cfg);
-                let mut changes: Vec<FileChange> = Vec::new();
-                for raw in &paths {
-                    match locate(raw, &roots) {
-                        Some((repository_id, path)) => {
-                            if changes
-                                .iter()
-                                .any(|c| c.repository_id == repository_id && c.path == path)
-                            {
-                                continue;
-                            }
-                            recorded.push(format!("{repository_id}:{path}"));
-                            let mut edit = entry(ActivityKind::FileEdit, &session);
-                            edit.tool = tool.clone();
-                            edit.target = Some(format!("{repository_id}:{path}"));
-                            activity.push(edit);
-                            changes.push(FileChange {
-                                session_id: session.id,
-                                task_id: session.task_id,
-                                repository_id,
-                                path,
-                                tool: tool.clone(),
-                                count: 1,
-                                first_at: at,
-                                last_at: at,
-                            });
+        let event_type = event.event_type();
+        let limits = cfg.activity.unwrap_or_default();
+        let (session, (recorded, ignored, brief)) =
+            crate::activity::apply_hook(&store, &seen, |mut writes| {
+                let mut session = writes.expected.clone();
+                let mut recorded = Vec::new();
+                let mut ignored = 0;
+                let mut brief = None;
+                let mut activity: Vec<ActivityInput> = Vec::new();
+                let actor = event.client.kind.clone();
+                let entry = |kind: ActivityKind, session: &AgentSession| {
+                    let mut i = ActivityInput::new(ActivitySource::Hook, kind, actor.clone());
+                    i.session_id = Some(session.id);
+                    i.occurred_at = Some(at);
+                    i
+                };
+                match &event.body {
+                    AgentEventBody::SessionStarted { source } => {
+                        session.status = SessionStatus::Active;
+                        session.start_source.clone_from(source);
+                        session.end_reason = None;
+                        session.ended_at = None;
+                        writes.events.push(session_event(
+                            &ws,
+                            &session,
+                            EventType::AgentSessionStarted,
+                            serde_json::json!({ "source": source }),
+                        ));
+                        // Once per session start, never per edit.
+                        let now = Timestamp::now();
+                        writes.expire_idle =
+                            Some((ws.clone(), now.minus_days(SESSION_IDLE_DAYS), now));
+                        // Compaction summarises earlier context away: memories
+                        // given before it may be gone, so they can be given
+                        // again.
+                        if source.as_deref() == Some("compact") {
+                            writes.forget_delivered = Some("memory:".into());
                         }
-                        None => ignored += 1,
+                        let mut started = entry(ActivityKind::SessionStarted, &session);
+                        started.summary.clone_from(source);
+                        activity.push(started);
+                        if let Some(id) = focus
+                            && let Some(task) = store.get_task(&id).map_err(err)?
+                        {
+                            let mut given = entry(ActivityKind::ContextInjected, &session);
+                            given.tool = Some("recovery brief".into());
+                            given.target = Some(format!("task {}", short(&task.id)));
+                            given.summary = Some(task.title.clone());
+                            activity.push(given);
+                            brief = Some(self.brief(layout, &cfg, &ws, &store, task)?);
+                        }
+                        writes.save = Some(session.clone());
+                    }
+                    AgentEventBody::FilesModified { paths, tool } => {
+                        let roots = repository_roots(layout, &cfg);
+                        let mut changes: Vec<FileChange> = Vec::new();
+                        for raw in paths {
+                            match locate(raw, &roots) {
+                                Some((repository_id, path)) => {
+                                    if changes
+                                        .iter()
+                                        .any(|c| c.repository_id == repository_id && c.path == path)
+                                    {
+                                        continue;
+                                    }
+                                    recorded.push(format!("{repository_id}:{path}"));
+                                    let mut edit = entry(ActivityKind::FileEdit, &session);
+                                    edit.tool.clone_from(tool);
+                                    edit.target = Some(format!("{repository_id}:{path}"));
+                                    activity.push(edit);
+                                    changes.push(FileChange {
+                                        session_id: session.id,
+                                        task_id: session.task_id,
+                                        repository_id,
+                                        path,
+                                        tool: tool.clone(),
+                                        count: 1,
+                                        first_at: at,
+                                        last_at: at,
+                                    });
+                                }
+                                None => ignored += 1,
+                            }
+                        }
+                        writes.file_changes = changes;
+                    }
+                    AgentEventBody::SessionEnded { reason } => {
+                        session.status = SessionStatus::Ended;
+                        session.end_reason.clone_from(reason);
+                        session.ended_at = Some(at);
+                        writes.events.push(session_event(
+                            &ws,
+                            &session,
+                            EventType::AgentSessionEnded,
+                            serde_json::json!({ "reason": reason }),
+                        ));
+                        writes.save = Some(session.clone());
+                        let mut ended = entry(ActivityKind::SessionEnded, &session);
+                        ended.summary.clone_from(reason);
+                        activity.push(ended);
+                    }
+                    AgentEventBody::FilesRead { paths, tool } => {
+                        let roots = repository_roots(layout, &cfg);
+                        for raw in paths {
+                            match locate(raw, &roots) {
+                                Some((repository_id, path)) => {
+                                    let target = format!("{repository_id}:{path}");
+                                    if recorded.contains(&target) {
+                                        continue;
+                                    }
+                                    let mut read = entry(ActivityKind::FileRead, &session);
+                                    read.tool.clone_from(tool);
+                                    read.target = Some(target.clone());
+                                    activity.push(read);
+                                    recorded.push(target);
+                                }
+                                None => ignored += 1,
+                            }
+                        }
+                    }
+                    AgentEventBody::ToolUsed { tool, path } => {
+                        let roots = repository_roots(layout, &cfg);
+                        let mut used = entry(ActivityKind::ToolUsed, &session);
+                        used.tool = Some(tool.clone());
+                        // Only directories inside registered repositories are named.
+                        used.target = path.as_deref().and_then(|p| locate_dir(p, &roots));
+                        if path.is_some() && used.target.is_none() {
+                            ignored += 1;
+                        }
+                        activity.push(used);
                     }
                 }
-                store.record_file_changes(&changes).map_err(err)?;
-            }
-            AgentEventBody::SessionEnded { reason } => {
-                session.status = SessionStatus::Ended;
-                session.end_reason = reason.clone();
-                session.ended_at = Some(at);
-                let e = session_event(
-                    &ws,
-                    &session,
-                    EventType::AgentSessionEnded,
-                    serde_json::json!({ "reason": reason }),
-                );
-                store.save_session(&session, Some(&e)).map_err(err)?;
-                let mut ended = entry(ActivityKind::SessionEnded, &session);
-                ended.summary = reason;
-                activity.push(ended);
-            }
-            AgentEventBody::FilesRead { paths, tool } => {
-                let roots = repository_roots(layout, &cfg);
-                for raw in &paths {
-                    match locate(raw, &roots) {
-                        Some((repository_id, path)) => {
-                            let target = format!("{repository_id}:{path}");
-                            if recorded.contains(&target) {
-                                continue;
-                            }
-                            let mut read = entry(ActivityKind::FileRead, &session);
-                            read.tool = tool.clone();
-                            read.target = Some(target.clone());
-                            activity.push(read);
-                            recorded.push(target);
-                        }
-                        None => ignored += 1,
-                    }
-                }
-            }
-            AgentEventBody::ToolUsed { tool, path } => {
-                let roots = repository_roots(layout, &cfg);
-                let mut used = entry(ActivityKind::ToolUsed, &session);
-                used.tool = Some(tool);
-                // Only directories inside registered repositories are named.
-                used.target = path.as_deref().and_then(|p| locate_dir(p, &roots));
-                if path.is_some() && used.target.is_none() {
-                    ignored += 1;
-                }
-                activity.push(used);
-            }
-        }
-        let entries: Vec<_> = activity
-            .into_iter()
-            .map(|i| crate::activity::to_new(&ws, session.task_id, i))
-            .collect();
-        crate::activity::store_entries(&store, &ws, &cfg.activity.unwrap_or_default(), &entries)?;
+                writes.activity = activity
+                    .into_iter()
+                    .map(|i| crate::activity::to_new(&ws, session.task_id, i))
+                    .collect();
+                crate::activity::with_pruning(&mut writes, &ws, &limits);
+                Ok((writes, (recorded, ignored, brief)))
+            })?;
         Ok(IngestOutcome {
             event_type,
             session,

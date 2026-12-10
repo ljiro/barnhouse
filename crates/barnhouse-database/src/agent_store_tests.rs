@@ -387,7 +387,8 @@ fn sessions_are_found_by_client_process() {
     let (_d, s) = store();
     let first = session("s1");
     s.save_session(&first, None).unwrap();
-    let t0 = Timestamp::now();
+    // Earlier than the second session's, whatever the clock's resolution.
+    let t0 = Timestamp::now().minus_days(1);
     s.record_session_processes(&first.id, &[4242, 1, 77], t0)
         .unwrap();
     assert_eq!(
@@ -444,5 +445,229 @@ fn sessions_are_found_by_client_process() {
     assert!(
         s.record_session_processes(&Uid::new(), &[5], Timestamp::now())
             .is_err()
+    );
+}
+
+/// A store holding an idle session, a session of the hook with a delivery,
+/// and old activity: what a session start touches.
+fn hook_fixture() -> (tempfile::TempDir, SqliteStore, AgentSession, AgentSession) {
+    let (d, s) = store();
+    let mut idle = session("idle");
+    idle.last_seen_at = day_ago().minus_days(1);
+    s.save_session(&idle, None).unwrap();
+    let known = session("hooked");
+    s.save_session(&known, None).unwrap();
+    s.record_delivered(
+        &known.id,
+        &[
+            ("memory:1".into(), "v1".into()),
+            ("dependents:a".into(), "d1".into()),
+        ],
+        Timestamp::now(),
+    )
+    .unwrap();
+    s.insert_activity(&[activity(
+        barnhouse_domain::activity::ActivityKind::FileRead,
+        "2020-01-01T00:00:00Z",
+    )])
+    .unwrap();
+    (d, s, idle, known)
+}
+
+/// A hook outcome touching every table `apply_hook_writes` can write.
+fn full_hook_writes(s: &SqliteStore, known: &AgentSession) -> barnhouse_domain::ports::HookWrites {
+    use barnhouse_domain::ports::HookWrites;
+    // Fixed, so two stores given the same writes can be compared.
+    let now = Timestamp::parse("2026-06-01T00:00:00Z").unwrap();
+    let mut seen = session("hooked");
+    seen.last_seen_at = now;
+    let found = s.find_session(&ws(), "claude-code", "hooked").unwrap();
+    let expected = AgentSession::touched(found, &seen);
+    assert_eq!(expected.id, known.id);
+    let mut ended = expected.clone();
+    ended.status = SessionStatus::Ended;
+    ended.end_reason = Some("logout".into());
+    ended.ended_at = Some(now);
+    let mut w = HookWrites::new(seen, expected);
+    w.save = Some(ended);
+    w.events = vec![event(EventType::AgentSessionEnded)];
+    w.expire_idle = Some((ws(), day_ago(), now));
+    w.forget_delivered = Some("memory:".into());
+    w.file_changes = vec![FileChange {
+        session_id: known.id,
+        task_id: None,
+        repository_id: RepositoryId::new("api").unwrap(),
+        path: "src/a.ts".into(),
+        tool: Some("Edit".into()),
+        count: 1,
+        first_at: now,
+        last_at: now,
+    }];
+    w.delivered = vec![("dependents:b".into(), "d2".into())];
+    w.delivered_at = now;
+    w.activity = vec![activity(
+        barnhouse_domain::activity::ActivityKind::FileEdit,
+        "2026-01-01T00:00:00Z",
+    )];
+    w.prune_activity = Some((ws(), Timestamp::parse("2021-01-01T00:00:00Z").unwrap(), 100));
+    w
+}
+
+#[derive(Debug, PartialEq)]
+struct Rows {
+    sessions: Vec<AgentSession>,
+    changes: Vec<FileChange>,
+    deliveries: Vec<(String, String)>,
+    activity: Vec<barnhouse_domain::activity::NewActivity>,
+    events: u64,
+}
+
+fn rows(s: &SqliteStore, known: &AgentSession) -> Rows {
+    let keys: Vec<String> = ["memory:1", "dependents:a", "dependents:b"]
+        .map(String::from)
+        .into();
+    let mut deliveries: Vec<_> = s.delivered(&known.id, &keys).unwrap().into_iter().collect();
+    deliveries.sort();
+    let mut sessions = s.list_sessions(&ws(), false, None, 10).unwrap();
+    sessions.sort_by(|a, b| a.external_id.cmp(&b.external_id));
+    Rows {
+        sessions,
+        changes: s
+            .list_file_changes(&FileChangeFilter {
+                limit: 10,
+                ..FileChangeFilter::default()
+            })
+            .unwrap()
+            .into_iter()
+            .map(|mut c| {
+                c.first_at = Timestamp::parse("2026-01-01T00:00:00Z").unwrap();
+                c.last_at = c.first_at;
+                c
+            })
+            .collect(),
+        deliveries,
+        activity: s
+            .list_activity(
+                &ws(),
+                &barnhouse_domain::ports::ActivityFilter {
+                    after_id: None,
+                    session_id: None,
+                    limit: 10,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .map(|e| e.entry)
+            .collect(),
+        events: s.count_events(&ws()).unwrap(),
+    }
+}
+
+#[test]
+fn one_hook_transaction_stores_what_the_separate_calls_do() {
+    let (_d1, one, _, known) = hook_fixture();
+    let (_d2, many, _, known2) = hook_fixture();
+    let w1 = full_hook_writes(&one, &known);
+    let w2 = full_hook_writes(&many, &known2);
+
+    let stored = one.apply_hook_writes(&w1).unwrap().unwrap();
+    assert_eq!(Some(&stored), w1.save.as_ref());
+
+    // The same writes, one call each.
+    let touched = many.touch_session(&w2.seen).unwrap();
+    assert_eq!(touched, w2.expected);
+    many.save_session(w2.save.as_ref().unwrap(), Some(&w2.events[0]))
+        .unwrap();
+    let (ws_id, idle_before, at) = w2.expire_idle.clone().unwrap();
+    many.expire_sessions(&ws_id, idle_before, at).unwrap();
+    many.forget_delivered(&known2.id, "memory:").unwrap();
+    many.record_file_changes(&w2.file_changes).unwrap();
+    many.record_delivered(&known2.id, &w2.delivered, w2.delivered_at)
+        .unwrap();
+    many.insert_activity(&w2.activity).unwrap();
+    let (ws_id, before, keep) = w2.prune_activity.clone().unwrap();
+    many.prune_activity(&ws_id, before, keep).unwrap();
+
+    let got = rows(&one, &known);
+    let want = rows(&many, &known2);
+    // Ids differ between the two fixtures; compare everything else.
+    let same = Uid::new();
+    let strip = |mut r: Rows| {
+        for x in &mut r.sessions {
+            x.id = same;
+            // The fixtures were built at different moments.
+            x.started_at = Timestamp::parse("2026-01-01T00:00:00Z").unwrap();
+            if x.external_id == "idle" {
+                x.last_seen_at = x.started_at;
+            }
+        }
+        for c in &mut r.changes {
+            c.session_id = same;
+        }
+        for a in &mut r.activity {
+            a.session_id = None;
+        }
+        r
+    };
+    let (got, want) = (strip(got), strip(want));
+    assert_eq!(got, want);
+    // Spot checks that the comparison saw the writes.
+    assert_eq!(got.changes.len(), 1);
+    assert_eq!(
+        got.deliveries
+            .iter()
+            .map(|d| d.0.as_str())
+            .collect::<Vec<_>>(),
+        ["dependents:a", "dependents:b"]
+    );
+    assert_eq!(got.activity.len(), 1, "the old entry is pruned");
+    assert!(
+        got.sessions
+            .iter()
+            .any(|s| s.external_id == "idle" && s.end_reason.as_deref() == Some("expired"))
+    );
+}
+
+#[test]
+fn a_failing_hook_write_leaves_nothing_behind() {
+    let (_d, s, _, known) = hook_fixture();
+    let before = rows(&s, &known);
+    let mut w = full_hook_writes(&s, &known);
+    // The session start and end, events, deliveries and activity all
+    // precede this change in the transaction; the stray session id makes it
+    // fail on its foreign key.
+    w.file_changes[0].session_id = Uid::new();
+    assert!(matches!(
+        s.apply_hook_writes(&w),
+        Err(StoreError::NotFound { .. })
+    ));
+    assert_eq!(rows(&s, &known), before);
+}
+
+#[test]
+fn a_session_that_changed_since_the_plan_is_not_written() {
+    let (_d, s, _, known) = hook_fixture();
+    let w = full_hook_writes(&s, &known);
+    // Another process ends the session after the plan's reads.
+    let mut ended = known.clone();
+    ended.status = SessionStatus::Ended;
+    ended.end_reason = Some("logout".into());
+    ended.ended_at = Some(Timestamp::now());
+    s.save_session(&ended, None).unwrap();
+    let before = rows(&s, &known);
+    assert_eq!(s.apply_hook_writes(&w).unwrap(), None);
+    assert_eq!(rows(&s, &known), before);
+}
+
+#[test]
+fn a_touch_only_hook_adds_an_unknown_session() {
+    let (_d, s) = store();
+    let seen = session("new");
+    let expected = AgentSession::touched(None, &seen);
+    let w = barnhouse_domain::ports::HookWrites::new(seen.clone(), expected);
+    assert_eq!(s.apply_hook_writes(&w).unwrap(), Some(seen.clone()));
+    assert_eq!(
+        s.find_session(&ws(), "claude-code", "new").unwrap(),
+        Some(seen)
     );
 }

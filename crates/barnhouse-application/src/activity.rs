@@ -101,6 +101,56 @@ pub(crate) fn store_entries<S: AgentStore>(
     Ok(())
 }
 
+/// Prune after inserting `writes.activity`, as `store_entries` does.
+pub(crate) fn with_pruning(
+    writes: &mut barnhouse_domain::ports::HookWrites,
+    ws: &WorkspaceId,
+    limits: &barnhouse_config::ActivityConfig,
+) {
+    writes.prune_activity = (!writes.activity.is_empty()).then(|| {
+        (
+            ws.clone(),
+            Timestamp::now().minus_days(i64::from(limits.retention_days)),
+            limits.max_entries,
+        )
+    });
+}
+
+/// How often a hook plans again when another process changes its session
+/// between the plan's reads and its write.
+const HOOK_ATTEMPTS: usize = 4;
+
+/// Plan a hook's writes (reads only: refresh, Git and parsing stay out of
+/// the transaction) and apply them in one write transaction. `seen` is the
+/// session as the hook saw it; `plan` gets writes holding the session as it
+/// would be stored (`expected`) and fills in the rest. If the stored session
+/// changed first, nothing was written and `plan` runs again.
+pub(crate) fn apply_hook<S: AgentStore, T>(
+    store: &S,
+    seen: &barnhouse_domain::agent::AgentSession,
+    mut plan: impl FnMut(
+        barnhouse_domain::ports::HookWrites,
+    ) -> AppResult<(barnhouse_domain::ports::HookWrites, T)>,
+) -> AppResult<(barnhouse_domain::agent::AgentSession, T)> {
+    let err = |e| AppError::store("cannot record the hook", e);
+    for _ in 0..HOOK_ATTEMPTS {
+        let found = store
+            .find_session(&seen.workspace_id, &seen.client.kind, &seen.external_id)
+            .map_err(err)?;
+        let expected = barnhouse_domain::agent::AgentSession::touched(found, seen);
+        let (writes, extra) = plan(barnhouse_domain::ports::HookWrites::new(
+            seen.clone(),
+            expected,
+        ))?;
+        if let Some(stored) = store.apply_hook_writes(&writes).map_err(err)? {
+            return Ok((stored, extra));
+        }
+    }
+    Err(AppError::Internal(
+        "the agent session kept changing while recording a hook".into(),
+    ))
+}
+
 pub trait ActivityService {
     /// Record entries, attributed to the task focused now.
     fn record(&self, layout: &WorkspaceLayout, entries: Vec<ActivityInput>) -> AppResult<()>;

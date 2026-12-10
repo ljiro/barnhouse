@@ -110,6 +110,26 @@ pub const SESSION_IDLE_DAYS: i64 = 1;
 pub const SESSION_EXPIRED: &str = "expired";
 
 impl AgentSession {
+    /// The session after it is seen again (see `AgentStore::touch_session`):
+    /// `seen` itself if no session was `found`; otherwise the found one with
+    /// `seen`'s `last_seen_at`, and its client version and task where `seen`
+    /// has them, revived if it had expired.
+    #[must_use]
+    pub fn touched(found: Option<Self>, seen: &Self) -> Self {
+        match found {
+            Some(mut s) => {
+                s.reactivate_if_expired();
+                s.task_id = seen.task_id.or(s.task_id);
+                s.last_seen_at = seen.last_seen_at;
+                if seen.client.version.is_some() {
+                    s.client.version.clone_from(&seen.client.version);
+                }
+                s
+            }
+            None => seen.clone(),
+        }
+    }
+
     /// Make an expired session active again; `true` if it was expired.
     pub fn reactivate_if_expired(&mut self) -> bool {
         if self.end_reason.as_deref() != Some(SESSION_EXPIRED) {

@@ -834,7 +834,10 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         (seen.into_iter().collect(), truncated)
     }
 
-    fn session(
+    /// The session as a delivery sees it: seen now, and (if the client
+    /// session is unknown) started now on the focused task. A known session
+    /// keeps its own task.
+    fn seen_session(
         store: &P::Store,
         ws: &WorkspaceId,
         client: &ClientInfo,
@@ -842,30 +845,27 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
     ) -> AppResult<AgentSession> {
         let err = |e| store_error("cannot record agent session", e);
         let now = Timestamp::now();
-        if let Some(mut s) = store
+        let known = store
             .find_session(ws, &client.kind, external_id)
             .map_err(err)?
-        {
-            s.reactivate_if_expired();
-            s.last_seen_at = now;
-            store.save_session(&s, None).map_err(err)?;
-            return Ok(s);
-        }
-        let session = AgentSession {
+            .is_some();
+        Ok(AgentSession {
             id: Uid::new(),
             workspace_id: ws.clone(),
             client: client.clone(),
             external_id: external_id.to_owned(),
-            task_id: store.focus(ws).map_err(err)?,
+            task_id: if known {
+                None
+            } else {
+                store.focus(ws).map_err(err)?
+            },
             status: SessionStatus::Active,
             start_source: None,
             end_reason: None,
             started_at: now,
             last_seen_at: now,
             ended_at: None,
-        };
-        store.save_session(&session, None).map_err(err)?;
-        Ok(session)
+        })
     }
 }
 
@@ -1167,130 +1167,139 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             return Ok(Delivery::empty(0));
         }
 
-        // Leave out what this session already has, unchanged.
+        // Leave out what this session already has, unchanged; then record
+        // the session being seen, what was given and the timeline entry in
+        // one transaction. Everything slow happened above.
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
             .map_err(|e| store_error("cannot open workspace database", e))?;
-        let session = Self::session(&store, &ws, &request.client, &request.session_id)?;
-        let keys: Vec<String> = offers.iter().map(|o| o.key.clone()).collect();
-        let had = store
-            .delivered(&session.id, &keys)
-            .map_err(|e| store_error("delivery lookup failed", e))?;
-        let fresh: HashMap<&str, &str> = offers
-            .iter()
-            .filter(|o| had.get(&o.key) != Some(&o.fingerprint))
-            .map(|o| (o.key.as_str(), o.fingerprint.as_str()))
-            .collect();
-        let already_given = u32::try_from(offers.len() - fresh.len()).unwrap_or(u32::MAX);
-        if fresh.is_empty() {
-            return Ok(Delivery::empty(already_given));
-        }
-
-        // Render only the new items.
-        let mut parts = Vec::new();
-        let mut given: Vec<String> = Vec::new();
-        for (file, memories) in before {
-            let memories: Vec<CitedMemory> = memories
-                .into_iter()
-                .filter(|m| {
-                    let key = format!("memory:{}", m.lineage_id);
-                    fresh.contains_key(key.as_str()) && !given.contains(&key)
-                })
+        let seen = Self::seen_session(&store, &ws, &request.client, &request.session_id)?;
+        let limits = cfg.activity.unwrap_or_default();
+        let (_, delivery) = crate::activity::apply_hook(&store, &seen, |mut writes| {
+            let session = writes.expected.clone();
+            let keys: Vec<String> = offers.iter().map(|o| o.key.clone()).collect();
+            let had = store
+                .delivered(&session.id, &keys)
+                .map_err(|e| store_error("delivery lookup failed", e))?;
+            let fresh: HashMap<&str, &str> = offers
+                .iter()
+                .filter(|o| had.get(&o.key) != Some(&o.fingerprint))
+                .map(|o| (o.key.as_str(), o.fingerprint.as_str()))
                 .collect();
-            if !memories.is_empty() {
-                let (text, shown) = render_before_edit(&file, &memories, BEFORE_EDIT_CHARS);
-                given.extend(
-                    memories
-                        .iter()
-                        .take(shown)
-                        .map(|m| format!("memory:{}", m.lineage_id)),
-                );
-                parts.push(text);
+            let already_given = u32::try_from(offers.len() - fresh.len()).unwrap_or(u32::MAX);
+            if fresh.is_empty() {
+                return Ok((writes, Delivery::empty(already_given)));
             }
-        }
-        // Full dependents lists this session so far; past the limit, a count.
-        let mut full_lists = if after.iter().any(|(k, _, _)| k.starts_with("dependents:")) {
-            store
-                .count_delivered(&session.id, "dependents:")
-                .map_err(|e| store_error("delivery lookup failed", e))?
-        } else {
-            0
-        };
-        for (key, text, short) in after {
-            if fresh.contains_key(key.as_str()) {
-                let dependents = key.starts_with("dependents:");
-                if dependents && full_lists >= FULL_DEPENDENTS_PER_SESSION {
-                    parts.push(short);
-                } else {
-                    if dependents {
-                        full_lists += 1;
-                    }
+
+            // Render only the new items.
+            let mut parts = Vec::new();
+            let mut given: Vec<String> = Vec::new();
+            for (file, memories) in &before {
+                let memories: Vec<CitedMemory> = memories
+                    .iter()
+                    .filter(|m| {
+                        let key = format!("memory:{}", m.lineage_id);
+                        fresh.contains_key(key.as_str()) && !given.contains(&key)
+                    })
+                    .cloned()
+                    .collect();
+                if !memories.is_empty() {
+                    let (text, shown) = render_before_edit(file, &memories, BEFORE_EDIT_CHARS);
+                    given.extend(
+                        memories
+                            .iter()
+                            .take(shown)
+                            .map(|m| format!("memory:{}", m.lineage_id)),
+                    );
                     parts.push(text);
                 }
-                given.push(key);
             }
-        }
-        let new: Vec<(String, String)> = prompt_lines
-            .into_iter()
-            .filter(|(k, _)| fresh.contains_key(k.as_str()) && !given.contains(k))
-            .collect();
-        if !new.is_empty() {
-            let (text, shown) = fit(
-                "Barnhouse: approved team knowledge and code that match this request:".into(),
-                new.iter().map(|(_, line)| line.clone()).collect(),
-                PROMPT_CHARS,
-                "barnhouse context compile",
-            );
-            given.extend(new.into_iter().take(shown).map(|(k, _)| k));
-            parts.push(text);
-        }
-        if given.is_empty() {
-            return Ok(Delivery::empty(already_given));
-        }
-        let text = parts.join("\n\n");
-        let now = Timestamp::now();
-        let items: Vec<(String, String)> = given
-            .iter()
-            .filter_map(|k| {
-                fresh
-                    .get(k.as_str())
-                    .map(|fp| (k.clone(), (*fp).to_owned()))
-            })
-            .collect();
-        store
-            .record_delivered(&session.id, &items, now)
-            .map_err(|e| store_error("cannot record delivery", e))?;
+            // Full dependents lists this session so far; past the limit, a count.
+            let mut full_lists = if after.iter().any(|(k, _, _)| k.starts_with("dependents:")) {
+                store
+                    .count_delivered(&session.id, "dependents:")
+                    .map_err(|e| store_error("delivery lookup failed", e))?
+            } else {
+                0
+            };
+            for (key, text, short) in &after {
+                if fresh.contains_key(key.as_str()) {
+                    let dependents = key.starts_with("dependents:");
+                    if dependents && full_lists >= FULL_DEPENDENTS_PER_SESSION {
+                        parts.push(short.clone());
+                    } else {
+                        if dependents {
+                            full_lists += 1;
+                        }
+                        parts.push(text.clone());
+                    }
+                    given.push(key.clone());
+                }
+            }
+            let new: Vec<&(String, String)> = prompt_lines
+                .iter()
+                .filter(|(k, _)| fresh.contains_key(k.as_str()) && !given.contains(k))
+                .collect();
+            if !new.is_empty() {
+                let (text, shown) = fit(
+                    "Barnhouse: approved team knowledge and code that match this request:".into(),
+                    new.iter().map(|(_, line)| line.clone()).collect(),
+                    PROMPT_CHARS,
+                    "barnhouse context compile",
+                );
+                given.extend(new.into_iter().take(shown).map(|(k, _)| k.clone()));
+                parts.push(text);
+            }
+            if given.is_empty() {
+                return Ok((writes, Delivery::empty(already_given)));
+            }
+            let text = parts.join("\n\n");
+            let now = Timestamp::now();
+            writes.delivered = given
+                .iter()
+                .filter_map(|k| {
+                    fresh
+                        .get(k.as_str())
+                        .map(|fp| (k.clone(), (*fp).to_owned()))
+                })
+                .collect();
+            writes.delivered_at = now;
 
-        // One timeline entry per delivery: what kind, where, how much.
-        let memories = given.iter().filter(|k| k.starts_with("memory:")).count();
-        let other = given.len() - memories;
-        let mut entry = ActivityInput::new(
-            ActivitySource::Hook,
-            ActivityKind::ContextInjected,
-            request.client.kind.clone(),
-        );
-        entry.session_id = Some(session.id);
-        entry.tool = Some(request.moment.label().to_owned());
-        entry.target = match &request.moment {
-            Moment::Prompt(_) | Moment::SessionEnd => None,
-            _ => Some(targets.join(", ")),
-        };
-        entry.summary = Some(match &request.moment {
-            Moment::AfterEdit(_) => format!("dependents of {} file(s)", other),
-            Moment::SessionEnd => "asked the agent to propose memories".to_owned(),
-            _ if other > 0 => format!("{memories} memories, {other} code locations"),
-            _ => format!("{memories} memories"),
-        });
-        entry.result_count = u32::try_from(given.len()).ok();
-        entry.occurred_at = Some(now);
-        let new = crate::activity::to_new(&ws, session.task_id, entry);
-        crate::activity::store_entries(&store, &ws, &cfg.activity.unwrap_or_default(), &[new])?;
-        Ok(Delivery {
-            text: Some(text),
-            given,
-            already_given,
-        })
+            // One timeline entry per delivery: what kind, where, how much.
+            let memories = given.iter().filter(|k| k.starts_with("memory:")).count();
+            let other = given.len() - memories;
+            let mut entry = ActivityInput::new(
+                ActivitySource::Hook,
+                ActivityKind::ContextInjected,
+                request.client.kind.clone(),
+            );
+            entry.session_id = Some(session.id);
+            entry.tool = Some(request.moment.label().to_owned());
+            entry.target = match &request.moment {
+                Moment::Prompt(_) | Moment::SessionEnd => None,
+                _ => Some(targets.join(", ")),
+            };
+            entry.summary = Some(match &request.moment {
+                Moment::AfterEdit(_) => format!("dependents of {} file(s)", other),
+                Moment::SessionEnd => "asked the agent to propose memories".to_owned(),
+                _ if other > 0 => format!("{memories} memories, {other} code locations"),
+                _ => format!("{memories} memories"),
+            });
+            entry.result_count = u32::try_from(given.len()).ok();
+            entry.occurred_at = Some(now);
+            writes.activity = vec![crate::activity::to_new(&ws, session.task_id, entry)];
+            crate::activity::with_pruning(&mut writes, &ws, &limits);
+            Ok((
+                writes,
+                Delivery {
+                    text: Some(text),
+                    given,
+                    already_given,
+                },
+            ))
+        })?;
+        Ok(delivery)
     }
 }
 

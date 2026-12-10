@@ -597,6 +597,60 @@ pub struct FileChangeFilter {
     pub limit: u32,
 }
 
+/// Everything one hook records, applied by `AgentStore::apply_hook_writes`
+/// in a single write transaction. Built from reads made beforehand: nothing
+/// slow (refresh, Git, parsing) belongs in the transaction itself.
+#[derive(Debug, Clone)]
+pub struct HookWrites {
+    /// The session as the hook saw it (see `AgentSession::touched`).
+    pub seen: crate::agent::AgentSession,
+    /// The session `touched` gave when the hook was planned. If the stored
+    /// one now differs (another process changed the row first) nothing is
+    /// written and the caller plans again.
+    pub expected: crate::agent::AgentSession,
+    /// Replaces the touched row (a session start or end).
+    pub save: Option<crate::agent::AgentSession>,
+    /// Events recorded with the session.
+    pub events: Vec<Event>,
+    /// End sessions idle since `.1` (at `.2`) in workspace `.0`.
+    pub expire_idle: Option<(
+        WorkspaceId,
+        barnhouse_shared::Timestamp,
+        barnhouse_shared::Timestamp,
+    )>,
+    /// Forget deliveries to the session whose item keys start with this.
+    pub forget_delivered: Option<String>,
+    pub file_changes: Vec<crate::agent::FileChange>,
+    /// `(item key, fingerprint)` pairs given, with the time.
+    pub delivered: Vec<(String, String)>,
+    pub delivered_at: barnhouse_shared::Timestamp,
+    pub activity: Vec<crate::activity::NewActivity>,
+    /// After inserting activity: delete entries older than `.1`, then the
+    /// oldest beyond `.2`, in workspace `.0`.
+    pub prune_activity: Option<(WorkspaceId, barnhouse_shared::Timestamp, u32)>,
+}
+
+impl HookWrites {
+    /// Writes that only touch the session; fill in the rest as needed.
+    #[must_use]
+    pub fn new(seen: crate::agent::AgentSession, expected: crate::agent::AgentSession) -> Self {
+        let at = seen.last_seen_at;
+        Self {
+            seen,
+            expected,
+            save: None,
+            events: Vec::new(),
+            expire_idle: None,
+            forget_delivered: None,
+            file_changes: Vec::new(),
+            delivered: Vec::new(),
+            delivered_at: at,
+            activity: Vec::new(),
+            prune_activity: None,
+        }
+    }
+}
+
 /// Persistence for tasks, checkpoints, agent sessions and file changes.
 pub trait AgentStore {
     fn insert_task(&self, task: &crate::agent::Task, event: &Event) -> Result<(), StoreError>;
@@ -652,6 +706,13 @@ pub trait AgentStore {
         &self,
         seen: &crate::agent::AgentSession,
     ) -> Result<crate::agent::AgentSession, StoreError>;
+    /// Apply a hook's whole outcome in one write transaction: all of it or
+    /// none. Returns the stored session, or `None` (nothing written) if the
+    /// session no longer matches `writes.expected`.
+    fn apply_hook_writes(
+        &self,
+        writes: &HookWrites,
+    ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
     /// Insert or replace a session row; `event` (if any) is recorded with it.
     fn save_session(
         &self,
