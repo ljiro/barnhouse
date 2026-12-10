@@ -45,6 +45,14 @@ pub struct ScoreWeights {
     pub freshness: f64,
     pub memory_relevance: f64,
     pub source_confidence: f64,
+    /// Weight of the change-frequency prior (opt-in; 0 leaves it out of
+    /// the stored packet).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub change_frequency: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// Feature values (0–1) and the weighted total for one item.
@@ -55,6 +63,10 @@ pub struct ScoreBreakdown {
     pub freshness: f64,
     pub memory_relevance: f64,
     pub source_confidence: f64,
+    /// How often and how recently the file changed in the repository's
+    /// history, among the candidates (0 unless the prior is on).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub change_frequency: f64,
     pub total: f64,
 }
 
@@ -64,7 +76,8 @@ impl ScoreBreakdown {
             + w.dependency_proximity * self.dependency_proximity
             + w.freshness * self.freshness
             + w.memory_relevance * self.memory_relevance
-            + w.source_confidence * self.source_confidence;
+            + w.source_confidence * self.source_confidence
+            + w.change_frequency * self.change_frequency;
         self
     }
 }
@@ -281,6 +294,7 @@ mod tests {
             freshness: 0.0,
             memory_relevance: 0.0,
             source_confidence: 0.0,
+            change_frequency: 0.0,
         };
         let s = ScoreBreakdown {
             relevance: 1.0,

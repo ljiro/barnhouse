@@ -49,6 +49,30 @@ pub(super) const HISTORY_PROXIMITY: f64 = 0.5;
 /// Longest commit subject quoted in a reason.
 pub(super) const HISTORY_SUBJECT_CHARS: usize = 60;
 
+// ---- change-frequency prior (`context.ranking.change_frequency`, Phase 37a) ----
+
+/// Recency half-life of the change-frequency prior, in days. Age is counted
+/// from the repository's newest commit.
+pub(super) const CHANGE_FREQUENCY_HALF_LIFE_DAYS: f64 = 90.0;
+/// Commits touching more files than this (mass renames, formatting) are not
+/// counted as changes of the files they touch.
+pub(super) const CHANGE_FREQUENCY_MAX_COMMIT_FILES: u32 = 50;
+
+/// Scale raw change sums of one repository's candidates to 0–1:
+/// `ln(1 + s) / ln(1 + max)`. Files without commits (absent or zero) score
+/// 0, the most-changed candidate 1; no history leaves everything 0.
+pub(super) fn normalise_change_frequency(raw: &BTreeMap<String, f64>) -> BTreeMap<String, f64> {
+    let max = raw.values().copied().fold(0.0_f64, f64::max);
+    if max <= 0.0 {
+        return BTreeMap::new();
+    }
+    let top = max.ln_1p();
+    raw.iter()
+        .filter(|(_, s)| **s > 0.0)
+        .map(|(p, s)| (p.clone(), (s.ln_1p() / top).clamp(0.0, 1.0)))
+        .collect()
+}
+
 /// Largest share of a repository's commits a term may match and still make
 /// a task specific (`context.similar_commits_gate`).
 const GATE_MAX_SHARE: f64 = 0.1;
@@ -241,4 +265,27 @@ pub(super) fn add_history_hits(
         fused = true;
     }
     Ok(fused)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw(entries: &[(&str, f64)]) -> BTreeMap<String, f64> {
+        entries.iter().map(|(p, s)| ((*p).to_owned(), *s)).collect()
+    }
+
+    #[test]
+    fn no_history_scores_nothing() {
+        assert!(normalise_change_frequency(&BTreeMap::new()).is_empty());
+        assert!(normalise_change_frequency(&raw(&[("a", 0.0)])).is_empty());
+    }
+
+    #[test]
+    fn the_most_changed_file_scores_one_and_others_less() {
+        let n = normalise_change_frequency(&raw(&[("a", 4.0), ("b", 1.0), ("c", 0.0)]));
+        assert!((n["a"] - 1.0).abs() < 1e-12);
+        assert!(n["b"] > 0.0 && n["b"] < n["a"]);
+        assert!(!n.contains_key("c"));
+    }
 }

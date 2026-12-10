@@ -267,6 +267,10 @@ pub struct RankingWeights {
     pub memory_relevance: f64,
     /// Confidence reported for the evidence.
     pub source_confidence: f64,
+    /// Files that changed often and recently in the repository's history
+    /// rank higher among the candidates that matched the task. Off (0) by
+    /// default; reads the commit history even when `similar_commits` is off.
+    pub change_frequency: f64,
 }
 
 impl Default for RankingWeights {
@@ -277,6 +281,7 @@ impl Default for RankingWeights {
             freshness: 0.20,
             memory_relevance: 0.15,
             source_confidence: 0.10,
+            change_frequency: 0.0,
         }
     }
 }

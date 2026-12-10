@@ -148,6 +148,7 @@ impl Config {
                 ("freshness", w.freshness),
                 ("memory_relevance", w.memory_relevance),
                 ("source_confidence", w.source_confidence),
+                ("change_frequency", w.change_frequency),
             ] {
                 if !(0.0..=1.0).contains(&v) {
                     push(

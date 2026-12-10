@@ -1534,3 +1534,81 @@ fn early_stop_is_off_by_default_and_only_trims_the_tail() {
         assert!(!keys(&on).contains(&e.key));
     }
 }
+
+// ---- change-frequency prior (`context.ranking.change_frequency`) ----
+
+fn set_change_frequency(f: &Fx, weight: f64) {
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    let text = match text.find("\n[context") {
+        Some(at) => text[..at].to_owned(),
+        None => text,
+    };
+    fs::write(
+        &path,
+        format!("{text}\n[context]\nsimilar_commits = false\n[context.ranking]\nchange_frequency = {weight}\n"),
+    )
+    .unwrap();
+}
+
+const SERVICE_COMMITS: [(&str, &str, &[&str]); 3] = [
+    ("Touch service", "service", &["src/users/service.ts"]),
+    ("Touch service again", "service", &["src/users/service.ts"]),
+    (
+        "Touch service once more",
+        "service",
+        &["src/users/service.ts"],
+    ),
+];
+
+#[test]
+fn change_frequency_off_leaves_packets_unchanged() {
+    let f = fixture();
+    let run = |f: &Fx| {
+        let mut req = ContextRequest::new(TASK);
+        req.token_budget = Some(2_000);
+        let p = compile(f, req).unwrap();
+        serde_json::to_string(&packet_json(&p)).unwrap()
+    };
+    let without = run(&f);
+    seed_history(&f, "backend", None, &SERVICE_COMMITS);
+    set_change_frequency(&f, 0.0);
+    assert_eq!(run(&f), without, "weight 0 with history stored");
+    assert!(!without.contains("change_frequency"), "{without}");
+}
+
+#[test]
+fn change_frequency_scores_files_that_changed_often() {
+    let f = fixture();
+    seed_history(&f, "backend", None, &SERVICE_COMMITS);
+    set_change_frequency(&f, 0.2);
+    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
+    let service = p
+        .items
+        .iter()
+        .find(|i| {
+            i.evidence.as_ref().and_then(|e| e.path.as_deref()) == Some("src/users/service.ts")
+        })
+        .unwrap_or_else(|| panic!("service in packet: {:?}", keys(&p)));
+    assert!(
+        (service.score.change_frequency - 1.0).abs() < 1e-9,
+        "{:?}",
+        service.score
+    );
+    assert!(
+        service
+            .reasons
+            .iter()
+            .any(|r| r == "changed often in recent history"),
+        "{:?}",
+        service.reasons
+    );
+    // Files without commits get nothing.
+    assert!(
+        p.items
+            .iter()
+            .filter(|i| i.evidence.as_ref().and_then(|e| e.path.as_deref())
+                != Some("src/users/service.ts"))
+            .all(|i| i.score.change_frequency == 0.0)
+    );
+}

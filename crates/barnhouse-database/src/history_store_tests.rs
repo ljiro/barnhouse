@@ -650,3 +650,54 @@ fn maintenance_compacts_the_history_index_without_changing_results() {
             .unwrap();
     }
 }
+
+#[test]
+fn change_frequency_counts_recent_commits_from_the_newest_one() {
+    let (_dir, store) = store();
+    index(&store, "backend", "head-b", &["src/a.ts", "src/b.ts"]);
+    let many: Vec<String> = (0..60).map(|i| format!("bulk/{i}.ts")).collect();
+    let mut bulk_paths: Vec<&str> = many.iter().map(String::as_str).collect();
+    bulk_paths.push("src/a.ts");
+    store
+        .replace_history(
+            &rid("backend"),
+            "head-b",
+            &[
+                commit("c1", 0, "newest", "", &["src/a.ts"]),
+                commit("c2", 90, "a quarter ago", "", &["src/a.ts", "src/b.ts"]),
+                // A mass change: not counted.
+                commit("c3", 0, "format everything", "", &bulk_paths),
+            ],
+            1,
+        )
+        .unwrap();
+    let paths = vec![
+        "src/a.ts".to_owned(),
+        "src/b.ts".to_owned(),
+        "src/none.ts".to_owned(),
+    ];
+    let got = store
+        .change_frequency(&rid("backend"), &paths, 90.0, 50)
+        .unwrap();
+    assert!((got["src/a.ts"] - 1.5).abs() < 1e-9, "{got:?}");
+    assert!((got["src/b.ts"] - 0.5).abs() < 1e-9, "{got:?}");
+    assert!(!got.contains_key("src/none.ts"));
+}
+
+#[test]
+fn change_frequency_ignores_history_read_at_another_commit() {
+    let (_dir, store) = store();
+    index(&store, "backend", "head-b", &["src/a.ts"]);
+    store
+        .replace_history(
+            &rid("backend"),
+            "older",
+            &[commit("c1", 0, "x", "", &["src/a.ts"])],
+            1,
+        )
+        .unwrap();
+    let got = store
+        .change_frequency(&rid("backend"), &["src/a.ts".to_owned()], 90.0, 50)
+        .unwrap();
+    assert!(got.is_empty());
+}

@@ -44,7 +44,11 @@ use crate::paths::is_test_path;
 mod history;
 mod snippet;
 mod test_links;
+use barnhouse_domain::ports::HistoryStore as _;
 use history::fused_relevance;
+use history::{
+    CHANGE_FREQUENCY_HALF_LIFE_DAYS, CHANGE_FREQUENCY_MAX_COMMIT_FILES, normalise_change_frequency,
+};
 #[cfg(test)]
 use history::{HISTORY_PROXIMITY, HISTORY_SUBJECT_CHARS, history_reason};
 
@@ -151,6 +155,7 @@ fn weights(cfg: &Config) -> ScoreWeights {
         freshness: w.freshness,
         memory_relevance: w.memory_relevance,
         source_confidence: w.source_confidence,
+        change_frequency: w.change_frequency,
     }
 }
 
@@ -745,7 +750,53 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         } else {
             SNIPPET_LINES
         };
-        for (relevance, key, h) in code {
+        // The change-frequency prior (opt-in): scored over the candidates
+        // that will be kept, one store query per repository.
+        let change_weight = cx.ranking.change_frequency;
+        let change_scores = if change_weight > 0.0 {
+            let (mut symbols, mut files) = (0usize, 0usize);
+            let mut by_repo: BTreeMap<RepositoryId, BTreeSet<String>> = BTreeMap::new();
+            for (_, _, h) in &code {
+                let over = match h.kind {
+                    ItemKind::Symbol => {
+                        symbols += 1;
+                        symbols > MAX_SYMBOL_CANDIDATES
+                    }
+                    _ => {
+                        files += 1;
+                        files > MAX_FILE_CANDIDATES
+                    }
+                };
+                if over && !h.mandatory {
+                    continue;
+                }
+                if let Some(path) = &h.evidence.path {
+                    by_repo
+                        .entry(h.evidence.repository_id.clone())
+                        .or_default()
+                        .insert(path.clone());
+                }
+            }
+            let mut scores: BTreeMap<(RepositoryId, String), f64> = BTreeMap::new();
+            for (repo, paths) in by_repo {
+                let paths: Vec<String> = paths.into_iter().collect();
+                let raw = store
+                    .change_frequency(
+                        &repo,
+                        &paths,
+                        CHANGE_FREQUENCY_HALF_LIFE_DAYS,
+                        CHANGE_FREQUENCY_MAX_COMMIT_FILES,
+                    )
+                    .map_err(|e| store_error("history read failed", e))?;
+                for (path, score) in normalise_change_frequency(&raw) {
+                    scores.insert((repo.clone(), path), score);
+                }
+            }
+            scores
+        } else {
+            BTreeMap::new()
+        };
+        for (relevance, key, mut h) in code {
             let over = match h.kind {
                 ItemKind::Symbol => {
                     n_symbols += 1;
@@ -820,6 +871,15 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             if let Some(text) = &snippet {
                 snippets.insert(key.clone(), text.clone());
             }
+            let change_frequency = evidence
+                .path
+                .as_ref()
+                .and_then(|p| change_scores.get(&(evidence.repository_id.clone(), p.clone())))
+                .copied()
+                .unwrap_or(0.0);
+            if change_frequency > 0.0 {
+                h.reasons.push("changed often in recent history".to_owned());
+            }
             let cost = item_cost(ContextItem {
                 key: key.clone(),
                 kind: h.kind,
@@ -840,6 +900,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 freshness: freshness_value(evidence.freshness),
                 memory_relevance: 0.0,
                 source_confidence: evidence.confidence.unwrap_or(0.5),
+                change_frequency,
                 total: 0.0,
             };
             // A long symbol can be shown in part if it does not fit whole
@@ -1050,6 +1111,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                         freshness: verification_value(m.verification),
                         memory_relevance: relevance.min(1.0),
                         source_confidence: m.confidence.unwrap_or(0.5),
+                        change_frequency: 0.0,
                         total: 0.0,
                     },
                     mandatory,

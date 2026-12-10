@@ -1044,4 +1044,19 @@ pub trait HistoryStore {
         &self,
         q: &crate::history::HistoryQuery,
     ) -> Result<Vec<crate::history::HistoryHit>, StoreError>;
+
+    /// How often and how recently each of `paths` changed: per path,
+    /// `Σ 0.5^(age_days / half_life_days)` over the commits that touched
+    /// it, where age is measured from the repository's newest commit (not
+    /// the wall clock). Commits touching more than `max_commit_files` files
+    /// are ignored. Paths without commits are absent from the result; so
+    /// is everything when the repository's history was not read at its
+    /// current snapshot's commit.
+    fn change_frequency(
+        &self,
+        repo: &RepositoryId,
+        paths: &[String],
+        half_life_days: f64,
+        max_commit_files: u32,
+    ) -> Result<std::collections::BTreeMap<String, f64>, StoreError>;
 }

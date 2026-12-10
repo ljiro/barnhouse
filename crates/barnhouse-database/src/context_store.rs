@@ -328,6 +328,7 @@ mod tests {
                 freshness: 0.2,
                 memory_relevance: 0.15,
                 source_confidence: 0.1,
+                change_frequency: 0.0,
             },
             items: vec![ContextItem {
                 outline: false,

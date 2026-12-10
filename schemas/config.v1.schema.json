@@ -240,7 +240,8 @@
             "dependency_proximity": 0.25,
             "freshness": 0.2,
             "memory_relevance": 0.15,
-            "source_confidence": 0.1
+            "source_confidence": 0.1,
+            "change_frequency": 0.0
           }
         },
         "edit_time": {
@@ -329,6 +330,12 @@
           "type": "number",
           "format": "double",
           "default": 0.1
+        },
+        "change_frequency": {
+          "description": "Files that changed often and recently in the repository's history\nrank higher among the candidates that matched the task. Off (0) by\ndefault; reads the commit history even when `similar_commits` is off.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
         }
       },
       "additionalProperties": false

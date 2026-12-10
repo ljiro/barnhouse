@@ -139,6 +139,18 @@ impl HistoryStore for SqliteStore {
     fn search_history(&self, q: &HistoryQuery) -> Result<Vec<HistoryHit>, StoreError> {
         retry_schema_change(|| self.search_history_once(q))
     }
+
+    fn change_frequency(
+        &self,
+        repo: &RepositoryId,
+        paths: &[String],
+        half_life_days: f64,
+        max_commit_files: u32,
+    ) -> Result<BTreeMap<String, f64>, StoreError> {
+        retry_schema_change(|| {
+            self.change_frequency_once(repo, paths, half_life_days, max_commit_files)
+        })
+    }
 }
 
 impl SqliteStore {
@@ -266,6 +278,64 @@ impl SqliteStore {
 }
 
 impl SqliteStore {
+    fn change_frequency_once(
+        &self,
+        repo: &RepositoryId,
+        paths: &[String],
+        half_life_days: f64,
+        max_commit_files: u32,
+    ) -> Result<BTreeMap<String, f64>, StoreError> {
+        let mut out = BTreeMap::new();
+        if paths.is_empty() || half_life_days <= 0.0 {
+            return Ok(out);
+        }
+        // The same staleness gate as `search_history`: history read at the
+        // commit of the current snapshot, for a registered repository.
+        let newest: Option<i64> = self
+            .conn
+            .prepare_cached(
+                "SELECT (SELECT MAX(committed_at) FROM history_commits
+                          WHERE repository_id = r.id)
+                 FROM history_state h
+                 JOIN repositories r ON r.id = h.repository_id AND r.status <> 'unregistered'
+                 JOIN index_snapshots s ON s.id = r.current_snapshot_id AND s.commit_sha = h.head_sha
+                 WHERE h.repository_id = ?1",
+            )
+            .map_err(backend)?
+            .query_row([repo.as_str()], |r| r.get(0))
+            .optional()
+            .map_err(backend)?
+            .flatten();
+        let Some(newest) = newest else {
+            return Ok(out);
+        };
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT c.committed_at FROM history_commit_files cf
+                 JOIN history_commits c ON c.id = cf.commit_id
+                 WHERE c.repository_id = ?1 AND cf.path = ?2
+                   AND (SELECT COUNT(*) FROM history_commit_files x
+                        WHERE x.commit_id = c.id) <= ?3",
+            )
+            .map_err(backend)?;
+        for path in paths {
+            let times = stmt
+                .query_map(params![repo.as_str(), path, max_commit_files], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .map_err(backend)?;
+            let mut sum = 0.0;
+            for t in times {
+                sum += decay(newest - t.map_err(backend)?, Some(half_life_days));
+            }
+            if sum > 0.0 {
+                out.insert(path.clone(), sum);
+            }
+        }
+        Ok(out)
+    }
+
     /// Repositories passing the gate: one of its terms matches some of their
     /// commits, and either no more than are kept or a small enough share.
     fn specific_repositories(
