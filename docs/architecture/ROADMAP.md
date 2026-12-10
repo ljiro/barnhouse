@@ -826,3 +826,11 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
 - **38c — Refresh without copying unchanged snapshot rows.** The remaining
   after-edit cost at 100,000 files (p95 ~560 ms, target < 500). Design note
   first; needs a migration.
+  **Profiled 2026-12-10 (38c-1, one idle machine, p50 of 90 hooks):** at
+  100,000 files the hook is 561 ms: unchanged-row copy 109 ms (19.5%),
+  delete of the released snapshot's rows + orphan scan 86 ms (15.3%), WAL
+  checkpoint 76 ms (13.5%, caused by the ~16,200 frames those two write),
+  all seven commits 6 ms (1.1%), everything else 278 ms (49.5%; `git status`
+  alone ~114 ms). At 10,000 files the O(N) rows are 17%. `synchronous=NORMAL`
+  changed nothing. So fsync and transaction merging are not the lever; making
+  the refresh O(change) is (projected ~300 ms at 100,000, an estimate).
