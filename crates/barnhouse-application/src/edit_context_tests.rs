@@ -181,7 +181,7 @@ fn deliver(f: &Fx, session: &str, moment: Moment) -> Delivery {
         .unwrap()
 }
 
-fn edit_and_refresh(f: &Fx, rel: &str, content: &str) {
+pub(crate) fn edit_and_refresh(f: &Fx, rel: &str, content: &str) {
     fs::write(f.root.join(rel), content).unwrap();
     // A `git` child forked by a parallel test holds a copy of a just-released
     // index lock until it execs, so a refresh can find the lock taken for a

@@ -295,3 +295,60 @@ fn a_released_index_is_not_compared() {
         c.warnings
     );
 }
+
+/// After targeted refreshes (the hooks' path) "previous" is the state before
+/// the last refresh, rebuilt from the journal: `changes` reports that
+/// refresh only, and an unchanged tree after it reports nothing new.
+#[test]
+fn changes_after_refreshes_describe_the_last_refresh() {
+    use crate::edit_context::tests::edit_and_refresh;
+    let f = fixture();
+    let service = "backend/src/users/service.ts";
+    edit_and_refresh(
+        &f,
+        service,
+        "import { User } from './model';
+export class UserService {
+  find(id: string): User { return { id: id.trim() }; }
+  count(): number { return 0; }
+}
+",
+    );
+    let c = backend_changes(&f);
+    let files: Vec<(&str, Change)> = c
+        .files
+        .iter()
+        .map(|d| (d.path.as_str(), d.change))
+        .collect();
+    assert_eq!(
+        files,
+        vec![("src/users/service.ts", Change::Modified)],
+        "{c:?}"
+    );
+    let symbols: Vec<(&str, Change)> = c
+        .symbols
+        .iter()
+        .map(|s| (s.qualified_name.as_str(), s.change))
+        .collect();
+    for want in [
+        ("UserService.find", Change::Modified),
+        ("UserService.count", Change::Added),
+        ("UserService.list", Change::Removed),
+    ] {
+        assert!(symbols.contains(&want), "{want:?} not in {symbols:?}");
+    }
+
+    // A second refresh of another file: only that one is the last change.
+    edit_and_refresh(
+        &f,
+        "backend/src/users/extra.ts",
+        "export const extra = 1;\n",
+    );
+    let c = backend_changes(&f);
+    let files: Vec<(&str, Change)> = c
+        .files
+        .iter()
+        .map(|d| (d.path.as_str(), d.change))
+        .collect();
+    assert_eq!(files, vec![("src/users/extra.ts", Change::Added)], "{c:?}");
+}
