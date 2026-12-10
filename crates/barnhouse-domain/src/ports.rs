@@ -515,6 +515,14 @@ pub trait MemoryStore {
         query: &crate::memory::MemoryQuery,
     ) -> Result<Vec<crate::memory::MemoryRecord>, StoreError>;
 
+    /// [`MemoryStore::search_memories`] with each record's BM25 score
+    /// (negative; lower is better; `0.0` when the query has no text).
+    fn search_memories_scored(
+        &self,
+        workspace_id: &WorkspaceId,
+        query: &crate::memory::MemoryQuery,
+    ) -> Result<Vec<(crate::memory::MemoryRecord, f64)>, StoreError>;
+
     fn set_memory_verification(
         &self,
         id: &barnhouse_shared::Uid,

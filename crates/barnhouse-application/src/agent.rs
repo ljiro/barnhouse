@@ -486,6 +486,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                 repositories: Vec::new(),
                 limit: 200,
                 offset: 0,
+                ..MemoryQuery::default()
             },
             None,
         )?;

@@ -295,6 +295,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                 repositories,
                 limit: a.limit,
                 offset: 0,
+                ..MemoryQuery::default()
             };
             let list = service().search(layout, query, a.cursor.as_deref())?;
             out.success(&list, || {

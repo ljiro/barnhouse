@@ -126,6 +126,100 @@ fn query_records(
     Ok(out)
 }
 
+/// SQL and parameters for a memory search. With `scored`, the BM25 score is
+/// selected after the record columns (`0.0` when there is no text).
+fn search_sql(workspace: &WorkspaceId, q: &MemoryQuery, scored: bool) -> (String, Vec<Value>) {
+    let terms: Vec<String> = q
+        .text
+        .as_deref()
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(|t| {
+            t.chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_')
+                .collect::<String>()
+        })
+        .filter(|t| !t.is_empty())
+        .collect();
+    let mut params = Vec::new();
+    let (mut sql, order) = if terms.is_empty() {
+        let score = if scored { ", 0.0" } else { "" };
+        (
+            format!("SELECT {COLUMNS}{score} FROM memories m WHERE m.workspace_id = ?"),
+            "m.updated_at DESC, m.id",
+        )
+    } else {
+        let joiner = if q.match_any { " OR " } else { " " };
+        params.push(Value::Text(
+            terms
+                .iter()
+                .map(|t| format!("\"{t}\"*"))
+                .collect::<Vec<_>>()
+                .join(joiner),
+        ));
+        let score = if scored { ", bm25(memories_fts)" } else { "" };
+        (
+            format!(
+                "SELECT {COLUMNS}{score} FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid
+                 WHERE memories_fts MATCH ? AND m.workspace_id = ?"
+            ),
+            "bm25(memories_fts), m.updated_at DESC",
+        )
+    };
+    params.push(Value::Text(workspace.as_str().to_owned()));
+    in_list(
+        "m.status",
+        q.statuses.iter().map(|s| s.as_str().to_owned()).collect(),
+        &mut sql,
+        &mut params,
+    );
+    in_list(
+        "m.memory_type",
+        q.types.iter().map(|s| s.as_str().to_owned()).collect(),
+        &mut sql,
+        &mut params,
+    );
+    in_list(
+        "m.category",
+        q.categories.iter().map(|s| s.as_str().to_owned()).collect(),
+        &mut sql,
+        &mut params,
+    );
+    in_list("m.scope", q.scope_kinds.clone(), &mut sql, &mut params);
+    in_list(
+        "m.repository_id",
+        q.repositories
+            .iter()
+            .map(|r| r.as_str().to_owned())
+            .collect(),
+        &mut sql,
+        &mut params,
+    );
+    sql.push_str(&format!(" ORDER BY {order} LIMIT ? OFFSET ?"));
+    params.push(Value::Integer(i64::from(q.limit.max(1))));
+    params.push(Value::Integer(i64::from(q.offset)));
+    (sql, params)
+}
+
+/// Like [`query_records`] with a trailing score column (28th).
+fn query_records_scored(
+    conn: &Connection,
+    sql: &str,
+    params: Vec<Value>,
+) -> Result<Vec<(MemoryRecord, f64)>, StoreError> {
+    let mut stmt = conn.prepare_cached(sql).map_err(backend)?;
+    let mut rows = stmt.query(params_from_iter(params)).map_err(backend)?;
+    let mut out = Vec::new();
+    let mut scores = Vec::new();
+    while let Some(row) = rows.next().map_err(backend)? {
+        out.push(record(row)?);
+        scores.push(row.get::<_, f64>(27).map_err(backend)?);
+    }
+    drop(rows);
+    attach_sources(conn, &mut out)?;
+    Ok(out.into_iter().zip(scores).collect())
+}
+
 /// Load sources for all records with one query (no N+1).
 fn attach_sources(conn: &Connection, records: &mut [MemoryRecord]) -> Result<(), StoreError> {
     if records.is_empty() {
@@ -403,73 +497,17 @@ impl MemoryStore for SqliteStore {
         workspace: &WorkspaceId,
         q: &MemoryQuery,
     ) -> Result<Vec<MemoryRecord>, StoreError> {
-        let terms: Vec<String> = q
-            .text
-            .as_deref()
-            .unwrap_or_default()
-            .split_whitespace()
-            .map(|t| {
-                t.chars()
-                    .filter(|c| c.is_alphanumeric() || *c == '_')
-                    .collect::<String>()
-            })
-            .filter(|t| !t.is_empty())
-            .collect();
-        let mut params = Vec::new();
-        let (mut sql, order) = if terms.is_empty() {
-            (
-                format!("SELECT {COLUMNS} FROM memories m WHERE m.workspace_id = ?"),
-                "m.updated_at DESC, m.id",
-            )
-        } else {
-            params.push(Value::Text(
-                terms
-                    .iter()
-                    .map(|t| format!("\"{t}\"*"))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            ));
-            (
-                format!(
-                    "SELECT {COLUMNS} FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid
-                     WHERE memories_fts MATCH ? AND m.workspace_id = ?"
-                ),
-                "bm25(memories_fts), m.updated_at DESC",
-            )
-        };
-        params.push(Value::Text(workspace.as_str().to_owned()));
-        in_list(
-            "m.status",
-            q.statuses.iter().map(|s| s.as_str().to_owned()).collect(),
-            &mut sql,
-            &mut params,
-        );
-        in_list(
-            "m.memory_type",
-            q.types.iter().map(|s| s.as_str().to_owned()).collect(),
-            &mut sql,
-            &mut params,
-        );
-        in_list(
-            "m.category",
-            q.categories.iter().map(|s| s.as_str().to_owned()).collect(),
-            &mut sql,
-            &mut params,
-        );
-        in_list("m.scope", q.scope_kinds.clone(), &mut sql, &mut params);
-        in_list(
-            "m.repository_id",
-            q.repositories
-                .iter()
-                .map(|r| r.as_str().to_owned())
-                .collect(),
-            &mut sql,
-            &mut params,
-        );
-        sql.push_str(&format!(" ORDER BY {order} LIMIT ? OFFSET ?"));
-        params.push(Value::Integer(i64::from(q.limit.max(1))));
-        params.push(Value::Integer(i64::from(q.offset)));
+        let (sql, params) = search_sql(workspace, q, false);
         retry_schema_change(|| query_records(&self.conn, &sql, params.clone()))
+    }
+
+    fn search_memories_scored(
+        &self,
+        workspace: &WorkspaceId,
+        q: &MemoryQuery,
+    ) -> Result<Vec<(MemoryRecord, f64)>, StoreError> {
+        let (sql, params) = search_sql(workspace, q, true);
+        retry_schema_change(|| query_records_scored(&self.conn, &sql, params.clone()))
     }
 
     fn memories_citing(

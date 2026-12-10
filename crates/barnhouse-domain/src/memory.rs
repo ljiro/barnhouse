@@ -470,8 +470,11 @@ pub enum DecisionKind {
 /// Filters for listing or searching memories.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MemoryQuery {
-    /// Full-text terms (all must match); empty lists everything.
+    /// Full-text terms (all must match unless `match_any`); empty lists
+    /// everything.
     pub text: Option<String>,
+    /// Match memories containing any of the terms instead of all of them.
+    pub match_any: bool,
     pub statuses: Vec<MemoryStatus>,
     pub types: Vec<MemoryType>,
     pub categories: Vec<MemoryCategory>,

@@ -825,6 +825,7 @@ where
             repositories: repository_ids(&a.repositories)?,
             limit: a.limit,
             offset: 0,
+            ..MemoryQuery::default()
         };
         let list = self
             .memory

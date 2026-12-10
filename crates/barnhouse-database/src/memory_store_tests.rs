@@ -356,6 +356,55 @@ fn search_filters_and_short_ids() {
 }
 
 #[test]
+fn any_word_search_returns_partial_matches_ranked_by_rarity() {
+    let (_d, store) = store();
+    let mut ids = Vec::new();
+    for (title, content) in [
+        ("Alpha note", "common words appear here again"),
+        ("Beta note", "common words appear there again"),
+        ("Gamma note", "common words appear everywhere again"),
+        ("Delta note", "zebrafish words appear somewhere again"),
+    ] {
+        let r = version(None, None, title, content);
+        store
+            .insert_memory(&r, &event(EventType::MemoryProposed))
+            .unwrap();
+        ids.push(r.id);
+    }
+    let q = |text: &str, match_any: bool| MemoryQuery {
+        text: Some(text.to_owned()),
+        match_any,
+        limit: 10,
+        ..MemoryQuery::default()
+    };
+    // AND finds nothing: no memory has both words.
+    assert!(
+        store
+            .search_memories(&ws(), &q("zebrafish common", false))
+            .unwrap()
+            .is_empty()
+    );
+    // OR returns all four; the rare word outranks the common one.
+    let hits = store
+        .search_memories_scored(&ws(), &q("common zebrafish", true))
+        .unwrap();
+    assert_eq!(hits.len(), 4);
+    assert_eq!(hits[0].0.id, ids[3], "rare word first");
+    assert!(hits[0].1 < hits[1].1, "bm25 is lower for the better hit");
+    // A scored search without text lists with a zero score.
+    let all = store
+        .search_memories_scored(
+            &ws(),
+            &MemoryQuery {
+                limit: 10,
+                ..MemoryQuery::default()
+            },
+        )
+        .unwrap();
+    assert!(all.len() == 4 && all.iter().all(|(_, s)| *s == 0.0));
+}
+
+#[test]
 fn unknown_repository_scope_is_rejected() {
     let (_d, store) = store();
     let mut r = version(None, None, "T", "C");
