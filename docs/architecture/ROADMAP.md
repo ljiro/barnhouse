@@ -807,7 +807,9 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
 - **38a — Fewer write transactions per hook.** One transaction for a
   hook's outcome; the Windows lock contention (many short fsync'd commits
   past the 5 s busy timeout) was only kept out of CI by running the
-  concurrency tests serially (2026-12-10).
+  concurrency tests serially (2026-12-10). **Done (ADR 0053):** commits per hook 7 → 2
+  (SessionStart), 5 → 1 (before-edit, Stop, SessionEnd), 16 → 8 (after-edit,
+  six of them the refresh); latency and the Windows failures not yet measured.
 - **38b — Memory listing index.** Only if measurement shows the sort costs
   more than 20 ms at 5,000 memories.
   **Measured 2026-12-10, not adopted:** the listing takes 0.5–0.7 ms at
