@@ -480,17 +480,22 @@ impl MemoryStore for SqliteStore {
         symbols: &[String],
         limit: u32,
     ) -> Result<Vec<MemoryRecord>, StoreError> {
+        // Two index lookups on (repository_id, path), merged. An `OR` inside
+        // one `EXISTS` made SQLite scan every source of the repository for
+        // each memory: quadratic in the number of memories.
         let mut params = vec![
             Value::Text(workspace.as_str().to_owned()),
             Value::Text(repository.as_str().to_owned()),
             Value::Text(path.to_owned()),
         ];
-        let symbol_clause = if symbols.is_empty() {
+        let symbol_branch = if symbols.is_empty() {
             String::new()
         } else {
+            params.push(Value::Text(repository.as_str().to_owned()));
             params.extend(symbols.iter().map(|s| Value::Text(s.clone())));
             format!(
-                " OR (s.path IS NULL AND s.symbol IN ({}))",
+                " UNION SELECT memory_id FROM memory_sources
+                       WHERE repository_id = ? AND path IS NULL AND symbol IN ({})",
                 vec!["?"; symbols.len()].join(", ")
             )
         };
@@ -498,9 +503,8 @@ impl MemoryStore for SqliteStore {
         let sql = format!(
             "SELECT {COLUMNS} FROM memories m
              WHERE m.workspace_id = ? AND m.status = 'approved'
-               AND EXISTS (SELECT 1 FROM memory_sources s
-                           WHERE s.memory_id = m.id AND s.repository_id = ?
-                             AND (s.path = ?{symbol_clause}))
+               AND m.id IN (SELECT memory_id FROM memory_sources
+                            WHERE repository_id = ? AND path = ?{symbol_branch})
              ORDER BY m.updated_at DESC, m.id LIMIT ?"
         );
         query_records(&self.conn, &sql, params)

@@ -60,6 +60,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 ### Fixed
 
 
+- Looking up the approved memories that cite a file or its symbols (the before-edit hook and `check`) scanned every source of the repository for each memory when symbols were given, so it slowed down with the square of the number of memories (about 0.1 s at 1,000 memories, 64 s at 20,000 in a SQLite-only measurement on synthetic data). It now uses two index lookups (about 2 ms at 20,000).
 - `memory propose`, `memory update` and `memory audit` read all memories page by page, sorting them again for each page, so they slowed down faster than the number of memories grew (about 90 ms at 3,000 memories); they now read them in one query (about 30 ms).
 - A search, a context packet or a memory search that began while `barnhouse db maintain` was compacting could fail with `storage error: … vtable constructor failed: <table>`. SQLite returned a schema-changed error (`VACUUM` and `PRAGMA optimize` change the schema) without re-preparing; such reads now run again, up to eight times, and only on that error (ADR 0049).
 - Concurrent hooks of one agent session could reopen a session that had just ended, or drop one of its first events.
