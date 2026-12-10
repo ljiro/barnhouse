@@ -871,6 +871,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             candidates.push(Candidate {
                 short_tokens,
                 shortened: false,
+                delivered: 0,
                 key,
                 kind: h.kind,
                 features,
@@ -892,6 +893,24 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     .map(|l| (l.repository.clone(), l.path.clone()))
             })
             .collect();
+        // The compact index breaks score ties by how often a memory was given
+        // to agents, so the ones that reach them stay first. All kept
+        // deliveries, no window: no clock in the order, the same on every
+        // compile until a delivery is recorded (retention prunes).
+        let delivered: BTreeMap<String, u64> = if request.include_memories && cx.memory_index {
+            store
+                .memory_usage(
+                    &ws,
+                    Timestamp::parse("1970-01-01T00:00:00Z").unwrap_or_else(|_| Timestamp::now()),
+                )
+                .map_err(|e| store_error("cannot read memory usage", e))?
+                .into_iter()
+                .map(|u| (format!("memory:{}", u.lineage_id), u.delivered))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
+        let delivered_of = |key: &str| delivered.get(key).copied().unwrap_or(0);
         if request.include_memories {
             let mut matched: BTreeMap<Uid, (MemoryRecord, BTreeSet<String>)> = BTreeMap::new();
             let mut collect = |records: Vec<MemoryRecord>, term: Option<&str>| {
@@ -1022,6 +1041,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                 candidates.push(Candidate {
                     short_tokens: None,
                     shortened: false,
+                    delivered: delivered_of(&format!("memory:{}", m.lineage_id)),
                     key: format!("memory:{}", m.lineage_id),
                     kind: ItemKind::Memory,
                     features: ScoreBreakdown {
@@ -1143,6 +1163,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             b.mandatory
                 .cmp(&a.mandatory)
                 .then(b.score.total.total_cmp(&a.score.total))
+                .then(delivered_of(&b.key).cmp(&delivered_of(&a.key)))
                 .then(a.key.cmp(&b.key))
         });
         for (i, item) in items.iter_mut().enumerate() {

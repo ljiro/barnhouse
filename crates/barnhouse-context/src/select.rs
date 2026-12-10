@@ -28,6 +28,9 @@ pub struct Candidate<T> {
     pub short_tokens: Option<u32>,
     /// Selected in its shortened form.
     pub shortened: bool,
+    /// Times agents were given this item recently. Only breaks ties between
+    /// otherwise equal candidates (most delivered first); never a score.
+    pub delivered: u64,
     pub payload: T,
 }
 
@@ -43,6 +46,7 @@ impl<T> Candidate<T> {
         f.memory_relevance = f.memory_relevance.max(o.memory_relevance);
         f.source_confidence = f.source_confidence.max(o.source_confidence);
         self.mandatory |= other.mandatory;
+        self.delivered = self.delivered.max(other.delivered);
         for r in other.reasons {
             if !self.reasons.contains(&r) {
                 self.reasons.push(r);
@@ -213,6 +217,7 @@ fn run<T>(
             .then(b.features.total.total_cmp(&a.features.total))
             // Symbols before files at equal score: they are more specific.
             .then((a.kind == ItemKind::File).cmp(&(b.kind == ItemKind::File)))
+            .then(b.delivered.cmp(&a.delivered))
             .then(a.key.cmp(&b.key))
     });
 
@@ -303,6 +308,7 @@ fn run<T>(
         b.mandatory
             .cmp(&a.mandatory)
             .then(b.features.total.total_cmp(&a.features.total))
+            .then(b.delivered.cmp(&a.delivered))
             .then(a.key.cmp(&b.key))
     });
     excluded.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.key.cmp(&b.key)));
@@ -393,6 +399,7 @@ mod tests {
             estimated_tokens: tokens,
             short_tokens: None,
             shortened: false,
+            delivered: 0,
             payload: (),
         }
     }

@@ -544,6 +544,90 @@ fn memory_index_lists_non_binding_memories_in_one_line() {
     );
 }
 
+#[test]
+fn memory_index_breaks_score_ties_by_delivery_count() {
+    use barnhouse_domain::agent::{AgentSession, ClientInfo, SessionStatus};
+    use barnhouse_domain::ports::{AgentStore, OpenMode, StoreProvider};
+    let f = fixture();
+    let remember_bug = |title: &str| {
+        remember(
+            &f,
+            MemoryType::KnownBug,
+            title,
+            "listUsers pagination is off by one on the final page.",
+            &[],
+            MemoryScope::Workspace,
+        )
+    };
+    let (a, b) = (
+        remember_bug("Pagination bug A"),
+        remember_bug("Pagination bug B"),
+    );
+    // The key order is the default tie-break: `first` is listed first.
+    let (first, second) = if a.lineage_id < b.lineage_id {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}\n[context]\nmemory_index = true\n")).unwrap();
+    let order = || -> Vec<String> {
+        compile(&f, ContextRequest::new(TASK))
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.key.starts_with("memory:"))
+            .map(|i| i.key.clone())
+            .collect()
+    };
+    let by_key = vec![
+        format!("memory:{}", first.lineage_id),
+        format!("memory:{}", second.lineage_id),
+    ];
+    assert_eq!(order(), by_key, "no deliveries: key order");
+
+    let cfg = barnhouse_config::load(&path).unwrap();
+    let store = SqliteStoreProvider
+        .open(&f.layout.database_path(&cfg), OpenMode::ExistingOnly)
+        .unwrap();
+    let now = Timestamp::now();
+    let session = AgentSession {
+        id: Uid::new(),
+        workspace_id: WorkspaceId::new("ws").unwrap(),
+        client: ClientInfo {
+            kind: "test".into(),
+            version: None,
+        },
+        external_id: "s".into(),
+        task_id: None,
+        status: SessionStatus::Active,
+        start_source: None,
+        end_reason: None,
+        started_at: now,
+        last_seen_at: now,
+        ended_at: None,
+    };
+    store.save_session(&session, None).unwrap();
+    store
+        .record_delivered(
+            &session.id,
+            &[(format!("memory:{}", second.lineage_id), "f".into())],
+            now,
+        )
+        .unwrap();
+    let delivered_first = vec![by_key[1].clone(), by_key[0].clone()];
+    assert_eq!(
+        order(),
+        delivered_first,
+        "the delivered memory leads the tie"
+    );
+    assert_eq!(order(), delivered_first, "stable across compiles");
+    // Off by default: the order is by key again.
+    fs::write(&path, text).unwrap();
+    assert_eq!(order(), by_key);
+}
+
 trait ParseRepo {
     fn parse_repo(&self) -> RepositoryId;
 }

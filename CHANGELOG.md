@@ -20,6 +20,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Added
 
+- With `[context] memory_index = true`, packets order memories that score the same by how often agents were given them (most first), then by id as before. Only ties change; scores and selection are untouched, and the order stays the same across compiles until a new delivery is recorded.
 - `barnhouse memory audit` also reports, as advisory `usage` findings (text and JSON; never counted by `--strict`), approved memories never delivered to an agent in the last `[activity] retention_days` days (default 14) and memories rated irrelevant more often than useful (at least 3 ratings). Counts come from tables already kept (`context_deliveries`, `context_feedback`); no new data, no migration.
 - `max_tokens` on `barnhouse_search` and `--max-tokens` on `barnhouse search`: keeps the leading results that fit the estimated budget, reports `budget: {shown, total}` and never drops warnings. Without it, results are unchanged.
 - The same budget on `barnhouse_trace` (including `impact`) and `barnhouse trace` / `impact`: the nearest steps are kept.
