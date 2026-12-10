@@ -807,6 +807,12 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
   concurrency tests serially (2026-12-10).
 - **38b — Memory listing index.** Only if measurement shows the sort costs
   more than 20 ms at 5,000 memories.
+  **Measured 2026-12-10, not adopted:** the listing takes 0.5–0.7 ms at
+  5,000 memories and 2–3 ms at 20,000 (generated data, SQLite only, noisy:
+  other builds ran). The brief's index `(workspace_id, status, updated_at)`
+  would not remove the sort without a status filter; `(workspace_id,
+  updated_at DESC, id)` would, saving under 1 ms at 5,000. Revisit at tens
+  of thousands of memories.
 - **38c — Refresh without copying unchanged snapshot rows.** The remaining
   after-edit cost at 100,000 files (p95 ~560 ms, target < 500). Design note
   first; needs a migration.
