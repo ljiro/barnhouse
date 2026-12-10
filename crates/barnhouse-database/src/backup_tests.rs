@@ -501,7 +501,7 @@ fn committed_schema_fixtures_migrate_with_data_intact() {
 /// without a path row.
 fn non_current_search_rows(conn: &Connection) -> (i64, i64) {
     let current = "SELECT sf.file_id FROM snapshot_files sf
-         JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id
+         JOIN repositories r ON r.current_membership_id = sf.snapshot_id
                             AND r.status <> 'unregistered'";
     let count = |sql: String| -> i64 { conn.query_row(&sql, [], |r| r.get(0)).unwrap() };
     let stray = count(format!(

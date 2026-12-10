@@ -106,7 +106,8 @@ pub(crate) fn maintain_retaining(
         let tx = store.write_tx()?;
         report.released_snapshots = count(&tx, RELEASED)?;
         tx.execute(
-            "UPDATE repositories SET current_snapshot_id = NULL WHERE status = 'unregistered'",
+            "UPDATE repositories SET current_snapshot_id = NULL, current_membership_id = NULL
+             WHERE status = 'unregistered'",
             [],
         )
         .map_err(backend)?;

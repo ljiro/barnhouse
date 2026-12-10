@@ -723,6 +723,16 @@ fn a_repository_unregistered_during_indexing_stays_out_of_the_search_index() {
     assert_eq!(count(&store, "search_current"), 2);
 }
 
+/// The repository row's pointer to the current file list.
+fn current_membership(store: &SqliteStore) -> String {
+    store
+        .conn
+        .query_row("SELECT current_membership_id FROM repositories", [], |r| {
+            r.get(0)
+        })
+        .unwrap()
+}
+
 /// A full run owns its file list: its membership is its own id and nothing
 /// is journaled (migration 0018).
 #[test]
@@ -744,6 +754,7 @@ fn a_full_run_owns_its_file_list() {
         .unwrap();
     assert_eq!((membership, from), (s1.id.to_string(), None));
     assert_eq!(count(&store, "snapshot_changes"), 0);
+    assert_eq!(current_membership(&store), s1.id.to_string());
 }
 
 /// Index `files` as a full run on `commit`.
@@ -817,6 +828,7 @@ fn fingerprint(store: &SqliteStore) -> Vec<String> {
         (
             "current",
             "SELECT COALESCE(current_snapshot_id, '-') || COALESCE(indexed_commit, '-')
+                 || COALESCE(current_membership_id, '-')
              FROM repositories",
         ),
         ("symbols", "SELECT id FROM symbols"),
@@ -872,6 +884,8 @@ fn refresh_changes_the_list_in_place_and_keeps_one_previous_state() {
     // The list was changed in place: three rows, not six.
     assert_eq!(count(&store, "snapshot_files"), 3);
     assert_eq!(count(&store, "index_snapshots"), 2);
+    // A refresh keeps pointing at the list it changed.
+    assert_eq!(current_membership(&store), s1.id.to_string());
 
     // The previous state is the base, rebuilt from the journal.
     let prev = store.previous_snapshot(&repo).unwrap().unwrap();
@@ -1011,6 +1025,7 @@ fn a_full_run_after_refreshes_keeps_the_last_state_whole() {
     assert_eq!(hash_in(&store, &s2.id, "a.ts").as_deref(), Some("a2"));
     assert_eq!(count(&store, "search_current"), 2);
 
+    assert_eq!(current_membership(&store), s3.id.to_string());
     // The next full run releases the stale list and keeps the right one.
     let s5 = full_run(
         &store,

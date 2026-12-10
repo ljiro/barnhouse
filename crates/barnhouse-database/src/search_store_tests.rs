@@ -387,7 +387,7 @@ fn count(store: &SqliteStore, sql: &str) -> i64 {
 /// Each full-text table holds one row per current file version (or symbol).
 fn assert_fts_rows_are_current(store: &SqliteStore) {
     let current_files = "SELECT f.id FROM files f JOIN snapshot_files sf ON sf.file_id = f.id
-         JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id";
+         JOIN repositories r ON r.current_membership_id = sf.snapshot_id";
     let files = count(store, &format!("SELECT COUNT(*) FROM ({current_files})"));
     let symbols = count(
         store,

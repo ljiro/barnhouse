@@ -24,6 +24,13 @@ UPDATE index_snapshots SET membership_id = id;
 
 CREATE INDEX idx_snapshots_membership ON index_snapshots (membership_id);
 
+-- The file list of the current snapshot, so reads reach it from the
+-- repository row without going through every snapshot that shares the list
+-- (up to SNAPSHOT_HISTORY of them after many refreshes).
+ALTER TABLE repositories ADD COLUMN current_membership_id TEXT;
+
+UPDATE repositories SET current_membership_id = current_snapshot_id;
+
 -- What the refresh that produced `snapshot_id` changed in its file list:
 -- file versions it added, and those it removed (with the row they had).
 -- Removed versions stay in `files` until the next refresh of the list.

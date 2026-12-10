@@ -629,7 +629,8 @@ fn make_current(
     )
     .map_err(backend)?;
     tx.execute(
-        "UPDATE repositories SET current_snapshot_id = ?2, indexed_commit = ?3, updated_at = ?4
+        "UPDATE repositories SET current_snapshot_id = ?2, indexed_commit = ?3, updated_at = ?4,
+             current_membership_id = (SELECT membership_id FROM index_snapshots WHERE id = ?2)
          WHERE id = ?1",
         params![repo, snapshot_id, s.commit_sha, now],
     )
