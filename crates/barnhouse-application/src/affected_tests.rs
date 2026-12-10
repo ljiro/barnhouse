@@ -69,7 +69,11 @@ fn what_the_graph_cannot_answer_runs_everything() {
         ("package.json", ChangeStatus::Modified, "manifest"),
         ("conftest.py", ChangeStatus::Modified, "manifest"),
         ("vite.config.ts", ChangeStatus::Added, "manifest"),
-        ("README.md", ChangeStatus::Modified, "not indexed"),
+        (
+            "tests/fixtures/data.md",
+            ChangeStatus::Modified,
+            "not indexed",
+        ),
         ("lib.rs", ChangeStatus::Modified, "not fully parsed"),
     ] {
         let r = run(
@@ -121,4 +125,56 @@ fn go_packages_and_python_packages_share_tests() {
         EvidenceFreshness::Fresh,
     );
     assert_eq!(r.tests, ["test_m.py"]);
+}
+
+#[test]
+fn documentation_files_do_not_force_everything() {
+    let paths = ["src/a.ts", "src/a.test.ts"];
+    let edges = [("src/a.ts", "src/a.test.ts")];
+    // Only prose changed: nothing to run, and the note says why.
+    let r = run(
+        &[
+            change("README.md", ChangeStatus::Modified),
+            change("docs/old.rst", ChangeStatus::Deleted),
+        ],
+        &paths,
+        &edges,
+        EvidenceFreshness::Fresh,
+    );
+    assert!(r.run_everything.is_empty(), "{r:?}");
+    assert!(r.tests.is_empty());
+    assert!(r.notes[0].contains("2 documentation"), "{r:?}");
+    // Prose next to code: the code decides.
+    let r = run(
+        &[
+            change("README.md", ChangeStatus::Modified),
+            change("src/a.ts", ChangeStatus::Modified),
+        ],
+        &paths,
+        &edges,
+        EvidenceFreshness::Fresh,
+    );
+    assert_eq!(r.tests, ["src/a.test.ts"]);
+    // Prose in a test directory, or hidden configuration, still blocks.
+    for path in [
+        "tests/readme.md",
+        ".github/pull_request.md",
+        ".claude/x.md",
+        "src/guide.md",
+    ] {
+        let r = run(
+            &[change(path, ChangeStatus::Modified)],
+            &paths,
+            &edges,
+            EvidenceFreshness::Fresh,
+        );
+        assert!(!r.run_everything.is_empty(), "{path}: {r:?}");
+    }
+    let r = run(
+        &[change("src/guide.md", ChangeStatus::Modified)],
+        &paths,
+        &edges,
+        EvidenceFreshness::Fresh,
+    );
+    assert!(r.run_everything[0].contains("next to test files"), "{r:?}");
 }

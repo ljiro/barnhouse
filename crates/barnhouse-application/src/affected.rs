@@ -114,6 +114,16 @@ fn is_configuration(path: &str) -> bool {
         })
 }
 
+/// Prose outside test directories and hidden directories (fixtures, test data
+/// and tool configuration stay blockers).
+fn is_documentation(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| matches!(ext, "md" | "mdx" | "rst"))
+        && !path.split('/').any(|part| part.starts_with('.'))
+        && !is_test_path(path)
+}
+
 fn is_test_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     is_test_path(path)
@@ -226,7 +236,35 @@ pub(crate) fn select(
             .push("the index could not be brought up to date".into());
         return out;
     }
-    let mut reasons: Vec<String> = changes.iter().filter_map(|c| blocker(c, files)).collect();
+    // Prose is not imported; a test that reads one (a doctest, a snapshot of
+    // a README) is not found, which the note says.
+    // Prose beside a test file stays a blocker: tests read it (zod's
+    // `api.test.ts` checks `api.mdx` in its own directory).
+    let (docs, changes): (Vec<&ChangedPath>, Vec<&ChangedPath>) = changes.iter().partition(|c| {
+        is_documentation(&c.path) && {
+            let dir = dir_of(&c.path);
+            !files.keys().any(|p| dir_of(p) == dir && is_test_file(p))
+        }
+    });
+    if !docs.is_empty() {
+        out.notes.push(format!(
+            "{} documentation file(s) (.md, .mdx, .rst) were assumed not to affect tests",
+            docs.len()
+        ));
+    }
+    if changes.is_empty() {
+        return out;
+    }
+    let mut reasons: Vec<String> = changes
+        .iter()
+        .filter_map(|c| {
+            if is_documentation(&c.path) && c.status != ChangeStatus::Deleted {
+                let path = crate::edit_context::one_line(&c.path);
+                return Some(format!("{path} is documentation next to test files"));
+            }
+            blocker(c, files)
+        })
+        .collect();
     if !reasons.is_empty() {
         let rest = reasons.len().saturating_sub(MAX_REASONS);
         reasons.truncate(MAX_REASONS);
