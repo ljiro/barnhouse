@@ -773,7 +773,10 @@ transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/REA
   memories instead of one query per term with relevance = share of terms
   matched (common words weigh as much as rare ones today); `memory search`
   falls back to any word when every word finds nothing. Measured with
-  `--seed-memories`, including the memory-versus-code shift.
+  `--seed-memories`, including the memory-versus-code shift. **Partly done (ADR 0054):** the
+  fallback shipped; the packet flag failed its rule (memory items per packet
+  +163% to +1,131% in three of four cells, snippet coverage worse at 2,000)
+  and was not merged.
 - **37c — Memory usage counts.** Deliveries and ratings per memory in
   `memory audit` (never delivered, mostly irrelevant) and as the tie-break
   of the compact memory index. Reporting and ordering only. **Done (ADR 0052);**
