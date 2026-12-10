@@ -782,6 +782,13 @@ transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/REA
 - **37e — Send once per session for MCP results** (revives 35a without
   `after_packet`): verify first that one MCP process maps to one session
   and that compaction can be observed; build opt-in only if both hold.
+  **Verified 2026-12-10, not built.** A subagent shares its parent's MCP
+  process and `session_id`, so the server cannot tell a subagent that has
+  not seen an item from the parent that has; a "sent earlier" reference
+  would point at nothing. Compaction is observable only through the
+  `SessionStart` hook, which clears just the `memory:` keys, and a lost
+  hook leaves dangling references. Revisit only if hook payloads can
+  identify subagents (not checked against the Claude Code docs).
 - **37f — Session primer** (most-used files and memories at
   `SessionStart`). On hold until 37d shows a signal; tokens added are
   certain, benefit is not.
