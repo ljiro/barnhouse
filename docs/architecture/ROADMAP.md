@@ -38,6 +38,8 @@ tests before claims.
 | 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — (**approved**; 34a done, target not met: ADR 0041) |
 | 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; docs files and "run everything" open |
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
+| 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; [tasks](../tasks/phase-37/README.md)) |
+| 38 | Platform hardening (38a–c) | Platform | M–L | 28, 34 | — (**approved** 2026-12-10; 38c design reviewed before build; [tasks](../tasks/phase-38/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -749,3 +751,54 @@ factor), recall and snippet coverage across the session, not per call.
   tasks, Haiku / Sonnet / Opus × with and without Barnhouse). Needs
   approval and an API budget; without it, profiles change token counts
   only and no benefit is claimed.
+
+### Phase 37 — Usage-aware retrieval
+
+Approved 2026-12-10. Goal: as projects grow, what agents actually use and
+what changes often becomes easier to reach, without letting popularity pull
+in unrelated items. Every signal is a **prior** on candidates that already
+matched the task, ships opt-in (weight 0) and changes a default only after
+the frozen sets. Data comes from tables Barnhouse already keeps (`activity`,
+`context_deliveries`, `context_feedback`, commit history); counts only, no
+transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/README.md).
+
+- **37a — Change-frequency prior.** Sixth ranking feature from commit
+  history (recency-decayed commit counts per file, huge commits ignored).
+  Measurable offline with `eval-at-parent.py`. Listed as not done in
+  ADR 0036.
+- **37b — Ranked memory retrieval.** One BM25 full-text query for packet
+  memories instead of one query per term with relevance = share of terms
+  matched (common words weigh as much as rare ones today); `memory search`
+  falls back to any word when every word finds nothing. Measured with
+  `--seed-memories`, including the memory-versus-code shift.
+- **37c — Memory usage counts.** Deliveries and ratings per memory in
+  `memory audit` (never delivered, mostly irrelevant) and as the tie-break
+  of the compact memory index. Reporting and ordering only.
+- **37d — Agent-access prior.** Recency-decayed reads and edits per file
+  across sessions, excluding files Barnhouse had shown the session first
+  (loop guard). Cannot be proven offline: evaluated by replaying recorded
+  activity, reported as weak evidence; stays opt-in until a live A/B.
+- **37e — Send once per session for MCP results** (revives 35a without
+  `after_packet`): verify first that one MCP process maps to one session
+  and that compaction can be observed; build opt-in only if both hold.
+- **37f — Session primer** (most-used files and memories at
+  `SessionStart`). On hold until 37d shows a signal; tokens added are
+  certain, benefit is not.
+
+Not adopted: popularity as a source of candidates (drift toward a few
+files), storing aggregates beyond `[activity]` retention (ask first),
+promoting unapproved memories by use.
+
+### Phase 38 — Platform hardening
+
+Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
+
+- **38a — Fewer write transactions per hook.** One transaction for a
+  hook's outcome; the Windows lock contention (many short fsync'd commits
+  past the 5 s busy timeout) was only kept out of CI by running the
+  concurrency tests serially (2026-12-10).
+- **38b — Memory listing index.** Only if measurement shows the sort costs
+  more than 20 ms at 5,000 memories.
+- **38c — Refresh without copying unchanged snapshot rows.** The remaining
+  after-edit cost at 100,000 files (p95 ~560 ms, target < 500). Design note
+  first; needs a migration.
