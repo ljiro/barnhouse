@@ -722,3 +722,26 @@ fn a_repository_unregistered_during_indexing_stays_out_of_the_search_index() {
     assert!(back.iter().all(|n| *n > 0), "registered again: {back:?}");
     assert_eq!(count(&store, "search_current"), 2);
 }
+
+/// A full run owns its file list: its membership is its own id and nothing
+/// is journaled (migration 0018).
+#[test]
+fn a_full_run_owns_its_file_list() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(&s1, &[file("a.ts", "a1", Some(extraction("a1")))])
+        .unwrap();
+    store.complete_snapshot(&s1, &counters(1)).unwrap();
+    let (membership, from): (String, Option<String>) = store
+        .conn
+        .query_row(
+            "SELECT membership_id, refreshed_from FROM index_snapshots WHERE id = ?1",
+            [s1.id.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((membership, from), (s1.id.to_string(), None));
+    assert_eq!(count(&store, "snapshot_changes"), 0);
+}

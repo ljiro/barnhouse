@@ -233,9 +233,10 @@ impl SqliteStore {
             .prepare_cached(
                 "SELECT cf.path FROM history_commit_files cf
                  JOIN repositories r ON r.id = ?2
+                 JOIN index_snapshots s ON s.id = r.current_snapshot_id
                  JOIN files f ON f.repository_id = r.id AND f.path = cf.path
                  JOIN snapshot_files sf ON sf.file_id = f.id
-                      AND sf.snapshot_id = r.current_snapshot_id
+                      AND sf.snapshot_id = s.membership_id
                  WHERE cf.commit_id = ?1
                  ORDER BY cf.path",
             )

@@ -111,6 +111,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "unverified_files",
         sql: include_str!("../../../migrations/0017_unverified_files.sql"),
     },
+    Migration {
+        version: 18,
+        name: "snapshot_membership",
+        sql: include_str!("../../../migrations/0018_snapshot_membership.sql"),
+    },
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
@@ -271,7 +276,9 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         assert_eq!(
             migrate(&mut conn).unwrap(),
-            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+            vec![
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+            ]
         );
         assert!(migrate(&mut conn).unwrap().is_empty());
         let s = status(&conn).unwrap();

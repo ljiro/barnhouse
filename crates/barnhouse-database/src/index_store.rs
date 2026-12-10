@@ -487,6 +487,100 @@ fn id_list(ids: &[i64]) -> String {
     serde_json::Value::from(ids.to_vec()).to_string()
 }
 
+/// Where the file list of a snapshot is (migration 0018).
+///
+/// A file list ("membership") is stored under the id of the snapshot that
+/// created it and belongs to the newest snapshot that shares it (the tip). A
+/// snapshot that is not the tip still has a file list when the tip is the
+/// refresh that started from it: the tip's list minus what that refresh added
+/// plus what it removed (`snapshot_changes`). One level only; older snapshots
+/// of a list have none, like a pruned snapshot.
+struct View {
+    repository: String,
+    membership: String,
+    /// The refresh to undo to get the snapshot's list.
+    undo: Option<String>,
+}
+
+/// Resolve `snapshot` to its file list. Call inside one read transaction
+/// with whatever reads the list, so a refresh in between cannot split them.
+fn resolve_view(conn: &Connection, snapshot: &str) -> Result<Option<View>, StoreError> {
+    let row: Option<(String, Option<String>, String)> = conn
+        .prepare_cached(
+            "SELECT repository_id, membership_id, status FROM index_snapshots WHERE id = ?1",
+        )
+        .map_err(backend)?
+        .query_row([snapshot], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .optional()
+        .map_err(backend)?;
+    let Some((repository, membership, status)) = row else {
+        return Ok(None);
+    };
+    let membership = membership.unwrap_or_else(|| snapshot.to_owned());
+    // A snapshot that never completed owns the rows it wrote itself.
+    if status != "complete" {
+        return Ok(Some(View {
+            repository,
+            membership,
+            undo: None,
+        }));
+    }
+    let tip: Option<(String, Option<String>)> = conn
+        .prepare_cached(
+            "SELECT id, refreshed_from FROM index_snapshots
+             WHERE membership_id = ?1 AND status = 'complete'
+             ORDER BY completed_at DESC, rowid DESC LIMIT 1",
+        )
+        .map_err(backend)?
+        .query_row([&membership], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+        .map_err(backend)?;
+    Ok(match tip {
+        Some((tip, _)) if tip == snapshot => Some(View {
+            repository,
+            membership,
+            undo: None,
+        }),
+        Some((tip, Some(from))) if from == snapshot => Some(View {
+            repository,
+            membership,
+            undo: Some(tip),
+        }),
+        _ => None,
+    })
+}
+
+impl View {
+    /// `(file_id, mtime_ns, size_bytes)` rows of the whole list, and the
+    /// parameters it takes (`?1`, plus `?2` when a refresh is undone).
+    fn members(&self) -> (&'static str, Vec<String>) {
+        match &self.undo {
+            None => (
+                "SELECT file_id, mtime_ns, size_bytes FROM snapshot_files WHERE snapshot_id = ?1",
+                vec![self.membership.clone()],
+            ),
+            Some(tip) => (
+                "SELECT sf.file_id, sf.mtime_ns, sf.size_bytes FROM snapshot_files sf
+                 WHERE sf.snapshot_id = ?1 AND NOT EXISTS (
+                     SELECT 1 FROM snapshot_changes c
+                     WHERE c.snapshot_id = ?2 AND c.file_id = sf.file_id AND c.op = 'added')
+                 UNION ALL
+                 SELECT c.file_id, c.mtime_ns, c.size_bytes FROM snapshot_changes c
+                 WHERE c.snapshot_id = ?2 AND c.op = 'removed'",
+                vec![self.membership.clone(), tip.clone()],
+            ),
+        }
+    }
+}
+
+/// A read transaction unless the connection is already inside one.
+fn read_tx(conn: &Connection) -> Result<Option<rusqlite::Transaction<'_>>, StoreError> {
+    conn.is_autocommit()
+        .then(|| conn.unchecked_transaction())
+        .transpose()
+        .map_err(backend)
+}
+
 fn require_running(tx: &Transaction<'_>, snapshot: &str, repo: &str) -> Result<(), StoreError> {
     let status: Option<String> = tx
         .query_row(
@@ -608,8 +702,8 @@ impl IndexStore for SqliteStore {
         .map_err(backend)?;
         tx.execute(
             "INSERT INTO index_snapshots (id, repository_id, commit_sha, branch, dirty, status,
-                 parser_version, started_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 'running', ?6, ?7)",
+                 parser_version, started_at, membership_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'running', ?6, ?7, ?1)",
             params![
                 s.id.to_string(),
                 repo,
@@ -649,7 +743,7 @@ impl IndexStore for SqliteStore {
              SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
                     sf.mtime_ns, f.status
              FROM index_snapshots s
-             JOIN snapshot_files sf ON sf.snapshot_id = s.id
+             JOIN snapshot_files sf ON sf.snapshot_id = s.membership_id
              JOIN files f ON f.id = sf.file_id
              WHERE s.repository_id = ?1
                AND (s.id = (SELECT current_snapshot_id FROM repositories WHERE id = ?1)
@@ -747,6 +841,26 @@ impl IndexStore for SqliteStore {
         &self,
         repository: &RepositoryId,
     ) -> Result<Option<SnapshotSummary>, StoreError> {
+        // One read transaction: a refresh in between would move "current".
+        let _read = read_tx(&self.conn)?;
+        // A refresh's previous snapshot is the one it started from (its file
+        // list is rebuilt from the journal); after a full run it is the
+        // snapshot that was current before.
+        let from: Option<String> = self
+            .conn
+            .prepare_cached(
+                "SELECT s.refreshed_from FROM repositories r
+                 JOIN index_snapshots s ON s.id = r.current_snapshot_id
+                 WHERE r.id = ?1",
+            )
+            .map_err(backend)?
+            .query_row([repository.as_str()], |r| r.get(0))
+            .optional()
+            .map_err(backend)?
+            .flatten();
+        if let Some(from) = from {
+            return query_snapshot(&self.conn, "id = ?1 AND status = 'complete'", &from);
+        }
         query_snapshot(
             &self.conn,
             "repository_id = ?1 AND status = 'complete'
@@ -757,14 +871,20 @@ impl IndexStore for SqliteStore {
     }
 
     fn snapshot_versions(&self, snapshot: &Uid) -> Result<Vec<BaselineFile>, StoreError> {
+        let _read = read_tx(&self.conn)?;
+        let Some(view) = resolve_view(&self.conn, &snapshot.to_string())? else {
+            return Ok(Vec::new());
+        };
+        let (members, args) = view.members();
         baseline_rows(
             &self.conn,
-            "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
-                    sf.mtime_ns, f.status
-             FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
-             WHERE sf.snapshot_id = ?1
-             ORDER BY f.path",
-            [snapshot.to_string()],
+            &format!(
+                "SELECT f.id, f.path, f.content_hash, f.parser_version, m.size_bytes,
+                        m.mtime_ns, f.status
+                 FROM ({members}) m JOIN files f ON f.id = m.file_id
+                 ORDER BY f.path"
+            ),
+            rusqlite::params_from_iter(args),
         )
     }
 
@@ -782,9 +902,10 @@ impl IndexStore for SqliteStore {
                 "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
                         sf.mtime_ns, f.status
                  FROM repositories r
+                 CROSS JOIN index_snapshots s ON s.id = r.current_snapshot_id
                  CROSS JOIN files f ON f.repository_id = r.id AND f.path = ?2
                  CROSS JOIN snapshot_files sf
-                     ON sf.snapshot_id = r.current_snapshot_id AND sf.file_id = f.id
+                     ON sf.snapshot_id = s.membership_id AND sf.file_id = f.id
                  WHERE r.id = ?1",
                 params![repository.as_str(), path],
             )?);
@@ -802,8 +923,9 @@ impl IndexStore for SqliteStore {
             "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
                     sf.mtime_ns, f.status
              FROM repositories r
+             CROSS JOIN index_snapshots s ON s.id = r.current_snapshot_id
              CROSS JOIN snapshot_files sf
-                 ON sf.snapshot_id = r.current_snapshot_id AND sf.unverified = 1
+                 ON sf.snapshot_id = s.membership_id AND sf.unverified = 1
              CROSS JOIN files f ON f.id = sf.file_id
              WHERE r.id = ?1",
             [repository.as_str()],
@@ -832,7 +954,8 @@ impl IndexStore for SqliteStore {
             "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
                     sf.mtime_ns, f.status
              FROM repositories r
-             JOIN snapshot_files sf ON sf.snapshot_id = r.current_snapshot_id
+             JOIN index_snapshots s ON s.id = r.current_snapshot_id
+             JOIN snapshot_files sf ON sf.snapshot_id = s.membership_id
              JOIN files f ON f.id = sf.file_id
              WHERE r.id = ?1
              ORDER BY f.path",
@@ -914,18 +1037,40 @@ impl IndexStore for SqliteStore {
         let (previous, searchable) = make_current(&tx, s, counters, file_count, symbol_count)?;
         sync_search_rows(&tx, repo, if searchable { &snapshot_id } else { "" })?;
 
-        // Prune: keep file memberships only for the new and previous current
-        // snapshots, then drop file versions nothing references.
+        // Prune: keep file lists only for the new and the previous current
+        // snapshot (a list is stored under its first snapshot's id, which may
+        // not be the previous snapshot's own id), drop the journals of
+        // refreshes (the previous snapshot's list is whole now), then drop
+        // file versions nothing references.
+        let kept_list: Option<String> = match &previous {
+            Some(p) => tx
+                .query_row(
+                    "SELECT membership_id FROM index_snapshots WHERE id = ?1",
+                    [p],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(backend)?
+                .flatten(),
+            None => None,
+        };
         tx.execute(
             "DELETE FROM snapshot_files WHERE snapshot_id IN (
                  SELECT id FROM index_snapshots
                  WHERE repository_id = ?1 AND id <> ?2 AND id IS NOT ?3)",
-            params![repo, snapshot_id, previous],
+            params![repo, snapshot_id, kept_list],
         )
         .map_err(backend)?;
         tx.execute(
-            "DELETE FROM files WHERE repository_id = ?1 AND NOT EXISTS (
-                 SELECT 1 FROM snapshot_files sf WHERE sf.file_id = files.id)",
+            "DELETE FROM snapshot_changes WHERE snapshot_id IN (
+                 SELECT id FROM index_snapshots WHERE repository_id = ?1)",
+            [repo],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "DELETE FROM files WHERE repository_id = ?1
+               AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM snapshot_changes c WHERE c.file_id = files.id)",
             [repo],
         )
         .map_err(backend)?;
@@ -1085,22 +1230,26 @@ impl IndexStore for SqliteStore {
     }
 
     fn coverage(&self, snapshot: &Uid) -> Result<Vec<LanguageCoverage>, StoreError> {
+        let _read = read_tx(&self.conn)?;
+        let Some(view) = resolve_view(&self.conn, &snapshot.to_string())? else {
+            return Ok(Vec::new());
+        };
+        let (members, args) = view.members();
         let mut stmt = self
             .conn
-            .prepare_cached(
+            .prepare_cached(&format!(
                 "SELECT f.language,
                         COUNT(*),
                         SUM(f.status IN ('parsed', 'parsed_with_errors')),
                         SUM(f.status = 'parsed_with_errors'),
                         SUM(f.status NOT IN ('parsed', 'parsed_with_errors')),
                         COALESCE(SUM((SELECT COUNT(*) FROM symbols y WHERE y.file_id = f.id)), 0)
-                 FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
-                 WHERE sf.snapshot_id = ?1
-                 GROUP BY f.language ORDER BY COUNT(*) DESC, f.language",
-            )
+                 FROM ({members}) m JOIN files f ON f.id = m.file_id
+                 GROUP BY f.language ORDER BY COUNT(*) DESC, f.language"
+            ))
             .map_err(backend)?;
         let rows = stmt
-            .query_map([snapshot.to_string()], |r| {
+            .query_map(rusqlite::params_from_iter(args), |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, i64>(1)?,
@@ -1127,31 +1276,41 @@ impl IndexStore for SqliteStore {
 
     fn snapshot_file(&self, snapshot: &Uid, path: &str) -> Result<Option<StoredFile>, StoreError> {
         // One read transaction: pruning by a concurrent index run or
-        // maintenance must not remove the file between these queries.
-        let _read = self
-            .conn
-            .is_autocommit()
-            .then(|| self.conn.unchecked_transaction())
-            .transpose()
-            .map_err(backend)?;
+        // maintenance, or a refresh, must not change the list between these
+        // queries.
+        let _read = read_tx(&self.conn)?;
+        let Some(view) = resolve_view(&self.conn, &snapshot.to_string())? else {
+            return Ok(None);
+        };
+        // Versions of the path first (index on repository and path), then
+        // whether the list holds one: the list is never scanned. A version is
+        // in the list when the shared rows hold it and the undone refresh did
+        // not add it, or when that refresh removed it.
         let row = self
             .conn
             .prepare_cached(
-                "SELECT f.id, f.language, f.status, f.content_hash, sf.size_bytes, f.error
-                 FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
-                 WHERE sf.snapshot_id = ?1 AND f.path = ?2",
+                "SELECT f.id, f.language, f.status, f.content_hash,
+                        COALESCE(sf.size_bytes, c.size_bytes), f.error
+                 FROM files f
+                 LEFT JOIN snapshot_files sf ON sf.snapshot_id = ?1 AND sf.file_id = f.id
+                 LEFT JOIN snapshot_changes c ON c.snapshot_id = ?2 AND c.file_id = f.id
+                 WHERE f.repository_id = ?3 AND f.path = ?4
+                   AND ((sf.file_id IS NOT NULL AND c.op IS NOT 'added') OR c.op = 'removed')",
             )
             .map_err(backend)?
-            .query_row(params![snapshot.to_string(), path], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                    r.get::<_, i64>(4)?,
-                    r.get::<_, Option<String>>(5)?,
-                ))
-            })
+            .query_row(
+                params![view.membership, view.undo, view.repository, path],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, Option<String>>(5)?,
+                    ))
+                },
+            )
             .optional()
             .map_err(backend)?;
         let Some((file_id, lang, status, hash, size, error)) = row else {
@@ -1310,15 +1469,20 @@ impl IndexStore for SqliteStore {
     }
 
     fn snapshot_paths(&self, snapshot: &Uid) -> Result<Vec<String>, StoreError> {
+        let _read = read_tx(&self.conn)?;
+        let Some(view) = resolve_view(&self.conn, &snapshot.to_string())? else {
+            return Ok(Vec::new());
+        };
+        let (members, args) = view.members();
         let mut stmt = self
             .conn
-            .prepare_cached(
-                "SELECT f.path FROM snapshot_files sf JOIN files f ON f.id = sf.file_id
-                 WHERE sf.snapshot_id = ?1 ORDER BY f.path",
-            )
+            .prepare_cached(&format!(
+                "SELECT f.path FROM ({members}) m JOIN files f ON f.id = m.file_id
+                 ORDER BY f.path"
+            ))
             .map_err(backend)?;
         let rows = stmt
-            .query_map([snapshot.to_string()], |r| r.get(0))
+            .query_map(rusqlite::params_from_iter(args), |r| r.get(0))
             .map_err(backend)?;
         rows.collect::<Result<_, _>>().map_err(backend)
     }

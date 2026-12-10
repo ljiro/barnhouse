@@ -562,7 +562,9 @@ impl RepositoryStore for SqliteStore {
         if was_searchable != Some(searchable) {
             let current: Option<String> = tx
                 .query_row(
-                    "SELECT current_snapshot_id FROM repositories WHERE id = ?1",
+                    "SELECT s.membership_id FROM repositories r
+                     LEFT JOIN index_snapshots s ON s.id = r.current_snapshot_id
+                     WHERE r.id = ?1",
                     [repository.id.as_str()],
                     |r| r.get(0),
                 )

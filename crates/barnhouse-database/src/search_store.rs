@@ -27,8 +27,8 @@ const CONTENT_CANDIDATES: usize = 5000;
 /// but this join still supplies the snapshot columns and keeps unregistered
 /// repositories out of the tables that are not full-text (e.g. `files`).
 const CURRENT: &str = "JOIN snapshot_files sf ON sf.file_id = f.id
-     JOIN repositories r ON r.current_snapshot_id = sf.snapshot_id AND r.status <> 'unregistered'
-     JOIN index_snapshots s ON s.id = sf.snapshot_id";
+     JOIN index_snapshots s ON s.membership_id = sf.snapshot_id
+     JOIN repositories r ON r.current_snapshot_id = s.id AND r.status <> 'unregistered'";
 
 const IMPORT_COLUMNS: &str = "f.path, i.specifier, i.kind, i.type_only, i.line, i.bindings_json";
 const CALL_COLUMNS: &str = "f.path, c.line, y.qualified_name, c.callee, c.receiver";
