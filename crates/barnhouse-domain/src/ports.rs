@@ -568,6 +568,15 @@ pub trait ContextStore {
         workspace: &WorkspaceId,
         limit: u32,
     ) -> Result<Vec<crate::context::PacketSummary>, StoreError>;
+
+    /// Per memory lineage: deliveries to sessions and `useful`/`irrelevant`
+    /// ratings since `since`, from rows already kept. Only lineages with at
+    /// least one of either appear, ordered by lineage id. Read-only.
+    fn memory_usage(
+        &self,
+        workspace: &WorkspaceId,
+        since: barnhouse_shared::Timestamp,
+    ) -> Result<Vec<crate::context::MemoryUsage>, StoreError>;
 }
 
 /// Filter for listing activity.

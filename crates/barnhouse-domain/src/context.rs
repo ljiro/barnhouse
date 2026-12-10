@@ -291,3 +291,19 @@ mod tests {
         assert!((s.total - 0.75).abs() < 1e-9);
     }
 }
+
+/// How one approved memory was used since an instant: how often it was
+/// given to agent sessions and how it was rated. Counts only (ADR 0038).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryUsage {
+    pub lineage_id: Uid,
+    /// Delivery records: one per session and memory (a re-delivery after
+    /// the memory changed replaces the record, and a client compaction
+    /// forgets it), so this undercounts.
+    pub delivered: u64,
+    /// Distinct sessions that were given the memory.
+    pub sessions: u64,
+    pub useful: u64,
+    pub irrelevant: u64,
+    pub last_delivered_at: Option<Timestamp>,
+}
