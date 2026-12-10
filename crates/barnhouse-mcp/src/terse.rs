@@ -219,6 +219,9 @@ pub fn memory_list(v: &Value) -> Value {
     if let Some(c) = v.get("next_cursor").filter(|c| !c.is_null()) {
         out["next_cursor"] = c.clone();
     }
+    if let Some(n) = v.get("note").filter(|n| !n.is_null()) {
+        out["note"] = n.clone();
+    }
     out
 }
 
@@ -249,6 +252,9 @@ pub fn memories(v: &Value) -> String {
             str_of(m, "id").unwrap_or_default(),
             str_of(m, "content").unwrap_or_default().trim()
         );
+    }
+    if let Some(n) = str_of(v, "note") {
+        let _ = writeln!(s, "note: {n}");
     }
     footer(&mut s, v, items.map_or(0, Vec::len), "memories");
     s

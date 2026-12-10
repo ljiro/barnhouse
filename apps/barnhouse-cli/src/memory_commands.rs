@@ -303,6 +303,9 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                 if list.items.is_empty() {
                     s.push_str("No memories found.\n");
                 }
+                if let Some(n) = &list.note {
+                    let _ = writeln!(s, "note: {n}");
+                }
                 for m in &list.items {
                     let _ = writeln!(s, "{}", line(m));
                 }

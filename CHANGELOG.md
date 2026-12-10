@@ -64,6 +64,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Fixed
 
+- `barnhouse memory search` (and the MCP `barnhouse_memory_search`) with several words returned nothing unless one memory contained every word. It now falls back to memories matching any word, best match first, and says so in a `note` (`no memory matched every word; showing memories matching any`). Results are unchanged whenever the all-words search finds something.
 
 - Looking up the approved memories that cite a file or its symbols (the before-edit hook and `check`) scanned every source of the repository for each memory when symbols were given, so it slowed down with the square of the number of memories (about 0.1 s at 1,000 memories, 64 s at 20,000 in a SQLite-only measurement on synthetic data). It now uses two index lookups (about 2 ms at 20,000).
 - `memory propose`, `memory update` and `memory audit` read all memories page by page, sorting them again for each page, so they slowed down faster than the number of memories grew (about 90 ms at 3,000 memories); they now read them in one query (about 30 ms).

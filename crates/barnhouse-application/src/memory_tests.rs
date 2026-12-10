@@ -551,3 +551,45 @@ fn proposals_and_updates_carry_hints_and_lint() {
     let own = &own[own.len() - 8..];
     assert!(!updated.warnings.iter().any(|w| w.contains(own)));
 }
+
+#[test]
+fn multi_word_search_falls_back_to_any_word_with_a_note() {
+    let f = fixture();
+    let out = svc()
+        .propose(&f.layout, &agent(), draft("Authenticate via auth-service"))
+        .unwrap();
+    svc()
+        .decide(
+            &f.layout,
+            &human(),
+            &out.memory.id.to_string(),
+            DecisionKind::Approve,
+            None,
+        )
+        .unwrap();
+    let search = |text: &str| {
+        svc()
+            .search(
+                &f.layout,
+                MemoryQuery {
+                    text: Some(text.into()),
+                    limit: 10,
+                    ..MemoryQuery::default()
+                },
+                None,
+            )
+            .unwrap()
+    };
+    // Every word matches: no note.
+    let all = search("services tokens");
+    assert_eq!((all.items.len(), all.note), (1, None));
+    // Not every word matches: any-word fallback, with the note.
+    let any = search("services zebrafish");
+    assert_eq!(any.items.len(), 1);
+    assert_eq!(any.note.as_deref(), Some(MATCH_ANY_NOTE));
+    // One word, or nothing at all: no fallback, no note.
+    let none = search("zebrafish");
+    assert!(none.items.is_empty() && none.note.is_none());
+    let none = search("giraffe zebrafish");
+    assert!(none.items.is_empty() && none.note.is_none());
+}

@@ -49,7 +49,13 @@ pub struct MemoryDetail {
 pub struct MemoryList {
     pub items: Vec<MemoryRecord>,
     pub next_cursor: Option<String>,
+    /// Set when the result is not what the query literally asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
+
+/// Shown when a several-word search found nothing matching every word.
+pub const MATCH_ANY_NOTE: &str = "no memory matched every word; showing memories matching any";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct StaleMemory {
@@ -741,11 +747,27 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
         let mut items = store
             .search_memories(&ws, &query)
             .map_err(|e| store_error("memory search failed", e))?;
+        let mut note = None;
+        let words = query.text.as_deref().map_or(0, |t| {
+            t.split_whitespace()
+                .filter(|w| w.chars().any(|c| c.is_alphanumeric() || c == '_'))
+                .count()
+        });
+        if items.is_empty() && query.offset == 0 && words >= 2 && !query.match_any {
+            query.match_any = true;
+            items = store
+                .search_memories(&ws, &query)
+                .map_err(|e| store_error("memory search failed", e))?;
+            if !items.is_empty() {
+                note = Some(MATCH_ANY_NOTE.to_owned());
+            }
+        }
         let more = items.len() > limit as usize;
         items.truncate(limit as usize);
         Ok(MemoryList {
             next_cursor: more.then(|| (query.offset + limit).to_string()),
             items,
+            note,
         })
     }
 

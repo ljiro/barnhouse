@@ -36,7 +36,7 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse memory update <ID> [--title] [--content\|--content-file] [--category] [--confidence\|--clear-confidence] [--source S]...` | Propose a new version; the approved version is unchanged until the new one is approved |
 | `barnhouse memory approve <ID> [--reason]` / `reject <ID> --reason` | Decide a proposal. A lineage id decides its single open proposal |
 | `barnhouse memory show <ID>` | Content, sources, decision and version history |
-| `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search; approved memories by default |
+| `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search (all words; if none match, any word, with a `note`); approved memories by default |
 | `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
 | `barnhouse memory audit [--strict]` | Read-only: lint warnings, memories marked stale, and approved or proposed pairs that look possibly duplicate or possibly conflicting (wording overlap, not proof). Exits 7 only with `--strict` and something to report |
 | `barnhouse memory export [--dir DIR] [--check] [--prune]` | Write approved memories as Markdown files (default `.barnhouse-context/memories`); never overwrites files with changes not imported; `--check` exits 14 when out of date |
