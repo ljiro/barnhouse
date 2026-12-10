@@ -1,6 +1,6 @@
 # ADR 0053: One write transaction per hook
 
-- Status: implemented; latency and the Windows lock failures not yet measured
+- Status: implemented; no latency change measured; Windows lock failures not seen in 5 of 5 CI runs since
 - Date: 2026-12-10
 - Phase: 38 (38a)
 
@@ -30,8 +30,17 @@ temporary commit hook; not committed): SessionStart 7 → 2; PreToolUse Edit
 with a memory 5 → 1; PostToolUse Edit 16 → 8 (12 → 8 when nothing is
 delivered; six of the eight are the index refresh, see 38c); PostToolUse
 Read/Bash 4 → 1; Stop 5 → 1; SessionEnd 5 → 1. Concurrency tests: 10 runs
-without failure. Wall-clock latency, lock waits under contention and the
-Windows failures are not measured.
+without failure. Latency (`scale-benchmark.py`, 10,000 and 100,000
+files, one session, idle machine, each binary run twice in both orders,
+30 samples per metric, before = `0b161a1`, after = `f1b983a`): after-edit p50
+at 100,000 files 566.5 / 555.5 ms before, 565.1 / 549.7 ms after (10,000:
+93.3 / 89.8 against 91.3 / 90.6); pre-edit 12.7–13.9 ms in all four runs;
+search and compile p50 within ±10 ms. **No change**: with one session there
+is no contention, and one fsync fewer per hook is lost in the run-to-run
+spread. Windows CI: the run on `06166e3` (before) failed with `database is
+locked` even with the serial concurrency step; the run on this change passed
+on Windows in five of five attempts (one run, four reruns). Lock waits under
+real contention are not measured.
 
 ## Consequences
 

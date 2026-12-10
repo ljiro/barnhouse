@@ -812,7 +812,9 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
   past the 5 s busy timeout) was only kept out of CI by running the
   concurrency tests serially (2026-12-10). **Done (ADR 0053):** commits per hook 7 → 2
   (SessionStart), 5 → 1 (before-edit, Stop, SessionEnd), 16 → 8 (after-edit,
-  six of them the refresh); latency and the Windows failures not yet measured.
+  six of them the refresh); no latency change at 10,000 or 100,000 files
+  (one session, idle machine); Windows CI 5 of 5 passes since, against
+  failures before.
 - **38b — Memory listing index.** Only if measurement shows the sort costs
   more than 20 ms at 5,000 memories.
   **Measured 2026-12-10, not adopted:** the listing takes 0.5–0.7 ms at
