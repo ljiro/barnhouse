@@ -1024,7 +1024,8 @@ fn add_note(message: &mut Option<String>, note: String) {
     });
 }
 
-/// Re-read a repository's commit history (`[context] similar_commits`)
+/// Re-read a repository's commit history (`[context] similar_commits` or a
+/// positive `ranking.change_frequency`)
 /// when it was read at another HEAD than `head`, the commit of the snapshot
 /// just completed. At an unchanged HEAD this costs one `history_head`
 /// lookup. With a `deadline`, the read is skipped unless at least
@@ -1048,7 +1049,13 @@ fn sync_history<S: HistoryStore + IndexStore + ?Sized, G: GitInspector + ?Sized>
     cancel: &CancelToken,
     deadline: Option<Instant>,
 ) -> Option<String> {
-    if !cfg.context.as_ref().is_some_and(|c| c.similar_commits) {
+    // The history serves similar-commit evidence and the change-frequency
+    // prior.
+    if !cfg
+        .context
+        .as_ref()
+        .is_some_and(|c| c.similar_commits || c.ranking.change_frequency > 0.0)
+    {
         return None;
     }
     let Some(head) = head else {

@@ -735,6 +735,23 @@ fn history_is_not_read_when_similar_commits_is_off() {
 }
 
 #[test]
+fn history_is_read_when_only_the_change_frequency_prior_is_on() {
+    let f = fixture(&["api"]);
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("[context]"), "{text}");
+    fs::write(
+        &path,
+        format!("{text}\n[context.ranking]\nchange_frequency = 0.1\n"),
+    )
+    .unwrap();
+    let git = CountingGit::new();
+    let report = index_with(&git, &f);
+    assert_eq!(report.results[0].outcome, IndexOutcome::Completed);
+    assert!(history_head(&f, "api").is_some());
+}
+
+#[test]
 fn history_is_read_once_per_head() {
     let f = fixture(&["api"]);
     enable_similar_commits(&f);
