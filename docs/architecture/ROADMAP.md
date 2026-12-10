@@ -36,7 +36,7 @@ tests before claims.
 | 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
 | 33 | Token accounting per model (33a–b) | Efficiency | S–M | 22 | Dropped (user, 2026-12-08: no paid API key) |
 | 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — (**approved**; 34a done, target not met: ADR 0041) |
-| 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; docs files and "run everything" open |
+| 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; docs files in affected tests done (ADR 0050) |
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 | 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–c) | Platform | M–L | 28, 34 | — (**approved** 2026-12-10; 38c design reviewed before build; [tasks](../tasks/phase-38/README.md)) |
@@ -575,7 +575,7 @@ effect on agent task success was measured.
 30b–c (done, ADR 0039,
 [report](../performance/result-contracts-2026-12-08.md)) covers the last two.
 Affected tests: 49% of replayed commits say "run everything" (31% only for
-documentation files), and answered lists held 91% of the tests changed.
+documentation files; 24% after ADR 0050), and answered lists held 91% of the tests changed.
 Users of removed code changed 5 of 937 replayed edits and cost about 96 ms on
 a rename at 100,000 files. 23e was not adopted. Agent task success was not
 measured.
@@ -732,7 +732,8 @@ factor), recall and snippet coverage across the session, not per call.
   tens of tokens per compaction; no hook memory index, since before-edit
   text is the memory content; dependents already grouped).** Compact memory index in hooks (Phase 31);
   documentation files no longer force "run everything" in affected tests
-  (31% of replayed commits; needs a decision); per-repository path prefix
+  (**done**, ADR 0050: 48.7% → 23.9% of replayed commits, proxy recall
+  91.3% → 91.0%; prose beside test files still blocks); per-repository path prefix
   written once.
 - **35e — Tool surface per client.** Re-measure `tools/list` and upfront
   tokens with 33a's counts; trim descriptions where Claude counts most.

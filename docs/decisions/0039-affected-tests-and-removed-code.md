@@ -14,6 +14,9 @@ exported definition changed) waited for a replay of real commits.
 
 ## Decisions
 
+> **Amended (2026-12-10, [ADR 0050](0050-documentation-files-in-affected-tests.md)):**
+> documentation files not beside tests no longer give "run everything".
+
 1. **Affected tests are conservative.** `impact --tests` (and
    `barnhouse_trace` with `tests`) follows reverse static imports from the
    working tree's changes. Anything the graph cannot answer for (deletions,

@@ -143,6 +143,8 @@ changes (`impact --tests`, `barnhouse_trace`), from static imports only, or
 "run everything" with the reason; after-edit context names imports and calls
 of removed or renamed definitions (inferred, by name); a commit-replay mode
 of the edit-context benchmark. 23e not adopted. Measured offline only.
+Documentation files (`.md`, `.mdx`, `.rst`) outside test, hidden and
+test-bearing directories no longer force "run everything" (ADR 0050).
 
 Phase 29 (**partly done**, ADR 0035, 0036): similar past commits (opt-in),
 one-pass selection (default), test links and generic-query gate (opt-in).
