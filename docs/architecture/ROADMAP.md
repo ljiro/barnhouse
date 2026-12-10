@@ -38,7 +38,7 @@ tests before claims.
 | 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — (**approved**; 34a done, target not met: ADR 0041) |
 | 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; docs files in affected tests done (ADR 0050) |
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
-| 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; [tasks](../tasks/phase-37/README.md)) |
+| 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a (not confirmed), 37c done, 37e not built; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–c) | Platform | M–L | 28, 34 | — (**approved** 2026-12-10; 38c design reviewed before build; [tasks](../tasks/phase-38/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
@@ -766,7 +766,9 @@ transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/REA
 - **37a — Change-frequency prior.** Sixth ranking feature from commit
   history (recency-decayed commit counts per file, huge commits ignored).
   Measurable offline with `eval-at-parent.py`. Listed as not done in
-  ADR 0036.
+  ADR 0036. **Built, opt-in, not confirmed (ADR 0051):** pooled sets
+  recall@10 +0.035/+0.039; frozen: +0.030 at 2,000 (p = 0.026), no change at
+  8,000, MRR −0.04 at both, +356 tokens (+9%) at 8,000. Stays off.
 - **37b — Ranked memory retrieval.** One BM25 full-text query for packet
   memories instead of one query per term with relevance = share of terms
   matched (common words weigh as much as rare ones today); `memory search`
@@ -774,7 +776,8 @@ transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/REA
   `--seed-memories`, including the memory-versus-code shift.
 - **37c — Memory usage counts.** Deliveries and ratings per memory in
   `memory audit` (never delivered, mostly irrelevant) and as the tie-break
-  of the compact memory index. Reporting and ordering only.
+  of the compact memory index. Reporting and ordering only. **Done (ADR 0052);**
+  retrieval unchanged by construction in the eval.
 - **37d — Agent-access prior.** Recency-decayed reads and edits per file
   across sessions, excluding files Barnhouse had shown the session first
   (loop guard). Cannot be proven offline: evaluated by replaying recorded
