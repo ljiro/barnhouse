@@ -379,8 +379,8 @@ pub struct RefreshRun {
     pub rejected: Vec<String>,
 }
 
-/// Re-index only `paths` into a new snapshot that reuses every other file of
-/// the current snapshot unchanged (no directory walk). Each requested path is
+/// Re-index only `paths` into a new snapshot that keeps every other file of
+/// the current snapshot unchanged (no directory walk, no per-file work). Each requested path is
 /// checked with exactly the discovery rules of a full run, so a path that is
 /// now missing, ignored, secret-like or a symlink is removed instead.
 ///
@@ -417,12 +417,12 @@ pub fn refresh_paths<S: IndexStore>(
     let mut candidates = Vec::new();
     discover(root, &discovery, cancel, |c| candidates.push(c));
 
-    // Only the requested paths are read; the store copies every other file.
+    // Only the requested paths are read; the store leaves every other file
+    // of the list alone.
     let current = store.current_versions_of(&snapshot.repository_id, &targets)?;
     let by_path: HashMap<&str, &BaselineFile> =
         current.iter().map(|b| (b.path.as_str(), b)).collect();
-    let replaced: Vec<i64> = current.iter().map(|b| b.file_id).collect();
-    let untouched = base.file_count.saturating_sub(replaced.len() as u64);
+    let untouched = base.file_count.saturating_sub(current.len() as u64);
     let mut counters = IndexCounters {
         reused: untouched,
         ..IndexCounters::default()
@@ -459,44 +459,32 @@ pub fn refresh_paths<S: IndexStore>(
         .count() as u64;
     counters.seen = untouched + entries.len() as u64;
 
-    store.begin_snapshot(snapshot)?;
-    let written = (|| {
-        if cancel.is_cancelled() {
-            return Ok(false);
-        }
-        store.write_refresh(snapshot, &base.id, &replaced, &entries)?;
-        Ok::<_, StoreError>(!cancel.is_cancelled())
-    })();
-    let outcome = match written {
-        Ok(true) => match store.complete_refresh(snapshot, &counters, &base.id, &targets) {
+    // One store call, one transaction: a failure (or a kill) leaves the
+    // current snapshot as it was. A snapshot row is recorded afterwards only
+    // for a refresh that did not happen, so status shows why.
+    let outcome = if cancel.is_cancelled() {
+        store.begin_snapshot(snapshot)?;
+        store.abandon_snapshot(
+            snapshot,
+            SnapshotStatus::Cancelled,
+            Some("cancelled"),
+            &counters,
+        )?;
+        RunOutcome::Cancelled
+    } else {
+        match store.refresh(snapshot, &counters, &base.id, &targets, &entries) {
             Ok(summary) => RunOutcome::Completed(summary),
             Err(e) => {
-                let _ = store.abandon_snapshot(
-                    snapshot,
-                    SnapshotStatus::Failed,
-                    Some(&e.to_string()),
-                    &counters,
-                );
+                if store.begin_snapshot(snapshot).is_ok() {
+                    let _ = store.abandon_snapshot(
+                        snapshot,
+                        SnapshotStatus::Failed,
+                        Some(&e.to_string()),
+                        &counters,
+                    );
+                }
                 return Err(e.into());
             }
-        },
-        Ok(false) => {
-            store.abandon_snapshot(
-                snapshot,
-                SnapshotStatus::Cancelled,
-                Some("cancelled"),
-                &counters,
-            )?;
-            RunOutcome::Cancelled
-        }
-        Err(e) => {
-            let _ = store.abandon_snapshot(
-                snapshot,
-                SnapshotStatus::Failed,
-                Some(&e.to_string()),
-                &counters,
-            );
-            return Err(e.into());
         }
     };
     Ok(RefreshRun {

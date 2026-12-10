@@ -603,7 +603,9 @@ fn dump(f: &Fx) -> Vec<String> {
             &phrase,
         );
     }
-    // No row without an owner, and no owner kept without a reference.
+    // No row without an owner, and no owner kept without a reference (the
+    // last refresh's journal is a reference: it keeps what that refresh
+    // removed for the previous snapshot).
     for (label, sql) in [
         ("terms rows", "SELECT COUNT(*) FROM file_terms_fts"),
         ("path rows", "SELECT COUNT(*) FROM paths_search_fts"),
@@ -612,7 +614,8 @@ fn dump(f: &Fx) -> Vec<String> {
         (
             "orphans",
             "SELECT COUNT(*) FROM files f
-             WHERE NOT EXISTS (SELECT 1 FROM snapshot_files s WHERE s.file_id = f.id)",
+             WHERE NOT EXISTS (SELECT 1 FROM snapshot_files s WHERE s.file_id = f.id)
+               AND NOT EXISTS (SELECT 1 FROM snapshot_changes c WHERE c.file_id = f.id)",
         ),
     ] {
         let n: i64 = db.query_row(sql, [], |r| r.get(0)).unwrap();
@@ -660,4 +663,23 @@ fn a_refreshed_index_matches_a_fresh_one() {
 
     assert_eq!(dump(&patched), dump(&fresh));
     assert!(dump(&patched).contains(&"orphans: 0".to_owned()));
+    // The journal is one refresh deep: only beta.ts's last edit is in it.
+    let db = rusqlite::Connection::open(&patched.db).unwrap();
+    let journal: Vec<(String, String)> = db
+        .prepare(
+            "SELECT c.op, f.path FROM snapshot_changes c JOIN files f ON f.id = c.file_id
+             ORDER BY c.op, f.path",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        journal,
+        vec![
+            ("added".to_owned(), "beta.ts".to_owned()),
+            ("removed".to_owned(), "beta.ts".to_owned())
+        ]
+    );
 }

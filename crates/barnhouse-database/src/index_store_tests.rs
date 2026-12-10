@@ -745,3 +745,498 @@ fn a_full_run_owns_its_file_list() {
     assert_eq!((membership, from), (s1.id.to_string(), None));
     assert_eq!(count(&store, "snapshot_changes"), 0);
 }
+
+/// Index `files` as a full run on `commit`.
+fn full_run(
+    store: &SqliteStore,
+    repo: &RepositoryId,
+    commit: &str,
+    files: &[SnapshotEntry],
+) -> NewSnapshot {
+    let s = snapshot(repo, commit);
+    store.begin_snapshot(&s).unwrap();
+    store.write_entries(&s, files).unwrap();
+    store
+        .complete_snapshot(&s, &counters(files.len() as u64))
+        .unwrap();
+    s
+}
+
+/// Refresh `paths` of the current snapshot; `total` files remain.
+fn refresh_run(
+    store: &SqliteStore,
+    repo: &RepositoryId,
+    base: &Uid,
+    paths: &[&str],
+    entries: &[SnapshotEntry],
+    total: u64,
+) -> Result<NewSnapshot, StoreError> {
+    let s = snapshot(repo, "c1");
+    let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
+    store
+        .refresh(&s, &counters(total), base, &paths, entries)
+        .map(|_| s)
+}
+
+fn paths_of(store: &SqliteStore, snapshot: &Uid) -> Vec<String> {
+    store.snapshot_paths(snapshot).unwrap()
+}
+
+fn hash_in(store: &SqliteStore, snapshot: &Uid, path: &str) -> Option<String> {
+    store
+        .snapshot_file(snapshot, path)
+        .unwrap()
+        .map(|f| f.content_hash)
+}
+
+/// Every table a refresh may write, as text: equal before and after means
+/// nothing changed.
+fn fingerprint(store: &SqliteStore) -> Vec<String> {
+    let mut out = Vec::new();
+    for (label, sql) in [
+        (
+            "list",
+            "SELECT snapshot_id || ' ' || file_id || ' ' || unverified FROM snapshot_files",
+        ),
+        (
+            "files",
+            "SELECT id || ' ' || path || ' ' || content_hash FROM files",
+        ),
+        (
+            "journal",
+            "SELECT snapshot_id || ' ' || file_id || ' ' || op FROM snapshot_changes",
+        ),
+        (
+            "snapshots",
+            "SELECT id || ' ' || status || ' ' || file_count || ' ' || symbol_count
+                 || ' ' || membership_id || ' ' || COALESCE(refreshed_from, '-')
+             FROM index_snapshots",
+        ),
+        ("jobs", "SELECT id || ' ' || status FROM index_jobs"),
+        ("search", "SELECT file_id FROM search_current"),
+        (
+            "current",
+            "SELECT COALESCE(current_snapshot_id, '-') || COALESCE(indexed_commit, '-')
+             FROM repositories",
+        ),
+        ("symbols", "SELECT id FROM symbols"),
+        ("terms", "SELECT rowid FROM file_terms_fts"),
+    ] {
+        let mut stmt = store.conn.prepare(sql).unwrap();
+        let mut rows: Vec<String> = stmt
+            .query_map([], |r| {
+                r.get::<_, String>(0)
+                    .or_else(|_| Ok(r.get::<_, i64>(0)?.to_string()))
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        rows.sort();
+        out.push(format!("{label}: {rows:?}"));
+    }
+    out
+}
+
+#[test]
+fn refresh_changes_the_list_in_place_and_keeps_one_previous_state() {
+    let (_d, store, repo) = setup();
+    let s1 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[
+            file("a.ts", "a1", Some(extraction("a1"))),
+            file("b.ts", "b1", Some(extraction("b1"))),
+            file("c.ts", "c1", Some(extraction("c1"))),
+        ],
+    );
+    assert_eq!(count(&store, "snapshot_files"), 3);
+
+    // a.ts edited, c.ts deleted, d.ts added.
+    let s2 = refresh_run(
+        &store,
+        &repo,
+        &s1.id,
+        &["a.ts", "c.ts", "d.ts"],
+        &[
+            file("a.ts", "a2", Some(extraction("a2"))),
+            file("d.ts", "d1", Some(extraction("d1"))),
+        ],
+        3,
+    )
+    .unwrap();
+    let cur = store.current_snapshot(&repo).unwrap().unwrap();
+    assert_eq!((cur.id, cur.file_count), (s2.id, 3));
+    assert_eq!(paths_of(&store, &s2.id), ["a.ts", "b.ts", "d.ts"]);
+    assert_eq!(hash_in(&store, &s2.id, "a.ts").as_deref(), Some("a2"));
+    // The list was changed in place: three rows, not six.
+    assert_eq!(count(&store, "snapshot_files"), 3);
+    assert_eq!(count(&store, "index_snapshots"), 2);
+
+    // The previous state is the base, rebuilt from the journal.
+    let prev = store.previous_snapshot(&repo).unwrap().unwrap();
+    assert_eq!(prev.id, s1.id);
+    assert_eq!(paths_of(&store, &s1.id), ["a.ts", "b.ts", "c.ts"]);
+    assert_eq!(hash_in(&store, &s1.id, "a.ts").as_deref(), Some("a1"));
+    assert_eq!(hash_in(&store, &s1.id, "c.ts").as_deref(), Some("c1"));
+    assert_eq!(hash_in(&store, &s1.id, "b.ts").as_deref(), Some("b1"));
+    assert_eq!(hash_in(&store, &s1.id, "d.ts"), None);
+    let old: Vec<_> = store
+        .snapshot_versions(&s1.id)
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.path, f.content_hash))
+        .collect();
+    assert_eq!(
+        old,
+        [
+            ("a.ts".into(), "a1".into()),
+            ("b.ts".into(), "b1".into()),
+            ("c.ts".into(), "c1".into())
+        ]
+    );
+    let old_cov: u64 = store
+        .coverage(&s1.id)
+        .unwrap()
+        .iter()
+        .map(|c| c.files)
+        .sum();
+    assert_eq!(old_cov, 3);
+    assert_eq!(
+        store
+            .snapshot_file(&s1.id, "a.ts")
+            .unwrap()
+            .unwrap()
+            .extraction,
+        extraction("a1")
+    );
+    // Only current versions are in the full-text index.
+    assert_eq!(count(&store, "search_current"), 3);
+
+    // A second refresh: the previous state moves on, the older one is gone.
+    let s3 = refresh_run(
+        &store,
+        &repo,
+        &s2.id,
+        &["a.ts"],
+        &[file("a.ts", "a3", Some(extraction("a3")))],
+        3,
+    )
+    .unwrap();
+    assert_eq!(count(&store, "snapshot_files"), 3);
+    assert_eq!(store.previous_snapshot(&repo).unwrap().unwrap().id, s2.id);
+    assert_eq!(hash_in(&store, &s2.id, "a.ts").as_deref(), Some("a2"));
+    assert_eq!(paths_of(&store, &s2.id), ["a.ts", "b.ts", "d.ts"]);
+    assert!(paths_of(&store, &s1.id).is_empty(), "two refreshes back");
+    assert_eq!(hash_in(&store, &s1.id, "a.ts"), None);
+    assert_eq!(hash_in(&store, &s3.id, "a.ts").as_deref(), Some("a3"));
+    // a1 and c1 were released with the first journal; a2 stays for `previous`.
+    let versions: Vec<String> = store
+        .conn
+        .prepare("SELECT content_hash FROM files ORDER BY content_hash")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(versions, ["a2", "a3", "b1", "d1"]);
+    assert_eq!(count(&store, "snapshot_changes"), 2);
+    assert_eq!(count(&store, "search_current"), 3);
+    let fk: i64 = store
+        .conn
+        .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(fk, 0);
+}
+
+#[test]
+fn a_full_run_after_refreshes_keeps_the_last_state_whole() {
+    let (_d, store, repo) = setup();
+    let s1 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[
+            file("a.ts", "a1", Some(extraction("a1"))),
+            file("b.ts", "b1", Some(extraction("b1"))),
+        ],
+    );
+    let s2 = refresh_run(
+        &store,
+        &repo,
+        &s1.id,
+        &["a.ts"],
+        &[file("a.ts", "a2", Some(extraction("a2")))],
+        2,
+    )
+    .unwrap();
+    let s3 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[
+            file("a.ts", "a3", Some(extraction("a3"))),
+            file("b.ts", "b1", Some(extraction("b1"))),
+        ],
+    );
+    // The refresh's journal is gone; the previous snapshot is whole.
+    assert_eq!(count(&store, "snapshot_changes"), 0);
+    assert_eq!(store.previous_snapshot(&repo).unwrap().unwrap().id, s2.id);
+    assert_eq!(hash_in(&store, &s2.id, "a.ts").as_deref(), Some("a2"));
+    assert_eq!(hash_in(&store, &s3.id, "a.ts").as_deref(), Some("a3"));
+    // a1 (only the old journal kept it) is dropped.
+    assert_eq!(count(&store, "files"), 4 - 1);
+    // Two lists remain: the previous (stored under the first run's id) and
+    // the new one.
+    assert_eq!(count(&store, "snapshot_files"), 4);
+
+    // A refresh of the new list does not touch the previous one.
+    let s4 = refresh_run(
+        &store,
+        &repo,
+        &s3.id,
+        &["b.ts"],
+        &[file("b.ts", "b2", Some(extraction("b2")))],
+        2,
+    )
+    .unwrap();
+    assert_eq!(store.previous_snapshot(&repo).unwrap().unwrap().id, s3.id);
+    assert_eq!(hash_in(&store, &s3.id, "b.ts").as_deref(), Some("b1"));
+    assert_eq!(hash_in(&store, &s4.id, "b.ts").as_deref(), Some("b2"));
+    // The list of the first run is stale (nothing points at it any more) but
+    // still exact for its own last snapshot, until the next full run drops it.
+    assert_eq!(paths_of(&store, &s2.id), ["a.ts", "b.ts"]);
+    assert_eq!(hash_in(&store, &s2.id, "a.ts").as_deref(), Some("a2"));
+    assert_eq!(count(&store, "search_current"), 2);
+
+    // The next full run releases the stale list and keeps the right one.
+    let s5 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[
+            file("a.ts", "a3", Some(extraction("a3"))),
+            file("b.ts", "b2", Some(extraction("b2"))),
+        ],
+    );
+    assert_eq!(store.previous_snapshot(&repo).unwrap().unwrap().id, s4.id);
+    assert_eq!(hash_in(&store, &s4.id, "b.ts").as_deref(), Some("b2"));
+    assert_eq!(hash_in(&store, &s4.id, "a.ts").as_deref(), Some("a3"));
+    assert_eq!(count(&store, "snapshot_files"), 4);
+    assert_eq!(paths_of(&store, &s5.id), ["a.ts", "b.ts"]);
+    assert!(paths_of(&store, &s2.id).is_empty(), "released");
+}
+
+/// A refresh that fails after it has written (or is refused at the start)
+/// leaves every table as it was.
+#[test]
+fn a_failed_refresh_changes_nothing() {
+    let (_d, store, repo) = setup();
+    let s1 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[
+            file("a.ts", "a1", Some(extraction("a1"))),
+            file("b.ts", "b1", Some(extraction("b1"))),
+        ],
+    );
+    let ok = refresh_run(
+        &store,
+        &repo,
+        &s1.id,
+        &["a.ts"],
+        &[file("a.ts", "a2", Some(extraction("a2")))],
+        2,
+    )
+    .unwrap();
+    let before = fingerprint(&store);
+    let paths = |p: &[&str]| p.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let new_a = || [file("a.ts", "a3", Some(extraction("a3")))];
+
+    // After all writes: the count check fails at the very end.
+    let s = snapshot(&repo, "c1");
+    let e = store
+        .refresh(&s, &counters(99), &ok.id, &paths(&["a.ts"]), &new_a())
+        .unwrap_err();
+    assert!(e.to_string().contains("were indexed"), "{e}");
+    assert_eq!(fingerprint(&store), before, "count mismatch");
+
+    // After the entries are written: a file that was not asked for.
+    let e = store
+        .refresh(
+            &snapshot(&repo, "c1"),
+            &counters(3),
+            &ok.id,
+            &paths(&["a.ts"]),
+            &[
+                file("a.ts", "a3", Some(extraction("a3"))),
+                file("z.ts", "z1", Some(extraction("z1"))),
+            ],
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("not asked"), "{e}");
+    assert_eq!(fingerprint(&store), before, "unrequested path");
+
+    // Refused up front: a base that is no longer current, another commit,
+    // another parser version.
+    let e = store
+        .refresh(
+            &snapshot(&repo, "c1"),
+            &counters(2),
+            &s1.id,
+            &paths(&["a.ts"]),
+            &new_a(),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("no longer current"), "{e}");
+    let e = store
+        .refresh(
+            &snapshot(&repo, "c2"),
+            &counters(2),
+            &ok.id,
+            &paths(&["a.ts"]),
+            &new_a(),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("commit changed"), "{e}");
+    let mut other = snapshot(&repo, "c1");
+    other.parser_version = "pv2".into();
+    let e = store
+        .refresh(&other, &counters(2), &ok.id, &paths(&["a.ts"]), &new_a())
+        .unwrap_err();
+    assert!(e.to_string().contains("parser version"), "{e}");
+    assert_eq!(fingerprint(&store), before, "refused");
+
+    // Failures in the middle of the transaction, injected with triggers: after
+    // the list and the files were written (journal insert), and after the new
+    // snapshot became current (full-text rows).
+    for (table, name) in [
+        ("snapshot_changes", "journal"),
+        ("search_current", "search"),
+    ] {
+        store
+            .conn
+            .execute_batch(&format!(
+                "CREATE TRIGGER sabotage BEFORE INSERT ON {table}
+                 BEGIN SELECT RAISE(ABORT, 'injected failure'); END;"
+            ))
+            .unwrap();
+        let e = store
+            .refresh(
+                &snapshot(&repo, "c1"),
+                &counters(2),
+                &ok.id,
+                &paths(&["a.ts"]),
+                &new_a(),
+            )
+            .unwrap_err();
+        assert!(e.to_string().contains("injected failure"), "{e}");
+        assert_eq!(fingerprint(&store), before, "failure in the {name} step");
+        store.conn.execute_batch("DROP TRIGGER sabotage").unwrap();
+    }
+
+    // The previous state is still readable, and a good refresh still works.
+    assert_eq!(hash_in(&store, &s1.id, "a.ts").as_deref(), Some("a1"));
+    refresh_run(&store, &repo, &ok.id, &["a.ts"], &new_a(), 2).unwrap();
+}
+
+/// A list is stored under its first snapshot's id: history pruning must not
+/// delete that snapshot while later refreshes use the list (the rows would
+/// cascade away).
+#[test]
+fn history_pruning_keeps_the_snapshot_that_owns_a_live_list() {
+    let (_d, store, repo) = setup();
+    let first = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[file("a.ts", "a0", Some(extraction("a0")))],
+    );
+    let mut base = first.id;
+    for n in 1..=(super::SNAPSHOT_HISTORY + 5) {
+        let hash = format!("a{n}");
+        base = refresh_run(
+            &store,
+            &repo,
+            &base,
+            &["a.ts"],
+            &[file("a.ts", &hash, Some(extraction(&hash)))],
+            1,
+        )
+        .unwrap()
+        .id;
+    }
+    // History is bounded, the owner of the list is still there, and so are
+    // the list's rows.
+    assert!(count(&store, "index_snapshots") <= super::SNAPSHOT_HISTORY + 2);
+    assert_eq!(count(&store, "snapshot_files"), 1);
+    assert_eq!(paths_of(&store, &base), ["a.ts"]);
+    let owner: i64 = store
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM index_snapshots WHERE id = ?1",
+            [first.id.to_string()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(owner, 1);
+    // The files of this list that are not referenced are gone.
+    assert_eq!(count(&store, "files"), 2);
+}
+
+#[test]
+fn maintenance_keeps_what_a_refresh_still_reads() {
+    let (dir, store, repo) = setup();
+    let db = dir.path().join("b.db");
+    let s1 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[
+            file("a.ts", "a1", Some(extraction("a1"))),
+            file("b.ts", "b1", Some(extraction("b1"))),
+        ],
+    );
+    let s2 = refresh_run(
+        &store,
+        &repo,
+        &s1.id,
+        &["a.ts"],
+        &[file("a.ts", "a2", Some(extraction("a2")))],
+        2,
+    )
+    .unwrap();
+    let before = fingerprint(&store);
+    let report = crate::maintenance::maintain(&db, false).unwrap();
+    assert_eq!(
+        (report.unreferenced_file_versions, report.snapshots),
+        (0, 0),
+        "{report:?}"
+    );
+    assert_eq!(fingerprint(&store), before);
+    assert_eq!(hash_in(&store, &s1.id, "a.ts").as_deref(), Some("a1"));
+    assert_eq!(hash_in(&store, &s2.id, "a.ts").as_deref(), Some("a2"));
+
+    // Released with the repository: lists, journals and versions all go.
+    store
+        .conn
+        .execute(
+            "UPDATE repositories SET status = 'unregistered' WHERE id = ?1",
+            [repo.as_str()],
+        )
+        .unwrap();
+    let done = crate::maintenance::maintain(&db, false).unwrap();
+    assert_eq!(done.unreferenced_file_versions, 3, "{done:?}");
+    for table in [
+        "files",
+        "symbols",
+        "snapshot_files",
+        "snapshot_changes",
+        "index_snapshots",
+    ] {
+        assert_eq!(count(&store, table), 0, "{table}");
+    }
+}

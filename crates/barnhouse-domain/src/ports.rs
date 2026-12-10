@@ -181,16 +181,6 @@ pub trait IndexStore {
         paths: &[String],
     ) -> Result<Vec<BaselineFile>, StoreError>;
 
-    /// Fill a running snapshot in one transaction: every file of `base`
-    /// except the versions in `replaced`, then `entries`.
-    fn write_refresh(
-        &self,
-        snapshot: &NewSnapshot,
-        base: &barnhouse_shared::Uid,
-        replaced: &[i64],
-        entries: &[SnapshotEntry],
-    ) -> Result<(), StoreError>;
-
     /// Files of the current snapshot that a query must compare with the
     /// working tree: those not written as
     /// [`SnapshotEntry::Verified`], and those at `paths`.
@@ -222,16 +212,21 @@ pub trait IndexStore {
         counters: &IndexCounters,
     ) -> Result<SnapshotSummary, StoreError>;
 
-    /// [`complete_snapshot`](Self::complete_snapshot) for a snapshot filled
-    /// by [`write_refresh`](Self::write_refresh): `base` must still be current
-    /// and only `paths` may differ from it, so checks, counts, search rows
-    /// and pruning touch just those differences.
-    fn complete_refresh(
+    /// Re-index `paths` of the current snapshot `base`: change its file list
+    /// in place and make a new, complete snapshot current, all in one write
+    /// transaction (a failure leaves the repository exactly as it was).
+    /// Cost is proportional to the paths, not to the repository. The
+    /// snapshot's commit must still be `base`'s; only `paths` may differ
+    /// from `base`, with `entries` as their new versions (none for a path
+    /// that is gone). The list of `base` stays readable through
+    /// [`previous_snapshot`](Self::previous_snapshot) until the next refresh.
+    fn refresh(
         &self,
         snapshot: &NewSnapshot,
         counters: &IndexCounters,
         base: &barnhouse_shared::Uid,
         paths: &[String],
+        entries: &[SnapshotEntry],
     ) -> Result<SnapshotSummary, StoreError>;
 
     /// End a snapshot without completing it (`failed` or `cancelled`). The

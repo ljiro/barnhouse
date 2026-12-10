@@ -33,16 +33,23 @@ const FTS_TABLES: [&str; 5] = [
     "memories_fts",
 ];
 
-/// File versions no snapshot refers to.
+/// File versions no snapshot refers to: in no file list and not in the
+/// journal of the last refresh of a list (which keeps what the refresh
+/// removed).
 const UNREFERENCED: &str = "SELECT f.id FROM files f
-     WHERE NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.file_id = f.id)";
+     WHERE NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.file_id = f.id)
+       AND NOT EXISTS (SELECT 1 FROM snapshot_changes c WHERE c.file_id = f.id)";
 
-/// Snapshots nothing refers to: not current, not running, no linked or
-/// produced files or symbols.
+/// Snapshots nothing refers to: not current, not the one a current refresh
+/// started from (its list is rebuilt from the journal), not running, no
+/// linked or produced files or symbols, and no file list of their own.
 const UNUSED_SNAPSHOTS: &str = "SELECT s.id FROM index_snapshots s
      WHERE s.status <> 'running'
        AND s.id NOT IN (SELECT current_snapshot_id FROM repositories
                         WHERE current_snapshot_id IS NOT NULL)
+       AND s.id NOT IN (SELECT t.refreshed_from FROM index_snapshots t
+                        JOIN repositories r ON r.current_snapshot_id = t.id
+                        WHERE t.refreshed_from IS NOT NULL)
        AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.snapshot_id = s.id)
        AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)
        AND NOT EXISTS (SELECT 1 FROM symbols y WHERE y.snapshot_id = s.id)";
@@ -105,6 +112,15 @@ pub(crate) fn maintain_retaining(
         .map_err(backend)?;
         tx.execute(
             &format!("DELETE FROM snapshot_files WHERE snapshot_id IN ({RELEASED})"),
+            [],
+        )
+        .map_err(backend)?;
+        // Refresh journals of released repositories keep file versions alive.
+        tx.execute(
+            "DELETE FROM snapshot_changes WHERE snapshot_id IN (
+                 SELECT s.id FROM index_snapshots s
+                 JOIN repositories r ON r.id = s.repository_id
+                 WHERE r.status = 'unregistered')",
             [],
         )
         .map_err(backend)?;

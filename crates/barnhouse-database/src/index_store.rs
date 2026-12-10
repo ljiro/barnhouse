@@ -436,14 +436,17 @@ fn baseline_rows(
     Ok(out)
 }
 
-/// Add `entries` to a running snapshot, storing new file versions.
+/// Add `entries` to the file list `membership` (the snapshot's own list for
+/// a full run), storing new file versions with `s` as their origin. Returns
+/// the file id of each entry.
 fn insert_entries(
     tx: &Transaction<'_>,
     s: &NewSnapshot,
+    membership: &str,
     entries: &[SnapshotEntry],
-) -> Result<(), StoreError> {
+) -> Result<Vec<i64>, StoreError> {
     let now = Timestamp::now().to_rfc3339();
-    let snapshot_id = s.id.to_string();
+    let mut written = Vec::with_capacity(entries.len());
     for entry in entries {
         let (entry, unverified) = match entry {
             SnapshotEntry::Verified(inner) => (inner.as_ref(), false),
@@ -462,6 +465,7 @@ fn insert_entries(
             ),
             SnapshotEntry::Verified(_) => return Err(corrupt("entry verified twice")),
         };
+        written.push(file_id);
         tx.prepare_cached(
             "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes, unverified)
              VALUES (?1, ?2, ?3, ?4, ?5)
@@ -471,7 +475,7 @@ fn insert_entries(
         )
         .map_err(backend)?
         .execute(params![
-            snapshot_id,
+            membership,
             file_id,
             mtime,
             to_i64(size),
@@ -479,7 +483,7 @@ fn insert_entries(
         ])
         .map_err(backend)?;
     }
-    Ok(())
+    Ok(written)
 }
 
 /// File ids as a JSON array, for `json_each`.
@@ -654,7 +658,10 @@ const PATH_LOOKUPS: usize = 5_000;
 pub const SNAPSHOT_HISTORY: i64 = 20;
 
 /// Drop finished snapshots beyond the most recent [`SNAPSHOT_HISTORY`] that
-/// no stored file version or symbol names as its origin. Re-indexing after
+/// no stored file version or symbol names as its origin, and that own no
+/// file list: a list is stored under its first snapshot's id, and deleting
+/// that snapshot would cascade to the rows of a list later refreshes still
+/// use. Re-indexing after
 /// every edit would otherwise grow these tables without bound.
 fn prune_history(
     tx: &Transaction<'_>,
@@ -668,7 +675,8 @@ fn prune_history(
                  AND s.id NOT IN (SELECT id FROM index_snapshots WHERE repository_id = ?1
                                   ORDER BY started_at DESC, rowid DESC LIMIT ?4)
                  AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)
-                 AND NOT EXISTS (SELECT 1 FROM symbols y WHERE y.snapshot_id = s.id)";
+                 AND NOT EXISTS (SELECT 1 FROM symbols y WHERE y.snapshot_id = s.id)
+                 AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.snapshot_id = s.id)";
     let args = params![repo, current, previous, SNAPSHOT_HISTORY];
     tx.execute(
         &format!("DELETE FROM index_jobs WHERE snapshot_id IN ({old})"),
@@ -683,50 +691,69 @@ fn prune_history(
     Ok(())
 }
 
+/// Record a new running snapshot and job; any other `running` snapshot of
+/// the repository is marked `interrupted` (its process died). `shares` is the
+/// list a refresh takes over and the snapshot it starts from; a full run owns
+/// its list.
+fn begin_in(
+    tx: &Transaction<'_>,
+    s: &NewSnapshot,
+    shares: Option<(&str, &str)>,
+) -> Result<(), StoreError> {
+    let repo = s.repository_id.as_str();
+    tx.execute(
+        "UPDATE index_snapshots SET status = 'interrupted', completed_at = ?2,
+             error = 'process ended before the snapshot completed'
+         WHERE repository_id = ?1 AND status = 'running'",
+        params![repo, s.started_at.to_rfc3339()],
+    )
+    .map_err(backend)?;
+    tx.execute(
+        "UPDATE index_jobs SET status = 'interrupted', finished_at = ?2
+         WHERE repository_id = ?1 AND status = 'running'",
+        params![repo, s.started_at.to_rfc3339()],
+    )
+    .map_err(backend)?;
+    let (membership, from) = match shares {
+        Some((membership, from)) => (membership.to_owned(), Some(from)),
+        None => (s.id.to_string(), None),
+    };
+    tx.execute(
+        "INSERT INTO index_snapshots (id, repository_id, commit_sha, branch, dirty, status,
+             parser_version, started_at, membership_id, refreshed_from)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'running', ?6, ?7, ?8, ?9)",
+        params![
+            s.id.to_string(),
+            repo,
+            s.commit_sha,
+            s.branch,
+            s.dirty,
+            s.parser_version,
+            s.started_at.to_rfc3339(),
+            membership,
+            from,
+        ],
+    )
+    .map_err(backend)?;
+    tx.execute(
+        "INSERT INTO index_jobs (id, repository_id, snapshot_id, status, full_rebuild, started_at)
+         VALUES (?1, ?2, ?3, 'running', ?4, ?5)",
+        params![
+            s.job_id.to_string(),
+            repo,
+            s.id.to_string(),
+            s.full_rebuild,
+            s.started_at.to_rfc3339()
+        ],
+    )
+    .map_err(backend)?;
+    Ok(())
+}
+
 impl IndexStore for SqliteStore {
     fn begin_snapshot(&self, s: &NewSnapshot) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        let repo = s.repository_id.as_str();
-        tx.execute(
-            "UPDATE index_snapshots SET status = 'interrupted', completed_at = ?2,
-                 error = 'process ended before the snapshot completed'
-             WHERE repository_id = ?1 AND status = 'running'",
-            params![repo, s.started_at.to_rfc3339()],
-        )
-        .map_err(backend)?;
-        tx.execute(
-            "UPDATE index_jobs SET status = 'interrupted', finished_at = ?2
-             WHERE repository_id = ?1 AND status = 'running'",
-            params![repo, s.started_at.to_rfc3339()],
-        )
-        .map_err(backend)?;
-        tx.execute(
-            "INSERT INTO index_snapshots (id, repository_id, commit_sha, branch, dirty, status,
-                 parser_version, started_at, membership_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, 'running', ?6, ?7, ?1)",
-            params![
-                s.id.to_string(),
-                repo,
-                s.commit_sha,
-                s.branch,
-                s.dirty,
-                s.parser_version,
-                s.started_at.to_rfc3339()
-            ],
-        )
-        .map_err(backend)?;
-        tx.execute(
-            "INSERT INTO index_jobs (id, repository_id, snapshot_id, status, full_rebuild, started_at)
-             VALUES (?1, ?2, ?3, 'running', ?4, ?5)",
-            params![
-                s.job_id.to_string(),
-                repo,
-                s.id.to_string(),
-                s.full_rebuild,
-                s.started_at.to_rfc3339()
-            ],
-        )
-        .map_err(backend)?;
+        begin_in(&tx, s, None)?;
         tx.commit().map_err(backend)
     }
 
@@ -965,31 +992,7 @@ impl IndexStore for SqliteStore {
 
     fn write_entries(&self, s: &NewSnapshot, entries: &[SnapshotEntry]) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        insert_entries(&tx, s, entries)?;
-        tx.commit().map_err(backend)
-    }
-
-    fn write_refresh(
-        &self,
-        s: &NewSnapshot,
-        base: &Uid,
-        replaced: &[i64],
-        entries: &[SnapshotEntry],
-    ) -> Result<(), StoreError> {
-        let tx = self.write_tx()?;
-        tx.prepare_cached(
-            "INSERT INTO snapshot_files (snapshot_id, file_id, mtime_ns, size_bytes, unverified)
-             SELECT ?1, file_id, mtime_ns, size_bytes, unverified FROM snapshot_files
-             WHERE snapshot_id = ?2 AND file_id NOT IN (SELECT value FROM json_each(?3))",
-        )
-        .map_err(backend)?
-        .execute(params![
-            s.id.to_string(),
-            base.to_string(),
-            id_list(replaced)
-        ])
-        .map_err(backend)?;
-        insert_entries(&tx, s, entries)?;
+        insert_entries(&tx, s, &s.id.to_string(), entries)?;
         tx.commit().map_err(backend)
     }
 
@@ -1081,110 +1084,21 @@ impl IndexStore for SqliteStore {
             .ok_or_else(|| corrupt("completed snapshot vanished"))
     }
 
-    fn complete_refresh(
+    fn refresh(
         &self,
         s: &NewSnapshot,
         counters: &IndexCounters,
         base: &Uid,
         paths: &[String],
+        entries: &[SnapshotEntry],
     ) -> Result<SnapshotSummary, StoreError> {
+        // The whole refresh is one transaction: it either happens completely
+        // or leaves the previous state untouched, so there is no copy of the
+        // file list to fall back on and none is needed.
         let tx = self.write_tx()?;
-        let snapshot_id = s.id.to_string();
-        let base = base.to_string();
-        let repo = s.repository_id.as_str();
-        require_running(&tx, &snapshot_id, repo)?;
-        let (current, base_files, base_symbols): (bool, i64, i64) = tx
-            .query_row(
-                "SELECT r.current_snapshot_id IS s.id, s.file_count, s.symbol_count
-                 FROM index_snapshots s JOIN repositories r ON r.id = s.repository_id
-                 WHERE s.id = ?1 AND r.id = ?2",
-                params![base, repo],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .map_err(backend)?;
-        if !current {
-            return Err(corrupt("the refreshed snapshot is no longer current"));
-        }
-
-        // The differences: versions of `paths` in one snapshot only.
-        let (mut removed, mut added) = (Vec::new(), Vec::new());
-        for path in paths {
-            let version = "SELECT f.id FROM files f
-                 CROSS JOIN snapshot_files sf ON sf.snapshot_id = ?3 AND sf.file_id = f.id
-                 WHERE f.repository_id = ?1 AND f.path = ?2";
-            let old = ids(&tx, version, params![repo, path, base])?;
-            let new = ids(&tx, version, params![repo, path, snapshot_id])?;
-            if new.len() > 1 {
-                return Err(corrupt("snapshot contains more than one version of a path"));
-            }
-            if old != new {
-                removed.extend(old);
-                added.extend(new);
-            }
-        }
-        let count = |list: &[i64]| i64::try_from(list.len()).unwrap_or(i64::MAX);
-        let file_count = base_files - count(&removed) + count(&added);
-        if to_u64(file_count) != counters.seen {
-            return Err(corrupt(format!(
-                "snapshot has {file_count} files but {} were indexed",
-                counters.seen
-            )));
-        }
-        let (removed, added) = (id_list(&removed), id_list(&added));
-        let symbols = |list: &str| -> Result<i64, StoreError> {
-            tx.query_row(
-                "SELECT COUNT(*) FROM symbols
-                 WHERE file_id IN (SELECT value FROM json_each(?1))",
-                [list],
-                |r| r.get(0),
-            )
-            .map_err(backend)
-        };
-        let symbol_count = base_symbols - symbols(&removed)? + symbols(&added)?;
-
-        let (_, searchable) = make_current(&tx, s, counters, file_count, symbol_count)?;
-        if searchable {
-            remove_search_rows(&tx, "SELECT value FROM json_each(?1)", [&removed])?;
-            add_search_rows(
-                &tx,
-                "SELECT value FROM json_each(?1)
-                 WHERE value NOT IN (SELECT file_id FROM search_current)",
-                [&added],
-            )?;
-        } else {
-            sync_search_rows(&tx, repo, "")?;
-        }
-
-        // Prune as `complete_snapshot` does, but only versions that the
-        // released snapshots held and neither kept snapshot does can be
-        // left without a reference.
-        let released = "SELECT id FROM index_snapshots
-             WHERE repository_id = ?1 AND id <> ?2 AND id <> ?3";
-        let kept = params![repo, snapshot_id, base];
-        let orphans = ids(
-            &tx,
-            &format!(
-                "SELECT o.file_id FROM snapshot_files o
-                 WHERE o.snapshot_id IN ({released}) AND NOT EXISTS (
-                     SELECT 1 FROM snapshot_files k
-                     WHERE k.snapshot_id IN (?2, ?3) AND k.file_id = o.file_id)"
-            ),
-            kept,
-        )?;
-        tx.execute(
-            &format!("DELETE FROM snapshot_files WHERE snapshot_id IN ({released})"),
-            kept,
-        )
-        .map_err(backend)?;
-        tx.execute(
-            "DELETE FROM files WHERE id IN (SELECT value FROM json_each(?1))",
-            [id_list(&orphans)],
-        )
-        .map_err(backend)?;
-        prune_history(&tx, repo, &snapshot_id, Some(&base))?;
+        refresh_in(&tx, s, counters, base, paths, entries)?;
         tx.commit().map_err(backend)?;
-
-        query_snapshot(&self.conn, "id = ?1", &snapshot_id)?
+        query_snapshot(&self.conn, "id = ?1", &s.id.to_string())?
             .ok_or_else(|| corrupt("completed snapshot vanished"))
     }
 
@@ -1486,6 +1400,227 @@ impl IndexStore for SqliteStore {
             .map_err(backend)?;
         rows.collect::<Result<_, _>>().map_err(backend)
     }
+}
+
+/// A row of a file list: `(file id, mtime, size)`.
+type ListRow = (i64, Option<i64>, i64);
+
+/// File versions of `path` in the file list `membership`, with the row
+/// each has there.
+fn list_versions_of(
+    tx: &Transaction<'_>,
+    repo: &str,
+    membership: &str,
+    path: &str,
+) -> Result<Vec<ListRow>, StoreError> {
+    let mut stmt = tx
+        .prepare_cached(
+            "SELECT f.id, sf.mtime_ns, sf.size_bytes FROM files f
+             CROSS JOIN snapshot_files sf ON sf.snapshot_id = ?3 AND sf.file_id = f.id
+             WHERE f.repository_id = ?1 AND f.path = ?2",
+        )
+        .map_err(backend)?;
+    let rows = stmt
+        .query_map(params![repo, path, membership], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .map_err(backend)?;
+    rows.collect::<Result<_, _>>().map_err(backend)
+}
+
+/// The body of [`IndexStore::refresh`]: change the current snapshot's file
+/// list in place and make a new snapshot current, in the caller's
+/// transaction. Every step reads or writes only the refreshed paths, the
+/// versions they replaced, and the previous refresh's journal.
+fn refresh_in(
+    tx: &Transaction<'_>,
+    s: &NewSnapshot,
+    counters: &IndexCounters,
+    base: &Uid,
+    paths: &[String],
+    entries: &[SnapshotEntry],
+) -> Result<(), StoreError> {
+    let repo = s.repository_id.as_str();
+    let snapshot_id = s.id.to_string();
+    let base_id = base.to_string();
+
+    // The state this refresh was computed from must still hold: `base` is
+    // current, complete, and describes the commit and parser version that
+    // `entries` were read for. (Data is read at the snapshot's commit, never
+    // at `HEAD`: a refresh never changes the commit a snapshot describes.)
+    type Base = (
+        bool,
+        String,
+        Option<String>,
+        Option<String>,
+        String,
+        i64,
+        i64,
+    );
+    let base_row: Option<Base> = tx
+        .query_row(
+            "SELECT r.current_snapshot_id IS s.id, s.status, s.membership_id, s.commit_sha,
+                    s.parser_version, s.file_count, s.symbol_count
+             FROM index_snapshots s JOIN repositories r ON r.id = s.repository_id
+             WHERE s.id = ?1 AND r.id = ?2",
+            params![base_id, repo],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(backend)?;
+    let Some((current, status, membership, commit, parser, base_files, base_symbols)) = base_row
+    else {
+        return Err(corrupt("the refreshed snapshot does not exist"));
+    };
+    if !current || status != "complete" {
+        return Err(corrupt("the refreshed snapshot is no longer current"));
+    }
+    if commit != s.commit_sha {
+        return Err(corrupt(
+            "the repository's commit changed since the refresh was read",
+        ));
+    }
+    if parser != s.parser_version {
+        return Err(corrupt("the parser version changed during the refresh"));
+    }
+    let membership = membership.ok_or_else(|| corrupt("snapshot has no file list"))?;
+
+    begin_in(tx, s, Some((&membership, &base_id)))?;
+
+    // Versions the paths have now, and take them out of the list.
+    let mut old: Vec<(&String, Vec<ListRow>)> = Vec::with_capacity(paths.len());
+    for path in paths {
+        let versions = list_versions_of(tx, repo, &membership, path)?;
+        for (id, _, _) in &versions {
+            tx.prepare_cached("DELETE FROM snapshot_files WHERE snapshot_id = ?1 AND file_id = ?2")
+                .map_err(backend)?
+                .execute(params![membership, id])
+                .map_err(backend)?;
+        }
+        old.push((path, versions));
+    }
+
+    // Write the refreshed entries into the list; every entry must be a file
+    // of this repository at one of the refreshed paths.
+    let written = insert_entries(tx, s, &membership, entries)?;
+    let wanted: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
+    for id in &written {
+        let (path, owner): (String, String) = tx
+            .prepare_cached("SELECT path, repository_id FROM files WHERE id = ?1")
+            .map_err(backend)?
+            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(backend)?;
+        if owner != repo {
+            return Err(corrupt("snapshot references files of another repository"));
+        }
+        if !wanted.contains(path.as_str()) {
+            return Err(corrupt(format!(
+                "refresh wrote `{path}`, which was not asked"
+            )));
+        }
+    }
+
+    // The differences: versions of `paths` in the list before and after.
+    let (mut removed, mut added): (Vec<ListRow>, Vec<i64>) = (Vec::new(), Vec::new());
+    for (path, before) in &old {
+        let after: Vec<i64> = list_versions_of(tx, repo, &membership, path)?
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
+        if after.len() > 1 {
+            return Err(corrupt("snapshot contains more than one version of a path"));
+        }
+        let before_ids: Vec<i64> = before.iter().map(|(id, _, _)| *id).collect();
+        if before_ids != after {
+            removed.extend(before.iter().copied());
+            added.extend(after);
+        }
+    }
+    let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    let file_count = base_files - count(removed.len()) + count(added.len());
+    if to_u64(file_count) != counters.seen {
+        return Err(corrupt(format!(
+            "snapshot has {file_count} files but {} were indexed",
+            counters.seen
+        )));
+    }
+    let removed_ids = id_list(&removed.iter().map(|(id, _, _)| *id).collect::<Vec<_>>());
+    let added_ids = id_list(&added);
+    let symbols = |list: &str| -> Result<i64, StoreError> {
+        tx.query_row(
+            "SELECT COUNT(*) FROM symbols
+             WHERE file_id IN (SELECT value FROM json_each(?1))",
+            [list],
+            |r| r.get(0),
+        )
+        .map_err(backend)
+    };
+    let symbol_count = base_symbols - symbols(&removed_ids)? + symbols(&added_ids)?;
+
+    // The journal holds the last refresh only: this one replaces the base's,
+    // so a snapshot older than `base` has no list (as when it was pruned).
+    let released = ids(
+        tx,
+        "SELECT file_id FROM snapshot_changes WHERE snapshot_id = ?1",
+        [&base_id],
+    )?;
+    tx.execute(
+        "DELETE FROM snapshot_changes WHERE snapshot_id = ?1",
+        [&base_id],
+    )
+    .map_err(backend)?;
+    for (id, mtime, size) in &removed {
+        tx.prepare_cached(
+            "INSERT INTO snapshot_changes (snapshot_id, file_id, op, mtime_ns, size_bytes)
+             VALUES (?1, ?2, 'removed', ?3, ?4)",
+        )
+        .map_err(backend)?
+        .execute(params![snapshot_id, id, mtime, size])
+        .map_err(backend)?;
+    }
+    for id in &added {
+        tx.prepare_cached(
+            "INSERT INTO snapshot_changes (snapshot_id, file_id, op) VALUES (?1, ?2, 'added')",
+        )
+        .map_err(backend)?
+        .execute(params![snapshot_id, id])
+        .map_err(backend)?;
+    }
+
+    let (_, searchable) = make_current(tx, s, counters, file_count, symbol_count)?;
+    if searchable {
+        remove_search_rows(tx, "SELECT value FROM json_each(?1)", [&removed_ids])?;
+        add_search_rows(
+            tx,
+            "SELECT value FROM json_each(?1)
+             WHERE value NOT IN (SELECT file_id FROM search_current)",
+            [&added_ids],
+        )?;
+    } else {
+        sync_search_rows(tx, repo, "")?;
+    }
+
+    // File versions only the previous refresh's journal kept are no longer
+    // needed; nothing else can have lost its last reference.
+    tx.execute(
+        "DELETE FROM files WHERE id IN (SELECT value FROM json_each(?1))
+           AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.file_id = files.id)
+           AND NOT EXISTS (SELECT 1 FROM snapshot_changes c WHERE c.file_id = files.id)",
+        [id_list(&released)],
+    )
+    .map_err(backend)?;
+    prune_history(tx, repo, &snapshot_id, Some(&base_id))?;
+    Ok(())
 }
 
 fn finish_job(
