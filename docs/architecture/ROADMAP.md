@@ -834,3 +834,13 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
   alone ~114 ms). At 10,000 files the O(N) rows are 17%. `synchronous=NORMAL`
   changed nothing. So fsync and transaction merging are not the lever; making
   the refresh O(change) is (projected ~300 ms at 100,000, an estimate).
+  **Done 2026-12-11 (38c-2, ADR 0055, migration 0018):** a refresh changes
+  the repository's current file list in place (new `snapshot_changes`
+  journal; repositories point at the list). One machine, two runs per arm:
+  at 100,000 files after-edit p50 555 → 260 ms (p95 ~566 → ~273, target
+  < 500 met), before-edit 13 → 6 ms, dirty search 510 → 226 ms, dirty
+  compile 745 → 466 ms; at 10,000 files after-edit 89 → 60 ms. Cold index,
+  no-op index and database size unchanged; fresh and incremental indexes
+  score identically on the public ts/py/go sets. Open: migration costs
+  ~3 s plus a backup on a 100,000-file database; slow first open of a
+  freshly copied database not investigated.

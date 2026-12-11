@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-08 (Phase 28) · test count last recorded 2026-12-08: 638.
+Last updated: 2026-12-11 (Phase 38c-2) · test count last recorded 2026-12-11: 689.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -21,7 +21,7 @@ Last updated: 2026-12-08 (Phase 28) · test count last recorded 2026-12-08: 638.
 | Call sites for TS/JS and Python (resolved at query time) | Implemented (migration 0010) | `trace`, `impact` |
 | Go: symbols (functions, `Type.Method`, structs, interfaces, fields), imports resolved through `go.mod` module paths to package files, gin/echo/chi/`net/http` routes, `net/http` client calls, call sites (package, same-package and receiver-type resolution) | Implemented (ADR 0021) | `index` |
 | Rust, Java, C#, PHP, C, C++ parsers | Not started (metadata + hashes only) | — |
-| Always-fresh index: targeted re-index of given files, refresh queue (no lost updates), hook-triggered refresh, size/mtime/untracked/HEAD check before queries, working-tree freshness; refreshes proportional to the change and pre-query checks limited to files Git cannot vouch for (every file where attributes can hide a change) | Implemented (ADRs 0015, 0040; migrations 0011, 0016, 0017, 0018) | `index refresh`, `watch`, `index status` |
+| Always-fresh index: targeted re-index of given files, refresh queue (no lost updates), hook-triggered refresh, size/mtime/untracked/HEAD check before queries, working-tree freshness; refreshes proportional to the change (the current file list is changed in place, not copied) and pre-query checks limited to files Git cannot vouch for (every file where attributes can hide a change) | Implemented (ADRs 0015, 0040, 0055; migrations 0011, 0016, 0017, 0018) | `index refresh`, `watch`, `index status` |
 | Background file-watching daemon | Not implemented (`watch_files` warns; `watch` polls in the foreground) | — |
 
 ## B. Knowledge Engine — interface implemented
