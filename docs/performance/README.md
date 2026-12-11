@@ -37,6 +37,7 @@ Published measurements:
   Better on tuning and held-out sets; no significant pooled change on the
   frozen sets (TypeScript better); off by default.
 
+- [Agent-access prior, Phase 37d](agent-access-2026-12-11.md)
 - [Retrieval experiments, Phase 29](phase29-retrieval-2026-12-08.md):
   one-pass selection raises MRR on the frozen sets (now default), at the cost
   of fewer signature lines; per-repository history statistics, test links and

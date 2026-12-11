@@ -38,7 +38,7 @@ tests before claims.
 | 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — (**approved**; 34a done, target not met: ADR 0041) |
 | 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; docs files in affected tests done (ADR 0050) |
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
-| 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a (not confirmed), 37c done, 37e not built; [tasks](../tasks/phase-37/README.md)) |
+| 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a (not confirmed), 37c done, 37d built opt-in (no signal), 37e not built; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–c) | Platform | M–L | 28, 34 | — (**approved** 2026-12-10; 38c design reviewed before build; [tasks](../tasks/phase-38/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
@@ -785,6 +785,9 @@ transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/REA
   across sessions, excluding files Barnhouse had shown the session first
   (loop guard). Cannot be proven offline: evaluated by replaying recorded
   activity, reported as weak evidence; stays opt-in until a live A/B.
+  **Built, opt-in, no evidence of benefit (ADR 0056):** frozen sets identical
+  with and without it (no activity in the eval workspaces); the replay script
+  exists but no workspace with real activity was available. 37f should not start.
 - **37e — Send once per session for MCP results** (revives 35a without
   `after_packet`): verify first that one MCP process maps to one session
   and that compaction can be observed; build opt-in only if both hold.
@@ -796,7 +799,7 @@ transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/REA
   hook leaves dangling references. Revisit only if hook payloads can
   identify subagents (not checked against the Claude Code docs).
 - **37f — Session primer** (most-used files and memories at
-  `SessionStart`). On hold until 37d shows a signal; tokens added are
+  `SessionStart`). On hold: 37d showed no signal (ADR 0056); tokens added are
   certain, benefit is not.
 
 Not adopted: popularity as a source of candidates (drift toward a few

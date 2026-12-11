@@ -146,6 +146,8 @@ of the edit-context benchmark. 23e not adopted. Measured offline only.
 Documentation files (`.md`, `.mdx`, `.rst`) outside test, hidden and
 test-bearing directories no longer force "run everything" (ADR 0050).
 
+Phase 37d (**built, opt-in**, ADR 0056): `[context.ranking] agent_access` (default 0), recency-decayed reads and edits by other sessions with a guard against files Barnhouse showed first; `scripts/access-prior-replay.py`. Identical results on the frozen sets (no activity there); not replayed on real activity; no benefit shown.
+
 Phase 29 (**partly done**, ADR 0035, 0036): similar past commits (opt-in),
 one-pass selection (default), test links and generic-query gate (opt-in).
 Not done: change-frequency prior, feature-weight tuning, per-language

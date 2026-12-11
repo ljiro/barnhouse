@@ -21,3 +21,33 @@ The feature stays opt-in whatever the numbers say. No default changes.
    the replay cannot change).
 3. **Session primer (37f).** Starts only if the replay shows "better" on at
    least one metric and "worse" on neither. Otherwise 37f should not start.
+
+## Results
+
+Binary: release build of the branch (`phase-37d-agent-access`), one binary,
+`eval-at-parent.py` (each task at its parent commit), config-append
+`[context] similar_commits = false` with and without
+`[context.ranking] agent_access = 0.2`; `compare-evals.py` per language and budget.
+
+| Frozen set | Tasks | Budget | recall@10 | MRR | tokens (mean) | tasks changed |
+|---|---|---|---|---|---|---|
+| ts | 60 | 2,000 | 0.739 → 0.739 | 0.647 → 0.647 | 1,956 → 1,956 | 0 |
+| ts | 60 | 8,000 | 0.739 → 0.739 | 0.649 → 0.649 | 3,520 → 3,520 | 0 |
+| py | 59 | 2,000 | 0.684 → 0.684 | 0.545 → 0.545 | 1,952 → 1,952 | 0 |
+| py | 59 | 8,000 | 0.689 → 0.689 | 0.552 → 0.552 | 5,018 → 5,018 | 0 |
+| go | 59 | 2,000 | 0.832 → 0.832 | 0.669 → 0.669 | 1,933 → 1,933 | 0 |
+| go | 59 | 8,000 | 0.832 → 0.832 | 0.670 → 0.670 | 3,584 → 3,584 | 0 |
+
+All differences +0.000 [+0.000, +0.000], 0 up, 0 down, p = 1.000: "no change",
+as the rule predicted. This is a no-regression check only.
+
+## Not measured
+
+- Any benefit: the evaluation workspaces have no activity.
+- The replay on real logs: no workspace with activity exists on this machine;
+  the script's mechanics were checked on synthetic rows (not evidence).
+- Latency (no timing benchmarks were run); live selection under a budget; agent task success.
+
+## Verdict
+
+Ship opt-in, not merged. No signal: 37f (session primer) should not start.
