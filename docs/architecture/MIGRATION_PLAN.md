@@ -50,17 +50,17 @@ indexes (rebuilt from `symbols` and `files` in the migration). The schema as of 
    writes a pre-restore backup of the current database, copies the source in
    with SQLite's online backup API, then applies any pending migrations
    (backing up first, as above).
-6. **Fixture**: `fixtures/databases/schema-v3-sample.db` is a real database
-   produced by the current schema; tests open and migrate it so every future
-   migration is tested against actual prior data.
+6. **Fixtures**: `fixtures/databases/schema-v3-sample.db` through
+   `schema-v19-sample.db` are real databases, one per schema version
+   (`scripts/generate-db-fixture.sh <version>` after adding a migration);
+   tests open and migrate each, so every migration is tested against actual
+   prior data.
 
 ### Additive migrations by phase
 
 All planned changes add tables, columns or indexes. None drops or rewrites
 existing data.
 
-| Migration | Adds | Stage |
-|---|---|---|
 Revised after the [competitive assessment](COMPETITIVE_ASSESSMENT_CODEBASE_MEMORY.md)
 (native graph breadth is no longer planned; numbers are assigned when a
 migration lands):
@@ -78,8 +78,11 @@ triggers re-extraction). Until then search reports "not indexed".
 
 ### Known schema debt (non-blocking)
 
-- `index_snapshots` rows are never pruned; a future migration may add pruning
-  of abandoned snapshots older than the retained ones (metadata only).
+- Resolved: `index_snapshots` rows are pruned without a migration: each index update
+  drops finished snapshots beyond the most recent ones that nothing refers
+  to, and `barnhouse db maintain` removes every unused snapshot (not
+  current, not the base of a current refresh, owning no file list, files or
+  symbols).
 - `events.task_id` has no FK; a nullable FK column will be added alongside
   `tasks` rather than altering the existing column.
 
@@ -87,7 +90,9 @@ triggers re-extraction). Until then search reports "not indexed".
 
 Restore the automatic pre-migration backup with `barnhouse db restore`. Older
 Barnhouse builds refuse databases newer than they support (existing check), so
-rolling back the binary requires restoring the matching backup.
+rolling back the binary requires restoring the matching backup. They also
+reject a `config.toml` that uses keys added later (§2): remove those keys
+before going back.
 
 ## 2. Configuration (`config.toml`)
 
@@ -107,6 +112,10 @@ Configuration is never rewritten automatically.
 | `context.early_stop` (new, default `true` since ADR 0059; opt-in when added, ADR 0044) | Packets end below 70% of the top score. **Changes packets on upgrade** | Absent key means on; `false` restores full packets. Configs are not rewritten. An older Barnhouse rejects a config with this key |
 | `context.centred_snippets` (new, default `false`) | Show long symbols around the task's words (ADR 0043) | Absent key means off. An older Barnhouse rejects a config with this key |
 | `context.memory_index` (new, default `false`) | Non-binding memories appear in packets as one line (title and id); ADR 0038 | Absent key means off. An older Barnhouse rejects a config with this key |
+| `context.ranking.change_frequency` (new, default `0`, 0–1) | Files changed often and recently in commit history rank higher among candidates that matched the task; reads commit history when above 0 (ADR 0051) | Absent key means off. Not confirmed on the frozen sets, so the default stays 0. An older Barnhouse rejects a config with this key |
+| `context.ranking.agent_access` (new, default `0`, 0–1) | Files other agent sessions read or edited on their own rank higher among candidates that matched the task; reads the activity timeline (ADR 0056) | Absent key means off. No benefit shown, so the default stays 0. An older Barnhouse rejects a config with this key |
+| `[activity]` `retention_days` (default 14, 1–365), `max_entries` (default 50,000, 1,000–1,000,000) | Activity timeline retention and cap (since 0.1.0) | Absent keys use the defaults. Barnhouse before 0.1.0 rejects the section |
+| `[retention]` (new; `packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; 1–3650, all unset) | Age limits applied by `barnhouse db maintain`; records tied to an open task or a checkpoint are kept (ADR 0040) | Absent section or keys mean nothing is deleted by age. An older Barnhouse rejects a config with this section |
 | `indexing.auto_refresh` (new, default `true`) | Re-index edited and changed files on hooks and before queries | Absent key means `true`; set `false` to keep queries read-only |
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 
