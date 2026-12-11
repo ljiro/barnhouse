@@ -13,6 +13,68 @@ Barnhouse; remove old ones manually when no longer needed. The
 `schema_migrations` table records version, name, BLAKE3 checksum and time.
 A database created by a newer Barnhouse is refused rather than modified.
 `barnhouse doctor` opens the database read-only and reports pending migrations.
+Every migration is listed in the [migration plan](../architecture/MIGRATION_PLAN.md#current-schema-version-19).
+
+Upgrading from 0.1.0 (schema 15) applies 0016–0019:
+
+| Migration | Cost | Afterwards |
+|---|---|---|
+| 0016 prune_indexes | Three indexes | — |
+| 0017 unverified_files | One column and a partial index | Every existing file counts as unchecked: queries compare all of them with the working tree (as 0.1.0 did) until `barnhouse index` walks the repository once |
+| 0018 snapshot_membership | About 10 ms at 100,000 files; rewrites no file rows | — |
+| 0019 lookup_indexes | Two indexes (0.09 s at 300,000 history file rows) | — |
+
+The pre-migration backup usually costs more than the migrations: a
+`VACUUM INTO` copy the size of the database (about 3 s for a 571 MB,
+100,000-file database). The first `git status` in a freshly copied
+workspace can take several seconds while Git refreshes its own index; that
+is Git, not the migration ([ADR 0058](../decisions/0058-lookup-indexes-and-first-open.md)).
+
+## Maintenance and retention
+
+`barnhouse db maintain [--dry-run]` removes index data nothing refers to
+(old file versions, unused snapshots, removed repositories), optimizes the
+full-text indexes and compacts the database (`VACUUM`). It also ends agent
+sessions idle for 24 hours. Searches running at the same time retry if
+the compaction changes the schema under them
+([ADR 0049](../decisions/0049-retry-reads-on-schema-change.md)).
+
+Memories, tasks and activity are always kept (activity has its own limits:
+`[activity] retention_days`, default 14, and `max_entries`, default 50,000).
+Other records are deleted by age only when `[retention]` sets a limit (1–3650
+days each; all unset by default), for example:
+
+```toml
+[retention]
+packet_days = 90        # context packets
+feedback_days = 180     # context feedback
+event_days = 90         # audit events
+file_change_days = 90   # files reported changed by agent sessions
+delivery_days = 30      # what hooks gave each session
+session_days = 90       # ended agent sessions
+```
+
+Anything tied to an open task or a checkpoint is kept, as are packets with
+feedback or a follow-up packet and sessions with remaining file changes or
+activity; deleting a session deletes its delivery records. `--dry-run`
+only counts. A 0.1.0 binary refuses a config with a `[retention]` section.
+
+## Agent sessions
+
+A session with no hook event for 24 hours is marked ended (reason
+`expired`) when another session starts or `db maintain` runs; its next hook
+event reactivates it.
+
+## Diagnostics
+
+Set `BARNHOUSE_DIAG_FILE=<path>` (for hooks: in the agent's environment) to
+append JSON lines about refreshes that left paths queued and about lock
+contention: slow write transactions (`tx_wait`, `tx_hold`), SQLite's busy
+timeout (`busy_timeout`, after 5 s) and the per-repository index lock
+(`index_lock_wait`, `index_lock_hold`, `index_lock_refused`).
+`BARNHOUSE_DIAG_MIN_MS` lowers the 250 ms threshold for the transaction
+records. Nothing is printed; unset, nothing is timed. See the
+[CLI reference](../api/cli.md#environment-variables).
 
 ## Health checks
 
@@ -49,4 +111,8 @@ barnhouse db restore ~/backups/barnhouse-2026-11-28.db --yes
 | `repository ... is already being indexed` (busy) | Another `barnhouse index` is running for that repository; the lock is released when it exits. `index` and `db maintain` wait up to 5 s for the lock, which covers edit refreshes from hooks (at most 1.5 s each), so this means a longer run holds it. |
 | Index shows `dirty` | Files changed since indexing (`changed_files` in `index status --json`). Any query re-indexes them when `indexing.auto_refresh` is on; otherwise run `barnhouse index refresh <files>` or `barnhouse index`. |
 | `index status` shows `queued` paths | Reported edits not yet re-indexed (a refresh ran out of time or another index run held the lock). The next query, `barnhouse index refresh` or `barnhouse index` applies them. |
+| `refusing to migrate: backup to … failed` | The pre-migration backup could not be written (disk space, permissions on `.barnhouse/state/backups/`). Fix that and rerun; the database is unchanged. |
+| Queries slower than before right after an upgrade | Migration 0017 left every file unchecked: run `barnhouse index` once. |
+| First command after copying a workspace takes seconds | Git refreshes its own index after a copy changed file times; the second run is fast. |
+| `database is locked` or busy errors under many agents | Rerun with `BARNHOUSE_DIAG_FILE` set (see [Diagnostics](#diagnostics)) to see which command waited and which held the lock. |
 | Repository `missing` | The path moved. `barnhouse repo remove <id>` then `barnhouse repo add <new path>`, or fix `path` in config.toml. |
