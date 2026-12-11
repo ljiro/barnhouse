@@ -104,6 +104,24 @@ later; which version introduced `async` is not documented.
 `PreToolUse` entries with the printed ones) to record reads and searches
 without waiting and to get context before edits.
 
+**Upgrading from 0.1.0 to 0.2.0:**
+
+1. Install the new binary and, with no agent running, run `barnhouse index`
+   once. It backs up and migrates the database (the backup is a copy the
+   size of the database), then records which files Git can vouch for, so
+   queries stop comparing every file with the working tree.
+2. Run `barnhouse setup claude-code` again (with the same `--scope`) and
+   accept the diff: read, search and command hooks become `async`.
+   `barnhouse doctor` reports hooks that are out of date. Use Claude Code
+   2.1.119 or later.
+3. The 11 MCP tool names merged in 0.1.0 are gone: change
+   `permissions.allow` entries and scripts to `mcp__barnhouse__barnhouse_status`,
+   `…_search`, `…_trace` and `…_task_update` (see
+   [MCP_TOOLS.md](../api/MCP_TOOLS.md#removed-names)).
+4. Packets are shorter and ordered differently by default; see the
+   [changelog](../../CHANGELOG.md) upgrade notes for the opt-outs and for
+   rolling back.
+
 ## Working with it
 
 ```sh
