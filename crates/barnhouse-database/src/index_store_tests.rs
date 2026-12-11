@@ -1327,3 +1327,142 @@ fn maintenance_keeps_what_a_refresh_still_reads() {
         assert_eq!(count(&store, table), 0, "{table}");
     }
 }
+
+/// Files of a snapshot (path, content hash, extraction): what a reader sees.
+fn observed(store: &SqliteStore, snap: &Uid) -> Vec<serde_json::Value> {
+    store
+        .snapshot_paths(snap)
+        .unwrap()
+        .into_iter()
+        .map(|p| {
+            let f = store.snapshot_file(snap, &p).unwrap().unwrap();
+            serde_json::json!([p, f.content_hash, f.extraction])
+        })
+        .collect()
+}
+
+fn searchable_paths(store: &SqliteStore, repo: &RepositoryId) -> Vec<String> {
+    let mut stmt = store
+        .conn
+        .prepare(
+            "SELECT f.path FROM search_current c JOIN files f ON f.id = c.file_id
+             WHERE c.repository_id = ?1 ORDER BY f.path",
+        )
+        .unwrap();
+    stmt.query_map([repo.to_string()], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+/// A targeted refresh (the after-edit path) on a database upgraded from
+/// schema 17 gives the same file list, full-text rows and previous state
+/// ("changes") as indexing the same final state from scratch.
+#[test]
+fn a_targeted_refresh_on_a_database_upgraded_from_schema_17_matches_a_fresh_index() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/databases/schema-v17-sample.db");
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("state/barnhouse.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::copy(&fixture, &db).unwrap();
+    let upgraded = SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+    let backend = RepositoryId::new("backend").unwrap();
+    let shared = RepositoryId::new("shared").unwrap();
+
+    // The upgraded database already has a current list for each repository.
+    let base = upgraded.current_snapshot(&backend).unwrap().unwrap();
+    let shared_before = searchable_paths(&upgraded, &shared);
+    let old_paths = upgraded.snapshot_paths(&base.id).unwrap();
+    assert!(old_paths.len() >= 2, "{old_paths:?}");
+    let parser = base.parser_version.clone();
+    let entry = |store: &SqliteStore, snap: &Uid, path: &str, hash: Option<&str>| {
+        let f = store.snapshot_file(snap, path).unwrap().unwrap();
+        SnapshotEntry::New(IndexedFile {
+            path: path.into(),
+            language: f.language,
+            content_hash: hash.map_or(f.content_hash, str::to_owned),
+            size_bytes: f.size_bytes,
+            mtime_ns: Some(1),
+            status: f.status,
+            parser_version: parser.clone(),
+            error: f.error,
+            extraction: Some(f.extraction),
+        })
+    };
+    let old_entries: Vec<SnapshotEntry> = old_paths
+        .iter()
+        .map(|p| entry(&upgraded, &base.id, p, None))
+        .collect();
+    let edited = old_paths[0].clone();
+    let removed = old_paths[1].clone();
+    let added = "src/added.ts".to_owned();
+    let new_edited = entry(&upgraded, &base.id, &edited, Some("edited-hash"));
+    let mut new_added = entry(&upgraded, &base.id, &edited, Some("added-hash"));
+    if let SnapshotEntry::New(f) = &mut new_added {
+        f.path = added.clone();
+    }
+
+    // Targeted refresh on the upgraded database.
+    let mut refreshed = snapshot(&backend, base.commit_sha.as_deref().unwrap());
+    refreshed.parser_version = base.parser_version.clone();
+    let total = old_paths.len() as u64;
+    upgraded
+        .refresh(
+            &refreshed,
+            &counters(total),
+            &base.id,
+            &[edited.clone(), removed.clone(), added.clone()],
+            &[new_edited.clone(), new_added.clone()],
+        )
+        .unwrap();
+
+    // The same two states indexed from scratch.
+    let (_d, fresh, repo) = setup();
+    let old = full_run(&fresh, &repo, "c1", &old_entries);
+    let final_entries: Vec<SnapshotEntry> = old_entries
+        .iter()
+        .filter(|e| matches!(e, SnapshotEntry::New(f) if f.path != removed && f.path != edited))
+        .cloned()
+        .chain([new_edited, new_added])
+        .collect();
+    let new = full_run(&fresh, &repo, "c1", &final_entries);
+
+    // Current state: file list, content and full-text rows.
+    let up_now = upgraded.current_snapshot(&backend).unwrap().unwrap();
+    assert_eq!(up_now.id, refreshed.id);
+    assert_eq!(up_now.file_count, final_entries.len() as u64);
+    let mut want = old_paths.clone();
+    want.retain(|p| *p != removed);
+    want.push(added.clone());
+    want.sort();
+    assert_eq!(upgraded.snapshot_paths(&up_now.id).unwrap(), want);
+    assert_eq!(observed(&upgraded, &up_now.id), observed(&fresh, &new.id));
+    assert_eq!(
+        searchable_paths(&upgraded, &backend),
+        searchable_paths(&fresh, &repo)
+    );
+    // The other repository is untouched.
+    assert_eq!(searchable_paths(&upgraded, &shared), shared_before);
+
+    // Previous state (what `changes` compares with): the list before the
+    // refresh, equal to the fresh index's previous snapshot.
+    let up_prev = upgraded.previous_snapshot(&backend).unwrap().unwrap();
+    assert_eq!(up_prev.id, base.id);
+    let fresh_prev = fresh.previous_snapshot(&repo).unwrap().unwrap();
+    assert_eq!(fresh_prev.id, old.id);
+    assert_eq!(
+        observed(&upgraded, &up_prev.id),
+        observed(&fresh, &fresh_prev.id)
+    );
+    assert_eq!(
+        upgraded.snapshot_paths(&up_prev.id).unwrap(),
+        old_paths,
+        "the old list is rebuilt from the journal"
+    );
+
+    // The upgraded database is healthy afterwards.
+    let health = upgraded.health().unwrap();
+    assert!(health.integrity_errors.is_empty());
+    assert_eq!(health.foreign_key_violations, 0);
+}
