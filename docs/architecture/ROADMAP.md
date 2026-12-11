@@ -138,7 +138,7 @@ edges carry provenance (`observed` for syntax, `inferred` for name-only
 matches); tests on fixtures for every resolution rule.
 
 Decision: this reverses the frozen native-indexer scope in
-[TARGET_ARCHITECTURE.md](TARGET_ARCHITECTURE.md#native-indexer-scope-frozen)
+[TARGET_ARCHITECTURE.md](TARGET_ARCHITECTURE.md#native-indexer-scope)
 (TS/JS only, other languages and call graphs via external backends), and
 would be recorded in a new ADR. Alternative: install and validate
 codebase-memory-mcp for real (Phase 19) and keep native scope frozen.
