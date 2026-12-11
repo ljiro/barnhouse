@@ -2,7 +2,8 @@
 
 Barnhouse is a modular monolith: a Cargo workspace whose crates are code
 organization boundaries, not processes. See the
-[specification](../BARNHOUSE-SPECIFICATION.md) §2 and §4.
+[target architecture](TARGET_ARCHITECTURE.md) (the original
+[specification](../BARNHOUSE-SPECIFICATION.md) is partly superseded).
 
 ## Crates
 
@@ -14,7 +15,7 @@ organization boundaries, not processes. See the
 | `barnhouse-workspace` | infrastructure (fs) | On-disk layout, discovery, `PathScope`, config lock, atomic config writes |
 | `barnhouse-database` | infrastructure | SQLite adapter implementing domain ports; checksummed migrations |
 | `barnhouse-repositories` | infrastructure | Read-only Git CLI adapter implementing `GitInspector` |
-| `barnhouse-parsers` | infrastructure | Language detection; `LanguageAdapter` interface; Tree-sitter TS/TSX/JS/JSX extractor |
+| `barnhouse-parsers` | infrastructure | Language detection; `LanguageAdapter` interface; Tree-sitter extractors for TS/TSX/JS/JSX, Python and Go |
 | `barnhouse-indexer` | infrastructure | File discovery and the incremental, cancellable indexing pipeline |
 | `barnhouse-knowledge` | infrastructure | Knowledge backends: TS/JS import resolution, `NativeBackend` (the native index behind `KnowledgeBackend`) and the optional read-only `CbmBackend` (the user's codebase-memory-mcp, run as a subprocess) |
 | `barnhouse-observability` | infrastructure | `tracing` subscriber setup (stderr only) |

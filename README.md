@@ -4,8 +4,9 @@
 understanding, indexing, remembering and retrieving knowledge across multiple
 software repositories.
 
-Coding agents such as Claude Code, Cursor or Cline do the reasoning, editing
-and command execution. Barnhouse gives all of them one persistent, structured,
+Coding agents such as Claude Code, Cursor, Codex or Gemini CLI (the clients
+`barnhouse setup` configures) do the reasoning, editing and command
+execution. Barnhouse gives all of them one persistent, structured,
 source-backed understanding of your workspace: repository intelligence, a
 cross-repository knowledge graph, engineering memory and task-specific context.
 It runs entirely on your machine, needs no hosted model API, and never modifies
@@ -93,7 +94,7 @@ Every command supports `--json` (machine-readable output on stdout),
 - [Getting started](docs/guides/getting-started.md) — from an empty directory to an agent-connected workspace
 - [Terminal interfaces](docs/guides/terminal-interfaces.md) — `barnhouse ui` and `barnhouse shell`
 - [Target architecture](docs/architecture/TARGET_ARCHITECTURE.md) — subsystems and principles
-- [Roadmap](docs/architecture/ROADMAP.md) — proposed next phases · [Trail-code assessment](docs/architecture/COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)
+- [Roadmap](docs/architecture/ROADMAP.md) — phases, their status and results · [Trail-code assessment](docs/architecture/COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)
 - [Implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) — what works today
 - [Changelog](CHANGELOG.md) — changes and upgrade notes
 - [Architecture overview](docs/architecture/overview.md) — crates and dependency rules
