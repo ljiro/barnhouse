@@ -1608,7 +1608,18 @@ fn refresh_in(
             [&added_ids],
         )?;
     } else {
-        sync_search_rows(tx, repo, "")?;
+        // Not searchable: nothing may stay in the full-text tables. Scanning
+        // them is only needed when rows remain (the repository is indexed).
+        let has_rows: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM search_current WHERE repository_id = ?1)",
+                [repo],
+                |r| r.get(0),
+            )
+            .map_err(backend)?;
+        if has_rows {
+            sync_search_rows(tx, repo, "")?;
+        }
     }
 
     // File versions only the previous refresh's journal kept are no longer

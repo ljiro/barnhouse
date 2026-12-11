@@ -1158,6 +1158,50 @@ fn a_failed_refresh_changes_nothing() {
     refresh_run(&store, &repo, &ok.id, &["a.ts"], &new_a(), 2).unwrap();
 }
 
+/// A refresh of an unregistered repository leaves no full-text rows, whether
+/// rows were left behind (they are removed) or not (nothing is scanned).
+#[test]
+fn refresh_of_an_unregistered_repository_keeps_the_full_text_index_empty() {
+    let (_d, store, repo) = setup();
+    let s1 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[file("a.ts", "a1", Some(extraction("a1")))],
+    );
+    assert_eq!(count(&store, "search_current"), 1);
+    store
+        .conn
+        .execute("UPDATE repositories SET status = 'unregistered'", [])
+        .unwrap();
+
+    // Rows remain: removed.
+    let s2 = refresh_run(
+        &store,
+        &repo,
+        &s1.id,
+        &["a.ts"],
+        &[file("a.ts", "a2", Some(extraction("a2")))],
+        1,
+    )
+    .unwrap();
+    assert_eq!(count(&store, "search_current"), 0);
+    assert_eq!(count(&store, "file_terms_fts"), 0);
+
+    // No rows: stays empty.
+    refresh_run(
+        &store,
+        &repo,
+        &s2.id,
+        &["a.ts"],
+        &[file("a.ts", "a3", Some(extraction("a3")))],
+        1,
+    )
+    .unwrap();
+    assert_eq!(count(&store, "search_current"), 0);
+    assert_eq!(count(&store, "file_terms_fts"), 0);
+}
+
 /// A list is stored under its first snapshot's id: history pruning must not
 /// delete that snapshot while later refreshes use the list (the rows would
 /// cascade away).
