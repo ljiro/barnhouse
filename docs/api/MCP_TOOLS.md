@@ -22,11 +22,15 @@ otherwise the client's reported `clientInfo.name` is used (lowercased,
 limited to `[a-z0-9._-]`, 64 characters; default `mcp-client`). Names are
 labels for attribution, not authentication.
 
-Search, symbol, trace, impact and context tools first re-index files that
-changed on disk (`indexing.auto_refresh`, within 2 s; see
+`barnhouse_search`, `barnhouse_trace`, `barnhouse_file_context`,
+`barnhouse_context_compile` and `barnhouse_context_expand` first re-index
+files that changed on disk (`indexing.auto_refresh`, within 2 s; see
 [ADR 0015](../decisions/0015-always-fresh-index.md)), so results reflect the
-working tree; each item's `freshness` says whether that was verified. With
-`auto_refresh = false` these tools never write.
+working tree. Only files Git reports or hides, and files indexed while Git
+could not vouch for them, are compared with the working tree (every file
+where Git attributes can hide a change; [ADR 0040](../decisions/0040-scale-and-robustness.md)).
+An item without `freshness` was verified fresh; otherwise `freshness` says
+why it may not match. With `auto_refresh = false` these tools never write.
 
 ## Protocol
 
@@ -87,7 +91,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_search` | read | **query**, files, exact, repositories, kinds, languages, path_prefix, limit (10), cursor, max_tokens | evidence page: symbols (default, routed per repository, ADR 0008), file paths with `files`, or an exact qualified-name lookup with `exact` (at most one repository; `files`, `kinds`, `languages`, `path_prefix`, `limit` and `cursor` are refused with it) |
 | `barnhouse_trace` | read | **targets**, direction (`outgoing`, `incoming`, `both`, `impact`), depth (2), limit (20), max_tokens, tests (false), since | trace report; one target unless `impact` (what depends on the targets, transitively). With `tests`, the affected tests of the working tree's changes or "run everything" (targets are repository ids; never trimmed) |
 | `barnhouse_file_context` | read | **path** (`repo:path` or absolute), dependents (true), max_tokens | approved memories citing the file or its symbols; importers, callers of symbols changed since the previous index, HTTP clients of its routes, and inferred users of definitions removed or renamed |
-| `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (10), cursor | memory page (projection) |
+| `barnhouse_memory_search` | read | query, statuses (`approved`), types, categories, scopes, repositories, limit (10), cursor | memory page (projection). Every word must match; when a several-word query matches nothing that way, the first page holds memories matching any word (BM25 order) and `note` says so ([ADR 0054](../decisions/0054-memory-search-any-word-and-ranked-packet-memories.md)) |
 | `barnhouse_memory_get` | read | **id** | memory with sources and history |
 | `barnhouse_memory_propose` | record | **memory_type**, **title**, **content**, category (`learned`), scope, repository, package_path, task, session, sources, note, confidence, supersedes | the new **proposed** memory, authored by the agent |
 | `barnhouse_memory_update` | record | **id**, title, content, category, confidence, clear_confidence, sources | a new **proposed** version; the approved version stays in force |
@@ -147,8 +151,9 @@ a count, the cursor for more, warnings; `file_context` gives the edit
 hooks' text; memory search one line per memory. Older clients get the JSON
 as text. `memory_search` returns a projection (id, type, status, title,
 content, sources as references; lineage, verification and confidence when
-informative); `memory_get` the full record. `workspace_overview` returns
-id, name, repository count, schema `current/latest` and warnings.
+informative) and its `note`, if any; `memory_get` the full record.
+`barnhouse_status` with `about: workspace` returns id, name, repository
+count, schema `current/latest` and warnings.
 
 Defaults are small for first calls (search and memory 10, traces depth 2
 and 20 steps, tasks 20); a page with more results gives its cursor, and a
