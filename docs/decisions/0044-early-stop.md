@@ -1,6 +1,6 @@
 # ADR 0044: End a packet below a share of the top score
 
-- Status: implemented, opt-in; measured offline (tokens down, recall unchanged)
+- Status: implemented; opt-in when written, **on by default since [ADR 0059](0059-early-stop-default.md)**; measured offline (tokens down, recall unchanged)
 - Date: 2026-12-09
 - Phase: 35 (35c)
 
@@ -13,7 +13,7 @@ holds items far weaker than the head. Those cost tokens in every call.
 
 ## Decision
 
-`[context] early_stop` (bool, default **off**). With it on, after selection
+`[context] early_stop` (bool, default **off** when written; **on** since ADR 0059). With it on, after selection
 and outlining, the final item list (mandatory first, then by descending
 weighted score) is cut as follows:
 

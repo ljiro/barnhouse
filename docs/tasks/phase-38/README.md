@@ -15,4 +15,4 @@ the orchestrator; it adds a migration, so it runs alone.
 
 Not tasks (need the user's explicit yes, each time): publishing the `v0.1.0`
 release, deleting remote branches, `synchronous = NORMAL`, turning
-`early_stop` on by default.
+`early_stop` on by default (approved and done 2026-12-11, ADR 0059).
