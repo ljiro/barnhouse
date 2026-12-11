@@ -169,8 +169,8 @@ pub struct ContextConfig {
     pub centred_snippets: bool,
     /// End a packet at the first item (after the fifth) scoring below 70% of
     /// the top item's score, instead of filling the budget; mandatory items
-    /// stay. Opt-in; saves tokens without recall loss in offline evals
-    /// (ADR 0044).
+    /// stay. On unless set to `false`; saves tokens without recall loss in
+    /// offline evals (ADR 0044, ADR 0059).
     pub early_stop: bool,
 }
 
@@ -248,7 +248,7 @@ impl Default for ContextConfig {
             test_links: false,
             one_pass_selection: true,
             centred_snippets: false,
-            early_stop: false,
+            early_stop: true,
         }
     }
 }

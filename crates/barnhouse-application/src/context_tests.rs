@@ -490,6 +490,9 @@ fn memory_scoping_and_staleness() {
 #[test]
 fn package_memories_need_code_from_their_package() {
     let f = fixture();
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}\n[context]\nearly_stop = false\n")).unwrap();
     for (title, path) in [
         ("Pagination in users", "src/users"),
         ("Pagination in billing", "src/billing"),
@@ -535,7 +538,11 @@ fn memory_index_lists_non_binding_memories_in_one_line() {
     assert!(barnhouse_context::render_markdown(&full).contains("off by one"));
     let path = f.layout.config_path();
     let text = fs::read_to_string(&path).unwrap();
-    fs::write(&path, format!("{text}\n[context]\nmemory_index = true\n")).unwrap();
+    fs::write(
+        &path,
+        format!("{text}\n[context]\nmemory_index = true\nearly_stop = false\n"),
+    )
+    .unwrap();
     let md = barnhouse_context::render_markdown(&compile(&f, ContextRequest::new(TASK)).unwrap());
     assert!(!md.contains("off by one"), "{md}");
     assert!(
@@ -571,7 +578,11 @@ fn memory_index_breaks_score_ties_by_delivery_count() {
     };
     let path = f.layout.config_path();
     let text = fs::read_to_string(&path).unwrap();
-    fs::write(&path, format!("{text}\n[context]\nmemory_index = true\n")).unwrap();
+    fs::write(
+        &path,
+        format!("{text}\n[context]\nmemory_index = true\nearly_stop = false\n"),
+    )
+    .unwrap();
     let order = || -> Vec<String> {
         compile(&f, ContextRequest::new(TASK))
             .unwrap()
@@ -624,7 +635,7 @@ fn memory_index_breaks_score_ties_by_delivery_count() {
     );
     assert_eq!(order(), delivered_first, "stable across compiles");
     // Off by default: the order is by key again.
-    fs::write(&path, text).unwrap();
+    fs::write(&path, format!("{text}\n[context]\nearly_stop = false\n")).unwrap();
     assert_eq!(order(), by_key);
 }
 
@@ -1071,7 +1082,7 @@ fn set_similar_commits(f: &Fx, on: bool) {
     };
     fs::write(
         &path,
-        format!("{text}\n[context]\nsimilar_commits = {on}\n"),
+        format!("{text}\n[context]\nsimilar_commits = {on}\nearly_stop = false\n"),
     )
     .unwrap();
 }
@@ -1490,7 +1501,7 @@ fn a_shortened_form_never_cuts_a_centred_window() {
 }
 
 #[test]
-fn early_stop_is_off_by_default_and_only_trims_the_tail() {
+fn early_stop_is_on_by_default_and_only_trims_the_tail() {
     let mut files: Vec<(String, String)> = Vec::new();
     for i in 0..12 {
         let body = if i < 3 {
@@ -1507,7 +1518,15 @@ fn early_stop_is_off_by_default_and_only_trims_the_tail() {
     let f = fixture_with(&[("app", &refs)]);
     let request = || ContextRequest::new("ledger audit trail");
     let keys = |p: &ContextPacket| p.items.iter().map(|i| i.key.clone()).collect::<Vec<_>>();
+    let on = compile(&f, request()).unwrap();
+
+    let path = f.layout.config_path();
+    let original = fs::read_to_string(&path).unwrap();
+    let mut cfg = original.clone();
+    cfg.push_str("\n[context]\nearly_stop = false\n");
+    fs::write(&path, cfg).unwrap();
     let off = compile(&f, request()).unwrap();
+    // An explicit `false` still turns it off, and compiling never rewrites it.
     assert!(
         !off.excluded
             .iter()
@@ -1515,12 +1534,11 @@ fn early_stop_is_off_by_default_and_only_trims_the_tail() {
         "{:?}",
         off.excluded
     );
-
-    let path = f.layout.config_path();
-    let mut cfg = fs::read_to_string(&path).unwrap();
-    cfg.push_str("\n[context]\nearly_stop = true\n");
-    fs::write(&path, cfg).unwrap();
-    let on = compile(&f, request()).unwrap();
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .ends_with("early_stop = false\n")
+    );
     // Deterministic, a prefix of the full packet, at least the minimum kept.
     assert_eq!(keys(&on), keys(&compile(&f, request()).unwrap()));
     assert!(keys(&off).starts_with(&keys(&on)));

@@ -355,5 +355,5 @@ fn ranking_defaults_follow_adr_0036() {
     assert!(!ContextConfig::default().similar_commits_gate);
     assert!(!ContextConfig::default().test_links);
     assert!(!ContextConfig::default().centred_snippets);
-    assert!(!ContextConfig::default().early_stop);
+    assert!(ContextConfig::default().early_stop);
 }

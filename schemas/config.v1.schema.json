@@ -291,9 +291,9 @@
           "default": false
         },
         "early_stop": {
-          "description": "End a packet at the first item (after the fifth) scoring below 70% of\nthe top item's score, instead of filling the budget; mandatory items\nstay. Opt-in; saves tokens without recall loss in offline evals\n(ADR 0044).",
+          "description": "End a packet at the first item (after the fifth) scoring below 70% of\nthe top item's score, instead of filling the budget; mandatory items\nstay. On unless set to `false`; saves tokens without recall loss in\noffline evals (ADR 0044, ADR 0059).",
           "type": "boolean",
-          "default": false
+          "default": true
         }
       },
       "additionalProperties": false
