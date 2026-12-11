@@ -15,7 +15,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - Claude Code: run `barnhouse setup claude-code` again (`doctor` reports old hooks as out of date). Read, search and command hooks now run in the background (`async`), so the agent no longer waits for them (about 5 ms each in a small workspace; not checked in a live session). Use Claude Code 2.1.119 or later (ADR 0042).
 - Package-scoped memories now apply only to their package: a packet includes one only when matching code lies under its path, no longer for any code in the repository. They are also given before editing a file they cover. Run `barnhouse memory search --scope package` and check each path; use repository scope for knowledge meant for the whole repository.
 - A package path containing `*` is read as a glob.
-- Database migrations 0016 (three indexes) and 0017 (which files queries check) run automatically on first use, after the usual pre-migration backup. Run `barnhouse index` once afterwards; until a full run, queries keep checking every file.
+- Database migrations 0016 (three indexes), 0017 (which files queries check) and 0018 (a refresh changes the current file list in place; adds `snapshot_changes` and membership columns, rewrites no file rows) run automatically on first use, after the usual pre-migration backup. Run `barnhouse index` once afterwards; until a full run, queries keep checking every file.
 - Switch permission allowlists (`mcp__barnhouse__…`) and scripts to `barnhouse_status`, `barnhouse_search`, `barnhouse_trace` and `barnhouse_task_update` (`start: true`).
 
 ### Added
