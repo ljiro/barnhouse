@@ -1,6 +1,7 @@
 # CLI reference
 
-Commands from spec §8 not listed here are not yet implemented.
+Every implemented command is listed here; `barnhouse help <COMMAND>` gives
+the full flags.
 
 ## Global options
 
@@ -10,6 +11,15 @@ Commands from spec §8 not listed here are not yet implemented.
 | `--json` | Print one JSON document to stdout. |
 | `-q, --quiet` | Print errors only. |
 | `-v` (repeatable) | Log verbosity: `-v` info, `-vv` debug, `-vvv` trace. Logs go to stderr. `BARNHOUSE_LOG` overrides the filter. |
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `BARNHOUSE_WORKSPACE` | Workspace root, as `--workspace` (the flag wins). |
+| `BARNHOUSE_LOG` | Log filter for stderr, `RUST_LOG` syntax (e.g. `barnhouse=debug`); replaces the filter chosen by `-q` / `-v`. An invalid value falls back to the flags. |
+| `BARNHOUSE_DIAG_FILE` | Path of a file to append diagnostic JSON lines to (created if missing; several processes may share it). Records: a refresh that left paths queued (process id, repository, reason, elapsed time, up to 50 paths) or an edit refresh that failed; write transactions that waited or were held 250 ms or more (`tx_wait`, `tx_hold`, with `file:line`); SQLite giving up after its 5 s busy timeout (`busy_timeout`); per-repository index lock waits and holds of 250 ms or more and every refusal (`index_lock_wait`, `index_lock_hold`, `index_lock_refused`). Nothing extra is printed. Unset, nothing is timed or written. |
+| `BARNHOUSE_DIAG_MIN_MS` | With `BARNHOUSE_DIAG_FILE`: the threshold in milliseconds for `tx_wait` and `tx_hold` records (default 250; a value that is not a whole number is ignored). The index lock records keep 250 ms. |
 
 ## Commands
 
@@ -32,13 +42,13 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse trace <TARGET> [--direction outgoing\|incoming\|both] [--depth N] [--limit N] [--max-tokens N]` | Dependencies of a file or symbol. Files, types and constants: imports within one repository (TS/JS relative imports; Python relative and absolute imports; packages as external nodes). Functions, methods and classes: calls (`CALLS`), resolved through imports and `self`/`this` (derived) or a unique name (inferred). codebase-memory-mcp, when enabled, answers symbol traces for its languages first |
 | `barnhouse impact <TARGET>... [--depth N] [--limit N] [--max-tokens N]` | Reverse dependencies, transitively: importers of files; callers of symbols plus importers of their file |
 | `barnhouse impact --tests [REPOSITORY]... [--since REV]` | Test files that import the working tree's changes (with `--since`, the branch's), directly or transitively, or "run everything" with the reason. Static imports only (ADR 0039) |
-| `barnhouse memory propose --type T --title X (--content C \| --content-file F) [--category observed\|derived\|learned] [--repo R] [--package-path P] [--task ID] [--session ID] [--source S]... [--note N] [--confidence 0-1] [--supersedes ID] [--author NAME] [--approve]` | Propose a memory as the local user (approved immediately with `--approve`) |
-| `barnhouse memory update <ID> [--title] [--content\|--content-file] [--category] [--confidence\|--clear-confidence] [--source S]...` | Propose a new version; the approved version is unchanged until the new one is approved |
+| `barnhouse memory propose --type T --title X (--content C \| --content-file F) [--category observed\|derived\|learned] [--scope S] [--repo R] [--package-path P] [--task ID] [--session ID] [--source S]... [--note N] [--confidence 0-1] [--supersedes ID] [--author NAME] [--approve]` | Propose a memory as the local user (approved immediately with `--approve`). `--scope` is `workspace`, `repository`, `package`, `task` or `session`, inferred from the other flags when omitted. A `--package-path` containing `*` or `**` is a glob (`packages/*/src`). Warns about up to three possibly duplicate or conflicting memories and weak wording or evidence; nothing is blocked |
+| `barnhouse memory update <ID> [--title] [--content\|--content-file] [--category] [--confidence\|--clear-confidence] [--source S]... [--author NAME]` | Propose a new version; the approved version is unchanged until the new one is approved. `--source` replaces all sources |
 | `barnhouse memory approve <ID> [--reason]` / `reject <ID> --reason` | Decide a proposal. A lineage id decides its single open proposal |
 | `barnhouse memory show <ID>` | Content, sources, decision and version history |
 | `barnhouse memory search [WORDS]... [--type] [--status\|--all] [--category] [--scope] [--repo] [--limit] [--cursor]` | Stemmed full-text search (all words; if none match, any word, with a `note`); approved memories by default |
 | `barnhouse memory verify` | Re-check cited files and symbols against the current index; marks memories `verified`, `stale` or `unverified` |
-| `barnhouse memory audit [--strict]` | Read-only: lint warnings, memories marked stale, and approved or proposed pairs that look possibly duplicate or possibly conflicting (wording overlap, not proof). Exits 7 only with `--strict` and something to report |
+| `barnhouse memory audit [--strict]` | Read-only: lint warnings, memories marked stale, and approved or proposed pairs that look possibly duplicate or possibly conflicting (wording overlap, not proof). Also advisory `usage` findings: approved memories never delivered to an agent in the last `[activity] retention_days` days (skipped while no memory has been delivered at all) and memories rated irrelevant more often than useful (at least 3 ratings). Exits 7 only with `--strict` and something to report; `usage` findings never count ([ADR 0052](../decisions/0052-memory-usage-counts.md)) |
 | `barnhouse memory export [--dir DIR] [--check] [--prune]` | Write approved memories as Markdown files (default `.barnhouse-context/memories`); never overwrites files with changes not imported; `--check` exits 14 when out of date |
 | `barnhouse graph [TARGET] [--depth 1-3] [--dot]` | A file's or symbol's neighbourhood (what uses it and what it uses) as two trees, JSON or Graphviz DOT; without a target, the repository graph ([ADR 0022](../decisions/0022-graph-view-and-session-attribution.md)) |
 | `barnhouse setup AGENT [--scope project\|local\|user] [--dry-run] [--yes] [--remove] [--program PATH]` | Add (or `--remove`) Barnhouse's MCP server and, for `claude-code`, its hooks in the agent's files (`claude-code`, `cursor`, `codex`, `gemini`); prints a diff, writes only after confirmation or `--yes`, backs up to `.barnhouse/backups/setup/` ([ADR 0020](../decisions/0020-setup-and-releases.md)) |
@@ -54,7 +64,7 @@ Commands from spec §8 not listed here are not yet implemented.
 | `barnhouse eval <DATASET.json> [--budget N] [--backends B,...]` | P@5, R@10, MRR, duplicate rate, tokens and latency for packets versus a grep-style baseline. `--backends` overrides `knowledge.backends` for the run (native is appended); the report lists the order and the backends used |
 | `barnhouse backends` | Knowledge backends in priority order: health, version, capabilities and the repositories each has indexed |
 | `barnhouse map` | Repositories and inferred links between them: package imports matched to the repository whose `package.json` declares the package; HTTP calls matched to routes by method and normalized path. File-and-line evidence per link |
-| `barnhouse ui` | Full-screen dashboard (needs a terminal; [guide](../guides/terminal-interfaces.md)): `1` Overview · `2` Map · `3` Explore (`/` search, `Enter` trace, `i` incoming) · `4` Memory (`a` approve, `x` reject, `t` toggle) · `5` Tasks · `6` Context (recent packets, `/` compile) · `7` Activity (live, `p` pause) · `r` refresh · `q` quit |
+| `barnhouse ui` | Full-screen dashboard (needs a terminal; [guide](../guides/terminal-interfaces.md)): `1` Overview · `2` Map · `3` Explore (`/` search, `Enter` trace, `i` incoming) · `4` Memory (`a` approve, `x` reject, `t` toggle) · `5` Tasks · `6` Context (recent packets, `/` compile) · `7` Activity (live, `p` pause) · `8` Graph (`g` on an Explore result) · `r` refresh · `q` quit |
 | `barnhouse activity [--limit N] [--follow]` | Agent activity timeline, oldest first: MCP tool calls (input summary, results, packet handed over), files read and edited, searches and commands reported by hooks, context given at session start. `--follow` keeps printing new entries (with `--json`, one JSON object per line). Entries are kept 14 days, at most 50,000 per workspace; set `[activity] retention_days` and `max_entries` in `config.toml` to change this |
 | `barnhouse shell` | Prompt with slash commands (`/help`, `/map`, `/link <from> <to>`, `/search`, `/trace`, `/memories pending`, `/approve`, `/recover`, `/context`, `/activity`, `/packets`, `/packet`, `/ui`, …); plain text searches symbols. With piped stdin, runs one command per line without prompt or colours |
 | `barnhouse task create <TITLE>... [--description D] [--repo R]... [--start]` | Record a task; `--start` marks it in progress and focuses it |
@@ -164,10 +174,17 @@ With `indexing.auto_refresh = true` (the default):
 - `FILES_MODIFIED` events (`barnhouse events ingest`, the Claude Code
   `PostToolUse` hook) re-index the recorded files within 1.5 s; the JSON
   result of `events ingest` includes `index_refresh`.
-- `search`, `symbol`, `trace`, `impact` and `context compile` first re-index
-  files whose size or mtime changed, new untracked files and HEAD changes
-  (within 2 s). Evidence from a repository verified this way is `fresh` even
-  with uncommitted changes. `map` and `backends` never write.
+- `search`, `symbol`, `trace`, `impact`, `context file` and `context
+  compile` / `expand` first re-index files whose size or mtime changed, new
+  untracked files and HEAD changes (within 2 s). Since migration 0017 only
+  files Git reports or hides (assume-unchanged, skip-worktree) and files
+  indexed while Git could not vouch for them are compared; in repositories
+  whose Git attributes use `filter` (including Git LFS), `ident` or
+  `working-tree-encoding`, every file is
+  ([ADR 0040](../decisions/0040-scale-and-robustness.md)). After an upgrade,
+  every file stays in the comparison until the next `barnhouse index` run.
+  Evidence from a repository verified this way is `fresh` even with
+  uncommitted changes. `map` and `backends` never write.
 
 Set `auto_refresh = false` to keep queries read-only and re-index only with
 `barnhouse index`, `index refresh` or `watch`.
