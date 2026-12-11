@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-11 (Phase 38d) · test count last recorded 2026-12-11: 690.
+Last updated: 2026-12-11 (Phases 38d, 37d and 37b-2; early stop on by default, ADR 0059) · test count last recorded 2026-12-11: 696.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -47,12 +47,13 @@ Last updated: 2026-12-11 (Phase 38d) · test count last recorded 2026-12-11: 690
 | Sources (files with line ranges, symbols, commits, URLs, memories, notes) with recorded hashes | Implemented |
 | Verification against the current index (`verified` / `stale` / `unverified`) | Implemented (`memory verify`) |
 | Credential rejection, content bounds, identifier-only audit events | Implemented |
-| Stemmed full-text search with filters | Implemented (`memory search`) |
+| Stemmed full-text search with filters; a several-word search that matches nothing with every word falls back to any word (BM25 order) with a `note` | Implemented (`memory search`; fallback ADR 0054) |
 | Agent identity for proposals and feedback | Implemented for MCP callers (always agents; cannot approve); the CLI acts as the local human |
 | Shareable memory: deterministic Markdown export (default `.barnhouse-context/memories`, or `--dir`), drift check, import as proposals with unchanged/pending/outdated/duplicate detection and credential screening | Implemented (ADR 0017; `memory export`, `memory import`) |
 | Knowledge capture as proposals: guidance-file sections and ADR decisions (read-only), pull-request review comments through `gh` (no reviewer identities), opt-in session-end nudge (`Stop` hook) | Implemented (ADR 0018; `memory capture docs`, `memory capture reviews`) |
 | Change check: approved memories (workspace or exported files) citing files changed since a base, cited-file drift, consumers in other repositories; severity by memory type; `--fail-on`, JSON and Markdown for CI | Implemented (ADR 0019; `check`) |
 | Quality: up to three "possibly duplicate / conflicting" hints and lint warnings on propose and update; read-only `memory audit [--strict]` | Implemented (ADR 0038); advisory word overlap, measured only on a small hand-written set |
+| Usage counts per memory (deliveries, ratings): advisory `usage` findings in `memory audit` (never delivered, mostly irrelevant; not counted by `--strict`) and the tie-break of the compact memory index | Implemented (ADR 0052); reporting and ordering only, retrieval unchanged |
 | Package scope applied by path (packets and before-edit context), including `*` / `**` globs | Implemented (ADR 0038); `check` goes by citations only |
 | Contracts as records | Not started |
 
@@ -68,11 +69,14 @@ Last updated: 2026-12-11 (Phase 38d) · test count last recorded 2026-12-11: 690
 | Ranking with content matches, repository affinity and test down-weighting, each shown as a reason | Implemented (ADR 0013) |
 | Similar past commits: files changed by past commits whose messages match the task, fused with search, reason "changed with similar past commits: …"; history read with `git log` at the snapshot's commit, search terms and screened subjects stored (migration 0015) | Implemented (ADR 0035), **opt-in** (`[context] similar_commits`, default off): better on tuning and held-out sets, no significant pooled change on the frozen sets ([report](../performance/similar-commits-2026-12-04.md)); +~340 tokens per packet at 8,000 |
 | Test-to-source links by file name (`test_links`); generic-query gate for history (`similar_commits_gate`) | Implemented (ADR 0036), **opt-in**; no measured gain |
-| Early stop below 70% of the top score (`early_stop`) | Implemented (ADR 0044), **on by default** since ADR 0059 (`early_stop = false` opts out): -1.9% tokens at 2,000 and -5.5% at 8,000 with identical recall@10, precision@5 and `shown_coverage` on pooled tuning+held-out and on the frozen sets ([report](../performance/phase35c-early-stop-2026-12-09.md)); agent task success not measured |
+| Early stop below 70% of the top score (`early_stop`) | Implemented (ADR 0044), **on by default** since ADR 0059 (`early_stop = false` opts out): recall@10, precision@5 and `shown_coverage` identical on pooled tuning+held-out (360 tasks) and on the frozen sets (178 tasks); estimated tokens -1.5% at 2,000 and -5.4% at 8,000 on the frozen sets (pooled: -1.9% and -5.5%) ([report](../performance/phase35c-early-stop-2026-12-09.md)); agent task success not measured |
 | Tool list trimmed (ADR 0046): 3,216 → 3,144 `o200k_base` tokens for `tools/list` plus instructions; `scripts/tool-list-sizes.py`; effect on agent tool use not measured |
 | Snippets centred on the task's words (`centred_snippets`) | Implemented (ADR 0043), **opt-in**; measured: no significant change |
 | Compaction note lists edited files grouped by repository and directory | Implemented (ADR 0045); saves ~60% of that line on a 20-file sample, nothing for one file |
 | Compact memory index: non-binding memories as one line each | Implemented (ADR 0038), **opt-in** (`[context] memory_index`, default off) |
+| Change-frequency prior: files changed often and recently in commit history rank higher among matched candidates (`[context.ranking] change_frequency`) | Implemented (ADR 0051), **opt-in** (weight 0): frozen recall@10 +0.030 at 2,000 (p = 0.026), no change at 8,000, MRR -0.04 at both, +9% tokens at 8,000; not confirmed |
+| Agent-access prior: files other sessions read or edited on their own (`[context.ranking] agent_access`) | Implemented (ADR 0056), **opt-in** (weight 0); not measurable offline, no benefit shown |
+| Packet memories ranked by one BM25 query (`memory_bm25`) | Measured twice and rejected (ADRs 0054, 0057): every variant raised memory items per packet past the rule's 10% limit (with worse snippet hits at 2,000) or was degenerate on the seeded memories; not merged, packets unchanged |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
 ## E. Change Intelligence — partial
@@ -111,8 +115,11 @@ warning says so); the after-edit context matches them by name (ADR 0039); change
 | Full-text index of current file versions only, so incremental and fresh indexes rank identically | Implemented (ADR 0034, migration 0014) | automatic |
 | Git calls ignore inherited redirecting variables (`GIT_DIR`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF` …), set `GIT_NO_LAZY_FETCH=1` so partial clones don't fetch missing objects (honoured by Git 2.45+; older Git may still fetch); tests that option-like revisions and paths are not options | Implemented (ADR 0035) | automatic |
 | Commit history per repository (migration 0015), compacted by `db maintain` with the other full-text tables | Implemented (ADR 0035) | `db maintain` |
-| Migrations tested against committed real databases (schemas v3–v18, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
-| Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Workflow committed (ADR 0020); **not yet run on GitHub** | `.github/workflows/release.yml` |
+| Full-text reads that race a schema change from `db maintain` (`VACUUM`, `PRAGMA optimize`) run again, up to eight times, on that error only | Implemented (ADR 0049) | automatic |
+| Each hook's outcome written in one transaction (re-planned if another process changed the session first) | Implemented (ADR 0053); no latency change measured; Windows lock failures not seen in 5 of 5 CI runs since | automatic |
+| Opt-in lock and refresh diagnostics as JSON lines (`BARNHOUSE_DIAG_FILE`, `BARNHOUSE_DIAG_MIN_MS`) | Implemented ([CLI reference](../api/cli.md#environment-variables)) | environment |
+| Migrations tested against committed real databases (schemas v3–v19, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Implemented (ADR 0020): run on tag `v0.1.0` (2026-12-07, succeeded); the v0.1.0 release with four archives, `SHA256SUMS` and the formula is published (2026-12-11) | `.github/workflows/release.yml` |
 | Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context, scale (10k–200k files) | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py`, `scripts/scale-benchmark.py` |
 
 ## Roadmap (approved phases)
@@ -150,8 +157,21 @@ Phase 37d (**built, opt-in**, ADR 0056): `[context.ranking] agent_access` (defau
 
 Phase 29 (**partly done**, ADR 0035, 0036): similar past commits (opt-in),
 one-pass selection (default), test links and generic-query gate (opt-in).
-Not done: change-frequency prior, feature-weight tuning, per-language
-weighting, correcting the memory-versus-code shift.
+The change-frequency prior was built later (Phase 37a, ADR 0051; opt-in,
+weight 0, not confirmed on the frozen sets). Not done: feature-weight
+tuning, per-language weighting, correcting the memory-versus-code shift.
+
+Phase 37 (approved 2026-12-10): 37a change-frequency prior built, opt-in,
+not confirmed (ADR 0051); 37b any-word memory search done, ranked packet
+memories rejected twice (ADRs 0054, 0057); 37c memory usage counts done
+(ADR 0052); 37d built, opt-in, no evidence of benefit (ADR 0056); 37e
+verified and not built; 37f on hold.
+
+Phase 38 (approved 2026-12-10): 38a one transaction per hook (ADR 0053);
+38b memory listing index measured, not adopted; 38c refresh changes the
+file list in place (ADR 0055, migration 0018; after-edit p50 at 100,000
+files 555 → 260 ms); 38d lookup indexes and the slow first open
+(ADR 0058, migration 0019). Early stop on by default (ADR 0059).
 
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with
@@ -177,8 +197,8 @@ refresh and the freshness labels of a query; 100,000 files: search 266 → 155
 ms clean and 730 → 506 ms dirty (p50), compile dirty 862 → 748 ms. No
 parallel stats: the profile showed no stat cost to parallelise.
 
-Next phases (Efficiency track; 33 dropped, 34–36 approved 2026-12-08):
-[ROADMAP.md](ROADMAP.md).
+Phase status and what is proposed next: [ROADMAP.md](ROADMAP.md) (33
+dropped; 34, 35, 37 and 38 approved; 36 needs a live A/B budget).
 
 ## Interfaces
 
