@@ -1445,6 +1445,18 @@ fn refresh_in(
     let snapshot_id = s.id.to_string();
     let base_id = base.to_string();
 
+    // A repeated path would record its changes twice (primary key of
+    // `snapshot_changes`): take each path once, in order.
+    let paths: Vec<String> = {
+        let mut seen = std::collections::HashSet::new();
+        paths
+            .iter()
+            .filter(|p| seen.insert(p.as_str()))
+            .cloned()
+            .collect()
+    };
+    let paths = paths.as_slice();
+
     // The state this refresh was computed from must still hold: `base` is
     // current, complete, and describes the commit and parser version that
     // `entries` were read for. (Data is read at the snapshot's commit, never

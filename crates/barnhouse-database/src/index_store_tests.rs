@@ -1202,6 +1202,34 @@ fn refresh_of_an_unregistered_repository_keeps_the_full_text_index_empty() {
     assert_eq!(count(&store, "file_terms_fts"), 0);
 }
 
+/// A path listed twice is refreshed once (the journal's primary key would
+/// otherwise reject the second record).
+#[test]
+fn refresh_takes_a_repeated_path_once() {
+    let (_d, store, repo) = setup();
+    let s1 = full_run(
+        &store,
+        &repo,
+        "c1",
+        &[
+            file("a.ts", "a1", Some(extraction("a1"))),
+            file("b.ts", "b1", Some(extraction("b1"))),
+        ],
+    );
+    let s2 = refresh_run(
+        &store,
+        &repo,
+        &s1.id,
+        &["a.ts", "a.ts"],
+        &[file("a.ts", "a2", Some(extraction("a2")))],
+        2,
+    )
+    .unwrap();
+    assert_eq!(hash_in(&store, &s2.id, "a.ts").as_deref(), Some("a2"));
+    assert_eq!(hash_in(&store, &s2.id, "b.ts").as_deref(), Some("b1"));
+    assert_eq!(count(&store, "snapshot_changes"), 2);
+}
+
 /// A list is stored under its first snapshot's id: history pruning must not
 /// delete that snapshot while later refreshes use the list (the rows would
 /// cascade away).
