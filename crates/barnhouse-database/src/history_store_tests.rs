@@ -701,3 +701,45 @@ fn change_frequency_ignores_history_read_at_another_commit() {
         .unwrap();
     assert!(got.is_empty());
 }
+
+/// Migration 0019: the v18 fixture upgrades, and the per-path history lookup
+/// and the snapshot-list lookup use their new indexes (no scan of every
+/// commit, no sort of every snapshot of a list).
+#[test]
+fn lookup_indexes_serve_their_queries() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/databases/schema-v18-sample.db");
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("state/barnhouse.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::copy(&fixture, &db).unwrap();
+    let store = SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+    let plan = |sql: &str| -> String {
+        let mut stmt = store
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap();
+        let rows: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(3))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        rows.join("\n")
+    };
+    let by_path = plan(
+        "SELECT c.committed_at FROM history_commit_files cf
+         JOIN history_commits c ON c.id = cf.commit_id
+         WHERE c.repository_id = 'r' AND cf.path = 'p'",
+    );
+    assert!(
+        by_path.contains("idx_history_commit_files_path"),
+        "{by_path}"
+    );
+    let tip = plan(
+        "SELECT id, refreshed_from FROM index_snapshots
+         WHERE membership_id = 'm' AND status = 'complete'
+         ORDER BY completed_at DESC, rowid DESC LIMIT 1",
+    );
+    assert!(tip.contains("idx_snapshots_membership_completed"), "{tip}");
+    assert!(!tip.contains("TEMP B-TREE"), "{tip}");
+}
