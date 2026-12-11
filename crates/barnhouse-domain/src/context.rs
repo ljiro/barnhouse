@@ -49,6 +49,10 @@ pub struct ScoreWeights {
     /// the stored packet).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub change_frequency: f64,
+    /// Weight of the agent-access prior (opt-in; 0 leaves it out of the
+    /// stored packet).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub agent_access: f64,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -67,6 +71,11 @@ pub struct ScoreBreakdown {
     /// history, among the candidates (0 unless the prior is on).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub change_frequency: f64,
+    /// How recently agents opened the file on their own initiative in
+    /// earlier sessions, among the candidates (0 unless the prior is on;
+    /// depends on the current time).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub agent_access: f64,
     pub total: f64,
 }
 
@@ -77,7 +86,8 @@ impl ScoreBreakdown {
             + w.freshness * self.freshness
             + w.memory_relevance * self.memory_relevance
             + w.source_confidence * self.source_confidence
-            + w.change_frequency * self.change_frequency;
+            + w.change_frequency * self.change_frequency
+            + w.agent_access * self.agent_access;
         self
     }
 }
@@ -295,6 +305,7 @@ mod tests {
             memory_relevance: 0.0,
             source_confidence: 0.0,
             change_frequency: 0.0,
+            agent_access: 0.0,
         };
         let s = ScoreBreakdown {
             relevance: 1.0,

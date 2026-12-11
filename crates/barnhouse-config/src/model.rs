@@ -271,6 +271,11 @@ pub struct RankingWeights {
     /// rank higher among the candidates that matched the task. Off (0) by
     /// default; reads the commit history even when `similar_commits` is off.
     pub change_frequency: f64,
+    /// Files agents opened on their own initiative in earlier sessions
+    /// (reads and edits, decayed, not counting files Barnhouse showed
+    /// them first) rank higher among the candidates that matched the task.
+    /// Off (0) by default; depends on the current time.
+    pub agent_access: f64,
 }
 
 impl Default for RankingWeights {
@@ -282,6 +287,7 @@ impl Default for RankingWeights {
             memory_relevance: 0.15,
             source_confidence: 0.10,
             change_frequency: 0.0,
+            agent_access: 0.0,
         }
     }
 }

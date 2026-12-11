@@ -241,7 +241,8 @@
             "freshness": 0.2,
             "memory_relevance": 0.15,
             "source_confidence": 0.1,
-            "change_frequency": 0.0
+            "change_frequency": 0.0,
+            "agent_access": 0.0
           }
         },
         "edit_time": {
@@ -333,6 +334,12 @@
         },
         "change_frequency": {
           "description": "Files that changed often and recently in the repository's history\nrank higher among the candidates that matched the task. Off (0) by\ndefault; reads the commit history even when `similar_commits` is off.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "agent_access": {
+          "description": "Files agents opened on their own initiative in earlier sessions\n(reads and edits, decayed, not counting files Barnhouse showed\nthem first) rank higher among the candidates that matched the task.\nOff (0) by default; depends on the current time.",
           "type": "number",
           "format": "double",
           "default": 0.0

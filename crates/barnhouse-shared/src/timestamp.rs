@@ -61,6 +61,11 @@ impl Timestamp {
         )
     }
 
+    /// Whole seconds since the Unix epoch (before it: negative).
+    pub fn unix_seconds(&self) -> i64 {
+        self.0.unix_timestamp()
+    }
+
     pub fn parse(input: &str) -> Result<Self, TimestampError> {
         OffsetDateTime::parse(input, &Rfc3339)
             .map(Self::from_offset_datetime)

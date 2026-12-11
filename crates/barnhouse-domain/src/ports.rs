@@ -580,6 +580,26 @@ pub trait ContextStore {
         workspace: &WorkspaceId,
         since: barnhouse_shared::Timestamp,
     ) -> Result<Vec<crate::context::MemoryUsage>, StoreError>;
+
+    /// How recently agents opened each of `paths` of `repo` on their own
+    /// initiative: per path, `Σ 0.5^(age_days / half_life_days)` over the
+    /// distinct sessions that read or edited it (the session's first read
+    /// or edit counts, age measured from `now`), from the activity timeline.
+    /// A session that had been shown the file first (a delivery or a stored
+    /// packet of that session naming it, at or before that first read)
+    /// contributes nothing: Barnhouse would be counting its own output.
+    /// Sessions whose external id is `exclude_session` (the caller's own)
+    /// are left out. Paths without such sessions are absent. Read-only;
+    /// only rows of `workspace` are read.
+    fn agent_access(
+        &self,
+        workspace: &WorkspaceId,
+        repo: &RepositoryId,
+        paths: &[String],
+        now: barnhouse_shared::Timestamp,
+        half_life_days: f64,
+        exclude_session: Option<&str>,
+    ) -> Result<std::collections::BTreeMap<String, f64>, StoreError>;
 }
 
 /// Filter for listing activity.

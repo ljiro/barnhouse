@@ -54,6 +54,10 @@ pub(super) const HISTORY_SUBJECT_CHARS: usize = 60;
 /// Recency half-life of the change-frequency prior, in days. Age is counted
 /// from the repository's newest commit.
 pub(super) const CHANGE_FREQUENCY_HALF_LIFE_DAYS: f64 = 90.0;
+/// Recency half-life of the agent-access prior, in days (Phase 37d); age is
+/// counted from the time of the compile. The activity timeline keeps 14 days
+/// by default, so older opens are mostly gone anyway.
+pub(super) const AGENT_ACCESS_HALF_LIFE_DAYS: f64 = 14.0;
 /// Commits touching more files than this (mass renames, formatting) are not
 /// counted as changes of the files they touch.
 pub(super) const CHANGE_FREQUENCY_MAX_COMMIT_FILES: u32 = 50;

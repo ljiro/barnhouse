@@ -1,7 +1,7 @@
 //! SQLite implementation of [`ContextStore`].
 
 use barnhouse_domain::Event;
-use barnhouse_domain::WorkspaceId;
+use barnhouse_domain::{RepositoryId, WorkspaceId};
 use std::collections::BTreeMap;
 
 use barnhouse_domain::context::{
@@ -12,7 +12,7 @@ use barnhouse_domain::ports::{ContextStore, StoreError};
 use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::{OptionalExtension, params};
 
-use crate::store::{SqliteStore, backend, insert_event};
+use crate::store::{SqliteStore, backend, insert_event, retry_schema_change};
 
 fn corrupt(what: impl std::fmt::Display) -> StoreError {
     StoreError::Corrupt(format!("context: {what}"))
@@ -208,6 +208,20 @@ impl ContextStore for SqliteStore {
         Ok(out)
     }
 
+    fn agent_access(
+        &self,
+        workspace: &WorkspaceId,
+        repo: &RepositoryId,
+        paths: &[String],
+        now: Timestamp,
+        half_life_days: f64,
+        exclude_session: Option<&str>,
+    ) -> Result<BTreeMap<String, f64>, StoreError> {
+        retry_schema_change(|| {
+            self.agent_access_once(workspace, repo, paths, now, half_life_days, exclude_session)
+        })
+    }
+
     fn memory_usage(
         &self,
         workspace: &WorkspaceId,
@@ -329,6 +343,7 @@ mod tests {
                 memory_relevance: 0.15,
                 source_confidence: 0.1,
                 change_frequency: 0.0,
+                agent_access: 0.0,
             },
             items: vec![ContextItem {
                 outline: false,

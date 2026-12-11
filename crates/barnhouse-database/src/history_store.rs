@@ -384,7 +384,7 @@ fn is_specific(matching: i64, stored: i64, commits: u32, max_share: f64) -> bool
 }
 
 /// `0.5^(age_days / half_life_days)`; 1 without a (positive) half-life.
-fn decay(age_seconds: i64, half_life_days: Option<f64>) -> f64 {
+pub(crate) fn decay(age_seconds: i64, half_life_days: Option<f64>) -> f64 {
     match half_life_days {
         Some(h) if h > 0.0 => {
             #[allow(clippy::cast_precision_loss)]
