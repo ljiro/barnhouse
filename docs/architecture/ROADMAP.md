@@ -2,8 +2,8 @@
 
 Proposed phases after 1–9 (see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)).
 Drawn from the [Trail-code assessment](COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)
-and Barnhouse's own open items. **Nothing here is approved or started**; each
-phase starts only on explicit approval, one at a time, with the usual rules:
+and Barnhouse's own open items. The summary table shows each phase's status;
+each phase starts only on explicit approval, one at a time, with the usual rules:
 additive migrations with backups, no source edits, no secrets or transcripts,
 tests before claims.
 
@@ -40,6 +40,7 @@ tests before claims.
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 | 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a built opt-in, not confirmed (ADR 0051); 37b any-word search done, ranked packet memories rejected twice (ADRs 0054, 0057); 37c done (ADR 0052); 37d built opt-in, no signal (ADR 0056); 37e not built; 37f on hold; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–d) | Platform | M–L | 28, 34 | — (**done**, approved 2026-12-10: 38a ADR 0053; 38b measured, not adopted; 38c ADR 0055, migration 0018; 38d ADR 0058, migration 0019; [tasks](../tasks/phase-38/README.md)) |
+| 39 | Access, cost and docs (39a–k) | Platform | M–L | 38 | **Proposed** 2026-12-11; 39b–k wait on 39a's profile where marked; four items need a decision ([tasks](../tasks/phase-39/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -861,3 +862,78 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
   history there), per-path history lookup 21.8 → 0.47 ms on a synthetic
   50,000-commit history. The journal omits mtime-only changes: harmless
   (nothing reads it), documented.
+
+### Phase 39 — Access, cost and docs
+
+Proposed 2026-12-11 from three read-only surveys (model access, performance,
+documentation) and the slow-open investigation; **not approved**. Briefs:
+[docs/tasks/phase-39](../tasks/phase-39/README.md). Gains below are survey
+estimates unless they cite a measurement; each task measures before it claims.
+
+- **39a — Profile first, extend the scale benchmark.** At 100,000 files the
+  after-edit hook is 260 ms, of which `git status` is ~114 ms (38c-1); the
+  other ~146 ms has never been broken down. Add three metrics the benchmark
+  lacks: the first hook and query after a commit, peak RSS per command, and
+  a near-empty hook (startup alone). Every later task depends on this.
+- **39b — Subagent-aware deliveries.** Claude Code hook input now carries
+  `agent_id` and `agent_type` inside subagents, with the parent's
+  `session_id` (hooks docs, read 2026-12-11). Barnhouse ignores them
+  (`barnhouse-claude-code/src/lib.rs:69-84`) and de-duplicates deliveries
+  per session, so a subagent is not given context its parent already got.
+  Key deliveries on (session, agent); needs a migration.
+- **39c — Git call hygiene.** Bound the wait after a timed-out Git process
+  is killed (`barnhouse-repositories/src/lib.rs:251-252`, unbounded today);
+  share one `git status` per `index` run (`index.rs:573`, `:1287`); test
+  whether `GIT_OPTIONAL_LOCKS=0` makes every call on a copied tree redo
+  Git's full re-check (a doc note if so: writing Git's index is out of
+  bounds). The 911 s and 86 s outliers (ADR 0058) are explained by machine
+  sleep or I/O throttling and a full re-hash, not by a code wait.
+- **39d — Fixed per-hook costs.** The after-edit hook opens the database
+  6–7 times, loads config per service and asks Git for remotes and the
+  default branch on every run. One connection and one config per process;
+  stored remotes in hook mode. Estimate 5–20 ms (matters most at 10,000).
+- **39e — Cache Git's hidden-change flags** (skip-worktree, assume-unchanged,
+  attributes) keyed on a fingerprint of `.git/index`. Estimate 10–50 ms at
+  100,000 per query and hook; atomic cache writes (concurrent processes).
+- **39f — Full walks change the file list in place.** ADR 0055 for walks:
+  no-op index 1.1 s at 100,000 and the first hook after a commit write
+  every row again. Needs 39a's post-commit metric and the fresh ==
+  incremental check (ADR 0034).
+- **39g — Indexing page cache.** Cold index is 116 µs per file at 10,000
+  and ~195 µs at 100,000 (measured); try `cache_size` on index connections
+  only, after profiling. Reports RSS.
+- **39h — Database size.** 594 MB at 100,000 files with no breakdown;
+  size drives the pre-migration backup. `dbstat` first, then shrink the
+  largest table if it pays.
+- **39i — Hook text as facts.** Claude Code's docs say context written as
+  commands can trip prompt-injection defences; the Stop nudge
+  (`edit_context.rs:390-395`) is imperative. Rephrase; only a live session
+  can show an effect.
+- **39j — MCP results under 50,000 characters.** Claude Code saves larger
+  results to a file (an extra read); Barnhouse caps at 512 KiB. Measure
+  with `mcp-result-sizes.py`, then cap `budget`/`expand` or declare
+  `anthropic/maxResultSizeChars`.
+- **39k — Documentation structure.** ADR index (`docs/decisions/README.md`),
+  a configuration reference checked against `schemas/config.v1.schema.json`,
+  an upgrade guide for 0.1.0 → 0.2.0; `ui` help names the Graph view
+  (`cli.rs:121`); one `BARNHOUSE_DIAG_MIN_MS` reader for both diagnostic
+  kinds.
+
+**Need a decision (not tasks):**
+
+- After-edit hook without the repository-wide sync (drop `git status` and
+  `ls-files -v` before the dependents query): estimate 260 → 130–160 ms at
+  100,000, but changes ADR 0041's freshness rule (edits made outside the
+  agent show one query later).
+- Hooks for Codex (Codex now has SessionStart/PreToolUse/PostToolUse/
+  PreCompact/Stop hooks; edits arrive as `apply_patch`). Size M–L.
+- A Claude Code plugin bundling hooks and server (changes tool names to
+  `mcp__plugin_…`; a release decision).
+- 37e revived through a `PostToolUse` hook that rewrites repeated MCP
+  results (`updatedToolOutput`), after 39b; whether the hook sees
+  `structuredContent` is unverified. Needs a live A/B.
+
+**On hold:** a `SubagentStart` brief (like 37f: tokens without shown
+benefit); `mmap_size` for reads (expected 0–15%). **Checked and dropped:**
+the SessionEnd 1.5 s budget (Barnhouse's `timeout: 5` raises it, per the
+hooks docs).

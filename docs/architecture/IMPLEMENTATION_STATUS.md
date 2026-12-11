@@ -198,7 +198,8 @@ ms clean and 730 → 506 ms dirty (p50), compile dirty 862 → 748 ms. No
 parallel stats: the profile showed no stat cost to parallelise.
 
 Phase status and what is proposed next: [ROADMAP.md](ROADMAP.md) (33
-dropped; 34, 35, 37 and 38 approved; 36 needs a live A/B budget).
+dropped; 34, 35, 37 and 38 approved; 36 needs a live A/B budget; 39
+proposed 2026-12-11, not approved).
 
 ## Interfaces
 
