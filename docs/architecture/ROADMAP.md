@@ -844,3 +844,12 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
   score identically on the public ts/py/go sets. Open: migration costs
   ~3 s plus a backup on a 100,000-file database; slow first open of a
   freshly copied database not investigated.
+  **38d, 2026-12-11 (ADR 0058, migration 0019):** the slow first open was
+  Git's index refresh of a copied tree (7.8 s for the first `git status`,
+  0.11 s after; the v17 binary shows it too), not the migration, whose
+  cost is the pre-migration backup (~3 s); no fix, documented. Two lookup
+  indexes added (`index_snapshots (membership_id, completed_at)`,
+  `history_commit_files (path)`): neutral on the scale benchmark (no
+  history there), per-path history lookup 21.8 → 0.47 ms on a synthetic
+  50,000-commit history. The journal omits mtime-only changes: harmless
+  (nothing reads it), documented.

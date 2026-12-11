@@ -4,7 +4,7 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 18)
+### Current schema (version 19)
 
 | Migration | Tables |
 |---|---|
@@ -26,6 +26,7 @@ How existing workspaces move to the target architecture without data loss.
 | 0016 prune_indexes | No new tables: indexes on `files.snapshot_id`, `symbols.snapshot_id` and `symbol_calls.caller_symbol_id`, so pruning does not scan whole tables |
 | 0017 unverified_files | `snapshot_files.unverified` (default 1) and a partial index: the files a query must compare with the working tree itself. Existing rows stay 1 until the next full index run |
 | 0018 snapshot_membership | `index_snapshots.membership_id` and `refreshed_from`, `repositories.current_membership_id`, `snapshot_changes` (what the last refresh of a file list added and removed). A refresh changes the current file list in place instead of copying it. Additive: existing snapshots own their lists (backfill touches only `index_snapshots` and `repositories`; no `snapshot_files` row is rewritten, nothing is re-indexed) |
+| 0019 lookup_indexes | No new tables: indexes on `index_snapshots (membership_id, completed_at)` (the tip of a file list without a sort) and `history_commit_files (path)` (per-path history lookups no longer walk every commit). Additive; ADR 0058 |
 
 Every migration was additive, except that 0014 replaces two derived search
 indexes (rebuilt from `symbols` and `files` in the migration). The schema as of version 3 is assessed in
