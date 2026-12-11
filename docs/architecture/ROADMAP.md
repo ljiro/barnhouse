@@ -35,11 +35,11 @@ tests before claims.
 | 31 | Memory quality | Team | M | — | — (**done**: ADR 0038) |
 | 32 | Later | Mixed | L | 26–28 | Release, embeddings, SCIP |
 | 33 | Token accounting per model (33a–b) | Efficiency | S–M | 22 | Dropped (user, 2026-12-08: no paid API key) |
-| 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — (**approved**; 34a done, target not met: ADR 0041) |
-| 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; docs files in affected tests done (ADR 0050) |
+| 34 | Hook and query latency (34a–d) | Efficiency | M | 28 | — (**done**: 34a target not met, ADR 0041; 34b–d ADRs 0042, 0047, 0048) |
+| 35 | Fewer tokens per session (35a–e) | Efficiency | M | — | **approved**; 35a not built (see 37e); 35b built opt-in, no significant change (ADR 0043); 35c early stop, default on (ADRs 0044, 0059); 35d part done (ADRs 0045, 0050); 35e done (ADR 0046) |
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
-| 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a (not confirmed), 37c done, 37d built opt-in (no signal), 37e not built; [tasks](../tasks/phase-37/README.md)) |
-| 38 | Platform hardening (38a–c) | Platform | M–L | 28, 34 | — (**approved** 2026-12-10; 38c design reviewed before build; [tasks](../tasks/phase-38/README.md)) |
+| 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a built opt-in, not confirmed (ADR 0051); 37b any-word search done, ranked packet memories rejected twice (ADRs 0054, 0057); 37c done (ADR 0052); 37d built opt-in, no signal (ADR 0056); 37e not built; 37f on hold; [tasks](../tasks/phase-37/README.md)) |
+| 38 | Platform hardening (38a–d) | Platform | M–L | 28, 34 | — (**done**, approved 2026-12-10: 38a ADR 0053; 38b measured, not adopted; 38c ADR 0055, migration 0018; 38d ADR 0058, migration 0019; [tasks](../tasks/phase-38/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -724,8 +724,9 @@ factor), recall and snippet coverage across the session, not per call.
   of filling the budget; ships opt-in until the frozen sets confirm no
   recall loss. Built (`early_stop`; opt-in at first, default on since ADR 0059). Measured: the step rule (below
   0.6 of the previous item) never fires; the rule is now "below 70% of the
-  top score", which saves 1.9% (2,000) and 5.5% (8,000) of tokens with no
-  recall loss on the pooled sets and the frozen sets, and stays off because
+  top score", which saves 1.9% (2,000) and 5.5% (8,000) of tokens on the
+  pooled sets and 1.5% and 5.4% on the frozen sets, with no recall loss on
+  either; it first stayed off because
   agent task success is not measured (ADR 0044,
   [report](../performance/phase35c-early-stop-2026-12-09.md)).
   **Turned on by default 2026-12-11 (ADR 0059)** with the user's approval;
@@ -778,7 +779,9 @@ transcripts. Task briefs for agents: [docs/tasks/phase-37](../tasks/phase-37/REA
   `--seed-memories`, including the memory-versus-code shift. **Partly done (ADR 0054):** the
   fallback shipped; the packet flag failed its rule (memory items per packet
   +163% to +1,131% in three of four cells, snippet coverage worse at 2,000)
-  and was not merged.
+  and was not merged. **Second try (37b-2, ADR 0057) rejected too:** four
+  relevance variants on the tuning sets each failed the rule or were
+  degenerate on the seeded memories; packets unchanged.
 - **37c — Memory usage counts.** Deliveries and ratings per memory in
   `memory audit` (never delivered, mostly irrelevant) and as the tie-break
   of the compact memory index. Reporting and ordering only. **Done (ADR 0052);**
