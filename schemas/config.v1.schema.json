@@ -256,7 +256,7 @@
           "default": false
         },
         "session_end_nudge": {
-          "description": "When an agent that changed files is about to stop (Claude Code\n`Stop`), ask it once per session to checkpoint and propose memories\nfor what it learned. The agent writes them; a human approves.\nOff unless set.",
+          "description": "When an agent that changed files is about to stop (Claude Code\n`Stop`), tell it once per session how to checkpoint and propose\nmemories for what it learned. The agent writes them; a human approves.\nOff unless set.",
           "type": "boolean",
           "default": false
         },

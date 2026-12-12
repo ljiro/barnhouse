@@ -139,8 +139,8 @@ pub struct ContextConfig {
     /// logged. Off unless set.
     pub prompt_time: bool,
     /// When an agent that changed files is about to stop (Claude Code
-    /// `Stop`), ask it once per session to checkpoint and propose memories
-    /// for what it learned. The agent writes them; a human approves.
+    /// `Stop`), tell it once per session how to checkpoint and propose
+    /// memories for what it learned. The agent writes them; a human approves.
     /// Off unless set.
     pub session_end_nudge: bool,
     /// Rank files changed by past commits whose messages match the task

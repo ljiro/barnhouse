@@ -357,3 +357,188 @@ fn ranking_defaults_follow_adr_0036() {
     assert!(!ContextConfig::default().centred_snippets);
     assert!(ContextConfig::default().early_stop);
 }
+
+/// The configuration reference (`docs/guides/configuration.md`) is generated
+/// from the JSON Schema, so it cannot drift from the Rust types.
+mod reference {
+    use serde_json::Value;
+
+    fn resolve<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
+        let target = node
+            .get("$ref")
+            .or_else(|| {
+                node.get("anyOf")?
+                    .as_array()?
+                    .iter()
+                    .find_map(|v| v.get("$ref"))
+            })
+            .and_then(Value::as_str);
+        match target.and_then(|r| r.strip_prefix("#/$defs/")) {
+            Some(name) => &root["$defs"][name],
+            None => node,
+        }
+    }
+
+    fn is_table(root: &Value, node: &Value) -> bool {
+        resolve(root, node).get("properties").is_some()
+    }
+
+    fn cell(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace('|', "\\|")
+    }
+
+    fn kind(root: &Value, node: &Value) -> String {
+        let node = resolve(root, node);
+        if let Some(one) = node.get("oneOf").and_then(Value::as_array) {
+            let values: Vec<String> = one
+                .iter()
+                .filter_map(|v| v.get("const").and_then(Value::as_str))
+                .map(|v| format!("`\"{v}\"`"))
+                .collect();
+            return values.join(" or ");
+        }
+        match node.get("type") {
+            Some(Value::String(t)) if t == "array" => {
+                let item = node["items"].get("type").and_then(Value::as_str);
+                match item {
+                    Some(i) => format!("array of {i}"),
+                    None => "array of tables".into(),
+                }
+            }
+            Some(Value::String(t)) => t.clone(),
+            Some(Value::Array(ts)) => {
+                let named: Vec<&str> = ts
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|t| *t != "null")
+                    .collect();
+                format!("{} (optional)", named.join(" or "))
+            }
+            _ => "table".into(),
+        }
+    }
+
+    fn section(root: &Value, out: &mut String, path: &str, node: &Value, heading: &str) {
+        let def = resolve(root, node);
+        out.push_str(&format!("\n{heading} `{path}`\n\n"));
+        if let Some(d) = def
+            .get("description")
+            .or_else(|| node.get("description"))
+            .and_then(Value::as_str)
+        {
+            out.push_str(&format!("{}\n\n", cell(d)));
+        }
+        out.push_str("| Key | Type | Default | Description |\n|---|---|---|---|\n");
+        let required: Vec<&str> = def
+            .get("required")
+            .and_then(Value::as_array)
+            .map(|r| r.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let mut nested = Vec::new();
+        for (key, prop) in def["properties"].as_object().into_iter().flatten() {
+            if is_table(root, prop) {
+                nested.push((key.clone(), prop));
+                continue;
+            }
+            let default = match prop.get("default") {
+                Some(v) => format!("`{}`", cell(&v.to_string())),
+                None if required.contains(&key.as_str()) => "required".into(),
+                None => "unset".into(),
+            };
+            let deprecated = prop.get("deprecated").is_some_and(|d| d == true);
+            let description = prop
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "| `{key}` | {} | {default} | {}{} |\n",
+                kind(root, prop),
+                cell(description),
+                if deprecated { " (deprecated)" } else { "" },
+            ));
+        }
+        for (key, prop) in nested {
+            section(root, out, &format!("{path}.{key}"), prop, "###");
+        }
+    }
+
+    pub fn generate(schema: &Value) -> String {
+        let mut out = String::from(
+            "# Configuration reference\n\n\
+             Generated from [`schemas/config.v1.schema.json`](../../schemas/config.v1.schema.json), \
+             which is generated from the Rust types: do not edit by hand. Regenerate with \
+             `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`; the test \
+             `committed_configuration_reference_is_current` fails when this file is stale.\n\n\
+             The file is `.barnhouse/config.toml` in the workspace. Keys the schema does not list are \
+             rejected (`additionalProperties: false`), so a configuration that sets a key added in a \
+             newer version is refused by an older binary. \"Unset\" in the Default column means the key is \
+             absent unless you add it (the description says what absence means). Barnhouse never \
+             rewrites the file on its own.\n",
+        );
+        let required: Vec<&str> = schema["required"]
+            .as_array()
+            .map(|r| r.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        out.push_str(
+            "\n## Top-level keys\n\n| Key | Type | Default | Description |\n|---|---|---|---|\n",
+        );
+        let mut tables = Vec::new();
+        for (key, prop) in schema["properties"].as_object().into_iter().flatten() {
+            let is_array_of_tables = prop["type"] == "array" && is_table(schema, &prop["items"]);
+            if is_table(schema, prop) || is_array_of_tables {
+                tables.push((key.clone(), prop));
+                continue;
+            }
+            let default = match prop.get("default") {
+                Some(v) => format!("`{v}`"),
+                None if required.contains(&key.as_str()) => "required".into(),
+                None => "unset".into(),
+            };
+            out.push_str(&format!(
+                "| `{key}` | {} | {default} | {} |\n",
+                kind(schema, prop),
+                cell(
+                    prop.get("description")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                ),
+            ));
+        }
+        out.push_str("\nThe sections below are tables, except `repositories`, which is an array of tables (`[[repositories]]`).\n");
+        for (key, prop) in tables {
+            if prop["type"] == "array" {
+                let items = &prop["items"];
+                let mut text = String::new();
+                section(schema, &mut text, &format!("[{key}]"), items, "##");
+                let text = text.replacen(&format!("`[{key}]`"), &format!("`[[{key}]]`"), 1);
+                if let Some(d) = prop.get("description").and_then(Value::as_str) {
+                    out.push_str(&text.replacen("\n\n", &format!("\n\n{}\n\n", cell(d)), 1));
+                } else {
+                    out.push_str(&text);
+                }
+            } else {
+                section(schema, &mut out, &format!("[{key}]"), prop, "##");
+            }
+        }
+        out
+    }
+}
+
+/// Contract test: the committed configuration reference matches the schema.
+/// Regenerate with `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`.
+#[test]
+fn committed_configuration_reference_is_current() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guides/configuration.md");
+    let generated = reference::generate(&json_schema());
+    if std::env::var_os("BARNHOUSE_UPDATE_SCHEMAS").is_some() {
+        std::fs::write(&path, &generated).unwrap();
+    }
+    let committed = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(
+        committed, generated,
+        "docs/guides/configuration.md is stale; rerun with BARNHOUSE_UPDATE_SCHEMAS=1"
+    );
+}
