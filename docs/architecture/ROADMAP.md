@@ -912,7 +912,11 @@ estimates unless they cite a measurement; each task measures before it claims.
   only, after profiling. Reports RSS.
 - **39h — Database size.** 594 MB at 100,000 files with no breakdown;
   size drives the pre-migration backup. `dbstat` first, then shrink the
-  largest table if it pays.
+  largest table if it pays. **Done 2026-12-12, no change adopted**
+  ([report](../performance/database-size-2026-12-12.md)): 544 MB at 100,000
+  synthetic files; the symbols table with its indexes is 38%, the symbol
+  full-text index 26%. Dropping `signature` from that index would save
+  63 MB (11.5%) but changes ranking and needs a retrieval evaluation first.
 - **39i — Hook text as facts.** Claude Code's docs say context written as
   commands can trip prompt-injection defences; the Stop nudge
   (`edit_context.rs:390-395`) is imperative. Rephrase; only a live session
