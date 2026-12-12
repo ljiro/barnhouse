@@ -81,6 +81,10 @@ struct HookInput {
     tool_input: Option<ToolInput>,
     #[serde(default)]
     stop_hook_active: Option<bool>,
+    /// Present only inside a subagent (with `agent_type`); `session_id` is
+    /// the parent's.
+    #[serde(default)]
+    agent_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,6 +105,8 @@ pub enum Translation {
         event: AgentEvent,
         /// The session's working directory, for workspace discovery.
         cwd: Option<String>,
+        /// The subagent the hook ran in, if any.
+        agent_id: Option<String>,
     },
     /// A file tool is about to run (`PreToolUse`): context before the edit.
     BeforeEdit {
@@ -108,6 +114,8 @@ pub enum Translation {
         /// Absolute path of the file to be written.
         path: String,
         cwd: Option<String>,
+        /// The subagent the hook ran in, if any.
+        agent_id: Option<String>,
     },
     /// A prompt was submitted. The prompt itself is not read here; use
     /// [`prompt_text`] only when prompt-time context is enabled.
@@ -176,6 +184,7 @@ pub fn translate(input: &[u8]) -> Result<Translation, String> {
                 session_id: h.session_id,
                 path: absolute_in(&h.cwd, raw),
                 cwd: h.cwd,
+                agent_id: h.agent_id.filter(|a| !a.is_empty()),
             });
         }
         "Stop" => {
@@ -259,6 +268,7 @@ pub fn translate(input: &[u8]) -> Result<Translation, String> {
             body,
         },
         cwd: h.cwd,
+        agent_id: h.agent_id.filter(|a| !a.is_empty()),
     })
 }
 
@@ -352,6 +362,57 @@ mod tests {
         }
     }
 
+    /// Inside a subagent Claude Code adds `agent_id` (and `agent_type`) and
+    /// keeps the parent's `session_id`; input without them, or with an empty
+    /// id, is the main agent.
+    #[test]
+    fn subagent_hooks_carry_their_agent_id() {
+        let edit = |extra: Value| {
+            let mut v = json!({
+                "session_id": "abc", "cwd": CWD, "hook_event_name": "PostToolUse",
+                "tool_name": "Edit",
+                "tool_input": { "file_path": under_cwd("src/a.ts"), "old_string": "x", "new_string": "y" }
+            });
+            v.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            v
+        };
+        let before = |extra: Value| {
+            let mut v = json!({
+                "session_id": "abc", "cwd": CWD, "hook_event_name": "PreToolUse",
+                "tool_name": "Edit", "tool_input": { "file_path": under_cwd("src/a.ts") }
+            });
+            v.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            v
+        };
+        let agent_of = |t: Translation| match t {
+            Translation::Event {
+                agent_id, event, ..
+            } => {
+                assert_eq!(event.session_id, "abc", "the parent's session id");
+                agent_id
+            }
+            Translation::BeforeEdit {
+                agent_id,
+                session_id,
+                ..
+            } => {
+                assert_eq!(session_id, "abc");
+                agent_id
+            }
+            other => panic!("unexpected {other:?}"),
+        };
+        let sub = json!({ "agent_id": "a1b2c3", "agent_type": "Explore" });
+        assert_eq!(agent_of(tr(edit(sub.clone()))).as_deref(), Some("a1b2c3"));
+        assert_eq!(agent_of(tr(before(sub))).as_deref(), Some("a1b2c3"));
+        assert_eq!(agent_of(tr(edit(json!({})))), None);
+        assert_eq!(agent_of(tr(before(json!({})))), None);
+        assert_eq!(agent_of(tr(edit(json!({ "agent_id": "" })))), None);
+    }
+
     #[test]
     fn session_start_and_end() {
         let e = event(tr(json!({
@@ -388,10 +449,16 @@ mod tests {
             "tool_input": { "file_path": under_cwd("src/a.ts"), "content": content },
             "tool_response": { "success": true, "filePath": under_cwd("src/a.ts") }
         }));
-        let Translation::Event { event, cwd } = t else {
+        let Translation::Event {
+            event,
+            cwd,
+            agent_id,
+        } = t
+        else {
             panic!("ignored")
         };
         assert_eq!(cwd.as_deref(), Some(CWD));
+        assert_eq!(agent_id, None, "no agent_id in the main agent's input");
         assert_eq!(
             event.body,
             AgentEventBody::FilesModified {
@@ -494,7 +561,8 @@ mod tests {
             Translation::BeforeEdit {
                 session_id: "a".into(),
                 path: under_cwd("src/a.ts"),
-                cwd: Some(CWD.into())
+                cwd: Some(CWD.into()),
+                agent_id: None,
             }
         );
         let input = json!({ "session_id": "a", "cwd": "/w", "hook_event_name": "UserPromptSubmit",

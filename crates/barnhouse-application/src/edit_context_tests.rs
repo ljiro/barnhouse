@@ -165,6 +165,11 @@ pub(crate) fn approved_memory(f: &Fx, title: &str, content: &str, source: &str) 
 }
 
 fn deliver(f: &Fx, session: &str, moment: Moment) -> Delivery {
+    deliver_as(f, session, None, moment)
+}
+
+/// A delivery to a subagent of the session (`agent`), or the main agent.
+fn deliver_as(f: &Fx, session: &str, agent: Option<&str>, moment: Moment) -> Delivery {
     svc()
         .deliver(
             &f.layout,
@@ -174,6 +179,7 @@ fn deliver(f: &Fx, session: &str, moment: Moment) -> Delivery {
                     version: None,
                 },
                 session_id: session.into(),
+                agent: agent.map(str::to_owned),
                 moment,
             },
             &CancelToken::new(),
@@ -494,6 +500,50 @@ fn after_edit_header_is_bounded_and_dependents_still_shown() {
         text.contains("- backend:src/ — imports: server.ts:1"),
         "{text}"
     );
+}
+
+/// A subagent has its own conversation: what its parent was given is not in
+/// it. The parent and each subagent are given the dependents once each; a
+/// repeat to any of them gives nothing, and input without an agent behaves
+/// as the main agent.
+#[test]
+fn a_subagent_is_given_what_its_parent_already_got() {
+    let f = fixture();
+    let rel = "backend/src/users/service.ts";
+    edit_and_refresh(
+        &f,
+        rel,
+        &SERVICE.replace("return { id };", "return { id: id.trim() };"),
+    );
+    let file = f.root.join(rel).display().to_string();
+    let after = || Moment::AfterEdit(vec![file.clone()]);
+
+    let parent = deliver_as(&f, "s1", None, after());
+    assert!(parent.text.is_some(), "the parent is given the dependents");
+    assert!(deliver_as(&f, "s1", None, after()).text.is_none());
+
+    let sub_one = deliver_as(&f, "s1", Some("agent-1"), after());
+    assert_eq!(
+        sub_one.text, parent.text,
+        "a subagent is given them although its parent already was"
+    );
+    assert!(
+        deliver_as(&f, "s1", Some("agent-1"), after())
+            .text
+            .is_none()
+    );
+    assert!(
+        deliver_as(&f, "s1", Some("agent-2"), after())
+            .text
+            .is_some(),
+        "another subagent has its own conversation"
+    );
+    assert!(
+        deliver_as(&f, "s1", None, after()).text.is_none(),
+        "the parent is not given them again"
+    );
+    // The main agent's id, empty, is the main agent.
+    assert!(deliver_as(&f, "s1", Some(""), after()).text.is_none());
 }
 
 /// Dependents whose lines merely moved are not given again.

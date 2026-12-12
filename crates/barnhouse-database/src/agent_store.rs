@@ -248,7 +248,7 @@ fn forget_delivered_rows(
     // substr, not LIKE: keys may contain `_` and `%`.
     conn.execute(
         "DELETE FROM context_deliveries
-         WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2",
+         WHERE session_id = ?1 AND agent_id = '' AND substr(item_key, 1, length(?2)) = ?2",
         params![session.to_string(), prefix],
     )
     .map_err(backend)
@@ -257,14 +257,15 @@ fn forget_delivered_rows(
 fn record_delivered_rows(
     conn: &rusqlite::Connection,
     session: &Uid,
+    agent: &str,
     items: &[(String, String)],
     at: Timestamp,
 ) -> Result<(), StoreError> {
     for (key, fingerprint) in items {
         conn.prepare_cached(
-            "INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT (session_id, item_key) DO UPDATE SET
+            "INSERT INTO context_deliveries (session_id, agent_id, item_key, fingerprint, delivered_at)
+                 VALUES (?1, ?5, ?2, ?3, ?4)
+                 ON CONFLICT (session_id, agent_id, item_key) DO UPDATE SET
                      fingerprint = excluded.fingerprint, delivered_at = excluded.delivered_at",
         )
         .map_err(backend)?
@@ -272,7 +273,8 @@ fn record_delivered_rows(
             session.to_string(),
             key,
             fingerprint,
-            at.to_rfc3339()
+            at.to_rfc3339(),
+            agent
         ])
         .map_err(backend)?;
     }
@@ -603,7 +605,7 @@ impl AgentStore for SqliteStore {
         }
         record_file_change_rows(&tx, &w.file_changes)?;
         if !w.delivered.is_empty() {
-            record_delivered_rows(&tx, &session.id, &w.delivered, w.delivered_at)?;
+            record_delivered_rows(&tx, &session.id, &w.agent, &w.delivered, w.delivered_at)?;
         }
         insert_activity_rows(&tx, &w.activity)?;
         if let Some((ws, before, keep)) = &w.prune_activity {
@@ -732,18 +734,22 @@ impl AgentStore for SqliteStore {
     fn delivered(
         &self,
         session: &Uid,
+        agent: &str,
         item_keys: &[String],
     ) -> Result<std::collections::HashMap<String, String>, StoreError> {
         let mut out = std::collections::HashMap::new();
         let mut stmt = self
             .conn
             .prepare_cached(
-                "SELECT fingerprint FROM context_deliveries WHERE session_id = ?1 AND item_key = ?2",
+                "SELECT fingerprint FROM context_deliveries
+                 WHERE session_id = ?1 AND agent_id = ?3 AND item_key = ?2",
             )
             .map_err(backend)?;
         for key in item_keys {
             if let Some(fp) = stmt
-                .query_row(params![session.to_string(), key], |r| r.get::<_, String>(0))
+                .query_row(params![session.to_string(), key, agent], |r| {
+                    r.get::<_, String>(0)
+                })
                 .optional()
                 .map_err(backend)?
             {
@@ -763,7 +769,7 @@ impl AgentStore for SqliteStore {
             .conn
             .prepare_cached(
                 "SELECT item_key FROM context_deliveries
-                 WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2
+                 WHERE session_id = ?1 AND agent_id = '' AND substr(item_key, 1, length(?2)) = ?2
                  ORDER BY delivered_at DESC, item_key LIMIT ?3",
             )
             .map_err(backend)?;
@@ -775,13 +781,19 @@ impl AgentStore for SqliteStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(backend)
     }
 
-    fn count_delivered(&self, session: &Uid, prefix: &str) -> Result<usize, StoreError> {
+    fn count_delivered(
+        &self,
+        session: &Uid,
+        agent: &str,
+        prefix: &str,
+    ) -> Result<usize, StoreError> {
         let n: i64 = self
             .conn
             .query_row(
                 "SELECT COUNT(*) FROM context_deliveries
-                 WHERE session_id = ?1 AND substr(item_key, 1, length(?2)) = ?2",
-                params![session.to_string(), prefix],
+                 WHERE session_id = ?1 AND agent_id = ?3
+                   AND substr(item_key, 1, length(?2)) = ?2",
+                params![session.to_string(), prefix, agent],
                 |r| r.get(0),
             )
             .map_err(backend)?;
@@ -795,11 +807,12 @@ impl AgentStore for SqliteStore {
     fn record_delivered(
         &self,
         session: &Uid,
+        agent: &str,
         items: &[(String, String)],
         at: Timestamp,
     ) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
-        record_delivered_rows(&tx, session, items, at)?;
+        record_delivered_rows(&tx, session, agent, items, at)?;
         tx.commit().map_err(backend)
     }
 

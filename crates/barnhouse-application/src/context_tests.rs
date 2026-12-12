@@ -623,6 +623,7 @@ fn memory_index_breaks_score_ties_by_delivery_count() {
     store
         .record_delivered(
             &session.id,
+            "",
             &[(format!("memory:{}", second.lineage_id), "f".into())],
             now,
         )

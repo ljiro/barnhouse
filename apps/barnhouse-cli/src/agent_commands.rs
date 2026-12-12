@@ -428,13 +428,18 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         kind: claude_code::CLIENT_KIND.into(),
         version: None,
     };
-    let give = |session_id: String, moment: Moment, hook_event: &str| -> Result<(), String> {
+    let give = |session_id: String,
+                agent: Option<String>,
+                moment: Moment,
+                hook_event: &str|
+     -> Result<(), String> {
         let delivery = edit_context()
             .deliver(
                 &layout,
                 DeliveryRequest {
                     client: client.clone(),
                     session_id,
+                    agent,
                     moment,
                 },
                 &barnhouse_shared::CancelToken::new(),
@@ -467,8 +472,16 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
             Ok(())
         }
         Translation::BeforeEdit {
-            session_id, path, ..
-        } => give(session_id, Moment::BeforeEdit(vec![path]), "PreToolUse"),
+            session_id,
+            path,
+            agent_id,
+            ..
+        } => give(
+            session_id,
+            agent_id,
+            Moment::BeforeEdit(vec![path]),
+            "PreToolUse",
+        ),
         Translation::Prompt { session_id, .. } => {
             // Read the prompt only when prompt-time context is enabled.
             let enabled = barnhouse_config::load(&layout.config_path())
@@ -478,9 +491,11 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
                 return Ok(());
             }
             let prompt = claude_code::prompt_text(&bytes)?;
-            give(session_id, Moment::Prompt(prompt), "UserPromptSubmit")
+            give(session_id, None, Moment::Prompt(prompt), "UserPromptSubmit")
         }
-        Translation::Event { event, .. } => {
+        Translation::Event {
+            event, agent_id, ..
+        } => {
             let session_id = event.session_id.clone();
             let starting = matches!(
                 event.body,
@@ -521,6 +536,7 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
             } else if outcome.event_type == "FILES_MODIFIED" && !outcome.recorded.is_empty() {
                 give(
                     session_id,
+                    agent_id,
                     Moment::AfterEdit(outcome.recorded.clone()),
                     "PostToolUse",
                 )?;
@@ -535,6 +551,7 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
                     DeliveryRequest {
                         client: client.clone(),
                         session_id,
+                        agent: None,
                         moment: Moment::SessionEnd,
                     },
                     &barnhouse_shared::CancelToken::new(),

@@ -126,7 +126,7 @@ fn a_file_shown_then_read_counts_nothing_and_read_then_shown_counts_one() {
     // s1: delivered before the read.
     s.conn
         .execute_batch(&format!(
-            "INSERT INTO context_deliveries VALUES ('s1', 'file:api:src/a.ts', 'seen', '{}');",
+            "INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('s1', 'file:api:src/a.ts', 'seen', '{}');",
             ago(2.0)
         ))
         .unwrap();
@@ -135,7 +135,7 @@ fn a_file_shown_then_read_counts_nothing_and_read_then_shown_counts_one() {
     act(&s, "w", "file_read", "s2", "api:src/b.ts", &ago(1.0));
     s.conn
         .execute_batch(&format!(
-            "INSERT INTO context_deliveries VALUES ('s2', 'file:api:src/b.ts', 'seen', '{}');",
+            "INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('s2', 'file:api:src/b.ts', 'seen', '{}');",
             ago(0.5)
         ))
         .unwrap();

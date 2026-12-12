@@ -330,15 +330,72 @@ fn deliveries_are_per_session_and_replaced() {
     s.save_session(&a, None).unwrap();
     s.save_session(&b, None).unwrap();
     let keys = vec!["memory:1".to_owned(), "dependents:api:x.ts".to_owned()];
-    assert!(s.delivered(&a.id, &keys).unwrap().is_empty());
-    s.record_delivered(&a.id, &[("memory:1".into(), "v1".into())], Timestamp::now())
-        .unwrap();
-    s.record_delivered(&a.id, &[("memory:1".into(), "v2".into())], Timestamp::now())
-        .unwrap();
-    let got = s.delivered(&a.id, &keys).unwrap();
+    assert!(s.delivered(&a.id, "", &keys).unwrap().is_empty());
+    s.record_delivered(
+        &a.id,
+        "",
+        &[("memory:1".into(), "v1".into())],
+        Timestamp::now(),
+    )
+    .unwrap();
+    s.record_delivered(
+        &a.id,
+        "",
+        &[("memory:1".into(), "v2".into())],
+        Timestamp::now(),
+    )
+    .unwrap();
+    let got = s.delivered(&a.id, "", &keys).unwrap();
     assert_eq!(got.len(), 1);
     assert_eq!(got["memory:1"], "v2");
-    assert!(s.delivered(&b.id, &keys).unwrap().is_empty());
+    assert!(s.delivered(&b.id, "", &keys).unwrap().is_empty());
+}
+
+/// A subagent has its own conversation: what the main agent was given is
+/// not what it was given. Counting, forgetting and the notes after a
+/// compaction concern the main agent only.
+#[test]
+fn deliveries_are_per_agent_of_a_session() {
+    let (_d, s) = store();
+    let a = session("ext-agents");
+    s.save_session(&a, None).unwrap();
+    let keys = vec!["memory:1".to_owned(), "dependents:api:x.ts".to_owned()];
+    let at = Timestamp::now();
+    s.record_delivered(&a.id, "", &[("dependents:api:x.ts".into(), "m".into())], at)
+        .unwrap();
+    assert!(s.delivered(&a.id, "agent-1", &keys).unwrap().is_empty());
+    s.record_delivered(
+        &a.id,
+        "agent-1",
+        &[
+            ("dependents:api:x.ts".into(), "s1".into()),
+            ("memory:1".into(), "s1".into()),
+        ],
+        at,
+    )
+    .unwrap();
+    s.record_delivered(
+        &a.id,
+        "agent-2",
+        &[("dependents:api:x.ts".into(), "s2".into())],
+        at,
+    )
+    .unwrap();
+    assert_eq!(s.delivered(&a.id, "", &keys).unwrap().len(), 1);
+    assert_eq!(s.delivered(&a.id, "agent-1", &keys).unwrap().len(), 2);
+    assert_eq!(
+        s.delivered(&a.id, "agent-2", &keys).unwrap()["dependents:api:x.ts"],
+        "s2"
+    );
+    assert_eq!(s.count_delivered(&a.id, "", "dependents:").unwrap(), 1);
+    assert_eq!(
+        s.count_delivered(&a.id, "agent-1", "dependents:").unwrap(),
+        1
+    );
+    // The parent compacting forgets its own memories, not a subagent's.
+    s.forget_delivered(&a.id, "memory:").unwrap();
+    assert_eq!(s.delivered(&a.id, "agent-1", &keys).unwrap().len(), 2);
+    assert_eq!(s.delivered_keys(&a.id, "dependents:", 10).unwrap().len(), 1);
 }
 
 fn day_ago() -> Timestamp {
@@ -459,6 +516,7 @@ fn hook_fixture() -> (tempfile::TempDir, SqliteStore, AgentSession, AgentSession
     s.save_session(&known, None).unwrap();
     s.record_delivered(
         &known.id,
+        "",
         &[
             ("memory:1".into(), "v1".into()),
             ("dependents:a".into(), "d1".into()),
@@ -526,7 +584,11 @@ fn rows(s: &SqliteStore, known: &AgentSession) -> Rows {
     let keys: Vec<String> = ["memory:1", "dependents:a", "dependents:b"]
         .map(String::from)
         .into();
-    let mut deliveries: Vec<_> = s.delivered(&known.id, &keys).unwrap().into_iter().collect();
+    let mut deliveries: Vec<_> = s
+        .delivered(&known.id, "", &keys)
+        .unwrap()
+        .into_iter()
+        .collect();
     deliveries.sort();
     let mut sessions = s.list_sessions(&ws(), false, None, 10).unwrap();
     sessions.sort_by(|a, b| a.external_id.cmp(&b.external_id));
@@ -582,7 +644,7 @@ fn one_hook_transaction_stores_what_the_separate_calls_do() {
     many.expire_sessions(&ws_id, idle_before, at).unwrap();
     many.forget_delivered(&known2.id, "memory:").unwrap();
     many.record_file_changes(&w2.file_changes).unwrap();
-    many.record_delivered(&known2.id, &w2.delivered, w2.delivered_at)
+    many.record_delivered(&known2.id, &w2.agent, &w2.delivered, w2.delivered_at)
         .unwrap();
     many.insert_activity(&w2.activity).unwrap();
     let (ws_id, before, keep) = w2.prune_activity.clone().unwrap();
@@ -670,4 +732,71 @@ fn a_touch_only_hook_adds_an_unknown_session() {
         s.find_session(&ws(), "claude-code", "new").unwrap(),
         Some(seen)
     );
+}
+
+/// Migration 0020: a v19 database keeps what its sessions were given, as
+/// the main agent's deliveries, and then takes a subagent's alongside them.
+#[test]
+fn delivery_agents_migration_keeps_existing_rows_as_the_main_agent() {
+    use std::path::Path;
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/databases/schema-v19-sample.db");
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("state/barnhouse.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::copy(&fixture, &db).unwrap();
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let ws: String = conn
+            .query_row("SELECT id FROM workspaces LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        conn.execute(
+            "INSERT INTO agent_sessions VALUES ('s-old', ?1, 'claude-code', NULL, 'ext-old', NULL,
+                 'active', NULL, NULL, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', NULL)",
+            [&ws],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO context_deliveries VALUES ('s-old', 'dependents:r:p', 'fp', '2026-12-02T00:00:00.000Z')",
+            [],
+        )
+        .unwrap();
+    }
+    let s = SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+    let primary_key: Vec<String> = s
+        .conn
+        .prepare(
+            "SELECT name FROM pragma_table_info('context_deliveries') WHERE pk > 0 ORDER BY pk",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(primary_key, ["session_id", "agent_id", "item_key"]);
+
+    let (agent, fingerprint): (String, String) = s
+        .conn
+        .query_row(
+            "SELECT agent_id, fingerprint FROM context_deliveries WHERE session_id = 's-old'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((agent.as_str(), fingerprint.as_str()), ("", "fp"));
+    s.conn
+        .execute(
+            "INSERT INTO context_deliveries VALUES ('s-old', 'agent-1', 'dependents:r:p', 'fp2', '2026-12-03T00:00:00.000Z')",
+            [],
+        )
+        .unwrap();
+    let n: i64 = s
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM context_deliveries WHERE session_id = 's-old'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 2, "the subagent's row sits beside the main agent's");
 }

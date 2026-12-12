@@ -145,6 +145,10 @@ pub struct DeliveryRequest {
     pub client: ClientInfo,
     /// The client's own session id.
     pub session_id: String,
+    /// The subagent this hook ran in (Claude Code's `agent_id`), if any. A
+    /// subagent has its own conversation, so it is given what its parent
+    /// already got: deliveries are remembered per (session, agent).
+    pub agent: Option<String>,
     pub moment: Moment,
 }
 
@@ -1178,11 +1182,12 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             .map_err(|e| store_error("cannot open workspace database", e))?;
         let seen = Self::seen_session(&store, &ws, &request.client, &request.session_id)?;
         let limits = cfg.activity.unwrap_or_default();
+        let agent = request.agent.clone().unwrap_or_default();
         let (_, delivery) = crate::activity::apply_hook(&store, &seen, |mut writes| {
             let session = writes.expected.clone();
             let keys: Vec<String> = offers.iter().map(|o| o.key.clone()).collect();
             let had = store
-                .delivered(&session.id, &keys)
+                .delivered(&session.id, &agent, &keys)
                 .map_err(|e| store_error("delivery lookup failed", e))?;
             let fresh: HashMap<&str, &str> = offers
                 .iter()
@@ -1220,7 +1225,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             // Full dependents lists this session so far; past the limit, a count.
             let mut full_lists = if after.iter().any(|(k, _, _)| k.starts_with("dependents:")) {
                 store
-                    .count_delivered(&session.id, "dependents:")
+                    .count_delivered(&session.id, &agent, "dependents:")
                     .map_err(|e| store_error("delivery lookup failed", e))?
             } else {
                 0
@@ -1258,6 +1263,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             }
             let text = parts.join("\n\n");
             let now = Timestamp::now();
+            writes.agent.clone_from(&agent);
             writes.delivered = given
                 .iter()
                 .filter_map(|k| {

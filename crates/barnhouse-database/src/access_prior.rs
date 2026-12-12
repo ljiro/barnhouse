@@ -92,15 +92,16 @@ impl SqliteStore {
             let delivered: Option<String> = self
                 .conn
                 .prepare_cached(
-                    "SELECT delivered_at FROM context_deliveries
+                    "SELECT MIN(delivered_at) FROM context_deliveries
                      WHERE session_id = ?1 AND item_key = ?2",
                 )
                 .map_err(backend)?
                 .query_row(params![session, format!("file:{repo}:{path}")], |r| {
-                    r.get(0)
+                    r.get::<_, Option<String>>(0)
                 })
                 .optional()
-                .map_err(backend)?;
+                .map_err(backend)?
+                .flatten();
             let mut shown = delivered.is_some_and(|d| d.as_str() <= at.as_str());
             if !shown {
                 if !session_packets.contains_key(session) {

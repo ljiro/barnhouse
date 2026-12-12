@@ -446,11 +446,11 @@ mod tests {
                  NULL, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', NULL);
              INSERT INTO agent_sessions VALUES ('sx', 'x', 'c', NULL, 'sx', NULL, 'active', NULL,
                  NULL, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', NULL);
-             INSERT INTO context_deliveries VALUES ('s1', 'memory:{a}', 'f', '2026-12-02T00:00:00.000Z');
-             INSERT INTO context_deliveries VALUES ('s2', 'memory:{a}', 'f', '2026-12-05T00:00:00.000Z');
-             INSERT INTO context_deliveries VALUES ('s1', 'memory:{b}', 'f', '2026-11-01T00:00:00.000Z');
-             INSERT INTO context_deliveries VALUES ('s1', 'dependents:r:p', 'f', '2026-12-02T00:00:00.000Z');
-             INSERT INTO context_deliveries VALUES ('sx', 'memory:{a}', 'f', '2026-12-03T00:00:00.000Z');"
+             INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('s1', 'memory:{a}', 'f', '2026-12-02T00:00:00.000Z');
+             INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('s2', 'memory:{a}', 'f', '2026-12-05T00:00:00.000Z');
+             INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('s1', 'memory:{b}', 'f', '2026-11-01T00:00:00.000Z');
+             INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('s1', 'dependents:r:p', 'f', '2026-12-02T00:00:00.000Z');
+             INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('sx', 'memory:{a}', 'f', '2026-12-03T00:00:00.000Z');"
         );
         store.conn.execute_batch(&sql).unwrap();
         let stripped = packet().without_snippets();

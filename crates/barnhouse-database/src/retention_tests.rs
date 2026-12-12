@@ -22,7 +22,7 @@ fn seed(database: &Path) -> SqliteStore {
         format!(
             "INSERT INTO agent_sessions VALUES ('{id}', 'w', 'c', NULL, '{id}', {task},
              '{status}', NULL, NULL, '{OLD}', '{OLD}', NULL);
-             INSERT INTO context_deliveries VALUES ('{id}', 'k', 'f', '{OLD}');"
+             INSERT INTO context_deliveries (session_id, item_key, fingerprint, delivered_at) VALUES ('{id}', 'k', 'f', '{OLD}');"
         )
     };
     let mut sql =

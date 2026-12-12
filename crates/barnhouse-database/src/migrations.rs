@@ -121,6 +121,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "lookup_indexes",
         sql: include_str!("../../../migrations/0019_lookup_indexes.sql"),
     },
+    Migration {
+        version: 20,
+        name: "delivery_agents",
+        sql: include_str!("../../../migrations/0020_delivery_agents.sql"),
+    },
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
@@ -282,7 +287,7 @@ mod tests {
         assert_eq!(
             migrate(&mut conn).unwrap(),
             vec![
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
             ]
         );
         assert!(migrate(&mut conn).unwrap().is_empty());

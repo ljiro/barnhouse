@@ -474,6 +474,80 @@ fn hooks_give_context_around_edits_once() {
     );
 }
 
+/// A subagent has its own conversation: Claude Code names it in hook input
+/// (`agent_id`, with the parent's `session_id`), and it is given the context
+/// its parent already got, once. Input without an agent behaves as before.
+#[test]
+fn a_subagent_is_given_the_context_its_parent_got() {
+    let (_tmp, root) = workspace();
+    let repo = root.join("api");
+    fs::write(
+        repo.join("src/routes.ts"),
+        "import { users } from './users';\nexport const all = () => users;\n",
+    )
+    .unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "routes"]);
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    barnhouse(&root)
+        .args([
+            "memory",
+            "propose",
+            "-q",
+            "--type",
+            "technical_constraint",
+            "--title",
+            "users is read-only",
+            "--content",
+            "Never mutate users at runtime.",
+            "--source",
+            "api:src/users.ts",
+            "--approve",
+        ])
+        .assert()
+        .success();
+    let file = repo.join("src/users.ts");
+    let pre = |agent: Option<&str>| {
+        let mut v = json!({ "session_id": "s-sub", "cwd": repo, "hook_event_name": "PreToolUse",
+            "tool_name": "Edit", "tool_input": { "file_path": file, "old_string": "1", "new_string": "2" } });
+        if let Some(a) = agent {
+            v["agent_id"] = json!(a);
+            v["agent_type"] = json!("Explore");
+        }
+        v.to_string()
+    };
+    let given = |input: String| {
+        let (stdout, stderr, code) = hook(&root, &input);
+        assert_eq!((stderr.as_str(), code), ("", 0));
+        stdout.contains("users is read-only")
+    };
+    assert!(given(pre(None)), "the parent is given the memory");
+    assert!(!given(pre(None)), "once");
+    assert!(given(pre(Some("agent-1"))), "the subagent is given it too");
+    assert!(!given(pre(Some("agent-1"))), "once per subagent");
+    assert!(
+        given(pre(Some("agent-2"))),
+        "another subagent, its own turn"
+    );
+    assert!(!given(pre(None)), "the parent is not given it again");
+
+    // After the edit: the dependents, to the parent and to a subagent.
+    fs::write(&file, "export const users = 2;\n").unwrap();
+    let post = |agent: Option<&str>| {
+        let mut v = json!({ "session_id": "s-sub", "cwd": repo, "hook_event_name": "PostToolUse",
+            "tool_name": "Edit", "tool_input": { "file_path": file } });
+        if let Some(a) = agent {
+            v["agent_id"] = json!(a);
+        }
+        v.to_string()
+    };
+    let dependents = |input: String| hook(&root, &input).0.contains("imports: routes.ts:1");
+    assert!(dependents(post(None)));
+    assert!(!dependents(post(None)));
+    assert!(dependents(post(Some("agent-1"))));
+    assert!(!dependents(post(Some("agent-1"))));
+}
+
 #[test]
 fn stop_hook_nudges_once_when_enabled() {
     let (_tmp, root) = workspace();

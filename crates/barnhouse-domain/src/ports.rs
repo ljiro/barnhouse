@@ -644,6 +644,9 @@ pub struct HookWrites {
     /// Forget deliveries to the session whose item keys start with this.
     pub forget_delivered: Option<String>,
     pub file_changes: Vec<crate::agent::FileChange>,
+    /// The agent the deliveries below were made to: `""` for the main agent,
+    /// else a subagent's `agent_id`.
+    pub agent: String,
     /// `(item key, fingerprint)` pairs given, with the time.
     pub delivered: Vec<(String, String)>,
     pub delivered_at: barnhouse_shared::Timestamp,
@@ -666,6 +669,7 @@ impl HookWrites {
             expire_idle: None,
             forget_delivered: None,
             file_changes: Vec::new(),
+            agent: String::new(),
             delivered: Vec::new(),
             delivered_at: at,
             activity: Vec::new(),
@@ -777,10 +781,13 @@ pub trait AgentStore {
         filter: &FileChangeFilter,
     ) -> Result<Vec<crate::agent::FileChange>, StoreError>;
 
-    /// Fingerprints of items already given to a session, by item key.
+    /// Fingerprints of items already given to `agent` of a session, by item
+    /// key. `agent` is `""` for the main agent, else Claude Code's `agent_id`
+    /// of a subagent (it has its own conversation).
     fn delivered(
         &self,
         session: &barnhouse_shared::Uid,
+        agent: &str,
         item_keys: &[String],
     ) -> Result<std::collections::HashMap<String, String>, StoreError>;
     /// Remember that the agent client process(es) `pids` run `session`.
@@ -810,7 +817,8 @@ pub trait AgentStore {
         idle_before: barnhouse_shared::Timestamp,
     ) -> Result<Option<crate::agent::AgentSession>, StoreError>;
 
-    /// Keys starting with `prefix` given to the session, most recent first.
+    /// Keys starting with `prefix` given to the session's main agent, most
+    /// recent first.
     fn delivered_keys(
         &self,
         session: &barnhouse_shared::Uid,
@@ -818,15 +826,18 @@ pub trait AgentStore {
         limit: u32,
     ) -> Result<Vec<String>, StoreError>;
 
-    /// How many items with keys starting with `prefix` the session was given.
+    /// How many items with keys starting with `prefix` `agent` of the
+    /// session was given (`""`: the main agent).
     fn count_delivered(
         &self,
         session: &barnhouse_shared::Uid,
+        agent: &str,
         prefix: &str,
     ) -> Result<usize, StoreError>;
 
-    /// Forget what was given to a session under item keys starting with
-    /// `prefix` (e.g. `memory:` after the client compacted its context).
+    /// Forget what was given to a session's main agent under item keys
+    /// starting with `prefix` (e.g. `memory:` after the client compacted its
+    /// context; subagents have their own conversations).
     /// Returns how many records were removed.
     fn forget_delivered(
         &self,
@@ -834,10 +845,12 @@ pub trait AgentStore {
         prefix: &str,
     ) -> Result<usize, StoreError>;
 
-    /// Record `(item key, fingerprint)` pairs as given (replacing older ones).
+    /// Record `(item key, fingerprint)` pairs as given to `agent` of the
+    /// session (replacing older ones).
     fn record_delivered(
         &self,
         session: &barnhouse_shared::Uid,
+        agent: &str,
         items: &[(String, String)],
         at: barnhouse_shared::Timestamp,
     ) -> Result<(), StoreError>;
