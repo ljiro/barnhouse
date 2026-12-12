@@ -916,7 +916,12 @@ estimates unless they cite a measurement; each task measures before it claims.
 - **39i — Hook text as facts.** Claude Code's docs say context written as
   commands can trip prompt-injection defences; the Stop nudge
   (`edit_context.rs:390-395`) is imperative. Rephrase; only a live session
-  can show an effect.
+  can show an effect. **Done 2026-12-12:** the docs statement is confirmed
+  (hooks page: "Write the text as factual statements rather than imperative
+  system instructions"). Only the Stop nudge was imperative (opt-in, default
+  off) and is reworded; before-edit, after-edit, prompt and SessionStart
+  texts already state facts; `PreCompact` stays an instruction by design.
+  No effect measured.
 - **39j — MCP results under 50,000 characters.** Claude Code saves larger
   results to a file (an extra read); Barnhouse caps at 512 KiB. Measure
   with `mcp-result-sizes.py`, then cap `budget`/`expand` or declare
