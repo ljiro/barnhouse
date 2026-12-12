@@ -3,7 +3,7 @@
 
 Usage: python3 -I scripts/scale-benchmark.py --barnhouse BINARY --out OUT_JSON
            [--sizes 10000,50000,100000,200000] [--repo PATH] [--work DIR]
-           [--samples 30]
+           [--samples 30] [--profile]
 
 For each size (a number of files) a deterministic TypeScript tree with imports
 between files is generated, committed and indexed in a fresh workspace. --repo
@@ -16,7 +16,18 @@ original is only read); pass --sizes "" to measure only that.
            dirty one (some files modified, one changed again before each
            sample, so there is always something not yet indexed).
   hooks    PreToolUse and PostToolUse (after-edit) hook process p50/p95. The
-           file really changes between the two. New session per sample.
+           file really changes between the two. New session per sample. Also
+           the first after-edit hook (after an index, nothing warm) and an
+           async-style PostToolUse `Read` hook (recorded only: start-up plus
+           one small write; `hooks.read`).
+  commit   After a real commit: the first `search` and the second, p50 of 5
+           rounds (`after_commit`).
+  rss      Peak resident set size of one run of each command, from
+           `/usr/bin/time -l` (macOS and BSD; `rss` is omitted elsewhere).
+  profile  With --profile and a binary built with the Phase 39a profiling
+           patch (`BH_PROF=1` prints `PROF` lines on stderr), the per-step
+           time of each hook: p50 over the samples of the summed time per
+           label, and the mean number of calls (`hooks.*_profile`).
 
 Times are whole-process wall clock, including start-up. Each size gets its own
 directory under --work (default: the system temp directory), removed
@@ -54,6 +65,8 @@ def environment():
 
 
 ENV = environment()
+PROFILE = False
+TIME = "/usr/bin/time" if platform.system() in ("Darwin", "FreeBSD") and os.path.exists("/usr/bin/time") else None
 
 
 def git(cwd, *args):
@@ -68,12 +81,76 @@ def git(cwd, *args):
 
 def run(binary, cwd, *args, stdin=None):
     """Run barnhouse; returns (seconds, stdout, stderr)."""
+    env = dict(ENV, BH_PROF="1") if PROFILE else ENV
     t = time.perf_counter()
-    p = subprocess.run([binary, *args], cwd=cwd, env=ENV, input=stdin, capture_output=True, text=True)
+    p = subprocess.run([binary, *args], cwd=cwd, env=env, input=stdin, capture_output=True, text=True)
     elapsed = time.perf_counter() - t
     if p.returncode != 0:
         raise SystemExit(f"barnhouse {' '.join(args)} failed: {p.stderr or p.stdout}")
     return elapsed, p.stdout, p.stderr
+
+
+def run_rss(binary, cwd, *args, stdin=None):
+    """Run under `time -l`: (seconds, peak resident set size in bytes or None)."""
+    if not TIME:
+        return run(binary, cwd, *args, stdin=stdin)[0], None
+    t = time.perf_counter()
+    p = subprocess.run([TIME, "-l", binary, *args], cwd=cwd, env=ENV, input=stdin, capture_output=True, text=True)
+    elapsed = time.perf_counter() - t
+    if p.returncode != 0:
+        raise SystemExit(f"barnhouse {' '.join(args)} failed: {p.stderr or p.stdout}")
+    for line in p.stderr.splitlines():
+        parts = line.split()
+        if line.rstrip().endswith("maximum resident set size") and parts and parts[0].isdigit():
+            return elapsed, int(parts[0])
+    return elapsed, None
+
+
+def peak_rss(binary, cwd, *args, stdin=None):
+    return run_rss(binary, cwd, *args, stdin=stdin)[1]
+
+
+def profile_lines(err):
+    """Split barnhouse's stderr into (profile records, everything else)."""
+    records, rest = [], []
+    for line in err.splitlines():
+        if line.startswith("PROF\t"):
+            _, depth, label, ms = line.split("\t")
+            records.append((int(depth), label, float(ms)))
+        elif line.strip():
+            rest.append(line)
+    return records, "\n".join(rest)
+
+
+class Profile:
+    """Per-label time over many runs: p50 of the per-run sum, mean calls."""
+
+    def __init__(self):
+        self.runs, self.order, self.depth = [], [], {}
+
+    def add(self, records):
+        run = {}
+        for depth, label, ms in records:
+            if label not in self.depth:
+                self.depth[label] = depth
+            total, calls = run.get(label, (0.0, 0))
+            run[label] = (total + ms, calls + 1)
+        self.runs.append(run)
+
+    def report(self):
+        labels = {}
+        for run in self.runs:
+            for label in run:
+                labels.setdefault(label, None)
+        rows = []
+        for label in labels:
+            sums = [run.get(label, (0.0, 0))[0] for run in self.runs]
+            calls = [run.get(label, (0.0, 0))[1] for run in self.runs]
+            rows.append({"label": label, "depth": self.depth[label],
+                         "p50_ms": round(statistics.median(sums), 2),
+                         "mean_calls": round(statistics.mean(calls), 2),
+                         "runs_with": sum(1 for c in calls if c)})
+        return rows
 
 
 def symbol(i):
@@ -173,31 +250,82 @@ def queries(binary, ws, words, editor=None, dirty=()):
     return result
 
 
-def hooks(binary, ws, repo, files, editor):
-    pre_times, post_times, warnings = [], [], []
-    pre_outputs = post_outputs = 0
+def hook_command(binary, ws):
+    return ("hooks", "claude-code", "run", "--workspace", ws)
 
-    def hook(event):
-        elapsed, out, err = run(binary, repo, "hooks", "claude-code", "run", "--workspace", ws,
-                                stdin=json.dumps(event))
+
+def hooks(binary, ws, repo, files, editor):
+    pre_times, post_times, read_times, warnings = [], [], [], []
+    pre_outputs = post_outputs = 0
+    profiles = {"pre_edit": Profile(), "after_edit": Profile(), "read": Profile()}
+
+    def hook(event, kind):
+        elapsed, out, err = run(binary, repo, *hook_command(binary, ws), stdin=json.dumps(event))
+        records, err = profile_lines(err)
+        if records:
+            profiles[kind].add(records)
         # Hooks always exit 0; problems show only on stderr.
         if err.strip():
             warnings.append(err.strip()[:300])
         return elapsed, bool(out.strip())
 
+    def event(k, rel, name, tool="Edit"):
+        return {"session_id": f"scale-{k}", "cwd": repo, "hook_event_name": name,
+                "tool_name": tool, "tool_input": {"file_path": os.path.join(repo, rel)}}
+
     for k, rel in enumerate(files):
-        pre = {"session_id": f"scale-{k}", "cwd": repo, "hook_event_name": "PreToolUse",
-               "tool_name": "Edit", "tool_input": {"file_path": os.path.join(repo, rel)}}
-        t, out = hook(pre)
+        t, out = hook(event(k, rel, "PreToolUse"), "pre_edit")
         pre_times.append(t)
         pre_outputs += out
         editor.edit(rel)
-        t, out = hook(dict(pre, hook_event_name="PostToolUse"))
+        t, out = hook(event(k, rel, "PostToolUse"), "after_edit")
         post_times.append(t)
         post_outputs += out
-    return {"pre_edit": dict(summary(pre_times), with_output=pre_outputs),
-            "after_edit": dict(summary(post_times), with_output=post_outputs),
-            "stderr_count": len(warnings), "stderr_examples": warnings[:3]}
+    # Recorded-only hook: start-up, workspace lookup and one small write.
+    for k, rel in enumerate(files):
+        t, _ = hook(event(f"read-{k}", rel, "PostToolUse", "Read"), "read")
+        read_times.append(t)
+    result = {"pre_edit": dict(summary(pre_times), with_output=pre_outputs),
+              "after_edit": dict(summary(post_times), with_output=post_outputs),
+              "first_after_edit_ms": round(post_times[0] * 1000, 1),
+              "read": summary(read_times),
+              "stderr_count": len(warnings), "stderr_examples": warnings[:3]}
+    if PROFILE:
+        for kind, profile in profiles.items():
+            result[f"{kind}_profile"] = profile.report()
+    return result
+
+
+def after_commit(binary, ws, repo, sources, editor, rounds=5):
+    """First and second `search` after a commit that changed one file."""
+    first, second = [], []
+    for k, rel in enumerate(spread(sources, rounds)):
+        editor.edit(rel)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", f"Change {k}")
+        editor.edited.clear()
+        word = os.path.basename(rel).split(".")[0] or "main"
+        first.append(run(binary, ws, "search", word, "--json")[0])
+        second.append(run(binary, ws, "search", word, "--json")[0])
+    return {"first_search": summary(first), "second_search": summary(second)}
+
+
+def rss(binary, ws, repo, rel, noop_word):
+    """Peak resident set size, one run per command (bytes)."""
+    if not TIME:
+        return None
+    event = {"session_id": "rss", "cwd": repo, "hook_event_name": "PreToolUse",
+             "tool_name": "Edit", "tool_input": {"file_path": os.path.join(repo, rel)}}
+    hook = hook_command(binary, ws)
+    return {
+        "noop_index": peak_rss(binary, ws, "index", "-q"),
+        "search": peak_rss(binary, ws, "search", noop_word, "--json"),
+        "context_compile": peak_rss(binary, ws, "context", "compile", f"change how {noop_word} works", "--json"),
+        "pre_edit_hook": peak_rss(binary, repo, *hook, stdin=json.dumps(event)),
+        "read_hook": peak_rss(binary, repo, *hook,
+                              stdin=json.dumps(dict(event, hook_event_name="PostToolUse", tool_name="Read"))),
+        "version": peak_rss(binary, ws, "--version"),
+    }
 
 
 def size_of(path):
@@ -214,11 +342,13 @@ def measure(binary, ws, repo):
 
     run(binary, ws, "init", "--id", "scale", "-q")
     run(binary, ws, "repo", "add", REPO_ID, "--id", REPO_ID, "-q")
-    cold = run(binary, ws, "index", "-q")[0]
+    # The cold index runs under `time -l` (a few milliseconds of overhead on a
+    # run of seconds) so its peak memory is measured without a second index.
+    cold, cold_rss = run_rss(binary, ws, "index", "-q")
     noop = [run(binary, ws, "index", "-q")[0] for _ in range(3)]
     db = os.path.join(ws, ".barnhouse", "state", "barnhouse.db")
     result = {"tracked_files": len([p for p in tracked if p]), "source_files": len(sources),
-              "cold_index_s": round(cold, 2), "noop_index_s": round(statistics.median(noop), 3),
+              "cold_index_s": round(cold, 2), "cold_index_rss_bytes": cold_rss, "noop_index_s": round(statistics.median(noop), 3),
               "database_bytes": size_of(db), "wal_bytes": size_of(db + "-wal")}
 
     return result, sources
@@ -245,6 +375,12 @@ def scenario(binary, work, label, samples, populate, synthetic):
         editor.restore()
         run(binary, ws, "index", "-q")
         result["hooks"] = hooks(binary, ws, repo, picked, editor)
+        result["rss_bytes"] = rss(binary, ws, repo, picked[0], words[0])
+        # Commit the hook edits so the index is behind a real commit.
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "Hook edits")
+        editor.edited.clear()
+        result["after_commit"] = after_commit(binary, ws, repo, sources, editor)
         return result
     finally:
         shutil.rmtree(ws, ignore_errors=True)
@@ -274,7 +410,11 @@ def main():
     parser.add_argument("--repo", metavar="PATH", help="also measure a local clone of this repository")
     parser.add_argument("--work", metavar="DIR", help="where to create the temporary workspaces")
     parser.add_argument("--samples", type=int, default=30)
+    parser.add_argument("--profile", action="store_true",
+                        help="binary has the 39a profiling patch: record per-step hook times")
     args = parser.parse_args()
+    global PROFILE
+    PROFILE = args.profile
     sizes = [int(s) for s in args.sizes.split(",") if s.strip()]
     if args.samples < 1 or any(s < 1 for s in sizes):
         parser.error("--samples and --sizes must be positive")
