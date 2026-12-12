@@ -1,6 +1,6 @@
 # Phase 39 — Access, cost and docs: task pointers
 
-Proposed 2026-12-11, **not approved**. Roadmap:
+Proposed 2026-12-11, approved 2026-12-12 (tasks; the roadmap's four decisions are not). 39a done: [report](../../performance/phase39a-hook-profile-2026-12-12.md). Roadmap:
 [ROADMAP.md § Phase 39](../../architecture/ROADMAP.md#phase-39--access-cost-and-docs).
 Shared rules: [Phase 37 README](../phase-37/README.md#rules-every-task-inherits-also-in-claudemd)
 (worktrees, gate, concurrency test, migrations, no pushes).

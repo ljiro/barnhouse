@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-11 (Phases 38d, 37d and 37b-2; early stop on by default, ADR 0059) · test count last recorded 2026-12-11: 696.
+Last updated: 2026-12-12 (Phase 39a profile; earlier: 38d, 37d, 37b-2, early stop on by default, ADR 0059) · test count last recorded 2026-12-11: 696.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -172,6 +172,13 @@ Phase 38 (approved 2026-12-10): 38a one transaction per hook (ADR 0053);
 file list in place (ADR 0055, migration 0018; after-edit p50 at 100,000
 files 555 → 260 ms); 38d lookup indexes and the slow first open
 (ADR 0058, migration 0019). Early stop on by default (ADR 0059).
+
+Phase 39 (approved 2026-12-12): 39a done — `scale-benchmark.py` measures the
+first after-edit hook, a recorded-only Read hook, the first and second
+search after a commit, peak memory per command (macOS) and, with a
+profiling build, per-step hook times; report in
+`docs/performance/phase39a-hook-profile-2026-12-12.md`. ADR index added
+(39k, part). The rest of 39 is not started.
 
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with

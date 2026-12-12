@@ -40,7 +40,7 @@ tests before claims.
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 | 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a built opt-in, not confirmed (ADR 0051); 37b any-word search done, ranked packet memories rejected twice (ADRs 0054, 0057); 37c done (ADR 0052); 37d built opt-in, no signal (ADR 0056); 37e not built; 37f on hold; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–d) | Platform | M–L | 28, 34 | — (**done**, approved 2026-12-10: 38a ADR 0053; 38b measured, not adopted; 38c ADR 0055, migration 0018; 38d ADR 0058, migration 0019; [tasks](../tasks/phase-38/README.md)) |
-| 39 | Access, cost and docs (39a–k) | Platform | M–L | 38 | **Proposed** 2026-12-11; 39b–k wait on 39a's profile where marked; four items need a decision ([tasks](../tasks/phase-39/README.md)) |
+| 39 | Access, cost and docs (39a–k) | Platform | M–L | 38 | **Approved** 2026-12-12 (the user said to proceed with the pending tasks; the four decisions below are still open); 39a done, 39b–k next; four items need a decision ([tasks](../tasks/phase-39/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -866,7 +866,7 @@ Approved 2026-12-10. Briefs: [docs/tasks/phase-38](../tasks/phase-38/README.md).
 ### Phase 39 — Access, cost and docs
 
 Proposed 2026-12-11 from three read-only surveys (model access, performance,
-documentation) and the slow-open investigation; **not approved**. Briefs:
+documentation) and the slow-open investigation; **approved 2026-12-12** (tasks only; the four decisions below still need an explicit yes). Briefs:
 [docs/tasks/phase-39](../tasks/phase-39/README.md). Gains below are survey
 estimates unless they cite a measurement; each task measures before it claims.
 
@@ -875,6 +875,14 @@ estimates unless they cite a measurement; each task measures before it claims.
   other ~146 ms has never been broken down. Add three metrics the benchmark
   lacks: the first hook and query after a commit, peak RSS per command, and
   a near-empty hook (startup alone). Every later task depends on this.
+  **Done 2026-12-12**: [report](../performance/phase39a-hook-profile-2026-12-12.md).
+  At 100,000 files the after-edit hook (258 ms) is ~147 ms in 7 Git
+  processes (`git status` 109, the pre-query sync's three calls 28), 55 ms
+  in a one-path discovery walk that still scans sibling directories (new,
+  unmeasured on real repositories: candidate **39l**), 41 ms in the graph
+  query and ~10 ms in database work. The first `search` after a commit
+  costs 974 ms against 145 ms for the second (39f's target). Start-up is 4
+  ms; a recorded-only hook takes 5.7 ms and 14 MB.
 - **39b — Subagent-aware deliveries.** Claude Code hook input now carries
   `agent_id` and `agent_type` inside subagents, with the parent's
   `session_id` (hooks docs, read 2026-12-11). Barnhouse ignores them

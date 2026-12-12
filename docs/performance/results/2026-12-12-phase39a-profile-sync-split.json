@@ -1,0 +1,577 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "3d691615f7ac743ede4c1c375d555896f159b840",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 60,
+  "sizes": {
+    "100000": {
+      "tracked_files": 100000,
+      "source_files": 100000,
+      "cold_index_s": 19.95,
+      "cold_index_rss_bytes": 39337984,
+      "noop_index_s": 1.119,
+      "database_bytes": 593801216,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 60,
+          "p50_ms": 158.1,
+          "p95_ms": 163.7,
+          "max_ms": 177.7
+        },
+        "context_compile": {
+          "runs": 60,
+          "p50_ms": 398.6,
+          "p95_ms": 400.7,
+          "max_ms": 404.8
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 60,
+          "p50_ms": 231.1,
+          "p95_ms": 240.2,
+          "max_ms": 253.0
+        },
+        "context_compile": {
+          "runs": 60,
+          "p50_ms": 478.9,
+          "p95_ms": 487.4,
+          "max_ms": 490.8
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 60,
+          "p50_ms": 6.5,
+          "p95_ms": 6.9,
+          "max_ms": 7.0,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 60,
+          "p50_ms": 267.2,
+          "p95_ms": 275.6,
+          "max_ms": 280.7,
+          "with_output": 45
+        },
+        "first_after_edit_ms": 264.4,
+        "read": {
+          "runs": 60,
+          "p50_ms": 6.4,
+          "p95_ms": 6.7,
+          "max_ms": 6.9
+        },
+        "stderr_count": 0,
+        "stderr_examples": [],
+        "pre_edit_profile": [
+          {
+            "label": "hook.read_stdin",
+            "depth": 1,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.workspace_layout",
+            "depth": 1,
+            "p50_ms": 0.02,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.open ReadOnly",
+            "depth": 1,
+            "p50_ms": 1.08,
+            "mean_calls": 2,
+            "runs_with": 60
+          },
+          {
+            "label": "deliver.compute",
+            "depth": 3,
+            "p50_ms": 0.88,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "deliver.total",
+            "depth": 2,
+            "p50_ms": 0.97,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.deliver",
+            "depth": 1,
+            "p50_ms": 0.97,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.total (after startup)",
+            "depth": 0,
+            "p50_ms": 1.81,
+            "mean_calls": 1,
+            "runs_with": 60
+          }
+        ],
+        "after_edit_profile": [
+          {
+            "label": "hook.read_stdin",
+            "depth": 1,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.workspace_layout",
+            "depth": 1,
+            "p50_ms": 0.02,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.open ExistingOnly",
+            "depth": 2,
+            "p50_ms": 2.16,
+            "mean_calls": 3.75,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.wait crates/barnhouse-database/src/agent_store.rs:583:23",
+            "depth": 2,
+            "p50_ms": 0.0,
+            "mean_calls": 1.75,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.commit",
+            "depth": 3,
+            "p50_ms": 1.45,
+            "mean_calls": 5.75,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.hold crates/barnhouse-database/src/agent_store.rs:583:23",
+            "depth": 2,
+            "p50_ms": 0.51,
+            "mean_calls": 1.75,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.ingest",
+            "depth": 1,
+            "p50_ms": 2.06,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "refresh.config",
+            "depth": 3,
+            "p50_ms": 0.02,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "refresh.open_store",
+            "depth": 3,
+            "p50_ms": 0.47,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.wait crates/barnhouse-database/src/index_store.rs:789:23",
+            "depth": 4,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.hold crates/barnhouse-database/src/index_store.rs:789:23",
+            "depth": 4,
+            "p50_ms": 0.13,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "refresh.roots+enqueue",
+            "depth": 3,
+            "p50_ms": 0.15,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "git rev-parse --is-bare-repository --show-toplevel",
+            "depth": 5,
+            "p50_ms": 3.54,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "git status --porcelain=v2 --branch",
+            "depth": 5,
+            "p50_ms": 112.53,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "git symbolic-ref -q --short",
+            "depth": 5,
+            "p50_ms": 3.73,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "git config --local --get-regexp",
+            "depth": 5,
+            "p50_ms": 3.38,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.wait crates/barnhouse-database/src/store.rs:506:23",
+            "depth": 5,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.hold crates/barnhouse-database/src/store.rs:506:23",
+            "depth": 5,
+            "p50_ms": 0.34,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "drain.refresh_entry",
+            "depth": 4,
+            "p50_ms": 123.68,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "paths.discover",
+            "depth": 5,
+            "p50_ms": 55.59,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "paths.current_versions_of",
+            "depth": 5,
+            "p50_ms": 0.08,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "paths.process",
+            "depth": 5,
+            "p50_ms": 0.2,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.wait crates/barnhouse-database/src/index_store.rs:1099:23",
+            "depth": 6,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.hold crates/barnhouse-database/src/index_store.rs:1099:23",
+            "depth": 6,
+            "p50_ms": 1.64,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "paths.store_refresh",
+            "depth": 5,
+            "p50_ms": 1.67,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "drain.refresh_paths",
+            "depth": 4,
+            "p50_ms": 57.68,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.wait crates/barnhouse-database/src/index_store.rs:824:23",
+            "depth": 5,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.hold crates/barnhouse-database/src/index_store.rs:824:23",
+            "depth": 5,
+            "p50_ms": 0.09,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "drain.dequeue",
+            "depth": 4,
+            "p50_ms": 0.1,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "refresh.drain",
+            "depth": 3,
+            "p50_ms": 181.72,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "refresh.total",
+            "depth": 2,
+            "p50_ms": 185.06,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.refresh_edited",
+            "depth": 1,
+            "p50_ms": 185.09,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.open ReadOnly",
+            "depth": 4,
+            "p50_ms": 0.97,
+            "mean_calls": 2,
+            "runs_with": 60
+          },
+          {
+            "label": "sync.current_snapshot",
+            "depth": 8,
+            "p50_ms": 0.02,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "sync.working_state",
+            "depth": 8,
+            "p50_ms": 0.02,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "git ls-files -z --",
+            "depth": 9,
+            "p50_ms": 10.14,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "git var -l",
+            "depth": 9,
+            "p50_ms": 4.76,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "git ls-files -v -z",
+            "depth": 9,
+            "p50_ms": 12.35,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "sync.hidden",
+            "depth": 8,
+            "p50_ms": 28.07,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "sync.versions",
+            "depth": 8,
+            "p50_ms": 2.8,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "sync.detect_changes",
+            "depth": 8,
+            "p50_ms": 0.11,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "sync_one",
+            "depth": 7,
+            "p50_ms": 31.03,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "sync_within",
+            "depth": 6,
+            "p50_ms": 31.8,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "with_backends.assemble",
+            "depth": 6,
+            "p50_ms": 0.54,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "impact.query",
+            "depth": 6,
+            "p50_ms": 41.03,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "impact_with",
+            "depth": 5,
+            "p50_ms": 73.61,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "compute.dependents_of",
+            "depth": 4,
+            "p50_ms": 73.67,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "deliver.compute",
+            "depth": 3,
+            "p50_ms": 74.58,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "deliver.write",
+            "depth": 3,
+            "p50_ms": 1.1,
+            "mean_calls": 0.75,
+            "runs_with": 45
+          },
+          {
+            "label": "deliver.total",
+            "depth": 2,
+            "p50_ms": 75.6,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.deliver",
+            "depth": 1,
+            "p50_ms": 75.61,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.total (after startup)",
+            "depth": 0,
+            "p50_ms": 262.72,
+            "mean_calls": 1,
+            "runs_with": 60
+          }
+        ],
+        "read_profile": [
+          {
+            "label": "hook.read_stdin",
+            "depth": 1,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.workspace_layout",
+            "depth": 1,
+            "p50_ms": 0.02,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.open ExistingOnly",
+            "depth": 2,
+            "p50_ms": 0.64,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.wait crates/barnhouse-database/src/agent_store.rs:583:23",
+            "depth": 2,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.commit",
+            "depth": 3,
+            "p50_ms": 0.17,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "db.tx.hold crates/barnhouse-database/src/agent_store.rs:583:23",
+            "depth": 2,
+            "p50_ms": 0.27,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.ingest",
+            "depth": 1,
+            "p50_ms": 2.01,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.refresh_edited",
+            "depth": 1,
+            "p50_ms": 0.0,
+            "mean_calls": 1,
+            "runs_with": 60
+          },
+          {
+            "label": "hook.total (after startup)",
+            "depth": 0,
+            "p50_ms": 2.05,
+            "mean_calls": 1,
+            "runs_with": 60
+          }
+        ]
+      },
+      "rss_bytes": {
+        "noop_index": 87064576,
+        "search": 30638080,
+        "context_compile": 30638080,
+        "pre_edit_hook": 12173312,
+        "read_hook": 13549568,
+        "version": 7766016
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 998.1,
+          "p95_ms": 1018.8,
+          "max_ms": 1018.8
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 150.0,
+          "p95_ms": 150.6,
+          "max_ms": 150.6
+        }
+      }
+    }
+  }
+}

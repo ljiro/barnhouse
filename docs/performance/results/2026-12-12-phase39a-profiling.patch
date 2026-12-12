@@ -1,0 +1,475 @@
+diff --git a/apps/barnhouse-cli/src/agent_commands.rs b/apps/barnhouse-cli/src/agent_commands.rs
+index 7f1efef..cb998a8 100644
+--- a/apps/barnhouse-cli/src/agent_commands.rs
++++ b/apps/barnhouse-cli/src/agent_commands.rs
+@@ -398,13 +398,16 @@ fn parent_of(pid: u32) -> Option<u32> {
+ }
+ 
+ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
++    let _total = barnhouse_shared::prof::span("hook.total (after startup)");
+     // The agent waits for this process, and the refresh and the check before
+     // the query look at the working tree at the same moment.
+     crate::commands::reuse_git_status();
++    let p = barnhouse_shared::prof::span("hook.read_stdin");
+     let Some(bytes) = read_stdin(claude_code::MAX_HOOK_INPUT_BYTES).map_err(|e| e.to_string())?
+     else {
+         return Ok(()); // Oversized input (e.g. a huge Write): nothing to record.
+     };
++    drop(p);
+     let translation = claude_code::translate(&bytes)?;
+     let cwd = match &translation {
+         Translation::Event { cwd, .. }
+@@ -419,16 +422,19 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
+         Some(c) => Path::new(&c).to_path_buf(),
+         None => std::env::current_dir().map_err(|e| e.to_string())?,
+     };
++    let p = barnhouse_shared::prof::span("hook.workspace_layout");
+     let layout = match workspace {
+         Some(w) => WorkspaceLayout::open_existing(w),
+         None => WorkspaceLayout::discover(&start),
+     }
+     .map_err(|e| e.to_string())?;
++    drop(p);
+     let client = barnhouse_domain::agent::ClientInfo {
+         kind: claude_code::CLIENT_KIND.into(),
+         version: None,
+     };
+     let give = |session_id: String, moment: Moment, hook_event: &str| -> Result<(), String> {
++        let _d = barnhouse_shared::prof::span("hook.deliver");
+         let delivery = edit_context()
+             .deliver(
+                 &layout,
+@@ -486,9 +492,11 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
+                 event.body,
+                 barnhouse_domain::agent::AgentEventBody::SessionStarted { .. }
+             );
++            let p = barnhouse_shared::prof::span("hook.ingest");
+             let outcome = service()
+                 .ingest(&layout, event)
+                 .map_err(|e| e.to_string())?;
++            drop(p);
+             // The client running this session: its MCP server will look
+             // itself up by the same process id (the hook's parent, or that
+             // process's parent when a shell sits in between).
+@@ -503,7 +511,10 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
+                     eprintln!("barnhouse hook: {e}");
+                 }
+             }
+-            if let Some(report) = refresh_edited(&layout, &outcome)
++            let p = barnhouse_shared::prof::span("hook.refresh_edited");
++            let rep = refresh_edited(&layout, &outcome);
++            drop(p);
++            if let Some(report) = rep
+                 && let Some(failed) = report
+                     .repositories
+                     .iter()
+diff --git a/crates/barnhouse-application/src/edit_context.rs b/crates/barnhouse-application/src/edit_context.rs
+index 16ce85d..83ed0ba 100644
+--- a/crates/barnhouse-application/src/edit_context.rs
++++ b/crates/barnhouse-application/src/edit_context.rs
+@@ -757,6 +757,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         let mut targets = vec![file.clone()];
+         targets.extend(symbols.iter().map(|q| format!("{file}#{q}")));
+         let mut seen = BTreeSet::new();
++        let _di = barnhouse_shared::prof::span("compute.dependents_of");
+         match self
+             .knowledge
+             .impact_unlabelled(layout, &targets, 1, MAX_DEPENDENTS, cancel)
+@@ -1024,6 +1025,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         request: DeliveryRequest,
+         cancel: &CancelToken,
+     ) -> AppResult<Delivery> {
++        let _dt = barnhouse_shared::prof::span("deliver.total");
+         let cfg = config::load(&layout.config_path())?;
+         let cx = cfg.context.clone().unwrap_or_default();
+         let enabled = match request.moment {
+@@ -1053,7 +1055,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+                         continue;
+                     };
+                     let file = format!("{repo}:{path}");
++                    let p = barnhouse_shared::prof::span("deliver.compute");
+                     let ctx = self.compute(layout, &ws, &repo, &path, is_after, cancel)?;
++                    drop(p);
+                     targets.push(file.clone());
+                     if is_after {
+                         if ctx.dependents.is_empty() {
+@@ -1170,6 +1174,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         // Leave out what this session already has, unchanged; then record
+         // the session being seen, what was given and the timeline entry in
+         // one transaction. Everything slow happened above.
++        let _w = barnhouse_shared::prof::span("deliver.write");
+         let store = self
+             .stores
+             .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
+diff --git a/crates/barnhouse-application/src/index.rs b/crates/barnhouse-application/src/index.rs
+index fccf5e7..622585b 100644
+--- a/crates/barnhouse-application/src/index.rs
++++ b/crates/barnhouse-application/src/index.rs
+@@ -310,9 +310,15 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+         cancel: &CancelToken,
+     ) -> AppResult<RefreshReport> {
+         let start = Instant::now();
++        let _t = barnhouse_shared::prof::span("refresh.total");
++        let p = barnhouse_shared::prof::span("refresh.config");
+         let cfg = config::load(&layout.config_path())?;
+         let ws = workspace_id(&cfg)?;
++        drop(p);
++        let p = barnhouse_shared::prof::span("refresh.open_store");
+         let store = self.repos.open(layout, &cfg, OpenMode::ExistingOnly)?;
++        drop(p);
++        let p = barnhouse_shared::prof::span("refresh.roots+enqueue");
+         let roots = crate::agent::repository_roots(layout, &cfg);
+         let mut ignored = 0u32;
+         let mut queued: std::collections::BTreeMap<RepositoryId, Vec<String>> =
+@@ -328,6 +334,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+         for (repo, paths) in &queued {
+             store.enqueue_refresh(repo, paths)?;
+         }
++        drop(p);
+         let selected: Vec<String> = if request.repositories.is_empty() {
+             store
+                 .queued_refresh_counts()?
+@@ -368,6 +375,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+                 duration_ms: 0,
+                 message: None,
+             };
++            let _dr = barnhouse_shared::prof::span("refresh.drain");
+             let reason = match self.drain(
+                 layout,
+                 &cfg,
+@@ -742,7 +750,9 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+                     Some("another index run holds the lock; it refreshes these".into());
+                 return Ok("deferred to holder");
+             };
++            let p = barnhouse_shared::prof::span("drain.refresh_entry");
+             let view = self.repos.refresh_entry(layout, store, ws, entry)?;
++            drop(p);
+             let git = match (view.status, view.git) {
+                 (RepositoryStatus::Active, Some(git)) => git,
+                 _ => {
+@@ -811,6 +821,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+                         return Ok("budget in batch");
+                     }
+                     let paths: Vec<String> = batch.iter().map(|(_, p)| p.clone()).collect();
++                    let p = barnhouse_shared::prof::span("drain.refresh_paths");
+                     let run = match refresh_paths(
+                         store,
+                         &git.root,
+@@ -823,11 +834,13 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+                         Err(IndexError::Store(e)) => return Err(e.into()),
+                         Err(e) => return Err(AppError::Internal(e.to_string())),
+                     };
++                    drop(p);
+                     if run.outcome == RunOutcome::Cancelled {
+                         result.outcome = RefreshOutcome::Pending;
+                         return Ok("budget in batch");
+                     }
+                     let ids: Vec<i64> = batch.iter().map(|(i, _)| *i).collect();
++                    let _dq = barnhouse_shared::prof::span("drain.dequeue");
+                     store.dequeue_refresh(&ids)?;
+                     for p in run.refreshed {
+                         if !result.refreshed.contains(&p) {
+@@ -863,12 +876,19 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+             result.outcome = SyncOutcome::Skipped;
+             result.message = Some(why.to_owned());
+         };
+-        let Some(current) = store.current_snapshot(&id)? else {
++        let _s = barnhouse_shared::prof::span("sync_one");
++        let p = barnhouse_shared::prof::span("sync.current_snapshot");
++        let cs = store.current_snapshot(&id)?;
++        drop(p);
++        let Some(current) = cs else {
+             skip(result, "never indexed");
+             return Ok(());
+         };
+         let root = resolve_entry_path(layout, entry);
+-        let Ok(state) = self.git.working_state(&root) else {
++        let p = barnhouse_shared::prof::span("sync.working_state");
++        let ws_ = self.git.working_state(&root);
++        drop(p);
++        let Ok(state) = ws_ else {
+             skip(result, "repository could not be inspected");
+             return Ok(());
+         };
+@@ -906,10 +926,13 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+         // Only files Git cannot vouch for: those it reports or hides, and
+         // those indexed while it could not vouch for them.
+         // Where attributes can hide a change, every file is checked.
++        let p = barnhouse_shared::prof::span("sync.hidden");
+         let hidden = match self.git.can_hide_changes(&root, &state.paths) {
+             Ok(false) => self.git.tracked_paths(&root, true).ok(),
+             _ => None,
+         };
++        drop(p);
++        let p = barnhouse_shared::prof::span("sync.versions");
+         let versions = match hidden {
+             Some(hidden) => {
+                 let paths: Vec<String> = state.paths.into_iter().chain(hidden).collect();
+@@ -917,6 +940,8 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
+             }
+             None => store.current_versions(&id)?,
+         };
++        drop(p);
++        let _dc = barnhouse_shared::prof::span("sync.detect_changes");
+         if versions.len() > SYNC_MAX_CHECKED {
+             skip(
+                 result,
+diff --git a/crates/barnhouse-application/src/knowledge.rs b/crates/barnhouse-application/src/knowledge.rs
+index ceea265..53a2bdf 100644
+--- a/crates/barnhouse-application/src/knowledge.rs
++++ b/crates/barnhouse-application/src/knowledge.rs
+@@ -245,6 +245,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
+             }
+             _ => Vec::new(),
+         };
++        let _as = barnhouse_shared::prof::span("with_backends.assemble");
+         let store = self
+             .stores
+             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+@@ -252,6 +253,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
+                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+             })?;
+         let backends = Backends::assemble(&store, &git, &cfg, layout, None)?.verified(verified);
++        drop(_as);
+         f(backends)
+     }
+ }
+@@ -291,6 +293,7 @@ fn sync_within<
+     cancel: &CancelToken,
+ ) -> Vec<RepositoryId> {
+     use crate::index::{IndexService, LocalIndexService};
++    let _sw = barnhouse_shared::prof::span("sync_within");
+     match LocalIndexService::new(stores.clone(), git.clone()).sync(
+         layout,
+         repositories,
+@@ -506,7 +509,9 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
+                 "at least one target is required".into(),
+             ));
+         }
++        let _iw = barnhouse_shared::prof::span("impact_with");
+         self.with_backends(layout, Some(&[]), |backends| {
++            let _q = barnhouse_shared::prof::span("impact.query");
+             let backends = if label {
+                 backends
+             } else {
+diff --git a/crates/barnhouse-database/src/diag.rs b/crates/barnhouse-database/src/diag.rs
+index 58a7a26..e02cf5b 100644
+--- a/crates/barnhouse-database/src/diag.rs
++++ b/crates/barnhouse-database/src/diag.rs
+@@ -86,6 +86,7 @@ impl Timing {
+ /// diagnostics are on (the [`Timing`] records on drop, so a commit's own
+ /// time counts). Derefs to [`rusqlite::Transaction`].
+ pub(crate) struct WriteTx<'a> {
++    pub(crate) _prof: Option<barnhouse_shared::prof::Span>,
+     tx: rusqlite::Transaction<'a>,
+     _timing: Option<Timing>,
+ }
+@@ -102,19 +103,24 @@ impl<'a> WriteTx<'a> {
+             t.record_wait();
+         }
+         Self {
++            _prof: None,
+             tx,
+             _timing: timing,
+         }
+     }
+ 
+     pub(crate) fn rollback(self) -> rusqlite::Result<()> {
+-        let Self { tx, _timing } = self;
++        let Self { tx, _timing, .. } = self;
+         tx.rollback()
+     }
+ 
+     pub(crate) fn commit(self) -> rusqlite::Result<()> {
+-        let Self { tx, _timing } = self;
+-        tx.commit()
++        let Self { tx, _timing, _prof } = self;
++        let _c = barnhouse_shared::prof::span("db.tx.commit");
++        let r = tx.commit();
++        drop(_c);
++        drop(_prof);
++        r
+     }
+ }
+ 
+diff --git a/crates/barnhouse-database/src/store.rs b/crates/barnhouse-database/src/store.rs
+index f37a6ae..235f5a3 100644
+--- a/crates/barnhouse-database/src/store.rs
++++ b/crates/barnhouse-database/src/store.rs
+@@ -107,6 +107,7 @@ impl SqliteStore {
+         diag: bool,
+         site: &'static std::panic::Location<'static>,
+     ) -> Result<crate::diag::WriteTx<'_>, StoreError> {
++        let wait = barnhouse_shared::prof::span(format!("db.tx.wait {site}"));
+         let begin = || {
+             rusqlite::Transaction::new_unchecked(
+                 &self.conn,
+@@ -114,8 +115,14 @@ impl SqliteStore {
+             )
+         };
+         if !diag {
+-            return begin()
+-                .map(|tx| crate::diag::WriteTx::new(tx, None))
++            let r = begin();
++            drop(wait);
++            return r
++                .map(|tx| {
++                    let mut w = crate::diag::WriteTx::new(tx, None);
++                    w._prof = barnhouse_shared::prof::span(format!("db.tx.hold {site}"));
++                    w
++                })
+                 .map_err(backend);
+         }
+         let started = std::time::Instant::now();
+@@ -145,6 +152,7 @@ impl SqliteStore {
+     /// * `CreateIfMissing` / `ExistingOnly`: read-write; pending migrations are applied.
+     /// * `ReadOnly`: never modifies the file; migrations are not applied.
+     pub fn open(path: &Path, mode: OpenMode) -> Result<Self, StoreError> {
++        let _prof = barnhouse_shared::prof::span(format!("db.open {mode:?}"));
+         let exists = path.is_file();
+         if !exists && mode != OpenMode::CreateIfMissing {
+             return Err(StoreError::NotFound {
+diff --git a/crates/barnhouse-indexer/src/discovery.rs b/crates/barnhouse-indexer/src/discovery.rs
+index 70540b2..2946677 100644
+--- a/crates/barnhouse-indexer/src/discovery.rs
++++ b/crates/barnhouse-indexer/src/discovery.rs
+@@ -108,6 +108,9 @@ pub fn discover(
+     let restriction = options.only.as_deref().map(Restriction::new);
+     let filter_root = root_buf.clone();
+ 
++    let _b = barnhouse_shared::prof::span("discover.build");
++    let calls = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
++    let calls2 = calls.clone();
+     let walker = WalkBuilder::new(root)
+         .hidden(false)
+         .parents(false)
+@@ -119,6 +122,7 @@ pub fn discover(
+         .follow_links(false)
+         .sort_by_file_name(|a, b| a.cmp(b))
+         .filter_entry(move |entry| {
++            calls2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+             let name = entry.file_name().to_string_lossy();
+             if name == ".git" || ignore_names.iter().any(|n| n.as_str() == name) {
+                 return false;
+@@ -138,6 +142,8 @@ pub fn discover(
+             true
+         })
+         .build();
++    drop(_b);
++    let _w = barnhouse_shared::prof::span("discover.iterate");
+ 
+     for result in walker {
+         if cancel.is_cancelled() {
+@@ -192,6 +198,7 @@ pub fn discover(
+         });
+     }
+     stats.nested_repositories = nested.load(std::sync::atomic::Ordering::Relaxed);
++    if std::env::var_os("BH_PROF").is_some() { eprintln!("PROF\t0\tdiscover.filter_calls\t{}", calls.load(std::sync::atomic::Ordering::Relaxed)); }
+     stats
+ }
+ 
+diff --git a/crates/barnhouse-indexer/src/pipeline.rs b/crates/barnhouse-indexer/src/pipeline.rs
+index c7a92d8..5bc1f9c 100644
+--- a/crates/barnhouse-indexer/src/pipeline.rs
++++ b/crates/barnhouse-indexer/src/pipeline.rs
+@@ -410,16 +410,21 @@ pub fn refresh_paths<S: IndexStore>(
+     targets.sort();
+     targets.dedup();
+ 
++    let p = barnhouse_shared::prof::span("paths.discover");
+     let discovery = DiscoveryOptions {
+         ignore_names: options.ignore_names.clone(),
+         only: Some(targets.clone()),
+     };
+     let mut candidates = Vec::new();
+     discover(root, &discovery, cancel, |c| candidates.push(c));
++    drop(p);
++    let p = barnhouse_shared::prof::span("paths.current_versions_of");
+ 
+     // Only the requested paths are read; the store leaves every other file
+     // of the list alone.
+     let current = store.current_versions_of(&snapshot.repository_id, &targets)?;
++    drop(p);
++    let p = barnhouse_shared::prof::span("paths.process");
+     let by_path: HashMap<&str, &BaselineFile> =
+         current.iter().map(|b| (b.path.as_str(), b)).collect();
+     let untouched = base.file_count.saturating_sub(current.len() as u64);
+@@ -459,6 +464,8 @@ pub fn refresh_paths<S: IndexStore>(
+         .count() as u64;
+     counters.seen = untouched + entries.len() as u64;
+ 
++    drop(p);
++    let _sr = barnhouse_shared::prof::span("paths.store_refresh");
+     // One store call, one transaction: a failure (or a kill) leaves the
+     // current snapshot as it was. A snapshot row is recorded afterwards only
+     // for a refresh that did not happen, so status shows why.
+diff --git a/crates/barnhouse-repositories/src/lib.rs b/crates/barnhouse-repositories/src/lib.rs
+index bc4d0e0..4d6bd05 100644
+--- a/crates/barnhouse-repositories/src/lib.rs
++++ b/crates/barnhouse-repositories/src/lib.rs
+@@ -195,6 +195,10 @@ impl GitCli {
+                 .collect::<Vec<_>>()
+                 .join(" ")
+         );
++        let _prof = barnhouse_shared::prof::span(format!(
++            "git {}",
++            args.iter().take(3).map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ")
++        ));
+         let mut cmd = Command::new(&self.program);
+         cmd.args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"]);
+         if let Some(dir) = cwd {
+diff --git a/crates/barnhouse-shared/src/lib.rs b/crates/barnhouse-shared/src/lib.rs
+index a93a748..19057d5 100644
+--- a/crates/barnhouse-shared/src/lib.rs
++++ b/crates/barnhouse-shared/src/lib.rs
+@@ -6,6 +6,7 @@
+ pub mod cancel;
+ pub mod id;
+ pub mod paths;
++pub mod prof;
+ pub mod redact;
+ pub mod secrets;
+ pub mod slug;
+diff --git a/crates/barnhouse-shared/src/prof.rs b/crates/barnhouse-shared/src/prof.rs
+new file mode 100644
+index 0000000..3d136a0
+--- /dev/null
++++ b/crates/barnhouse-shared/src/prof.rs
+@@ -0,0 +1,37 @@
++//! Throwaway profiling spans (Phase 39a). Print `PROF<TAB>depth<TAB>label<TAB>ms`
++//! to stderr on drop when `BH_PROF` is set. Not for merging.
++use std::cell::Cell;
++use std::sync::OnceLock;
++use std::time::Instant;
++
++thread_local! { static DEPTH: Cell<u32> = const { Cell::new(0) }; }
++
++fn on() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("BH_PROF").is_some())
++}
++
++pub struct Span {
++    label: String,
++    start: Instant,
++    depth: u32,
++}
++
++pub fn span(label: impl Into<String>) -> Option<Span> {
++    if !on() {
++        return None;
++    }
++    let depth = DEPTH.with(|d| {
++        let v = d.get();
++        d.set(v + 1);
++        v
++    });
++    Some(Span { label: label.into(), start: Instant::now(), depth })
++}
++
++impl Drop for Span {
++    fn drop(&mut self) {
++        DEPTH.with(|d| d.set(self.depth));
++        eprintln!("PROF\t{}\t{}\t{:.2}", self.depth, self.label, self.start.elapsed().as_secs_f64() * 1000.0);
++    }
++}
