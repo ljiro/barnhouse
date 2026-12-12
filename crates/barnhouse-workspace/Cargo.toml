@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 barnhouse-config.workspace = true
+barnhouse-shared.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

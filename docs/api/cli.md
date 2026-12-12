@@ -19,7 +19,7 @@ the full flags.
 | `BARNHOUSE_WORKSPACE` | Workspace root, as `--workspace` (the flag wins). |
 | `BARNHOUSE_LOG` | Log filter for stderr, `RUST_LOG` syntax (e.g. `barnhouse=debug`); replaces the filter chosen by `-q` / `-v`. An invalid value falls back to the flags. |
 | `BARNHOUSE_DIAG_FILE` | Path of a file to append diagnostic JSON lines to (created if missing; several processes may share it). Records: a refresh that left paths queued (process id, repository, reason, elapsed time, up to 50 paths) or an edit refresh that failed; write transactions that waited or were held 250 ms or more (`tx_wait`, `tx_hold`, with `file:line`); SQLite giving up after its 5 s busy timeout (`busy_timeout`); per-repository index lock waits and holds of 250 ms or more and every refusal (`index_lock_wait`, `index_lock_hold`, `index_lock_refused`). Nothing extra is printed. Unset, nothing is timed or written. |
-| `BARNHOUSE_DIAG_MIN_MS` | With `BARNHOUSE_DIAG_FILE`: the threshold in milliseconds for `tx_wait` and `tx_hold` records (default 250; a value that is not a whole number is ignored). The index lock records keep 250 ms. |
+| `BARNHOUSE_DIAG_MIN_MS` | With `BARNHOUSE_DIAG_FILE`: the threshold in milliseconds for the `tx_wait`, `tx_hold`, `index_lock_wait` and `index_lock_hold` records (default 250; a value that is not a whole number is ignored). |
 
 ## Commands
 

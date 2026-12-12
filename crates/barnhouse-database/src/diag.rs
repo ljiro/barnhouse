@@ -7,37 +7,9 @@
 
 use std::ops::Deref;
 use std::panic::Location;
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Waits and holds shorter than this are not recorded: 250 ms, or
-/// `BARNHOUSE_DIAG_MIN_MS` (read once per process).
-pub(crate) fn slow() -> Duration {
-    static SLOW: OnceLock<Duration> = OnceLock::new();
-    *SLOW.get_or_init(|| {
-        let ms = std::env::var("BARNHOUSE_DIAG_MIN_MS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(250);
-        Duration::from_millis(ms)
-    })
-}
-
-/// Whether `BARNHOUSE_DIAG_FILE` is set (read once per process).
-pub(crate) fn enabled() -> bool {
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("BARNHOUSE_DIAG_FILE").is_some())
-}
-
-/// The command line after the program name, at most two words
-/// (e.g. `hook after-edit`).
-pub(crate) fn command() -> String {
-    std::env::args()
-        .skip(1)
-        .take(2)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
+pub(crate) use barnhouse_shared::diag::{command, enabled, slow};
 
 pub(crate) fn millis(d: Duration) -> u64 {
     u64::try_from(d.as_millis()).unwrap_or(u64::MAX)

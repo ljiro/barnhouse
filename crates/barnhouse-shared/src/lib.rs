@@ -4,6 +4,7 @@
 //! any other Barnhouse crate or on infrastructure (SQLite, CLI, MCP, HTTP).
 
 pub mod cancel;
+pub mod diag;
 pub mod id;
 pub mod paths;
 pub mod redact;

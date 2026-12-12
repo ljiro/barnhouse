@@ -73,7 +73,7 @@ contention: slow write transactions (`tx_wait`, `tx_hold`), SQLite's busy
 timeout (`busy_timeout`, after 5 s) and the per-repository index lock
 (`index_lock_wait`, `index_lock_hold`, `index_lock_refused`).
 `BARNHOUSE_DIAG_MIN_MS` lowers the 250 ms threshold for the transaction
-records. Nothing is printed; unset, nothing is timed. See the
+and index-lock records alike. Nothing is printed; unset, nothing is timed. See the
 [CLI reference](../api/cli.md#environment-variables).
 
 ## Health checks

@@ -344,6 +344,7 @@ name = "barnhouse-workspace"
 version = "0.2.0"
 dependencies = [
  "barnhouse-config",
+ "barnhouse-shared",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",

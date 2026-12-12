@@ -119,7 +119,7 @@ pub enum Command {
         follow: bool,
     },
     /// Full-screen dashboard: overview, repository map, explorer, memory approvals, tasks, context,
-    /// live agent activity.
+    /// live agent activity, dependency graph.
     Ui,
     /// Interactive prompt with slash commands (/help); reads commands from stdin when piped.
     Shell,
