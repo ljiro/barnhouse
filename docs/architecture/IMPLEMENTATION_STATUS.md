@@ -178,7 +178,9 @@ first after-edit hook, a recorded-only Read hook, the first and second
 search after a commit, peak memory per command (macOS) and, with a
 profiling build, per-step hook times; report in
 `docs/performance/phase39a-hook-profile-2026-12-12.md`. ADR index added
-(39k, part). The rest of 39 is not started.
+(39k, part). 39j done, no code change: only `context_explain` exceeds
+Claude Code's 50,000-character result limit (`docs/performance/mcp-result-limits-2026-12-12.md`).
+The rest of 39 is not started.
 
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with

@@ -920,7 +920,12 @@ estimates unless they cite a measurement; each task measures before it claims.
 - **39j — MCP results under 50,000 characters.** Claude Code saves larger
   results to a file (an extra read); Barnhouse caps at 512 KiB. Measure
   with `mcp-result-sizes.py`, then cap `budget`/`expand` or declare
-  `anthropic/maxResultSizeChars`.
+  `anthropic/maxResultSizeChars`. **Done 2026-12-12, no code change**
+  ([report](../performance/mcp-result-limits-2026-12-12.md)): the 50,000-
+  character rule and the annotation are confirmed in the Claude Code docs;
+  of 19 calls at maximum arguments only `context_explain` exceeds it (53,388
+  characters at the default budget), and a file is the right place for that
+  diagnostic dump.
 - **39k — Documentation structure.** ADR index (`docs/decisions/README.md`),
   a configuration reference checked against `schemas/config.v1.schema.json`,
   an upgrade guide for 0.1.0 → 0.2.0; `ui` help names the Graph view

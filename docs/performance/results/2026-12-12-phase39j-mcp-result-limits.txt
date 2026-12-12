@@ -1,0 +1,21 @@
+workspace_map                                    text     1160  structured     1160  
+status index                                     text     2974  structured     2974  
+search limit 200                                 text    20122  structured    54804  
+search files limit 200                           text    10457  structured    36100  
+trace incoming depth 5 limit 200 hono:src/context.ts text    14371  structured    73973  
+trace both depth 5 limit 200 hono:src/context.ts text    13404  structured    71963  
+trace incoming depth 5 limit 200 o:src/context.ts#Context text     3642  structured    47710  
+trace both depth 5 limit 200 o:src/context.ts#Context text     6186  structured    86313  
+file_context hub                                 text     1599  structured     5246  
+memory_search limit 200                          text       12  structured       12  
+context_compile budget 2000                      text     6865  structured     2096  
+context_explain of the 2000 packet               text    24089  structured    24179  
+context_compile budget 4000                      text    11504  structured     5551  
+context_explain of the 4000 packet               text    53388  structured    53643  OVER 50,000
+context_compile budget 8000                      text    11504  structured     5551  
+context_explain of the 8000 packet               text    53388  structured    53643  OVER 50,000
+context_compile budget 20000                     text    11505  structured     5552  
+context_explain of the 20000 packet              text    53390  structured    53645  OVER 50,000
+context_expand (2000 packet, default)            text    11504  structured     7242  
+
+3 call(s) over 50,000 text characters: context_explain of the 4000 packet; context_explain of the 8000 packet; context_explain of the 20000 packet

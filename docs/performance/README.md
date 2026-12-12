@@ -53,7 +53,7 @@ Published measurements:
 
 Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`,
 `scripts/edit-context-benchmark.py`, `scripts/packet-tokens.py`,
-`scripts/mcp-result-sizes.py`, `scripts/eval-at-parent.py` and
+`scripts/mcp-result-sizes.py`, `scripts/mcp-result-limits.py`, `scripts/eval-at-parent.py` and
 `scripts/compare-evals.py`, `scripts/scale-benchmark.py` ([scale baseline](scale-2026-12-07.md))
 (raw results in `results/`), and `scripts/live-ab.py` (runs paid headless
 Claude Code sessions; results go to its `--out` directory). No other
