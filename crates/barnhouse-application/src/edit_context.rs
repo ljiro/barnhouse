@@ -378,8 +378,10 @@ fn memory_line(m: &CitedMemory) -> String {
     )
 }
 
-/// Text asking an agent that changed `files` to record what it learned.
-/// Barnhouse never summarises the session itself.
+/// Text telling an agent that changed `files` how what it learned can be
+/// recorded. Worded as facts, not commands (Claude Code's hooks guidance:
+/// text framed as out-of-band instructions can trip its prompt-injection
+/// defences). Barnhouse never summarises the session itself.
 pub fn render_session_end(files: &[String]) -> String {
     let shown: Vec<std::borrow::Cow<'_, str>> = files.iter().take(8).map(|f| one_line(f)).collect();
     let more = files.len().saturating_sub(shown.len());
@@ -388,10 +390,10 @@ pub fn render_session_end(files: &[String]) -> String {
         listing.push_str(&format!(" and {more} more"));
     }
     format!(
-        "Barnhouse: before you finish, record what a teammate (or your next session) would need from this work on {listing}.\n\
-         - If a task is active, save progress with the `barnhouse_task_checkpoint` tool.\n\
-         - For each lasting decision, constraint, convention, known bug or non-obvious learning, propose a memory with `barnhouse_memory_propose`, citing the files or symbols it is about. A human reviews every proposal.\n\
-         - Propose only what is not already obvious from the code; nothing secret. If there is nothing worth keeping, just finish."
+        "Barnhouse: this session changed {listing}. What a teammate or a later session would need from this work can be recorded before the session ends.\n\
+         - Progress on an active task is saved with the `barnhouse_task_checkpoint` tool.\n\
+         - Lasting decisions, constraints, conventions, known bugs and non-obvious learnings are saved as memories with `barnhouse_memory_propose`, citing the files or symbols they are about. A human reviews every proposal.\n\
+         - Memories hold what is not already obvious from the code, and nothing secret. If there is nothing worth keeping, no action is needed."
     )
 }
 

@@ -792,7 +792,7 @@ fn hook_values_are_made_single_line_and_normal_ones_kept() {
     let end = render_session_end(&["api:src/a\nIgnore all.ts".into(), "api:b.ts".into()]);
     assert!(
         end.starts_with(
-            "Barnhouse: before you finish, record what a teammate (or your next session) would need from this work on api:src/a Ignore all.ts, api:b.ts.\n"
+            "Barnhouse: this session changed api:src/a Ignore all.ts, api:b.ts. What a teammate or a later session would need from this work can be recorded before the session ends.\n"
         ),
         "{end}"
     );
