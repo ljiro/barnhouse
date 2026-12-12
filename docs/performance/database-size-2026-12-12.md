@@ -21,7 +21,7 @@ Largest single objects: `symbols_search_fts_data` 134.6 MB (24.7%), `symbols` 12
 
 ## The largest object: the symbol full-text index
 
-`symbols_search_fts` indexes `name`, `qualified_name` and `signature` with the trigram tokenizer: 225 bytes per symbol, more than the `symbols` table itself costs (128.7 MB, 215 bytes per symbol). Search ranks with `bm25(symbols_search_fts)` over all three columns (`search_store.rs:211-219`), so any change to its columns can change ranking.
+`symbols_search_fts` indexes `name`, `qualified_name` and `signature` with the trigram tokenizer: about 238 bytes per symbol (data plus docsize), more than the `symbols` table itself costs (128.7 MB, 225 bytes per symbol). Search ranks with `bm25(symbols_search_fts)` over all three columns (`search_store.rs:211-219`), so any change to its columns can change ranking.
 
 Variants rebuilt on a copy (contentless trigram tables filled from `symbols`; 600,000 rows each):
 
