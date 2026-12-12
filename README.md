@@ -92,6 +92,9 @@ Every command supports `--json` (machine-readable output on stdout),
 ## Documentation
 
 - [Getting started](docs/guides/getting-started.md) — from an empty directory to an agent-connected workspace
+- [Upgrading from 0.1.0](docs/guides/upgrading.md) — steps, what changes by default, and rolling back
+- [Configuration reference](docs/guides/configuration.md) — every `config.toml` key, generated from the schema
+- [Architecture decisions](docs/decisions/README.md) — index of the ADRs
 - [Terminal interfaces](docs/guides/terminal-interfaces.md) — `barnhouse ui` and `barnhouse shell`
 - [Target architecture](docs/architecture/TARGET_ARCHITECTURE.md) — subsystems and principles
 - [Roadmap](docs/architecture/ROADMAP.md) — phases, their status and results · [Trail-code assessment](docs/architecture/COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)

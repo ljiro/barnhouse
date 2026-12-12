@@ -939,7 +939,12 @@ estimates unless they cite a measurement; each task measures before it claims.
   a configuration reference checked against `schemas/config.v1.schema.json`,
   an upgrade guide for 0.1.0 → 0.2.0; `ui` help names the Graph view
   (`cli.rs:121`); one `BARNHOUSE_DIAG_MIN_MS` reader for both diagnostic
-  kinds.
+  kinds. **Done 2026-12-12:** `docs/decisions/README.md`;
+  `docs/guides/configuration.md` generated from the schema, with the test
+  `committed_configuration_reference_is_current`; `docs/guides/upgrading.md`;
+  `ui` help names the graph; `barnhouse_shared::diag` reads
+  `BARNHOUSE_DIAG_FILE`/`_MIN_MS` once and the index-lock records now honour
+  the threshold.
 
 **Need a decision (not tasks):**
 
