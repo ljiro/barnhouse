@@ -13,9 +13,9 @@ Barnhouse; remove old ones manually when no longer needed. The
 `schema_migrations` table records version, name, BLAKE3 checksum and time.
 A database created by a newer Barnhouse is refused rather than modified.
 `barnhouse doctor` opens the database read-only and reports pending migrations.
-Every migration is listed in the [migration plan](../architecture/MIGRATION_PLAN.md#current-schema-version-19).
+Every migration is listed in the [migration plan](../architecture/MIGRATION_PLAN.md#current-schema-version-20).
 
-Upgrading from 0.1.0 (schema 15) applies 0016–0019:
+Upgrading from 0.1.0 (schema 15) applies 0016–0020:
 
 | Migration | Cost | Afterwards |
 |---|---|---|
@@ -23,6 +23,7 @@ Upgrading from 0.1.0 (schema 15) applies 0016–0019:
 | 0017 unverified_files | One column and a partial index | Every existing file counts as unchecked: queries compare all of them with the working tree (as 0.1.0 did) until `barnhouse index` walks the repository once |
 | 0018 snapshot_membership | About 10 ms at 100,000 files; rewrites no file rows | — |
 | 0019 lookup_indexes | Two indexes (0.09 s at 300,000 history file rows) | — |
+| 0020 delivery_agents | Rebuilds `context_deliveries` (one row per item given to a session; negligible) | Existing deliveries count as the main agent's |
 
 The pre-migration backup usually costs more than the migrations: a
 `VACUUM INTO` copy the size of the database (about 3 s for a 571 MB,

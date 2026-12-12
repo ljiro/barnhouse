@@ -888,7 +888,11 @@ estimates unless they cite a measurement; each task measures before it claims.
   `session_id` (hooks docs, read 2026-12-11). Barnhouse ignores them
   (`barnhouse-claude-code/src/lib.rs:69-84`) and de-duplicates deliveries
   per session, so a subagent is not given context its parent already got.
-  Key deliveries on (session, agent); needs a migration.
+  Key deliveries on (session, agent); needs a migration. **Done 2026-12-12**
+  ([ADR 0060](../decisions/0060-subagent-aware-deliveries.md), migration
+  0020, [report](../performance/phase39b-subagent-deliveries-2026-12-12.md)):
+  no change in hook or query time; migration plus backup +3.1 s once at
+  100,000 files; activity rows do not record the agent yet.
 - **39c — Git call hygiene.** Bound the wait after a timed-out Git process
   is killed (`barnhouse-repositories/src/lib.rs:251-252`, unbounded today);
   share one `git status` per `index` run (`index.rs:573`, `:1287`); test

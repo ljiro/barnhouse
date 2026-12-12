@@ -4,7 +4,7 @@ How existing workspaces move to the target architecture without data loss.
 
 ## 1. Database
 
-### Current schema (version 19)
+### Current schema (version 20)
 
 | Migration | Tables |
 |---|---|
@@ -27,9 +27,11 @@ How existing workspaces move to the target architecture without data loss.
 | 0017 unverified_files | `snapshot_files.unverified` (default 1) and a partial index: the files a query must compare with the working tree itself. Existing rows stay 1 until the next full index run |
 | 0018 snapshot_membership | `index_snapshots.membership_id` and `refreshed_from`, `repositories.current_membership_id`, `snapshot_changes` (what the last refresh of a file list added and removed). A refresh changes the current file list in place instead of copying it. Additive: existing snapshots own their lists (backfill touches only `index_snapshots` and `repositories`; no `snapshot_files` row is rewritten, nothing is re-indexed) |
 | 0019 lookup_indexes | No new tables: indexes on `index_snapshots (membership_id, completed_at)` (the tip of a file list without a sort) and `history_commit_files (path)` (per-path history lookups no longer walk every commit). Additive; ADR 0058 |
+| 0020 delivery_agents | `context_deliveries` rebuilt with `agent_id` (primary key `(session_id, agent_id, item_key)`): what a session's main agent (`''`) and each of its subagents was given. Existing rows become the main agent's. ADR 0060 |
 
 Every migration was additive, except that 0014 replaces two derived search
-indexes (rebuilt from `symbols` and `files` in the migration). The schema as of version 3 is assessed in
+indexes (rebuilt from `symbols` and `files` in the migration) and 0020 rebuilds
+`context_deliveries` to change its primary key (its rows are copied). The schema as of version 3 is assessed in
 [ARCHITECTURE_AUDIT.md §4](ARCHITECTURE_AUDIT.md#4-database-schema-assessment).
 
 ### Safety net (Stage 1)
@@ -51,7 +53,7 @@ indexes (rebuilt from `symbols` and `files` in the migration). The schema as of 
    with SQLite's online backup API, then applies any pending migrations
    (backing up first, as above).
 6. **Fixtures**: `fixtures/databases/schema-v3-sample.db` through
-   `schema-v19-sample.db` are real databases, one per schema version
+   `schema-v20-sample.db` are real databases, one per schema version
    (`scripts/generate-db-fixture.sh <version>` after adding a migration);
    tests open and migrate each, so every migration is tested against actual
    prior data.

@@ -27,7 +27,11 @@ its calls (and memory proposals) to that session
 not yet checked in a live session).
 
 Each piece of context is given once per session unless it changed, and every
-delivery appears on the activity timeline. Turn the edit context off with
+delivery appears on the activity timeline. A subagent has its own
+conversation: Claude Code names it in hook input (`agent_id`), and the parent
+and each subagent are given a piece of context once each (a subagent's
+session therefore uses more context tokens by design). Hook input without
+`agent_id` is the main agent ([ADR 0060](../decisions/0060-subagent-aware-deliveries.md)). Turn the edit context off with
 `edit_time = false` under `[context]` in `.barnhouse/config.toml`; turn prompt
 context on with `prompt_time = true` there, then re-run `barnhouse hooks
 claude-code settings` (it adds the `UserPromptSubmit` hook only then). The

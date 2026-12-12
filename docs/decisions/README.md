@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0060**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
+One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0061**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
 
 | # | Title | Status | Phase |
 |---|---|---|---|
@@ -63,3 +63,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0057](0057-ranked-packet-memories-second-try.md) | Ranked packet memories, second try: rejected again | negative result; nothing merged, packets unchanged | 37 (37b-2); follows ADR 0054 |
 | [0058](0058-lookup-indexes-and-first-open.md) | Lookup indexes (migration 0019); the slow first open; the journal gap | implemented; migration 0019 | 38 (38d) |
 | [0059](0059-early-stop-default.md) | Early stop is on by default | implemented (default); `early_stop = false` restores full packets | 38 |
+| [0060](0060-subagent-aware-deliveries.md) | Deliveries are remembered per agent (migration 0020) | implemented; migration 0020 | 39 (39b) |

@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-12 (Phase 39a profile; earlier: 38d, 37d, 37b-2, early stop on by default, ADR 0059) · test count last recorded 2026-12-11: 696.
+Last updated: 2026-12-12 (Phase 39: 39a, 39b, 39h–k; schema version 20, ADR 0060) · test count last recorded 2026-12-12: 702.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -118,7 +118,7 @@ warning says so); the after-edit context matches them by name (ADR 0039); change
 | Full-text reads that race a schema change from `db maintain` (`VACUUM`, `PRAGMA optimize`) run again, up to eight times, on that error only | Implemented (ADR 0049) | automatic |
 | Each hook's outcome written in one transaction (re-planned if another process changed the session first) | Implemented (ADR 0053); no latency change measured; Windows lock failures not seen in 5 of 5 CI runs since | automatic |
 | Opt-in lock and refresh diagnostics as JSON lines (`BARNHOUSE_DIAG_FILE`, `BARNHOUSE_DIAG_MIN_MS`) | Implemented ([CLI reference](../api/cli.md#environment-variables)) | environment |
-| Migrations tested against committed real databases (schemas v3–v19, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Migrations tested against committed real databases (schemas v3–v20, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Implemented (ADR 0020): run on tag `v0.1.0` (2026-12-07, succeeded); the v0.1.0 release with four archives, `SHA256SUMS` and the formula is published (2026-12-11) | `.github/workflows/release.yml` |
 | Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context, scale (10k–200k files) | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py`, `scripts/scale-benchmark.py` |
 
@@ -183,7 +183,8 @@ Claude Code's 50,000-character result limit (`docs/performance/mcp-result-limits
 39i done: the opt-in Stop nudge is worded as facts (no effect measured).
 39h done, no change adopted (`docs/performance/database-size-2026-12-12.md`).
 39k done (ADR index, generated configuration reference, upgrade guide, one
-diagnostics reader). Not started: 39b–39g (and candidate 39l).
+diagnostics reader). 39b done (ADR 0060, migration 0020, schema version 20): deliveries are
+remembered per agent. Not started: 39c–39g (and candidate 39l).
 
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with

@@ -18,12 +18,12 @@ of writing.
 ## Steps
 
 1. **Install the new binary and run `barnhouse index` once.** It backs up
-   and migrates the database (migrations 0016–0019, automatic), then walks
+   and migrates the database (migrations 0016–0020, automatic), then walks
    each repository so that queries no longer compare every file with the
    working tree. Until that index run, every file counts as unchecked, as
    it did in 0.1.0. What the migrations add: 0016 three indexes; 0017 which
    files a query must check itself; 0018 lets a refresh change the current
-   file list in place; 0019 two lookup indexes. Details and timings:
+   file list in place; 0019 two lookup indexes; 0020 per-agent deliveries (a subagent is given what its parent already got). Details and timings:
    [database operations](../operations/database.md).
 2. **Run `barnhouse setup claude-code` again** (with the same `--scope`)
    and accept the diff. Read, search and command hooks now run in the
@@ -60,7 +60,7 @@ this concerns only keys you added, including the two opt-outs above).
 
 1. Remove those keys from `.barnhouse/config.toml`.
 2. With the **0.1.0** binary, restore the backup the migration made:
-   `barnhouse db restore .barnhouse/state/backups/pre-migration-v15-to-v19-<UTC>.db --yes`.
+   `barnhouse db restore .barnhouse/state/backups/pre-migration-v15-to-v20-<UTC>.db --yes`.
    Restoring with 0.2.0 would migrate the copy again.
 3. Everything recorded since the upgrade (memories, tasks, packets,
    activity) is lost. Import the memories you exported with
