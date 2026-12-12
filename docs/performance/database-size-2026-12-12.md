@@ -1,6 +1,6 @@
 # Phase 39h: what the database is made of (2026-12-12)
 
-Barnhouse at `e06b662` (schema 19) indexed a deterministic synthetic TypeScript tree of 100,000 files (`scripts/scale-benchmark.py`'s generator: 6 symbols per file, 600,000 symbols, imports between files) in a fresh workspace. The database file was copied and measured with SQLite's `dbstat` (`sqlite3` 3.x, DBSTAT compiled in). The benchmark's 594 MB figure includes tables that an index-only workspace lacks (e.g. context packets from its queries); this copy is 544.1 MB. Synthetic data: a real repository's symbols are fewer or more per file and its signatures far richer (see "Real repositories"). Not an agent-success measurement.
+Barnhouse at `e06b662` (schema 19) indexed a deterministic synthetic TypeScript tree of 100,000 files (`scripts/scale-benchmark.py`'s generator: 6 symbols per file, 600,000 symbols, imports between files) in a fresh workspace. The database file was copied and measured with SQLite's `dbstat` (`sqlite3` 3.x, DBSTAT compiled in). The scale benchmark's workspaces measure 594 MB at this size; this copy, freshly indexed with nothing else run, is 544.1 MB (the difference was not investigated). Synthetic data: a real repository's symbols are fewer or more per file and its signatures far richer (see "Real repositories"). Not an agent-success measurement.
 
 ## Where the bytes are
 
@@ -21,7 +21,7 @@ Largest single objects: `symbols_search_fts_data` 134.6 MB (24.7%), `symbols` 12
 
 ## The largest object: the symbol full-text index
 
-`symbols_search_fts` indexes `name`, `qualified_name` and `signature` with the trigram tokenizer: 225 bytes per symbol, two thirds of the cost of the `symbols` row itself. Search ranks with `bm25(symbols_search_fts)` over all three columns (`search_store.rs:211-219`), so any change to its columns can change ranking.
+`symbols_search_fts` indexes `name`, `qualified_name` and `signature` with the trigram tokenizer: 225 bytes per symbol, more than the `symbols` table itself costs (128.7 MB, 215 bytes per symbol). Search ranks with `bm25(symbols_search_fts)` over all three columns (`search_store.rs:211-219`), so any change to its columns can change ranking.
 
 Variants rebuilt on a copy (contentless trigram tables filled from `symbols`; 600,000 rows each):
 
