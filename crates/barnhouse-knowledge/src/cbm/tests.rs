@@ -519,8 +519,26 @@ mod cli {
 
     fn fake(dir: &Path, name: &str, body: &str) -> PathBuf {
         let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\n[ -n \"$FAKE_PROBE\" ] && exit 0\n{body}\n"),
+        )
+        .unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A parallel test's fork can hold our write descriptor until it execs,
+        // and exec then fails with ETXTBSY (os error 26). Wait that out here
+        // so the test's own spawn never sees it.
+        for _ in 0..200 {
+            match std::process::Command::new(&path)
+                .env("FAKE_PROBE", "1")
+                .output()
+            {
+                Err(e) if e.raw_os_error() == Some(26) => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                _ => break,
+            }
+        }
         path
     }
 
