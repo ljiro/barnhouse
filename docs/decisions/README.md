@@ -1,0 +1,65 @@
+# Architecture decision records
+
+One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0060**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
+
+| # | Title | Status | Phase |
+|---|---|---|---|
+| [0001](0001-rust-first-modular-monolith.md) | Rust-first modular monolith | accepted | — |
+| [0002](0002-sqlite-rusqlite-bundled.md) | SQLite via rusqlite (bundled), synchronous API | accepted | — |
+| [0003](0003-config-versioning.md) | Strict, versioned TOML configuration | accepted | — |
+| [0004](0004-repository-registration.md) | Repository registration and Git access | accepted | — |
+| [0005](0005-index-storage-and-change-detection.md) | Index storage, change detection and extraction confidence | accepted | — |
+| [0006](0006-engineering-memory-model.md) | Engineering memory model | accepted | — |
+| [0007](0007-context-compiler.md) | Deterministic context compiler | accepted | — |
+| [0008](0008-codebase-memory-adapter.md) | Optional read-only codebase-memory-mcp backend | accepted | — |
+| [0009](0009-mcp-server.md) | Barnhouse MCP server | accepted | — |
+| [0010](0010-tasks-sessions-hooks.md) | Tasks, checkpoints, agent sessions and Claude Code hooks | accepted | — |
+| [0011](0011-workspace-map-and-terminal-interfaces.md) | Workspace map and terminal interfaces | accepted | — |
+| [0012](0012-agent-activity.md) | Agent activity timeline | accepted | — |
+| [0013](0013-content-terms-and-ranking.md) | Content-terms index and retrieval ranking | accepted | — |
+| [0014](0014-python-and-call-graphs.md) | Native Python parsing and call graphs | accepted (supersedes the "native indexer scope (frozen)" rule in | — |
+| [0015](0015-always-fresh-index.md) | Always-fresh index | accepted | — |
+| [0016](0016-edit-time-context.md) | Edit-time and prompt-time context | accepted | — |
+| [0017](0017-shareable-memory.md) | Shareable memory files | accepted | — |
+| [0018](0018-knowledge-capture.md) | Knowledge capture | accepted | — |
+| [0019](0019-check.md) | Checking changes against team knowledge | accepted | — |
+| [0020](0020-setup-and-releases.md) | Agent setup and releases | accepted | — |
+| [0021](0021-go.md) | Native Go support | accepted | — |
+| [0022](0022-graph-view-and-session-attribution.md) | Graph view and session attribution | accepted | — |
+| [0023](0023-change-intelligence.md) | Change intelligence between index snapshots | accepted | — |
+| [0024](0024-token-accounting.md) | Honest token accounting and delivery fixes | accepted | — |
+| [0025](0025-signature-skeleton.md) | Signature lines for code that does not fit | accepted | — |
+| [0026](0026-compact-packet-rendering.md) | Compact packet rendering | accepted | — |
+| [0027](0027-shortened-symbols.md) | Shortened long symbols | accepted | — |
+| [0028](0028-denser-after-edit-context.md) | Denser after-edit context | accepted | — |
+| [0029](0029-lean-mcp-results.md) | Lean MCP results | accepted | — |
+| [0030](0030-merged-tools.md) | Fewer, merged MCP tools | accepted; old names removed in 0.2.0 | — |
+| [0031](0031-compaction-notes.md) | Compaction notes | accepted | — |
+| [0032](0032-covering-symbols-keep-their-files-rank.md) | A covering symbol keeps its file's rank | accepted | — |
+| [0033](0033-honest-evaluation.md) | Honest evaluation | accepted | — |
+| [0034](0034-current-only-search-index.md) | Full-text index of current file versions only | accepted | — |
+| [0035](0035-similar-past-commits.md) | Similar past commits (opt-in) | accepted (setting off by default) | 29a |
+| [0036](0036-one-pass-selection-and-retrieval-experiments.md) | One-pass selection, and the other Phase 29 experiments | accepted | 29 |
+| [0037](0037-result-budgets-and-trace-paths.md) | Result budgets, ranked candidates and trace paths | accepted | 30a |
+| [0038](0038-memory-quality.md) | Memory quality | accepted (compact memory index off by default) | 31 |
+| [0039](0039-affected-tests-and-removed-code.md) | Affected tests, users of removed code, and not doing 23e | accepted (23e not adopted) | 30b–c |
+| [0040](0040-scale-and-robustness.md) | Scale and robustness | accepted (after-edit target not met) | 28 |
+| [0041](0041-one-git-status-per-edit-hook.md) | One `git status` per edit hook | accepted (after-edit target not met) | 34a |
+| [0042](0042-background-activity-hooks.md) | Record reads, searches and commands in the background | accepted (not verified in a live session) | 34b |
+| [0043](0043-centred-snippets-and-shown-lines.md) | Count shown lines, and offer snippets centred on the task | accepted for the metric; centred snippets opt-in, measured: no change | 35 (35b and the session benchmark) |
+| [0044](0044-early-stop.md) | End a packet below a share of the top score | implemented; opt-in when written, **on by default since [ADR 0059](0059-early-stop-default.md)**; measured offline (tokens down, recall unchanged) | 35 (35c) |
+| [0045](0045-compaction-note-grouping.md) | Group files in the compaction note; no hook memory index | accepted | 35d (part) |
+| [0046](0046-smaller-tool-list.md) | A smaller tool list | accepted | 35 (35e) |
+| [0047](0047-compile-reads-what-it-shows.md) | Context compile reads what it shows | accepted | 34c |
+| [0048](0048-one-status-per-query.md) | One `git status` per query; no parallel stats | accepted | 34d |
+| [0049](0049-retry-reads-on-schema-change.md) | Retry full-text reads that race a schema change | accepted | — |
+| [0050](0050-documentation-files-in-affected-tests.md) | Documentation files no longer force "run everything" | implemented (default); measured offline by commit replay | 35 (35d leftover) |
+| [0051](0051-change-frequency-prior.md) | Change-frequency prior (opt-in, not confirmed) | implemented, opt-in (`[context.ranking] change_frequency`, default 0); **not confirmed on the frozen sets** | 37 (37a) |
+| [0052](0052-memory-usage-counts.md) | Memory usage counts in audit and index order | implemented | 37 (37c) |
+| [0053](0053-one-transaction-per-hook.md) | One write transaction per hook | implemented; no latency change measured; Windows lock failures not seen in 5 of 5 CI runs since | 38 (38a) |
+| [0054](0054-memory-search-any-word-and-ranked-packet-memories.md) | Any-word memory search; ranked packet memories rejected | any-word fallback implemented (default); `memory_bm25` built, measured, **not merged** | 37 (37b) |
+| [0055](0055-snapshot-file-list-membership.md) | Snapshot file-list membership — a refresh changes the list in place | implemented (default); migration 0018 | 38 (38c-2) |
+| [0056](0056-agent-access-prior.md) | Agent-access prior (opt-in, no evidence of benefit) | implemented, opt-in (`[context.ranking] agent_access`, default 0); **benefit not shown** (not measurable offline; no real activity logs were available to replay) | 37 (37d) |
+| [0057](0057-ranked-packet-memories-second-try.md) | Ranked packet memories, second try: rejected again | negative result; nothing merged, packets unchanged | 37 (37b-2); follows ADR 0054 |
+| [0058](0058-lookup-indexes-and-first-open.md) | Lookup indexes (migration 0019); the slow first open; the journal gap | implemented; migration 0019 | 38 (38d) |
+| [0059](0059-early-stop-default.md) | Early stop is on by default | implemented (default); `early_stop = false` restores full packets | 38 |
