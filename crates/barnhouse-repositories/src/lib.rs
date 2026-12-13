@@ -42,6 +42,11 @@ pub use porcelain::parse_status_v2;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long to wait for a killed Git to be reaped. A process stuck in
+/// uninterruptible I/O can ignore a kill; the caller gets its timeout error
+/// anyway and the zombie is left to the system.
+const REAP_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Inherited variables that would make Barnhouse's Git calls read another
 /// repository, index or object store, inject configuration, or run an
 /// external program. Git's own `rev-parse --local-env-vars` list plus the
@@ -254,7 +259,7 @@ impl GitCli {
             Ok(Some(status)) => status,
             Ok(None) => {
                 let _ = child.kill();
-                let _ = child.wait();
+                let _ = child.wait_timeout(REAP_TIMEOUT);
                 return Err(GitError::Timeout {
                     command: display_cmd,
                     millis: u64::try_from(self.timeout.as_millis()).unwrap_or(u64::MAX),

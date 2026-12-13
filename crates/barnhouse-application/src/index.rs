@@ -548,6 +548,12 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         let ws = workspace_id(&cfg)?;
         let store = self.repos.open(layout, &cfg, OpenMode::ExistingOnly)?;
         let opts = options(&cfg, request.full_rebuild);
+        // The repository record and the set of files Git vouches for are read
+        // one after the other: they share one `git status` (the vouching rule
+        // ignores files written in the last two seconds, more than the status
+        // may be old).
+        let git_now = self.git.sharing_status();
+        let repos = LocalRepositoryService::new(self.stores.clone(), git_now.clone());
         let mut results = Vec::with_capacity(targets.len());
 
         for entry in targets {
@@ -578,7 +584,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     }
                 };
             // Refresh the repository record (also guarantees it exists).
-            let view = self.repos.refresh_entry(layout, &store, &ws, entry)?;
+            let view = repos.refresh_entry(layout, &store, &ws, entry)?;
             let git = match (view.status, view.git) {
                 (RepositoryStatus::Active, Some(git)) => git,
                 (_, _) => {
@@ -605,7 +611,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             };
             let on_progress = |p: IndexProgress| progress(&entry.id, p);
             let opts = IndexOptions {
-                verifiable: verifiable(&self.git, &git.root, snapshot.commit_sha.as_deref()),
+                verifiable: verifiable(&git_now, &git.root, snapshot.commit_sha.as_deref()),
                 ..opts.clone()
             };
             // Paths queued before the walk starts are observed by it.

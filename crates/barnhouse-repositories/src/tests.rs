@@ -608,3 +608,25 @@ fn flag_cache_ignores_damage_and_unsupported_layouts() {
     );
     assert_eq!(git.tracked_paths(&repo, true).unwrap(), ["a.txt"]);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_timed_out_git_is_killed_and_the_error_comes_back_promptly() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let slow = tmp.path().join("slow-git");
+    fs::write(&slow, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    fs::set_permissions(&slow, fs::Permissions::from_mode(0o755)).unwrap();
+    let began = Instant::now();
+    let err = GitCli::with_program(&slow)
+        .with_timeout(Duration::from_millis(100))
+        .version()
+        .unwrap_err();
+    assert!(matches!(err, GitError::Timeout { .. }), "{err}");
+    assert!(
+        began.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
+}
