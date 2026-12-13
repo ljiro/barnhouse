@@ -1002,6 +1002,20 @@ pub trait GitInspector {
         })
     }
 
+    /// A copy that may keep, in `dir`, what Git reports about the index (the
+    /// flagged files and the tracked attributes files), keyed on a hash of
+    /// the index file, so a later call on an unchanged index skips the Git
+    /// processes. Never changes an answer; implementations without a cache
+    /// return a plain copy.
+    #[must_use]
+    fn caching_flags(&self, dir: std::path::PathBuf) -> Self
+    where
+        Self: Clone,
+    {
+        let _ = dir;
+        self.clone()
+    }
+
     /// Tracked files under `root`: with `flagged`, those whose changes
     /// `git status` may hide (assume-unchanged, skip-worktree, unmerged),
     /// otherwise all the others. Without an implementation callers check

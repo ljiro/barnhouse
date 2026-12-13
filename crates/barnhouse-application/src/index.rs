@@ -418,6 +418,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         let targets = select(&cfg, repositories)?;
         let store = self.repos.open(layout, &cfg, OpenMode::ExistingOnly)?;
         let opts = options(&cfg, false);
+        let git = self.git.caching_flags(layout.cache_dir(&cfg));
         let mut out = Vec::with_capacity(targets.len());
         for entry in targets {
             let begun = Instant::now();
@@ -431,9 +432,16 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 message: None,
             };
             let remaining = budget.saturating_sub(start.elapsed());
-            if let Err(e) =
-                self.sync_one(layout, &store, entry, &opts, remaining, cancel, &mut result)
-            {
+            if let Err(e) = self.sync_one(
+                layout,
+                &git,
+                &store,
+                entry,
+                &opts,
+                remaining,
+                cancel,
+                &mut result,
+            ) {
                 result.outcome = SyncOutcome::Failed;
                 result.verified = false;
                 result.message = Some(e.to_string());
@@ -850,6 +858,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
     fn sync_one(
         &self,
         layout: &WorkspaceLayout,
+        git: &G,
         store: &P::Store,
         entry: &RepositoryEntry,
         opts: &IndexOptions,
@@ -868,7 +877,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             return Ok(());
         };
         let root = resolve_entry_path(layout, entry);
-        let Ok(state) = self.git.working_state(&root) else {
+        let Ok(state) = git.working_state(&root) else {
             skip(result, "repository could not be inspected");
             return Ok(());
         };
@@ -906,8 +915,8 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         // Only files Git cannot vouch for: those it reports or hides, and
         // those indexed while it could not vouch for them.
         // Where attributes can hide a change, every file is checked.
-        let hidden = match self.git.can_hide_changes(&root, &state.paths) {
-            Ok(false) => self.git.tracked_paths(&root, true).ok(),
+        let hidden = match git.can_hide_changes(&root, &state.paths) {
+            Ok(false) => git.tracked_paths(&root, true).ok(),
             _ => None,
         };
         let versions = match hidden {
@@ -926,15 +935,8 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         }
         result.checked = versions.len() as u64;
         let stop = || cancel.is_cancelled() || Instant::now() >= ends;
-        let (changed, checked) = detect_changes(
-            &self.git,
-            &root,
-            &versions,
-            &state.changes,
-            opts,
-            cancel,
-            &stop,
-        );
+        let (changed, checked) =
+            detect_changes(git, &root, &versions, &state.changes, opts, cancel, &stop);
         let complete = checked == Checked::All;
         match checked {
             Checked::All => {}

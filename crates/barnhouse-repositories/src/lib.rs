@@ -17,6 +17,7 @@
 //! - Remote URLs are credential-redacted before leaving this crate.
 
 mod attributes;
+mod flag_cache;
 mod gh;
 mod log;
 mod porcelain;
@@ -92,6 +93,8 @@ pub struct GitCli {
     status_once: Option<Arc<Mutex<StatusByRoot>>>,
     /// With `status_once`: the oldest status that may be reused.
     status_max_age: Option<Duration>,
+    /// See [`GitInspector::caching_flags`]: where the cache file lives.
+    flag_cache: Option<PathBuf>,
 }
 
 impl Default for GitCli {
@@ -113,6 +116,7 @@ impl GitCli {
             timeout: DEFAULT_TIMEOUT,
             status_once: None,
             status_max_age: None,
+            flag_cache: None,
         }
     }
 
@@ -122,6 +126,7 @@ impl GitCli {
             timeout: DEFAULT_TIMEOUT,
             status_once: None,
             status_max_age: None,
+            flag_cache: None,
         }
     }
 
@@ -401,6 +406,34 @@ impl GitCli {
     }
 }
 
+impl GitCli {
+    /// Tracked `.gitattributes` files, repository-relative; `None` if a path
+    /// is not UTF-8 (callers then assume attributes can hide changes).
+    fn tracked_attribute_files(&self, root: &Path) -> Result<Option<Vec<String>>, GitError> {
+        let key = flag_cache::Key::new(self, root);
+        if let Some(cached) = key.as_ref().and_then(flag_cache::Key::load)
+            && let Some(files) = cached.attributes
+        {
+            return Ok(Some(files));
+        }
+        let tracked = self.run_ok(
+            Some(root),
+            ["ls-files", "-z", "--", ":(glob)**/.gitattributes"],
+        )?;
+        let mut files = Vec::new();
+        for path in tracked.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+            let Ok(path) = std::str::from_utf8(path) else {
+                return Ok(None);
+            };
+            files.push(path.to_owned());
+        }
+        if let Some(key) = key {
+            key.store(|e| e.attributes = Some(files.clone()));
+        }
+        Ok(Some(files))
+    }
+}
+
 impl GitInspector for GitCli {
     fn sharing_status(&self) -> Self {
         // A process that already reuses statuses (the edit hook) keeps its own rule.
@@ -468,32 +501,46 @@ impl GitInspector for GitCli {
         })
     }
 
+    fn caching_flags(&self, dir: PathBuf) -> Self {
+        Self {
+            flag_cache: Some(dir),
+            ..self.clone()
+        }
+    }
+
     fn tracked_paths(&self, root: &Path, flagged: bool) -> Result<Vec<String>, GitError> {
         let root = canonical(root)?;
+        // Only the (normally empty) list of flagged files is worth keeping.
+        let key = flagged.then(|| flag_cache::Key::new(self, &root)).flatten();
+        if let Some(cached) = key.as_ref().and_then(flag_cache::Key::load)
+            && let Some(paths) = cached.flagged
+        {
+            return Ok(paths);
+        }
         let out = self.run_ok(Some(&root), ["ls-files", "-v", "-z", "--", "."])?;
-        Ok(out
+        let paths: Vec<String> = out
             .split(|b| *b == 0)
-            // `<tag> <path>`: `H` is an ordinary tracked file.
             .filter_map(|r| r.split_at_checked(2))
+            // `<tag> <path>`: `H` is an ordinary tracked file.
             .filter(|(tag, _)| (tag[0] != b'H') == flagged)
             .filter_map(|(_, p)| std::str::from_utf8(p).ok())
             .map(str::to_owned)
-            .collect())
+            .collect();
+        if let Some(key) = key {
+            key.store(|e| e.flagged = Some(paths.clone()));
+        }
+        Ok(paths)
     }
 
     fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {
         let root = canonical(root)?;
-        let tracked = self.run_ok(
-            Some(&root),
-            ["ls-files", "-z", "--", ":(glob)**/.gitattributes"],
-        )?;
+        let Some(tracked) = self.tracked_attribute_files(&root)? else {
+            return Ok(true);
+        };
         let mut files = std::collections::BTreeSet::new();
-        for path in tracked.split(|b| *b == 0).filter(|p| !p.is_empty()) {
-            let Ok(path) = std::str::from_utf8(path) else {
-                return Ok(true);
-            };
+        for path in tracked {
             // Git falls back to the committed file when it is missing here.
-            if !root.join(path).is_file() {
+            if !root.join(&path).is_file() {
                 return Ok(true);
             }
             files.insert(root.join(path));

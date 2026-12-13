@@ -2,7 +2,7 @@
 //! user's global/system Git configuration.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::*;
@@ -511,4 +511,100 @@ fn sharing_keeps_the_once_rule_of_a_reusing_inspector() {
     let query = hook.sharing_status();
     assert!(reported(&query).is_empty());
     assert_eq!(reported(&query), ["b.txt"]);
+}
+
+fn git_in(dir: &Path, args: &[&str]) {
+    git(dir, args);
+}
+
+/// A repository with `a.txt` committed, a cache directory and a caching handle.
+fn flag_cache_fixture() -> (tempfile::TempDir, PathBuf, PathBuf, GitCli) {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    repo_with_commit(&repo);
+    let dir = tmp.path().join("cache");
+    let git = GitCli::new().caching_flags(dir.clone());
+    (tmp, repo, dir, git)
+}
+
+#[test]
+fn flag_cache_answers_without_git_while_the_index_is_unchanged() {
+    let (_tmp, repo, dir, git) = flag_cache_fixture();
+    assert!(git.tracked_paths(&repo, true).unwrap().is_empty());
+    assert!(!git.can_hide_changes(&repo, &[]).unwrap());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "one cache file");
+    // A program that cannot run proves the answers come from the cache.
+    let offline = GitCli::with_program("/nonexistent/git").caching_flags(dir);
+    assert!(offline.tracked_paths(&repo, true).unwrap().is_empty());
+    // `git var -l` depends on configuration, not the index: never kept.
+    assert!(offline.can_hide_changes(&repo, &[]).is_err());
+    assert_eq!(
+        offline
+            .tracked_attribute_files(&fs::canonicalize(&repo).unwrap())
+            .unwrap(),
+        Some(vec![])
+    );
+    assert!(
+        offline.tracked_paths(&repo, false).is_err(),
+        "ordinary list is not kept"
+    );
+}
+
+#[test]
+fn flag_cache_follows_the_index() {
+    let (_tmp, repo, _dir, git) = flag_cache_fixture();
+    assert!(git.tracked_paths(&repo, true).unwrap().is_empty());
+    for flag in ["--assume-unchanged", "--skip-worktree"] {
+        git_in(&repo, &["update-index", flag, "a.txt"]);
+        assert_eq!(git.tracked_paths(&repo, true).unwrap(), ["a.txt"], "{flag}");
+        assert_eq!(
+            git.tracked_paths(&repo, true).unwrap(),
+            GitCli::new().tracked_paths(&repo, true).unwrap()
+        );
+        let undo = flag.replace("--", "--no-");
+        git_in(&repo, &["update-index", &undo, "a.txt"]);
+        assert!(git.tracked_paths(&repo, true).unwrap().is_empty(), "{undo}");
+    }
+}
+
+#[test]
+fn flag_cache_sees_attributes_added_to_the_index_and_edited_files() {
+    let (_tmp, repo, _dir, git) = flag_cache_fixture();
+    assert!(!git.can_hide_changes(&repo, &[]).unwrap());
+    // Edited, not tracked: the index does not change, the file is read anyway.
+    fs::write(repo.join(".gitattributes"), "*.txt filter=lfs\n").unwrap();
+    assert!(git.can_hide_changes(&repo, &[]).unwrap());
+    fs::write(repo.join(".gitattributes"), "*.txt text\n").unwrap();
+    assert!(!git.can_hide_changes(&repo, &[]).unwrap());
+    // Tracked: the index changes, the list is read again.
+    git_in(&repo, &["add", ".gitattributes"]);
+    fs::write(repo.join(".gitattributes"), "*.txt filter=lfs\n").unwrap();
+    assert!(git.can_hide_changes(&repo, &[]).unwrap());
+    fs::remove_file(repo.join(".gitattributes")).unwrap();
+    assert!(
+        git.can_hide_changes(&repo, &[]).unwrap(),
+        "tracked file missing"
+    );
+}
+
+#[test]
+fn flag_cache_ignores_damage_and_unsupported_layouts() {
+    let (_tmp, repo, dir, git) = flag_cache_fixture();
+    git_in(&repo, &["update-index", "--assume-unchanged", "a.txt"]);
+    assert_eq!(git.tracked_paths(&repo, true).unwrap(), ["a.txt"]);
+    let file = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+    fs::write(&file, b"{not json").unwrap();
+    assert_eq!(git.tracked_paths(&repo, true).unwrap(), ["a.txt"]);
+    // The damaged file was replaced by a good one.
+    let offline = GitCli::with_program("/nonexistent/git").caching_flags(dir.clone());
+    assert_eq!(offline.tracked_paths(&repo, true).unwrap(), ["a.txt"]);
+    // A split index keeps part of its content elsewhere: no cache.
+    git_in(&repo, &["update-index", "--split-index"]);
+    assert!(
+        GitCli::with_program("/nonexistent/git")
+            .caching_flags(dir)
+            .tracked_paths(&repo, true)
+            .is_err()
+    );
+    assert_eq!(git.tracked_paths(&repo, true).unwrap(), ["a.txt"]);
 }
