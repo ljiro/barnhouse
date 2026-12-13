@@ -903,7 +903,7 @@ estimates unless they cite a measurement; each task measures before it claims.
 - **39d — Fixed per-hook costs.** The after-edit hook opens the database
   6–7 times, loads config per service and asks Git for remotes and the
   default branch on every run. One connection and one config per process;
-  stored remotes in hook mode. Estimate 5–20 ms (matters most at 10,000).
+  stored remotes in hook mode. Estimate 5–20 ms (matters most at 10,000). **Done 2026-12-13, in part** ([report](../performance/phase39d-hook-fixed-costs-2026-12-13.md)): stored remote and default branch in hook mode (hook -7 ms at 10,000 files, -9 ms at 100,000). One connection and one config per process not done: database opens total about 3 ms and the change would touch ADR 0053.
 - **39e — Cache Git's hidden-change flags** (skip-worktree, assume-unchanged,
   attributes) keyed on a fingerprint of `.git/index`. Estimate 10–50 ms at
   100,000 per query and hook; atomic cache writes (concurrent processes). **Done 2026-12-13** ([report](../performance/phase39e-flag-cache-2026-12-13.md), ADR 0061): hook -7 ms at 10,000, -13 ms at 100,000; second search after a commit +16 ms at 100,000.

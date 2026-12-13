@@ -23,6 +23,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Added
 
+- The edit hook's repository refresh no longer runs two Git processes for the remote and the default branch; it keeps the stored values (`index`, `repo` and `status` still refresh them). After-edit hook about 7 ms faster at 10,000 files and 9 ms at 100,000.
 - `barnhouse index` asks Git for the working-tree status once, not twice, per repository (a no-op index at 100,000 files: 0.58 s to 0.46 s), and a Git process that times out is waited for at most 5 s after the kill.
 - A full walk (`barnhouse index`, and the pre-query check after a commit or checkout) changes the current file list in place when at most 2,000 files need reading, instead of writing a new list (ADR 0062). At 100,000 files the first search after a commit takes about 0.48 s instead of 1.03 s and a no-op index 0.62 s instead of 1.10 s (peak memory 87 to 68 MB); the database is 4% smaller. Results are unchanged. An interrupted index no longer saves work for such a walk (up to 2,000 files are read again). No migration.
 - The pre-query sync keeps what Git reports about the index (flagged files, tracked attributes files) in the workspace cache directory, keyed on a hash of `.git/index` (ADR 0061). After-edit hook 7 ms faster at 10,000 files and 13 ms at 100,000; the second search after a commit is about 16 ms slower at 100,000 (one cache miss per index change). The cache file can be deleted at any time.
