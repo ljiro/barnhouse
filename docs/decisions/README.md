@@ -64,3 +64,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0058](0058-lookup-indexes-and-first-open.md) | Lookup indexes (migration 0019); the slow first open; the journal gap | implemented; migration 0019 | 38 (38d) |
 | [0059](0059-early-stop-default.md) | Early stop is on by default | implemented (default); `early_stop = false` restores full packets | 38 |
 | [0060](0060-subagent-aware-deliveries.md) | Deliveries are remembered per agent (migration 0020) | implemented; migration 0020 | 39 (39b) |
+| [0061](0061-git-flag-cache.md) | Git's index-derived flags are kept between processes | implemented | 39 (39e) |

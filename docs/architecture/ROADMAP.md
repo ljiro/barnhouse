@@ -906,7 +906,7 @@ estimates unless they cite a measurement; each task measures before it claims.
   stored remotes in hook mode. Estimate 5–20 ms (matters most at 10,000).
 - **39e — Cache Git's hidden-change flags** (skip-worktree, assume-unchanged,
   attributes) keyed on a fingerprint of `.git/index`. Estimate 10–50 ms at
-  100,000 per query and hook; atomic cache writes (concurrent processes).
+  100,000 per query and hook; atomic cache writes (concurrent processes). **Done 2026-12-13** ([report](../performance/phase39e-flag-cache-2026-12-13.md), ADR 0061): hook -7 ms at 10,000, -13 ms at 100,000; second search after a commit +16 ms at 100,000.
 - **39f — Full walks change the file list in place.** ADR 0055 for walks:
   no-op index 1.1 s at 100,000 and the first hook after a commit write
   every row again. Needs 39a's post-commit metric and the fresh ==
