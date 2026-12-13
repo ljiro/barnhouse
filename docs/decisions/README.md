@@ -65,3 +65,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0059](0059-early-stop-default.md) | Early stop is on by default | implemented (default); `early_stop = false` restores full packets | 38 |
 | [0060](0060-subagent-aware-deliveries.md) | Deliveries are remembered per agent (migration 0020) | implemented; migration 0020 | 39 (39b) |
 | [0061](0061-git-flag-cache.md) | Git's index-derived flags are kept between processes | implemented | 39 (39e) |
+| [0062](0062-in-place-walks.md) | A full walk changes the current file list in place | implemented (default); no migration | 39 (39f) |

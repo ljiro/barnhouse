@@ -910,7 +910,7 @@ estimates unless they cite a measurement; each task measures before it claims.
 - **39f — Full walks change the file list in place.** ADR 0055 for walks:
   no-op index 1.1 s at 100,000 and the first hook after a commit write
   every row again. Needs 39a's post-commit metric and the fresh ==
-  incremental check (ADR 0034).
+  incremental check (ADR 0034). **Done 2026-12-13** ([report](../performance/phase39f-in-place-walk-2026-12-13.md), ADR 0062, no migration): first search after a commit 1,028 to 477 ms at 100,000 files (128 to 83 ms at 10,000), no-op index 1.10 to 0.62 s, retrieval identical.
 - **39g — Indexing page cache.** Cold index is 116 µs per file at 10,000
   and ~195 µs at 100,000 (measured); try `cache_size` on index connections
   only, after profiling. Reports RSS.
