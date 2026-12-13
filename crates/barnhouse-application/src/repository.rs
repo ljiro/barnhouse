@@ -149,7 +149,14 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryS
             })
     }
 
-    fn observe(&self, layout: &WorkspaceLayout, entry: &RepositoryEntry) -> AppResult<Observation> {
+    /// With `basic`, Git is not asked for the remotes and the default branch
+    /// (see [`GitInspector::inspect_basic`]).
+    fn observe(
+        &self,
+        layout: &WorkspaceLayout,
+        entry: &RepositoryEntry,
+        basic: bool,
+    ) -> AppResult<Observation> {
         let path = resolve_entry_path(layout, entry);
         if !path.is_dir() {
             return Ok(Observation {
@@ -166,7 +173,11 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryS
             problem: Some(msg),
         };
         match self.git.discover_root(&path) {
-            Ok(root) if root == path => match self.git.inspect(&root) {
+            Ok(root) if root == path => match if basic {
+                self.git.inspect_basic(&root)
+            } else {
+                self.git.inspect(&root)
+            } {
                 Ok(snapshot) => Ok(Observation {
                     path,
                     status: RepositoryStatus::Active,
@@ -203,6 +214,7 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryS
         entry: &RepositoryEntry,
         obs: &Observation,
         prior: Option<&Repository>,
+        basic: bool,
     ) -> AppResult<Repository> {
         let now = Timestamp::now();
         let id =
@@ -216,14 +228,23 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryS
             workspace_id: ws.clone(),
             name: dir_name(&obs.path),
             path: obs.path.clone(),
-            remote_url: keep(
-                git.and_then(|g| g.primary_remote_url().map(str::to_owned)),
-                prior.and_then(|p| p.remote_url.as_ref()),
-            ),
-            default_branch: keep(
-                git.and_then(|g| g.default_branch.clone()),
-                prior.and_then(|p| p.default_branch.as_ref()),
-            ),
+            // A basic observation did not ask for these two: keep the stored.
+            remote_url: if basic {
+                prior.and_then(|p| p.remote_url.clone())
+            } else {
+                keep(
+                    git.and_then(|g| g.primary_remote_url().map(str::to_owned)),
+                    prior.and_then(|p| p.remote_url.as_ref()),
+                )
+            },
+            default_branch: if basic {
+                prior.and_then(|p| p.default_branch.clone())
+            } else {
+                keep(
+                    git.and_then(|g| g.default_branch.clone()),
+                    prior.and_then(|p| p.default_branch.as_ref()),
+                )
+            },
             current_branch: keep(
                 git.and_then(|g| g.branch.clone()),
                 prior.and_then(|p| p.current_branch.as_ref()),
@@ -293,11 +314,37 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryS
         ws: &WorkspaceId,
         entry: &RepositoryEntry,
     ) -> AppResult<RepositoryView> {
-        let mut obs = self.observe(layout, entry)?;
+        self.refresh_entry_with(layout, store, ws, entry, false)
+    }
+
+    /// As [`refresh_entry`](Self::refresh_entry), but a repository that has a
+    /// stored record keeps its remote and default branch instead of asking
+    /// Git for them (two processes, about 7 ms): for the edit hook, which
+    /// refreshes after every edit. `index`, `repo` and `status` refresh them.
+    pub(crate) fn refresh_entry_basic(
+        &self,
+        layout: &WorkspaceLayout,
+        store: &P::Store,
+        ws: &WorkspaceId,
+        entry: &RepositoryEntry,
+    ) -> AppResult<RepositoryView> {
+        self.refresh_entry_with(layout, store, ws, entry, true)
+    }
+
+    fn refresh_entry_with(
+        &self,
+        layout: &WorkspaceLayout,
+        store: &P::Store,
+        ws: &WorkspaceId,
+        entry: &RepositoryEntry,
+        prefer_basic: bool,
+    ) -> AppResult<RepositoryView> {
         let id =
             RepositoryId::new(entry.id.clone()).map_err(|e| AppError::Internal(e.to_string()))?;
         let prior = store.get_repository(&id)?;
-        let record = Self::record(ws, entry, &obs, prior.as_ref())?;
+        let basic = prefer_basic && prior.is_some();
+        let mut obs = self.observe(layout, entry, basic)?;
+        let record = Self::record(ws, entry, &obs, prior.as_ref(), basic)?;
         match store.upsert_repository(&record, None) {
             Ok(()) => Ok(Self::view(entry, obs, Some(&record))),
             Err(StoreError::Conflict(msg)) => {
@@ -413,7 +460,7 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
             git: Some(snapshot),
             problem: None,
         };
-        let record = Self::record(&ws, &entry, &obs, prior.as_ref())?;
+        let record = Self::record(&ws, &entry, &obs, prior.as_ref(), false)?;
         let event = Event::new(
             ws.clone(),
             EventType::RepositoryRegistered,
@@ -461,7 +508,7 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
             git: None,
             problem: None,
         };
-        let record = Self::record(&ws, &entry, &obs, prior.as_ref())?;
+        let record = Self::record(&ws, &entry, &obs, prior.as_ref(), false)?;
         let event = Event::new(
             ws,
             EventType::RepositoryUnregistered,

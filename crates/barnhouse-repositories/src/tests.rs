@@ -630,3 +630,27 @@ fn a_timed_out_git_is_killed_and_the_error_comes_back_promptly() {
         began.elapsed()
     );
 }
+
+#[test]
+fn a_basic_inspection_leaves_out_the_remotes_and_the_default_branch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    repo_with_commit(&repo);
+    git(
+        &repo,
+        &["remote", "add", "origin", "https://example.invalid/r.git"],
+    );
+    let full = GitCli::new().inspect(&repo).unwrap();
+    let basic = GitCli::new().inspect_basic(&repo).unwrap();
+    assert_eq!(full.remotes.len(), 1);
+    assert!(basic.remotes.is_empty() && basic.default_branch.is_none());
+    assert_eq!(
+        (
+            &basic.head_commit,
+            &basic.branch,
+            &basic.changes,
+            &basic.root
+        ),
+        (&full.head_commit, &full.branch, &full.changes, &full.root)
+    );
+}

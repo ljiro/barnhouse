@@ -756,7 +756,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     Some("another index run holds the lock; it refreshes these".into());
                 return Ok("deferred to holder");
             };
-            let view = self.repos.refresh_entry(layout, store, ws, entry)?;
+            let view = self.repos.refresh_entry_basic(layout, store, ws, entry)?;
             let git = match (view.status, view.git) {
                 (RepositoryStatus::Active, Some(git)) => git,
                 _ => {

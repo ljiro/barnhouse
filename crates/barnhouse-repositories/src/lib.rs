@@ -723,7 +723,21 @@ impl GitInspector for GitCli {
 
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
         let root = canonical(root)?;
-        let status = self.status(&root)?;
+        let mut snapshot = self.inspect_status(&root)?;
+        snapshot.default_branch = self.default_branch(&root)?;
+        snapshot.remotes = self.remotes(&root)?;
+        Ok(snapshot)
+    }
+
+    fn inspect_basic(&self, root: &Path) -> Result<GitSnapshot, GitError> {
+        self.inspect_status(&canonical(root)?)
+    }
+}
+
+impl GitCli {
+    /// The part of an inspection that one `git status` answers.
+    fn inspect_status(&self, root: &Path) -> Result<GitSnapshot, GitError> {
+        let status = self.status(root)?;
         let parsed = parse_status_v2(&status)?;
         Ok(GitSnapshot {
             head_commit: parsed.head_commit,
@@ -732,10 +746,10 @@ impl GitInspector for GitCli {
             upstream: parsed.upstream,
             ahead: parsed.ahead,
             behind: parsed.behind,
-            default_branch: self.default_branch(&root)?,
-            remotes: self.remotes(&root)?,
+            default_branch: None,
+            remotes: Vec::new(),
             changes: parsed.changes,
-            root,
+            root: root.to_owned(),
         })
     }
 }

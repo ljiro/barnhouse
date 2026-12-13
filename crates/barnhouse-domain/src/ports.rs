@@ -1007,6 +1007,13 @@ pub trait GitInspector {
     /// Snapshot of branch, commit, remotes and working-tree changes at `root`.
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError>;
 
+    /// [`inspect`](Self::inspect) without the remotes and the default branch
+    /// (left empty): two Git processes less, for callers that keep the stored
+    /// values of those two because they do not change between edits.
+    fn inspect_basic(&self, root: &Path) -> Result<GitSnapshot, GitError> {
+        self.inspect(root)
+    }
+
     /// HEAD commit, working-tree change counts and changed paths only: a
     /// cheaper subset of [`inspect`](Self::inspect) for frequent freshness
     /// checks.

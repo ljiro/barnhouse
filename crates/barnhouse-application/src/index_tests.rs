@@ -1349,3 +1349,38 @@ fn line_ending_conversion_keeps_the_fast_check_and_hides_no_content() {
     run(&f, &[]);
     assert_eq!(symbol_lines(&f, "src/index.ts"), before);
 }
+
+fn remote_url(f: &Fx, id: &str) -> Option<String> {
+    use barnhouse_domain::ports::RepositoryStore;
+    store(f)
+        .get_repository(&barnhouse_domain::RepositoryId::new(id).unwrap())
+        .unwrap()
+        .unwrap()
+        .remote_url
+}
+
+/// The edit refresh does not ask Git for remotes: the stored one stays until
+/// `index` (or `repo`, `status`) looks again.
+#[test]
+fn an_edit_refresh_keeps_the_stored_remote_and_index_updates_it() {
+    let f = fixture(&["api"]);
+    run(&f, &[]);
+    assert_eq!(remote_url(&f, "api"), None);
+    git(
+        &f.root.join("api"),
+        &["remote", "add", "origin", "https://example.invalid/api.git"],
+    );
+    fs::write(
+        f.root.join("api/src/index.ts"),
+        "export function edited() { return 3; }\n",
+    )
+    .unwrap();
+    let report = settled(|| refresh(&f, &["api:src/index.ts".into()]));
+    assert_eq!(report.repositories[0].outcome, RefreshOutcome::Refreshed);
+    assert_eq!(remote_url(&f, "api"), None, "the hook path did not ask");
+    run(&f, &[]);
+    assert_eq!(
+        remote_url(&f, "api").as_deref(),
+        Some("https://example.invalid/api.git")
+    );
+}
