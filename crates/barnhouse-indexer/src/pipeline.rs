@@ -39,7 +39,7 @@ use crate::discovery::{Candidate, DiscoveryOptions, DiscoveryStats, discover};
 const BINARY_SNIFF_BYTES: usize = 8 * 1024;
 /// mtimes within this window of the run start are not trusted (a write in the
 /// same clock tick could be missed); such files are re-hashed.
-const RACY_MTIME_WINDOW_NS: i64 = 2_000_000_000;
+pub(crate) const RACY_MTIME_WINDOW_NS: i64 = 2_000_000_000;
 
 #[derive(Debug, Clone)]
 pub struct IndexOptions {
@@ -53,6 +53,10 @@ pub struct IndexOptions {
     /// Files whose later changes `git status` will report. Only a full run
     /// uses it; without it every file is left unverified.
     pub verifiable: Option<Arc<Verifiable>>,
+    /// A full run changes the current file list in place when at most this
+    /// many files need reading; above it (or 0 once any does) it writes a new
+    /// list. See ADR 0062.
+    pub in_place_max_changed: usize,
 }
 
 /// Files Git tracked and reported as unchanged at `taken_ns`.
@@ -66,7 +70,7 @@ pub struct Verifiable {
 impl Verifiable {
     /// Mark `entry` as verified if the file was in the set and has not been
     /// written since Git was asked.
-    fn mark(set: Option<&Self>, c: &Candidate, entry: SnapshotEntry) -> SnapshotEntry {
+    pub(crate) fn mark(set: Option<&Self>, c: &Candidate, entry: SnapshotEntry) -> SnapshotEntry {
         let verified = set.is_some_and(|v| {
             v.paths.contains(&c.path)
                 && c.mtime_ns
@@ -89,6 +93,7 @@ impl Default for IndexOptions {
             full_rebuild: false,
             batch_size: 256,
             verifiable: None,
+            in_place_max_changed: crate::inplace::MAX_CHANGED,
         }
     }
 }
@@ -148,16 +153,16 @@ pub enum IndexError {
     NoCurrentSnapshot,
 }
 
-struct WorkItem {
-    candidate: Candidate,
-    baseline: Option<BaselineFile>,
+pub(crate) struct WorkItem {
+    pub(crate) candidate: Candidate,
+    pub(crate) baseline: Option<BaselineFile>,
 }
 
-enum Outcome {
+pub(crate) enum Outcome {
     Entry(Box<SnapshotEntry>),
 }
 
-fn is_reusable(b: &BaselineFile) -> bool {
+pub(crate) fn is_reusable(b: &BaselineFile) -> bool {
     b.parser_version == PARSER_VERSION && b.status != FileStatus::Failed
 }
 
@@ -174,6 +179,13 @@ pub fn index_repository<S: IndexStore>(
         return Err(IndexError::RootMissing {
             path: root.display().to_string(),
         });
+    }
+    // A repository that has a current snapshot changes its file list in place
+    // where few files differ (ADR 0062); otherwise a full run follows.
+    if let crate::inplace::Attempt::Done(run) =
+        crate::inplace::attempt(store, root, snapshot, options, cancel, progress)?
+    {
+        return Ok(*run);
     }
     let baseline: HashMap<String, BaselineFile> = if options.full_rebuild {
         HashMap::new()
@@ -356,7 +368,7 @@ fn run<S: IndexStore>(
     Ok((counters, discovery.into(), stop.is_cancelled()))
 }
 
-fn count(counters: &mut IndexCounters, entry: &SnapshotEntry) {
+pub(crate) fn count(counters: &mut IndexCounters, entry: &SnapshotEntry) {
     match entry {
         SnapshotEntry::Reused { .. } => counters.reused += 1,
         SnapshotEntry::New(f) if f.status.is_parsed() => counters.parsed += 1,
@@ -496,7 +508,7 @@ pub fn refresh_paths<S: IndexStore>(
     })
 }
 
-fn unix_nanos_now() -> i64 {
+pub(crate) fn unix_nanos_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -504,7 +516,7 @@ fn unix_nanos_now() -> i64 {
         .unwrap_or(i64::MAX)
 }
 
-fn worker(
+pub(crate) fn worker(
     rx: &Arc<Mutex<Receiver<WorkItem>>>,
     tx: &SyncSender<Outcome>,
     max_size: u64,

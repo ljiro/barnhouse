@@ -1,6 +1,7 @@
 //! Native indexing engine (spec §5).
 
 pub mod discovery;
+mod inplace;
 pub mod pipeline;
 
 pub use barnhouse_parsers::PARSER_VERSION;

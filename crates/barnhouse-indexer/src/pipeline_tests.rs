@@ -357,6 +357,7 @@ fn cancellation_preserves_last_good_snapshot_and_resumes() {
         &IndexOptions {
             batch_size: 2,
             max_parallel_parsers: 1,
+            in_place_max_changed: 0,
             ..opts()
         },
         &cancel,
@@ -374,8 +375,15 @@ fn cancellation_preserves_last_good_snapshot_and_resumes() {
         SnapshotStatus::Cancelled
     );
 
-    // Resume: everything indexed before cancellation is reused.
-    let resumed = index(&f, &opts());
+    // Resume: everything indexed before cancellation is reused (by a full
+    // run; an in-place walk starts from the current list alone).
+    let resumed = index(
+        &f,
+        &IndexOptions {
+            in_place_max_changed: 0,
+            ..opts()
+        },
+    );
     let s = completed(&resumed);
     assert_eq!(s.file_count, 36);
     assert!(
@@ -682,4 +690,238 @@ fn a_refreshed_index_matches_a_fresh_one() {
             ("removed".to_owned(), "beta.ts".to_owned())
         ]
     );
+}
+
+// --- Full walks that change the file list in place (ADR 0062) ---
+
+fn raw(f: &Fx) -> rusqlite::Connection {
+    rusqlite::Connection::open_with_flags(&f.db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .unwrap()
+}
+
+/// Whether the current snapshot changed the previous one's list in place.
+fn in_place(f: &Fx) -> bool {
+    raw(f)
+        .query_row(
+            "SELECT s.refreshed_from IS NOT NULL FROM index_snapshots s
+             JOIN repositories r ON r.current_snapshot_id = s.id",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+fn unverified(f: &Fx) -> i64 {
+    raw(f)
+        .query_row(
+            "SELECT COUNT(*) FROM snapshot_files sf JOIN repositories r
+               ON sf.snapshot_id = r.current_membership_id WHERE sf.unverified = 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+/// Everything a reader sees of the current snapshot, and its previous one.
+fn observed(f: &Fx) -> serde_json::Value {
+    let cur = f.store.current_snapshot(&f.repo).unwrap().unwrap();
+    let files = |id: &Uid| -> Vec<serde_json::Value> {
+        f.store
+            .snapshot_paths(id)
+            .unwrap()
+            .into_iter()
+            .map(|p| {
+                let s = f.store.snapshot_file(id, &p).unwrap().unwrap();
+                serde_json::json!([p, s.content_hash, s.extraction])
+            })
+            .collect()
+    };
+    let conn = raw(f);
+    let mut stmt = conn
+        .prepare(
+            "SELECT f.path FROM search_current c JOIN files f ON f.id = c.file_id
+             ORDER BY f.path",
+        )
+        .unwrap();
+    let searchable: Vec<String> = stmt
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let previous = f
+        .store
+        .previous_snapshot(&f.repo)
+        .unwrap()
+        .map(|p| files(&p.id));
+    serde_json::json!({
+        "files": cur.file_count, "symbols": cur.symbol_count,
+        "list": files(&cur.id), "searchable": searchable, "previous": previous,
+    })
+}
+
+/// State A, then state B on top of it (`limit` is the in-place threshold).
+fn a_then_b(limit: usize) -> Fx {
+    let f = fx();
+    seed(&f.root);
+    write(&f.root, "keep.ts", b"export const keep = 1;\n");
+    write(&f.root, "edit.ts", b"export function before() {}\n");
+    write(&f.root, "old.ts", b"export function old() {}\n");
+    age_files(&f.root);
+    let o = IndexOptions {
+        in_place_max_changed: limit,
+        ..opts()
+    };
+    index(&f, &o);
+    write(
+        &f.root,
+        "edit.ts",
+        b"export function after() { return 2; }\n",
+    );
+    write(&f.root, "new.ts", b"export function fresh() {}\n");
+    fs::remove_file(f.root.join("old.ts")).unwrap();
+    index(&f, &o);
+    f
+}
+
+#[test]
+fn an_in_place_walk_gives_what_a_full_run_and_a_fresh_index_give() {
+    let in_place_run = a_then_b(IndexOptions::default().in_place_max_changed);
+    assert!(
+        in_place(&in_place_run),
+        "the walk changed the list in place"
+    );
+    let full_run = a_then_b(0);
+    assert!(!in_place(&full_run), "a limit of 0 writes a new list");
+
+    let fresh = fx();
+    seed(&fresh.root);
+    write(&fresh.root, "keep.ts", b"export const keep = 1;\n");
+    write(
+        &fresh.root,
+        "edit.ts",
+        b"export function after() { return 2; }\n",
+    );
+    write(&fresh.root, "new.ts", b"export function fresh() {}\n");
+    index(&fresh, &opts());
+
+    let got = observed(&in_place_run);
+    assert_eq!(
+        got["previous"].as_array().map(Vec::len),
+        Some(f_paths(&full_run))
+    );
+    assert_eq!(got, observed(&full_run));
+    let (mut a, mut b) = (got.clone(), observed(&fresh));
+    // A fresh index has no previous snapshot to compare.
+    a["previous"] = serde_json::Value::Null;
+    b["previous"] = serde_json::Value::Null;
+    assert_eq!(a, b);
+}
+
+fn f_paths(f: &Fx) -> usize {
+    let prev = f.store.previous_snapshot(&f.repo).unwrap().unwrap();
+    f.store.snapshot_paths(&prev.id).unwrap().len()
+}
+
+#[test]
+fn an_in_place_walk_counts_what_it_read_and_what_it_left() {
+    let f = a_then_b(IndexOptions::default().in_place_max_changed);
+    let before = f
+        .store
+        .current_snapshot(&f.repo)
+        .unwrap()
+        .unwrap()
+        .file_count;
+    let run = index(&f, &opts());
+    assert_eq!((run.counters.parsed, run.counters.deleted), (0, 0));
+    assert_eq!(run.counters.seen, before);
+    assert_eq!(completed(&run).file_count, before);
+}
+
+#[test]
+fn an_in_place_walk_may_describe_another_commit() {
+    let f = fx();
+    seed(&f.root);
+    age_files(&f.root);
+    index(&f, &opts());
+    write(&f.root, "next.ts", b"export const next = 1;\n");
+    let mut s = snap(&f.repo);
+    s.commit_sha = Some("d".into());
+    let run =
+        index_repository(&f.store, &f.root, &s, &opts(), &CancelToken::new(), &|_| {}).unwrap();
+    assert!(in_place(&f));
+    assert_eq!(completed(&run).commit_sha.as_deref(), Some("d"));
+    let current = f.store.current_snapshot(&f.repo).unwrap().unwrap();
+    assert_eq!(current.commit_sha.as_deref(), Some("d"));
+    assert!(
+        f.store
+            .snapshot_file(&current.id, "next.ts")
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn an_in_place_walk_marks_files_git_now_vouches_for() {
+    let f = fx();
+    seed(&f.root);
+    age_files(&f.root);
+    index(&f, &opts());
+    let all = unverified(&f);
+    assert!(
+        all > 0,
+        "a run without Git's answer leaves every file unverified"
+    );
+    let paths = f
+        .store
+        .snapshot_paths(&f.store.current_snapshot(&f.repo).unwrap().unwrap().id);
+    let verifiable = Verifiable {
+        paths: paths
+            .unwrap()
+            .into_iter()
+            .filter(|p| p != "src/user.ts")
+            .collect(),
+        taken_ns: unix_nanos_now(),
+    };
+    let o = IndexOptions {
+        verifiable: Some(Arc::new(verifiable)),
+        ..opts()
+    };
+    let run = index(&f, &o);
+    assert!(in_place(&f));
+    assert_eq!(run.counters.parsed, 0);
+    assert_eq!(unverified(&f), 1, "only the file Git did not vouch for");
+}
+
+#[test]
+fn a_walk_that_must_read_many_files_writes_a_new_list() {
+    let f = fx();
+    seed(&f.root);
+    age_files(&f.root);
+    let o = IndexOptions {
+        in_place_max_changed: 2,
+        ..opts()
+    };
+    index(&f, &o);
+    for i in 0..5 {
+        write(&f.root, &format!("many/f{i}.ts"), b"export const v = 1;\n");
+    }
+    let run = index(&f, &o);
+    assert!(!in_place(&f));
+    assert_eq!(run.counters.parsed, 5);
+    assert_eq!(completed(&run).file_count, 11);
+}
+
+#[test]
+fn a_cancelled_in_place_walk_keeps_the_current_snapshot() {
+    let f = fx();
+    seed(&f.root);
+    age_files(&f.root);
+    let good = completed(&index(&f, &opts())).id;
+    write(&f.root, "late.ts", b"export const late = 1;\n");
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let run =
+        index_repository(&f.store, &f.root, &snap(&f.repo), &opts(), &cancel, &|_| {}).unwrap();
+    assert_eq!(run.outcome, RunOutcome::Cancelled);
+    assert_eq!(f.store.current_snapshot(&f.repo).unwrap().unwrap().id, good);
 }

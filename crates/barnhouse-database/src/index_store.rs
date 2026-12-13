@@ -1097,7 +1097,22 @@ impl IndexStore for SqliteStore {
         // or leaves the previous state untouched, so there is no copy of the
         // file list to fall back on and none is needed.
         let tx = self.write_tx()?;
-        refresh_in(&tx, s, counters, base, paths, entries)?;
+        refresh_in(&tx, s, counters, base, paths, entries, true)?;
+        tx.commit().map_err(backend)?;
+        query_snapshot(&self.conn, "id = ?1", &s.id.to_string())?
+            .ok_or_else(|| corrupt("completed snapshot vanished"))
+    }
+
+    fn refresh_walk(
+        &self,
+        s: &NewSnapshot,
+        counters: &IndexCounters,
+        base: &Uid,
+        paths: &[String],
+        entries: &[SnapshotEntry],
+    ) -> Result<SnapshotSummary, StoreError> {
+        let tx = self.write_tx()?;
+        refresh_in(&tx, s, counters, base, paths, entries, false)?;
         tx.commit().map_err(backend)?;
         query_snapshot(&self.conn, "id = ?1", &s.id.to_string())?
             .ok_or_else(|| corrupt("completed snapshot vanished"))
@@ -1429,7 +1444,8 @@ fn list_versions_of(
     rows.collect::<Result<_, _>>().map_err(backend)
 }
 
-/// The body of [`IndexStore::refresh`]: change the current snapshot's file
+/// The body of [`IndexStore::refresh`] and [`IndexStore::refresh_walk`] (which
+/// is the only one to pass `same_commit = false`): change the current snapshot's file
 /// list in place and make a new snapshot current, in the caller's
 /// transaction. Every step reads or writes only the refreshed paths, the
 /// versions they replaced, and the previous refresh's journal.
@@ -1440,6 +1456,7 @@ fn refresh_in(
     base: &Uid,
     paths: &[String],
     entries: &[SnapshotEntry],
+    same_commit: bool,
 ) -> Result<(), StoreError> {
     let repo = s.repository_id.as_str();
     let snapshot_id = s.id.to_string();
@@ -1498,7 +1515,7 @@ fn refresh_in(
     if !current || status != "complete" {
         return Err(corrupt("the refreshed snapshot is no longer current"));
     }
-    if commit != s.commit_sha {
+    if same_commit && commit != s.commit_sha {
         return Err(corrupt(
             "the repository's commit changed since the refresh was read",
         ));

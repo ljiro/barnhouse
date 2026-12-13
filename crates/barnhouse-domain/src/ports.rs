@@ -229,6 +229,22 @@ pub trait IndexStore {
         entries: &[SnapshotEntry],
     ) -> Result<SnapshotSummary, StoreError>;
 
+    /// As [`refresh`](Self::refresh) for a walk of the whole working tree:
+    /// `paths` are those the walk found different from `base` (changed, new,
+    /// gone, or now vouched for), `entries` their new versions, and the
+    /// snapshot may describe another commit than `base` does (the files were
+    /// read from the working tree, as a full run reads them). The snapshot
+    /// keeps `base`'s file list, so the cost follows the changes, not the
+    /// repository.
+    fn refresh_walk(
+        &self,
+        snapshot: &NewSnapshot,
+        counters: &IndexCounters,
+        base: &barnhouse_shared::Uid,
+        paths: &[String],
+        entries: &[SnapshotEntry],
+    ) -> Result<SnapshotSummary, StoreError>;
+
     /// End a snapshot without completing it (`failed` or `cancelled`). The
     /// current snapshot is left untouched.
     fn abandon_snapshot(
