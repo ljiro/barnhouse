@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-13 (Phase 39: 39a, 39b, 39e, 39f, 39h–k; schema version 20, ADR 0062) · test count last recorded 2026-12-13: 712.
+Last updated: 2026-12-13 (Phase 39: 39a, 39b, 39e, 39f, 39h–k; schema version 20, ADR 0062) · test count last recorded 2026-12-13: 713.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -184,7 +184,7 @@ Claude Code's 50,000-character result limit (`docs/performance/mcp-result-limits
 39h done, no change adopted (`docs/performance/database-size-2026-12-12.md`).
 39k done (ADR index, generated configuration reference, upgrade guide, one
 diagnostics reader). 39b done (ADR 0060, migration 0020, schema version 20): deliveries are
-remembered per agent. 39e done (ADR 0061): the Git flag cache. 39f done (ADR 0062): full walks change the file list in place. Not started: 39c, 39d, 39g (and candidate 39l).
+remembered per agent. 39e done (ADR 0061): the Git flag cache. 39f done (ADR 0062): full walks change the file list in place. 39c done (bounded reap, one status per index). Not started: 39d, 39g (and candidate 39l).
 
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with

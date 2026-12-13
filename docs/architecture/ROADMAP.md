@@ -899,7 +899,7 @@ estimates unless they cite a measurement; each task measures before it claims.
   whether `GIT_OPTIONAL_LOCKS=0` makes every call on a copied tree redo
   Git's full re-check (a doc note if so: writing Git's index is out of
   bounds). The 911 s and 86 s outliers (ADR 0058) are explained by machine
-  sleep or I/O throttling and a full re-hash, not by a code wait.
+  sleep or I/O throttling and a full re-hash, not by a code wait. **Done 2026-12-13** ([report](../performance/phase39c-git-calls-2026-12-13.md)): bounded reap, one status per index (no-op index at 100,000 files 0.58 to 0.46 s); on a copied tree `GIT_OPTIONAL_LOCKS=0` leaves every status at ~1.7 s until Git's own index is refreshed (documented, not changed).
 - **39d — Fixed per-hook costs.** The after-edit hook opens the database
   6–7 times, loads config per service and asks Git for remotes and the
   default branch on every run. One connection and one config per process;
