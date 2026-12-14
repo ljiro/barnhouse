@@ -131,6 +131,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "hook_query_indexes",
         sql: include_str!("../../../migrations/0021_hook_query_indexes.sql"),
     },
+    Migration {
+        version: 22,
+        name: "restore_symbols_snapshot_index",
+        sql: include_str!("../../../migrations/0022_restore_symbols_snapshot_index.sql"),
+    },
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
@@ -354,13 +359,119 @@ mod tests {
         }
     }
 
+    /// Foreign keys whose child column has no index, and why that is fine.
+    /// Deleting a parent row scans the child table once per deleted row
+    /// unless the child column is indexed (ADR 0064).
+    const UNINDEXED_FOREIGN_KEYS: &[(&str, &str)] = &[
+        (
+            "repositories.current_snapshot_id",
+            "one row per repository; scanning it per pruned snapshot is trivial",
+        ),
+        (
+            "symbols.repository_id",
+            "repositories rows are never deleted by any code path",
+        ),
+        (
+            "index_jobs.snapshot_id",
+            "one row per index run (small); pruning already filters it with an explicit DELETE. Candidate for an index if index_jobs grows (unmeasured)",
+        ),
+        (
+            "memories.superseded_by_id",
+            "memories are never deleted, only superseded",
+        ),
+        (
+            "memories.base_version_id",
+            "memories are never deleted, only superseded",
+        ),
+        (
+            "context_packets.parent_id",
+            "retention deletes packets in a cold maintenance path, not during refresh or prune",
+        ),
+        ("task_focus.task_id", "tasks are never deleted"),
+        (
+            "checkpoints.session_id",
+            "retention deletes sessions in a cold maintenance path; checkpoints are few",
+        ),
+        ("activity.task_id", "tasks are never deleted"),
+    ];
+
+    #[test]
+    fn every_foreign_key_child_column_is_indexed() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        let tables: Vec<String> = conn
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let mut missing = Vec::new();
+        for table in &tables {
+            // (id, seq, parent table, from column)
+            let fks: Vec<(i64, i64, String, String)> = conn
+                .prepare(&format!("PRAGMA foreign_key_list(\"{table}\")"))
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let indexes: Vec<String> = conn
+                .prepare(&format!("PRAGMA index_list(\"{table}\")"))
+                .unwrap()
+                .query_map([], |r| r.get(1))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let mut firsts: Vec<String> = Vec::new();
+            for index in &indexes {
+                let first: Option<String> = conn
+                    .query_row(
+                        &format!("SELECT name FROM pragma_index_info('{index}') WHERE seqno = 0"),
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                firsts.extend(first);
+            }
+            // A table's rowid primary key (INTEGER PRIMARY KEY) is not listed
+            // as an index; its first primary-key column counts as indexed.
+            let pk_first: Option<String> = conn
+                .query_row(
+                    &format!("SELECT name FROM pragma_table_info('{table}') WHERE pk = 1"),
+                    [],
+                    |r| r.get(0),
+                )
+                .ok();
+            // Composite foreign keys: the first column must lead an index.
+            for (id, seq, parent, from) in &fks {
+                if *seq != 0 {
+                    continue;
+                }
+                let indexed = firsts.contains(from) || pk_first.as_deref() == Some(from.as_str());
+                let allowed = UNINDEXED_FOREIGN_KEYS
+                    .iter()
+                    .any(|(k, _)| *k == format!("{table}.{from}"));
+                if !indexed && !allowed {
+                    missing.push(format!("{table}.{from} -> {parent} (fk {id})"));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "foreign key child columns without an index (add one, or list the key in UNINDEXED_FOREIGN_KEYS with the reason): {missing:#?}"
+        );
+    }
+
     #[test]
     fn migrate_is_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
         assert_eq!(
             migrate(&mut conn).unwrap(),
             vec![
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
             ]
         );
         assert!(migrate(&mut conn).unwrap().is_empty());
