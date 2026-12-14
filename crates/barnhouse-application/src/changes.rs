@@ -403,7 +403,7 @@ fn trace_dependents<P, G>(
             edit.dependents_of(layout, repo, path, &symbols, &mut warnings, cancel);
         if truncated {
             warnings.push(format!(
-                "{path}: dependents were cut at the limit; use `barnhouse impact` for all"
+                "{path}: dependents were cut at the limit; use barnhouse_trace (CLI: `barnhouse impact`) for all"
             ));
         }
         for w in warnings {

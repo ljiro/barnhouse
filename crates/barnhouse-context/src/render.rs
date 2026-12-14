@@ -370,7 +370,7 @@ pub fn render_markdown(p: &ContextPacket) -> String {
         // compile of the task.
         let _ = writeln!(
             s,
-            "- `barnhouse context explain` (or `expand`) with the packet id below lists all of them"
+            "- barnhouse_context_explain/expand with the packet id below lists all of them"
         );
     }
     if !p.warnings.is_empty() {

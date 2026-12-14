@@ -890,6 +890,43 @@ fn max_tokens_trims_file_context() {
     }
 }
 
+#[test]
+fn file_context_hint_names_the_mcp_tool_when_dependents_are_cut() {
+    let (_t, layout) = workspace();
+    let repo = layout.root().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("a.ts"), "export const a = 1;\n").unwrap();
+    for n in 0..60 {
+        let dir = repo.join(format!("dir{n}"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("use.ts"), "import { a } from '../a';\n").unwrap();
+    }
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+    // Terse text (structuredContent era) carries the hint; older clients get
+    // the complete JSON, which has no hint text.
+    initialize(&mut s, "2025-11-25");
+    let r = call(
+        &mut s,
+        "barnhouse_file_context",
+        json!({ "path": "app:a.ts" }),
+    );
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("barnhouse_trace"), "{text}");
+    assert!(!text.contains("(barnhouse impact"), "{text}");
+    initialize(&mut s, "2025-03-26");
+    let r = call(
+        &mut s,
+        "barnhouse_file_context",
+        json!({ "path": "app:a.ts" }),
+    );
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        serde_json::from_str::<serde_json::Value>(text).is_ok(),
+        "{text}"
+    );
+}
+
 /// Register `repo` (made a Git repository) and index it.
 fn index(layout: &WorkspaceLayout, repo: &std::path::Path) {
     use barnhouse_application::{

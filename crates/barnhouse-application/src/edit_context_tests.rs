@@ -673,7 +673,7 @@ fn dependents_lists_are_capped_per_session() {
     let last = &texts[FULL_DEPENDENTS_PER_SESSION];
     assert!(
         last.contains("1 place(s) in 1 file(s) depend on backend:src/mods/m12.ts")
-            && last.contains("barnhouse impact backend:src/mods/m12.ts"),
+            && last.contains("barnhouse_trace (direction impact) on backend:src/mods/m12.ts"),
         "{last}"
     );
     // Another session starts with full lists again.

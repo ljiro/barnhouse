@@ -1239,7 +1239,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             .collect();
         if !stale_repos.is_empty() {
             warnings.push(format!(
-                "evidence from {} may not match the working tree; re-run `barnhouse index`",
+                "{} is stale: usable, may miss edits; only the user runs `barnhouse index`",
                 stale_repos.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }

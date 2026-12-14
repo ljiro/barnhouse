@@ -323,7 +323,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                 .map_err(|e| store_error("task lookup failed", e))?
                 .ok_or_else(|| {
                     AppError::NotFound(
-                        "no task is focused; give a task id or start one with `barnhouse task start`"
+                        "no task is focused; give a task id or start one (barnhouse_task_update with start, CLI: `barnhouse task start`)"
                             .into(),
                     )
                 })?,

@@ -319,7 +319,7 @@ pub(crate) fn freshness_warnings<'i>(
     for item in items {
         if item.freshness != EvidenceFreshness::Fresh && seen.insert(item.repository_id.clone()) {
             out.push(format!(
-                "`{}`: evidence is {} — re-run `barnhouse index` for current results",
+                "`{}`: evidence is {}: usable; the user runs `barnhouse index`",
                 item.repository_id, item.freshness
             ));
         }

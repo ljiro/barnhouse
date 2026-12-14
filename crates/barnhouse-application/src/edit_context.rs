@@ -414,7 +414,7 @@ pub fn render_before_edit(file: &str, memories: &[CitedMemory], max: usize) -> (
         format!("Barnhouse: approved team knowledge that {verb} {file}:"),
         memories.iter().map(memory_line).collect(),
         max,
-        &format!("barnhouse context file {file}"),
+        &format!("barnhouse_file_context {file}"),
     )
 }
 
@@ -492,7 +492,7 @@ pub fn render_after_edit_count(file: &str, ctx: &FileContext) -> String {
         .collect();
     let file = one_line(file);
     format!(
-        "Barnhouse: {} place(s) in {} file(s) depend on {file}; `barnhouse impact {file}` lists them \
+        "Barnhouse: {} place(s) in {} file(s) depend on {file}; barnhouse_trace (direction impact) on {file} lists them \
          (full lists stop after {FULL_DEPENDENTS_PER_SESSION} files per session).",
         ctx.dependents.len(),
         files.len()
@@ -534,11 +534,11 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, 
         format!("Barnhouse: code that depends on {file}{changed}{removed}:"),
         dependent_groups(&ctx.path, &ctx.dependents),
         max,
-        &format!("barnhouse impact {file}"),
+        &format!("barnhouse_trace impact {file}"),
     );
     if ctx.truncated && !text.contains("\n… ") {
         text.push_str(&format!(
-            "\n… more dependents exist (barnhouse impact {file})"
+            "\n… more dependents exist (barnhouse_trace impact {file})"
         ));
     }
     (text, shown)
