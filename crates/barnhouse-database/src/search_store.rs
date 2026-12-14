@@ -83,10 +83,12 @@ fn parse_bindings(json: &str) -> Vec<barnhouse_domain::ImportBinding> {
 }
 
 /// Shared WHERE fragments for scope filters. Appends parameters.
-fn scope_filters(q: &StoreSearch, params: &mut Vec<Value>) -> String {
+/// `repository_column` is the column the repository filter tests (`r.id`, or
+/// `f.repository_id` where the snapshot join has not happened yet).
+fn scope_filters(q: &StoreSearch, repository_column: &str, params: &mut Vec<Value>) -> String {
     let mut sql = String::new();
     if !q.repositories.is_empty() {
-        sql.push_str(" AND r.id IN (");
+        sql.push_str(&format!(" AND {repository_column} IN ("));
         sql.push_str(&vec!["?"; q.repositories.len()].join(", "));
         sql.push(')');
         params.extend(
@@ -195,29 +197,57 @@ impl SearchStore for SqliteStore {
     fn search_symbols(&self, q: &StoreSearch) -> Result<Vec<SymbolHit>, StoreError> {
         let (long, short) = split_terms(&q.terms);
         let mut params = Vec::new();
-        let (from, rank) = if long.is_empty() {
-            (
-                "FROM symbols y JOIN files f ON f.id = y.file_id".to_owned(),
-                "",
-            )
-        } else {
-            params.push(Value::Text(
-                long.iter()
-                    .map(|t| fts_term(t))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            ));
-            (
-                "FROM symbols_search_fts JOIN symbols y ON y.id = symbols_search_fts.rowid
-                 JOIN files f ON f.id = y.file_id"
-                    .to_owned(),
-                "bm25(symbols_search_fts), ",
-            )
-        };
-        let mut sql = format!("SELECT {SYMBOL_COLUMNS} {from} {CURRENT} WHERE 1 = 1");
-        if !long.is_empty() {
-            sql.push_str(" AND symbols_search_fts MATCH ?");
+        if long.is_empty() {
+            // No full-text table to rely on: `symbols` also holds versions
+            // kept for earlier snapshots, so the snapshot join filters.
+            let mut sql = format!(
+                "SELECT {SYMBOL_COLUMNS} FROM symbols y JOIN files f ON f.id = y.file_id
+                 {CURRENT} WHERE 1 = 1"
+            );
+            for t in short {
+                sql.push_str(" AND instr(lower(y.qualified_name), lower(?)) > 0");
+                params.push(Value::Text(t.to_owned()));
+            }
+            if !q.kinds.is_empty() {
+                sql.push_str(" AND y.kind IN (");
+                sql.push_str(&vec!["?"; q.kinds.len()].join(", "));
+                sql.push(')');
+                params.extend(q.kinds.iter().map(|k| Value::Text(k.as_str().to_owned())));
+            }
+            sql.push_str(&scope_filters(q, "r.id", &mut params));
+            // Ties are broken by location, not row id: row ids depend on the
+            // indexing history, so an incremental index would order equal hits
+            // differently from a fresh one.
+            sql.push_str(
+                " ORDER BY lower(y.name) = lower(?) DESC, length(y.qualified_name),
+                    f.path, y.start_line, y.qualified_name, r.id
+                  LIMIT ? OFFSET ?",
+            );
+            params.push(Value::Text(q.exact.clone()));
+            params.push(Value::Integer(i64::from(q.limit)));
+            params.push(Value::Integer(i64::from(q.offset)));
+            return self.collect(&sql, params, symbol_hit);
         }
+        // The full-text table holds current file versions of registered
+        // repositories only (migration 0014), so the snapshot join filters
+        // nothing: rank, limit and offset first, then join the snapshot
+        // columns for the surviving rows. The ordering columns are repeated
+        // outside because a join does not keep the order.
+        params.push(Value::Text(q.exact.clone()));
+        params.push(Value::Text(
+            long.iter()
+                .map(|t| fts_term(t))
+                .collect::<Vec<_>>()
+                .join(" "),
+        ));
+        let mut sql = "SELECT y.id AS yid, f.id AS fid, f.repository_id AS rid,
+                lower(y.name) = lower(?) AS ex, bm25(symbols_search_fts) AS rk,
+                length(y.qualified_name) AS ln, f.path AS p, y.start_line AS sl,
+                y.qualified_name AS qn
+             FROM symbols_search_fts JOIN symbols y ON y.id = symbols_search_fts.rowid
+             JOIN files f ON f.id = y.file_id
+             WHERE symbols_search_fts MATCH ?"
+            .to_owned();
         for t in short {
             sql.push_str(" AND instr(lower(y.qualified_name), lower(?)) > 0");
             params.push(Value::Text(t.to_owned()));
@@ -228,54 +258,66 @@ impl SearchStore for SqliteStore {
             sql.push(')');
             params.extend(q.kinds.iter().map(|k| Value::Text(k.as_str().to_owned())));
         }
-        sql.push_str(&scope_filters(q, &mut params));
-        // Ties are broken by location, not row id: row ids depend on the
-        // indexing history, so an incremental index would order equal hits
-        // differently from a fresh one.
-        sql.push_str(&format!(
-            " ORDER BY lower(y.name) = lower(?) DESC, {rank}length(y.qualified_name),
-                f.path, y.start_line, y.qualified_name, r.id
-              LIMIT ? OFFSET ?"
-        ));
-        params.push(Value::Text(q.exact.clone()));
+        sql.push_str(&scope_filters(q, "f.repository_id", &mut params));
+        // Ties are broken by location, not row id (see above).
+        sql.push_str(" ORDER BY ex DESC, rk, ln, p, sl, qn, rid LIMIT ? OFFSET ?");
         params.push(Value::Integer(i64::from(q.limit)));
         params.push(Value::Integer(i64::from(q.offset)));
+        let sql = format!(
+            "SELECT {SYMBOL_COLUMNS} FROM ({sql}) top
+             CROSS JOIN symbols y ON y.id = top.yid
+             CROSS JOIN files f ON f.id = top.fid {CURRENT}
+             ORDER BY top.ex DESC, top.rk, top.ln, top.p, top.sl, top.qn, top.rid"
+        );
         self.collect(&sql, params, symbol_hit)
     }
 
     fn search_files(&self, q: &StoreSearch) -> Result<Vec<FileHit>, StoreError> {
         let (long, short) = split_terms(&q.terms);
         let mut params = Vec::new();
-        let (from, rank) = if long.is_empty() {
-            ("FROM files f".to_owned(), "")
-        } else {
-            params.push(Value::Text(
-                long.iter()
-                    .map(|t| fts_term(t))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            ));
-            (
-                "FROM paths_search_fts JOIN files f ON f.id = paths_search_fts.rowid".to_owned(),
-                "bm25(paths_search_fts), ",
-            )
-        };
-        let mut sql = format!("SELECT {FILE_COLUMNS} {from} {CURRENT} WHERE 1 = 1");
-        if !long.is_empty() {
-            sql.push_str(" AND paths_search_fts MATCH ?");
+        if long.is_empty() {
+            let mut sql = format!("SELECT {FILE_COLUMNS} FROM files f {CURRENT} WHERE 1 = 1");
+            for t in short {
+                sql.push_str(" AND instr(lower(f.path), lower(?)) > 0");
+                params.push(Value::Text(t.to_owned()));
+            }
+            sql.push_str(&scope_filters(q, "r.id", &mut params));
+            sql.push_str(
+                " ORDER BY lower(f.path) = lower(?) DESC, length(f.path), f.path, r.id
+                  LIMIT ? OFFSET ?",
+            );
+            params.push(Value::Text(q.exact.clone()));
+            params.push(Value::Integer(i64::from(q.limit)));
+            params.push(Value::Integer(i64::from(q.offset)));
+            return self.collect(&sql, params, file_hit);
         }
+        // Limit before the snapshot join (see `search_symbols`).
+        params.push(Value::Text(q.exact.clone()));
+        params.push(Value::Text(
+            long.iter()
+                .map(|t| fts_term(t))
+                .collect::<Vec<_>>()
+                .join(" "),
+        ));
+        let mut sql = "SELECT f.id AS fid, f.repository_id AS rid,
+                lower(f.path) = lower(?) AS ex, bm25(paths_search_fts) AS rk,
+                length(f.path) AS ln, f.path AS p
+             FROM paths_search_fts JOIN files f ON f.id = paths_search_fts.rowid
+             WHERE paths_search_fts MATCH ?"
+            .to_owned();
         for t in short {
             sql.push_str(" AND instr(lower(f.path), lower(?)) > 0");
             params.push(Value::Text(t.to_owned()));
         }
-        sql.push_str(&scope_filters(q, &mut params));
-        sql.push_str(&format!(
-            " ORDER BY lower(f.path) = lower(?) DESC, {rank}length(f.path), f.path, r.id
-              LIMIT ? OFFSET ?"
-        ));
-        params.push(Value::Text(q.exact.clone()));
+        sql.push_str(&scope_filters(q, "f.repository_id", &mut params));
+        sql.push_str(" ORDER BY ex DESC, rk, ln, p, rid LIMIT ? OFFSET ?");
         params.push(Value::Integer(i64::from(q.limit)));
         params.push(Value::Integer(i64::from(q.offset)));
+        let sql = format!(
+            "SELECT {FILE_COLUMNS} FROM ({sql}) top
+             CROSS JOIN files f ON f.id = top.fid {CURRENT}
+             ORDER BY top.ex DESC, top.rk, top.ln, top.p, top.rid"
+        );
         self.collect(&sql, params, file_hit)
     }
 
@@ -435,20 +477,19 @@ impl SearchStore for SqliteStore {
             return Ok(Vec::new());
         }
         // Path matches weigh most, then symbol names, then body terms. The
-        // current-snapshot join and the repository filter sit inside the
-        // limited subquery, so file versions kept only for a previous
-        // snapshot cannot use up the candidate limit.
+        // full-text table holds current file versions of registered
+        // repositories only (migration 0014), so the candidate limit applies
+        // before the snapshot join; the repository filter stays inside it so
+        // other repositories cannot use up the candidates.
         let mut params = vec![Value::Text(terms.join(" OR "))];
-        let mut sql = format!(
-            "SELECT * FROM (
-               SELECT {FILE_COLUMNS}, -bm25(file_terms_fts, 4.0, 2.0, 1.0) AS score,
-                      r.id AS tie_repository
-               FROM file_terms_fts JOIN files f ON f.id = file_terms_fts.rowid {CURRENT}
-               WHERE file_terms_fts MATCH ?"
-        );
+        let mut inner = "SELECT f.id AS fid, f.repository_id AS rid,
+                    bm25(file_terms_fts, 4.0, 2.0, 1.0) AS rk, f.path AS p
+                 FROM file_terms_fts JOIN files f ON f.id = file_terms_fts.rowid
+                 WHERE file_terms_fts MATCH ?"
+            .to_owned();
         if !q.repositories.is_empty() {
-            sql.push_str(&format!(
-                " AND r.id IN ({})",
+            inner.push_str(&format!(
+                " AND f.repository_id IN ({})",
                 vec!["?"; q.repositories.len()].join(", ")
             ));
             params.extend(
@@ -459,11 +500,12 @@ impl SearchStore for SqliteStore {
         }
         // Equal scores are broken by path and repository, not row id, so the
         // same candidates survive the limit in incremental and fresh indexes.
-        sql.push_str(&format!(
-            " ORDER BY bm25(file_terms_fts, 4.0, 2.0, 1.0), f.path, r.id
-               LIMIT {CONTENT_CANDIDATES}) t
-             ORDER BY t.score DESC, t.path, t.tie_repository LIMIT ?"
-        ));
+        let sql = format!(
+            "SELECT {FILE_COLUMNS}, -top.rk AS score
+             FROM ({inner} ORDER BY rk, p, rid LIMIT {CONTENT_CANDIDATES}) top
+             CROSS JOIN files f ON f.id = top.fid {CURRENT}
+             ORDER BY score DESC, f.path, r.id LIMIT ?"
+        );
         params.push(Value::Integer(i64::from(q.limit)));
         self.collect(&sql, params, |row| {
             Ok(ContentHit {
