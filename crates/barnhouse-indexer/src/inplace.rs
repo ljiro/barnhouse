@@ -60,7 +60,7 @@ pub(crate) fn attempt<S: IndexStore>(
     if base.parser_version != PARSER_VERSION || base.status != SnapshotStatus::Complete {
         return Ok(Attempt::Fallback);
     }
-    let versions = store.current_versions(repository)?;
+    let versions = store.current_versions_unordered(repository)?;
     if versions.len() as u64 != base.file_count {
         return Ok(Attempt::Fallback);
     }

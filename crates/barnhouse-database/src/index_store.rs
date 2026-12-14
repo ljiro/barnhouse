@@ -965,7 +965,7 @@ impl IndexStore for SqliteStore {
         // over the snapshot is cheaper than a lookup each.
         if wanted.len() > PATH_LOOKUPS {
             out.extend(
-                self.current_versions(repository)?
+                self.current_versions_unordered(repository)?
                     .into_iter()
                     .filter(|b| wanted.contains(&b.path)),
             );
@@ -989,6 +989,53 @@ impl IndexStore for SqliteStore {
              ORDER BY f.path",
             [repository.as_str()],
         )
+    }
+
+    fn current_versions_unordered(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<BaselineFile>, StoreError> {
+        // No `ORDER BY` and no de-duplication: `complete_snapshot` and
+        // `refresh` reject a snapshot with two versions of one path.
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT f.id, f.path, f.content_hash, f.parser_version, sf.size_bytes,
+                        sf.mtime_ns, f.status
+                 FROM repositories r
+                 JOIN index_snapshots s ON s.id = r.current_snapshot_id
+                 JOIN snapshot_files sf ON sf.snapshot_id = s.membership_id
+                 JOIN files f ON f.id = sf.file_id
+                 WHERE r.id = ?1",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([repository.as_str()], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, Option<i64>>(5)?,
+                    r.get::<_, String>(6)?,
+                ))
+            })
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (file_id, path, hash, pv, size, mtime, status) = row.map_err(backend)?;
+            out.push(BaselineFile {
+                file_id,
+                path,
+                content_hash: hash,
+                parser_version: pv,
+                size_bytes: to_u64(size),
+                mtime_ns: mtime,
+                status: parse_enum(&status, FileStatus::parse, "file status")?,
+            });
+        }
+        Ok(out)
     }
 
     fn write_entries(&self, s: &NewSnapshot, entries: &[SnapshotEntry]) -> Result<(), StoreError> {

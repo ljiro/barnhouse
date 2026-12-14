@@ -173,6 +173,17 @@ pub trait IndexStore {
     /// Files of the repository's current snapshot only, sorted by path.
     fn current_versions(&self, repository: &RepositoryId) -> Result<Vec<BaselineFile>, StoreError>;
 
+    /// The files of [`current_versions`](Self::current_versions) in no
+    /// particular order, for callers that only build maps or sets from them
+    /// (a snapshot holds one version of a path: checked when it completes).
+    /// Defaults to the sorted list.
+    fn current_versions_unordered(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<BaselineFile>, StoreError> {
+        self.current_versions(repository)
+    }
+
     /// [`current_versions`](Self::current_versions) restricted to `paths`,
     /// without reading the rest of the snapshot.
     fn current_versions_of(

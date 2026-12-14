@@ -493,7 +493,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     FreshnessState::Fresh | FreshnessState::Dirty
                 )
             {
-                let versions = store.current_versions(&id)?;
+                let versions = store.current_versions_unordered(&id)?;
                 if versions.len() <= SYNC_MAX_CHECKED {
                     let opts = options(&cfg, false);
                     let (changed, checked) = detect_changes(
@@ -936,7 +936,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 let paths: Vec<String> = state.paths.into_iter().chain(hidden).collect();
                 store.versions_to_check(&id, &paths)?
             }
-            None => store.current_versions(&id)?,
+            None => store.current_versions_unordered(&id)?,
         };
         if versions.len() > SYNC_MAX_CHECKED {
             skip(
@@ -962,6 +962,9 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 result.message = Some("stopped before every file was checked".into());
             }
         }
+        // Versions come unordered; refresh requests keep their sorted order.
+        let mut changed = changed;
+        changed.sort_unstable();
         result.changed = changed.len() as u64;
         if changed.is_empty() {
             result.verified = complete;

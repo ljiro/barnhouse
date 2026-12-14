@@ -389,6 +389,10 @@ fn current_versions_excludes_newer_incomplete_work() {
         vec![("a.ts".into(), "a1".into()), ("b.ts".into(), "b1".into())]
     );
     assert_eq!(store.baseline(&repo).unwrap().len(), 3);
+    // The unordered read holds the same files as the sorted one.
+    let mut unordered = store.current_versions_unordered(&repo).unwrap();
+    unordered.sort_by(|a, b| a.path.cmp(&b.path));
+    assert_eq!(unordered, store.current_versions(&repo).unwrap());
 }
 
 #[test]
