@@ -84,6 +84,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - Looking for HTTP clients of an edited file no longer builds the whole workspace map: nothing is read unless there is another repository and the file defines a route.
 - Collecting dependents no longer runs Git to label evidence freshness that the hook, `context file` and change checks never showed.
 - Before a query, only files that Git reports or hides (assume-unchanged, skip-worktree), and files indexed while Git could not vouch for them (edited, untracked, ignored), are compared with the working tree. Repositories whose Git attributes (committed, repository-private, user or system) use `filter` (including Git LFS), `ident` or `working-tree-encoding` can hide content changes from `git status`, so every file is still checked there. Line-ending conversion (`text`, `eol`, `core.autocrlf`) does not count: it can only hide carriage returns before newlines, which change no line number, symbol or search term.
+- Packet "Not included": the heading now reads `## Not included (N) — barnhouse_context_explain lists them` and the constant bullet below it is gone; over-budget keys are printed without the `symbol:`/`file:` prefix.
 
 ### Fixed
 

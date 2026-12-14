@@ -350,9 +350,20 @@ pub fn render_markdown(p: &ContextPacket) -> String {
             .excluded
             .iter()
             .filter(|e| e.reason == "budget")
-            .map(|e| e.key.as_str())
+            .map(|e| {
+                let key = e.key.as_str();
+                key.strip_prefix("symbol:")
+                    .or_else(|| key.strip_prefix("file:"))
+                    .unwrap_or(key)
+            })
             .collect();
-        let _ = writeln!(s, "\n## Not included ({})", p.excluded_total);
+        // The packet id is in the footer; the heading names the tool and
+        // stays the same for every compile of the task.
+        let _ = writeln!(
+            s,
+            "\n## Not included ({}) — barnhouse_context_explain lists them",
+            p.excluded_total
+        );
         if !over.is_empty() {
             let shown = over.iter().take(3).copied().collect::<Vec<_>>().join(", ");
             let more = over.len().saturating_sub(3);
@@ -366,12 +377,6 @@ pub fn render_markdown(p: &ContextPacket) -> String {
                 }
             );
         }
-        // The id is in the footer: keep this line the same for every
-        // compile of the task.
-        let _ = writeln!(
-            s,
-            "- barnhouse_context_explain/expand with the packet id below lists all of them"
-        );
     }
     if !p.warnings.is_empty() {
         let _ = writeln!(s, "\n## Warnings");

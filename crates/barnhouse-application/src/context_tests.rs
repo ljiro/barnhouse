@@ -322,6 +322,32 @@ fn items_that_do_not_fit_are_kept_as_signatures() {
     assert!(large.items.iter().all(|i| !i.outline), "{:?}", keys(&large));
 }
 
+/// The "Not included" heading names the tool; keys of what did not fit are
+/// shown without their `symbol:`/`file:` prefix.
+#[test]
+fn not_included_heading_names_the_tool() {
+    let f = fixture();
+    let mut req = ContextRequest::new(TASK);
+    req.token_budget = Some(320);
+    let p = compile(&f, req).unwrap();
+    assert!(p.excluded_total > 0);
+    let md = render_markdown(&p);
+    assert!(
+        md.contains(&format!(
+            "## Not included ({}) — barnhouse_context_explain lists them",
+            p.excluded_total
+        )),
+        "{md}"
+    );
+    assert!(!md.contains("lists all of them"), "{md}");
+    for line in md.lines().filter(|l| l.starts_with("- over budget:")) {
+        assert!(
+            !line.contains("symbol:") && !line.contains("file:"),
+            "{line}"
+        );
+    }
+}
+
 /// The estimate covers the Markdown the agent reads, not just item text, and
 /// the packet stays within its budget.
 #[test]
