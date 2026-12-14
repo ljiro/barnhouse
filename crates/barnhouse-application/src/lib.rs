@@ -21,6 +21,7 @@ pub mod memory;
 mod paths;
 mod removed;
 pub mod repository;
+pub mod services;
 pub mod setup;
 pub mod stores;
 pub mod trim;
@@ -63,6 +64,7 @@ pub use repository::{
     LocalRepositoryService, RegisterRepository, RegisteredRepository, RepositoryService,
     RepositoryView,
 };
+pub use services::Services;
 pub use workspace::{
     Check, CheckStatus, InitializeWorkspace, InitializedWorkspace, LocalWorkspaceService,
     ValidationReport, WorkspaceOverview, WorkspaceService,

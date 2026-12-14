@@ -4,8 +4,6 @@
 
 use barnhouse_application::{
     ActivityService, AgentService, AppResult, BackendStatus, IndexService, KnowledgeService,
-    LocalActivityService, LocalAgentService, LocalContextService, LocalIndexService,
-    LocalKnowledgeService, LocalMemoryService, LocalRepositoryService, LocalWorkspaceService,
     MemoryList, MemoryService, RepositoryIndexStatus, RepositoryService, RepositoryView, TaskList,
     WorkspaceOverview, WorkspaceService,
 };
@@ -23,18 +21,16 @@ pub fn local_user() -> Actor {
     Actor::human("local-user")
 }
 
-/// All services, bound to one workspace.
+/// The application services plus what the dashboard loads through them.
 #[derive(Debug)]
-pub struct Services<P, G> {
-    pub layout: WorkspaceLayout,
-    pub workspace: LocalWorkspaceService<P>,
-    pub repositories: LocalRepositoryService<P, G>,
-    pub index: LocalIndexService<P, G>,
-    pub knowledge: LocalKnowledgeService<P, G>,
-    pub memory: LocalMemoryService<P>,
-    pub context: LocalContextService<P, G>,
-    pub agent: LocalAgentService<P, G>,
-    pub activity: LocalActivityService<P>,
+pub struct Services<P, G>(barnhouse_application::Services<P, G>);
+
+impl<P, G> std::ops::Deref for Services<P, G> {
+    type Target = barnhouse_application::Services<P, G>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
 impl<P, G> Services<P, G>
@@ -43,17 +39,7 @@ where
     G: GitInspector + Clone,
 {
     pub fn new(layout: WorkspaceLayout, stores: P, git: G) -> Self {
-        Self {
-            layout,
-            workspace: LocalWorkspaceService::new(stores.clone()),
-            repositories: LocalRepositoryService::new(stores.clone(), git.clone()),
-            index: LocalIndexService::new(stores.clone(), git.clone()),
-            knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
-            memory: LocalMemoryService::new(stores.clone()),
-            context: LocalContextService::new(stores.clone(), git.clone()),
-            activity: LocalActivityService::new(stores.clone()),
-            agent: LocalAgentService::new(stores, git),
-        }
+        Self(barnhouse_application::Services::new(layout, stores, git))
     }
 
     /// Memories with the given statuses, newest first.

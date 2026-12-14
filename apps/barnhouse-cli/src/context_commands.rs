@@ -6,8 +6,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use barnhouse_application::{
-    AppError, AppResult, ContextService, LocalContextService, load_dataset, parse_backend_order,
-    run_eval,
+    AppError, AppResult, ContextService, load_dataset, parse_backend_order, run_eval,
 };
 use barnhouse_context::render_markdown;
 use barnhouse_database::SqliteStoreProvider;
@@ -19,12 +18,9 @@ use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
 
 use crate::cli::ContextCommand;
+use crate::commands::CliServices;
 use crate::exit::Exit;
 use crate::output::Output;
-
-fn service() -> LocalContextService<SqliteStoreProvider, GitCli> {
-    LocalContextService::new(SqliteStoreProvider, GitCli::new())
-}
 
 fn short(id: &barnhouse_shared::Uid) -> String {
     let s = id.to_string();
@@ -33,10 +29,12 @@ fn short(id: &barnhouse_shared::Uid) -> String {
 
 pub fn run(
     cmd: &ContextCommand,
-    layout: &WorkspaceLayout,
+    services: &CliServices,
     out: &Output,
     cancel: &CancelToken,
 ) -> AppResult<Exit> {
+    let layout = &services.layout;
+    let service = &services.context;
     match cmd {
         ContextCommand::Compile(a) => {
             let mut req = ContextRequest::new(a.task.join(" "));
@@ -58,9 +56,9 @@ pub fn run(
             req.session_ref = a.session.clone();
             req.agent_role = a.role.clone();
             let packet = if a.no_store {
-                service().compile_unstored(layout, req, cancel)?
+                service.compile_unstored(layout, req, cancel)?
             } else {
-                service().compile(layout, req, cancel)?
+                service.compile(layout, req, cancel)?
             };
             out.success(&packet, || render_markdown(&packet));
             Ok(Exit::Success)
@@ -70,9 +68,7 @@ pub fn run(
             no_dependents,
             max_tokens,
         } => {
-            use barnhouse_application::edit_context::{
-                EditContextService, LocalEditContextService,
-            };
+            use barnhouse_application::edit_context::EditContextService;
             // Plain relative paths are relative to the current directory.
             let target = if Path::new(path).is_absolute() || path.contains(':') {
                 path.clone()
@@ -83,8 +79,12 @@ pub fn run(
                     .display()
                     .to_string()
             };
-            let ctx = LocalEditContextService::new(SqliteStoreProvider, GitCli::new())
-                .file_context(layout, &target, !no_dependents, &CancelToken::new())?;
+            let ctx = services.edit_context.file_context(
+                layout,
+                &target,
+                !no_dependents,
+                &CancelToken::new(),
+            )?;
             let had = (!ctx.memories.is_empty(), !ctx.dependents.is_empty());
             let text = |v: &Budgeted<FileContext>| file_text(v, had, !no_dependents);
             let ctx: Budgeted<FileContext> = match max_tokens {
@@ -101,7 +101,7 @@ pub fn run(
             Ok(Exit::Success)
         }
         ContextCommand::Explain { id } => {
-            let ex = service().explain(layout, id)?;
+            let ex = service.explain(layout, id)?;
             out.success(&ex, || {
                 let p = &ex.packet;
                 let mut s = format!(
@@ -165,7 +165,7 @@ pub fn run(
             Ok(Exit::Success)
         }
         ContextCommand::Expand { id, tokens } => {
-            let ex = service().expand(layout, id, *tokens, cancel)?;
+            let ex = service.expand(layout, id, *tokens, cancel)?;
             out.success(&ex, || {
                 let mut s = format!(
                     "Expanded to packet {} (~{} of {} tokens); {} item(s) added:\n",
@@ -194,7 +194,7 @@ pub fn run(
                     "unknown rating `{rating}` (useful, irrelevant, missing)"
                 ))
             })?;
-            let fb = service().feedback(
+            let fb = service.feedback(
                 layout,
                 id,
                 item,
@@ -215,6 +215,7 @@ pub fn eval(
     budget: Option<u32>,
     backends: Option<&str>,
     layout: &WorkspaceLayout,
+    git: &GitCli,
     out: &Output,
     cancel: &CancelToken,
 ) -> AppResult<Exit> {
@@ -222,7 +223,7 @@ pub fn eval(
     let order = backends.map(parse_backend_order).transpose()?;
     let report = run_eval(
         &SqliteStoreProvider,
-        &GitCli::new(),
+        git,
         layout,
         &ds,
         budget,

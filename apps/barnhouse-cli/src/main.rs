@@ -13,6 +13,7 @@ mod setup_commands;
 
 use std::process::ExitCode;
 
+use barnhouse_repositories::GitCli;
 use clap::Parser;
 
 use crate::cli::Cli;
@@ -63,12 +64,27 @@ fn main() -> ExitCode {
             | cli::Command::Hooks(cli::HooksCommand::ClaudeCode(cli::ClaudeCodeCommand::Run))
     );
     let out = Output::new(cli.global.json && !mcp, cli.global.quiet);
-    match commands::run(&cli, &out) {
+    match commands::run(&cli, &out, &git_for(&cli)) {
         Ok(code) => code.into(),
         Err(err) => {
             out.error(&err);
             exit::for_error(&err).into()
         }
+    }
+}
+
+/// The Git handle of this process. The hook runs a refresh and a check at
+/// the same moment, with the agent waiting: they share one `git status`
+/// (see [`GitCli::reusing_status`]).
+fn git_for(cli: &Cli) -> GitCli {
+    let hook = matches!(
+        cli.command,
+        cli::Command::Hooks(cli::HooksCommand::ClaudeCode(cli::ClaudeCodeCommand::Run))
+    );
+    if hook {
+        GitCli::new().reusing_status()
+    } else {
+        GitCli::new()
     }
 }
 
@@ -112,4 +128,67 @@ fn first_run_guide() -> String {
     }
     s.push_str("\nAll commands: barnhouse --help\n");
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::process::Command;
+
+    use barnhouse_domain::ports::GitInspector;
+    use clap::Parser;
+
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=Test", "-c", "user.email=t@example.invalid"])
+            .args([
+                "-c",
+                "init.defaultBranch=main",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?} failed");
+    }
+
+    /// Looks at a repository, adds an untracked file, then looks twice more
+    /// through clones (as separate services would): the paths seen each time.
+    fn looks(args: &[&str]) -> [Vec<String>; 3] {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("r");
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q"]);
+        std::fs::write(repo.join("a.txt"), "a").unwrap();
+        git(&repo, &["add", "a.txt"]);
+        git(&repo, &["commit", "-q", "-m", "init"]);
+        let handle = git_for(&Cli::try_parse_from(args).unwrap());
+        let seen = |g: &GitCli| g.working_state(&repo).unwrap().paths;
+        let first = seen(&handle);
+        std::fs::write(repo.join("b.txt"), "b").unwrap();
+        [first, seen(&handle.clone()), seen(&handle.clone())]
+    }
+
+    #[test]
+    fn the_hook_shares_one_git_status_across_its_services() {
+        // The second look reuses the first status; the third asks Git again.
+        let [first, second, third] = looks(&["barnhouse", "hooks", "claude-code", "run"]);
+        assert!(first.is_empty());
+        assert!(second.is_empty(), "reused: {second:?}");
+        assert_eq!(third, ["b.txt"]);
+    }
+
+    #[test]
+    fn other_commands_always_ask_git() {
+        let [first, second, _] = looks(&["barnhouse", "doctor"]);
+        assert!(first.is_empty());
+        assert_eq!(second, ["b.txt"]);
+    }
 }

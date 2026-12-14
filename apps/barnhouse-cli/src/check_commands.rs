@@ -25,7 +25,12 @@ use crate::output::Output;
 /// Consumers listed per finding in text output.
 const SHOWN_CONSUMERS: usize = 5;
 
-pub fn run(args: &CheckArgs, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+pub fn run(
+    args: &CheckArgs,
+    layout: &WorkspaceLayout,
+    git: &GitCli,
+    out: &Output,
+) -> AppResult<Exit> {
     let fail_on = args
         .fail_on
         .as_deref()
@@ -36,7 +41,7 @@ pub fn run(args: &CheckArgs, layout: &WorkspaceLayout, out: &Output) -> AppResul
         })
         .transpose()?;
     let repositories = repository_ids(&args.repos)?;
-    let report = LocalCheckService::new(SqliteStoreProvider, GitCli::new()).check(
+    let report = LocalCheckService::new(SqliteStoreProvider, git.clone()).check(
         layout,
         &CheckRequest {
             base: args.base.clone(),
@@ -204,8 +209,13 @@ fn repository_ids(repos: &[String]) -> AppResult<Vec<RepositoryId>> {
         .collect()
 }
 
-pub fn changes(args: &ChangesArgs, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
-    let report = LocalChangeService::new(SqliteStoreProvider, GitCli::new()).changes(
+pub fn changes(
+    args: &ChangesArgs,
+    layout: &WorkspaceLayout,
+    git: &GitCli,
+    out: &Output,
+) -> AppResult<Exit> {
+    let report = LocalChangeService::new(SqliteStoreProvider, git.clone()).changes(
         layout,
         &ChangesRequest {
             repositories: repository_ids(&args.repos)?,

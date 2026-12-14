@@ -4,12 +4,8 @@ use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
 
-use barnhouse_application::edit_context::{
-    DeliveryRequest, EditContextService, LocalEditContextService, Moment,
-};
-use barnhouse_application::{
-    AgentService, AppError, AppResult, LocalAgentService, NewTask, TaskChanges,
-};
+use barnhouse_application::edit_context::{DeliveryRequest, EditContextService, Moment};
+use barnhouse_application::{AgentService, AppError, AppResult, NewTask, Services, TaskChanges};
 use barnhouse_claude_code::{self as claude_code, Translation};
 use barnhouse_context::render_recovery;
 use barnhouse_database::SqliteStoreProvider;
@@ -19,6 +15,7 @@ use barnhouse_repositories::GitCli;
 use barnhouse_workspace::WorkspaceLayout;
 
 use crate::cli::{ClaudeCodeCommand, SessionCommand, TaskCommand};
+use crate::commands::CliServices;
 use crate::exit::Exit;
 use crate::output::Output;
 
@@ -26,14 +23,6 @@ use crate::output::Output;
 const MAX_EVENT_BYTES: usize = 1024 * 1024;
 /// Recovery briefs printed by the CLI.
 const CLI_BRIEF_CHARS: usize = 20_000;
-
-fn edit_context() -> LocalEditContextService<SqliteStoreProvider, GitCli> {
-    LocalEditContextService::new(SqliteStoreProvider, crate::commands::git())
-}
-
-fn service() -> LocalAgentService<SqliteStoreProvider, GitCli> {
-    LocalAgentService::new(SqliteStoreProvider, crate::commands::git())
-}
 
 fn local_user() -> Actor {
     Actor::human("local-user")
@@ -98,8 +87,8 @@ fn read_stdin(max: usize) -> std::io::Result<Option<Vec<u8>>> {
     Ok((buf.len() <= max).then_some(buf))
 }
 
-pub fn task(cmd: &TaskCommand, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
-    let svc = service();
+pub fn task(cmd: &TaskCommand, services: &CliServices, out: &Output) -> AppResult<Exit> {
+    let (svc, layout) = (&services.agent, &services.layout);
     match cmd {
         TaskCommand::Create {
             title,
@@ -234,9 +223,9 @@ pub fn task(cmd: &TaskCommand, layout: &WorkspaceLayout, out: &Output) -> AppRes
     Ok(Exit::Success)
 }
 
-pub fn session(cmd: &SessionCommand, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+pub fn session(cmd: &SessionCommand, services: &CliServices, out: &Output) -> AppResult<Exit> {
     let SessionCommand::List { active, limit } = cmd;
-    let list = service().sessions(layout, *active, *limit)?;
+    let list = services.agent.sessions(&services.layout, *active, *limit)?;
     out.success(&list, || {
         let mut s = String::new();
         if list.is_empty() {
@@ -250,14 +239,14 @@ pub fn session(cmd: &SessionCommand, layout: &WorkspaceLayout, out: &Output) -> 
     Ok(Exit::Success)
 }
 
-pub fn ingest(layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+pub fn ingest(services: &CliServices, out: &Output) -> AppResult<Exit> {
     let bytes = read_stdin(MAX_EVENT_BYTES)
         .map_err(|e| AppError::InvalidInput(format!("cannot read stdin: {e}")))?
         .ok_or_else(|| AppError::InvalidInput(format!("event exceeds {MAX_EVENT_BYTES} bytes")))?;
     let event: AgentEvent = serde_json::from_slice(&bytes)
         .map_err(|e| AppError::InvalidInput(format!("invalid agent event: {e}")))?;
-    let mut outcome = service().ingest(layout, event)?;
-    outcome.index_refresh = refresh_edited(layout, &outcome);
+    let mut outcome = services.agent.ingest(&services.layout, event)?;
+    outcome.index_refresh = refresh_edited(services, &outcome);
     out.success(&outcome, || {
         format!(
             "{} recorded for session {} ({} files, {} ignored)",
@@ -274,11 +263,12 @@ pub fn claude_code(
     cmd: &ClaudeCodeCommand,
     workspace: Option<&Path>,
     out: &Output,
+    git: &GitCli,
 ) -> AppResult<Exit> {
     match cmd {
         ClaudeCodeCommand::Run => {
             // Fail open: a hook problem must never disturb the agent session.
-            if let Err(e) = run_hook(workspace) {
+            if let Err(e) = run_hook(workspace, git) {
                 eprintln!("barnhouse hook: {e}");
             }
             Ok(Exit::Success)
@@ -333,18 +323,20 @@ pub const EDIT_REFRESH_BUDGET: std::time::Duration = std::time::Duration::from_m
 /// Problems are reported in the result, never raised: recording the event
 /// already succeeded.
 fn refresh_edited(
-    layout: &WorkspaceLayout,
+    services: &CliServices,
     outcome: &barnhouse_application::IngestOutcome,
 ) -> Option<barnhouse_application::RefreshReport> {
     if outcome.event_type != "FILES_MODIFIED" || outcome.recorded.is_empty() {
         return None;
     }
+    let layout = &services.layout;
     let cfg = barnhouse_config::load(&layout.config_path()).ok()?;
     if !cfg.indexing.auto_refresh {
         return None;
     }
     use barnhouse_application::IndexService as _;
-    crate::commands::indexer()
+    services
+        .index
         .refresh(
             layout,
             &barnhouse_application::RefreshRequest {
@@ -397,10 +389,7 @@ fn parent_of(pid: u32) -> Option<u32> {
         .filter(|p: &u32| *p > 1)
 }
 
-fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
-    // The agent waits for this process, and the refresh and the check before
-    // the query look at the working tree at the same moment.
-    crate::commands::reuse_git_status();
+fn run_hook(workspace: Option<&Path>, git: &GitCli) -> Result<(), String> {
     let Some(bytes) = read_stdin(claude_code::MAX_HOOK_INPUT_BYTES).map_err(|e| e.to_string())?
     else {
         return Ok(()); // Oversized input (e.g. a huge Write): nothing to record.
@@ -424,6 +413,8 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         None => WorkspaceLayout::discover(&start),
     }
     .map_err(|e| e.to_string())?;
+    let services = Services::new(layout, SqliteStoreProvider, git.clone());
+    let layout = &services.layout;
     let client = barnhouse_domain::agent::ClientInfo {
         kind: claude_code::CLIENT_KIND.into(),
         version: None,
@@ -433,9 +424,10 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
                 moment: Moment,
                 hook_event: &str|
      -> Result<(), String> {
-        let delivery = edit_context()
+        let delivery = services
+            .edit_context
             .deliver(
-                &layout,
+                layout,
                 DeliveryRequest {
                     client: client.clone(),
                     session_id,
@@ -456,15 +448,18 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
     | Translation::Prompt { session_id, .. }
     | Translation::Stop { session_id, .. }
     | Translation::PreCompact { session_id, .. } = &translation
-        && let Err(e) = service().reactivate_session(&layout, &client.kind, session_id)
+        && let Err(e) = services
+            .agent
+            .reactivate_session(layout, &client.kind, session_id)
     {
         eprintln!("barnhouse hook: {e}");
     }
     match translation {
         // Plain stdout: Claude Code uses it as instructions for the summary.
         Translation::PreCompact { session_id, .. } => {
-            if let Some(notes) = edit_context()
-                .compaction_notes(&layout, &client, &session_id)
+            if let Some(notes) = services
+                .edit_context
+                .compaction_notes(layout, &client, &session_id)
                 .map_err(|e| e.to_string())?
             {
                 print!("{notes}");
@@ -501,16 +496,17 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
                 event.body,
                 barnhouse_domain::agent::AgentEventBody::SessionStarted { .. }
             );
-            let outcome = service()
-                .ingest(&layout, event)
+            let outcome = services
+                .agent
+                .ingest(layout, event)
                 .map_err(|e| e.to_string())?;
             // The client running this session: its MCP server will look
             // itself up by the same process id (the hook's parent, or that
             // process's parent when a shell sits in between).
             if starting && let Some(pid) = parent_pid() {
                 let pids: Vec<u32> = std::iter::once(pid).chain(parent_of(pid)).collect();
-                if let Err(e) = service().note_client_processes(
-                    &layout,
+                if let Err(e) = services.agent.note_client_processes(
+                    layout,
                     claude_code::CLIENT_KIND,
                     &session_id,
                     &pids,
@@ -518,7 +514,7 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
                     eprintln!("barnhouse hook: {e}");
                 }
             }
-            if let Some(report) = refresh_edited(&layout, &outcome)
+            if let Some(report) = refresh_edited(&services, &outcome)
                 && let Some(failed) = report
                     .repositories
                     .iter()
@@ -536,7 +532,7 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
             } else if starting {
                 // No focused task: say what is indexed and which tools exist.
                 // A failure prints nothing.
-                match service().orientation(&layout) {
+                match services.agent.orientation(layout) {
                     Ok(Some(text)) => {
                         println!("{}", claude_code::session_start_output(&text));
                     }
@@ -555,9 +551,10 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
         }
         Translation::Stop { session_id, .. } => {
             // Once per session, only if enabled and the session changed files.
-            let delivery = edit_context()
+            let delivery = services
+                .edit_context
                 .deliver(
-                    &layout,
+                    layout,
                     DeliveryRequest {
                         client: client.clone(),
                         session_id,

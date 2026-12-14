@@ -4,10 +4,9 @@ use std::fmt::Write as _;
 
 use barnhouse_application::{
     AppError, AppResult, CaptureOutcome, CaptureReport, DocCaptureOptions, ExportOptions,
-    ImportOptions, ImportOutcome, LocalMemoryService, MemoryCaptureService, MemoryChanges,
-    MemoryService, MemoryShareService, ReviewCaptureOptions, build_scope, parse_source,
+    ImportOptions, ImportOutcome, MemoryCaptureService, MemoryChanges, MemoryService,
+    MemoryShareService, ReviewCaptureOptions, build_scope, parse_source,
 };
-use barnhouse_database::SqliteStoreProvider;
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::memory::{
     Actor, DecisionKind, MemoryCategory, MemoryDraft, MemoryQuery, MemoryRecord, MemorySource,
@@ -16,12 +15,9 @@ use barnhouse_domain::memory::{
 use barnhouse_workspace::WorkspaceLayout;
 
 use crate::cli::{CaptureCommand, MemoryCommand, MemoryContentArgs};
+use crate::commands::CliServices;
 use crate::exit::Exit;
 use crate::output::Output;
-
-fn service() -> LocalMemoryService<SqliteStoreProvider> {
-    LocalMemoryService::new(SqliteStoreProvider)
-}
 
 fn parse<T>(value: &str, f: fn(&str) -> Option<T>, what: &str) -> AppResult<T> {
     f(value).ok_or_else(|| AppError::InvalidInput(format!("unknown {what} `{value}`")))
@@ -166,14 +162,16 @@ fn detail(m: &MemoryRecord) -> String {
     s
 }
 
-pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+pub fn run(cmd: &MemoryCommand, services: &CliServices, out: &Output) -> AppResult<Exit> {
+    let layout = &services.layout;
+    let service = &services.memory;
     match cmd {
         MemoryCommand::Propose(a) => {
             let text = content(&a.content)?.ok_or_else(|| {
                 AppError::InvalidInput("--content or --content-file is required".into())
             })?;
             let supersedes = match &a.supersedes {
-                Some(r) => Some(service().get(layout, r)?.memory.lineage_id),
+                Some(r) => Some(service.get(layout, r)?.memory.lineage_id),
                 None => None,
             };
             let draft = MemoryDraft {
@@ -193,9 +191,9 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                 supersedes,
             };
             let author = Actor::human(a.author.clone());
-            let mut outcome = service().propose(layout, &author, draft)?;
+            let mut outcome = service.propose(layout, &author, draft)?;
             if a.approve {
-                outcome.memory = service().decide(
+                outcome.memory = service.decide(
                     layout,
                     &author,
                     &outcome.memory.id.to_string(),
@@ -236,7 +234,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                     .transpose()?,
             };
             let outcome =
-                service().update(layout, &Actor::human(a.author.clone()), &a.id, changes)?;
+                service.update(layout, &Actor::human(a.author.clone()), &a.id, changes)?;
             out.success(&outcome, || {
                 let mut s = format!(
                     "proposed version {} ({}); approve it with `barnhouse memory approve {}`\n",
@@ -251,14 +249,24 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
             });
             Ok(Exit::Success)
         }
-        MemoryCommand::Approve { id, reason } => {
-            decide(layout, out, id, DecisionKind::Approve, reason.clone())
-        }
-        MemoryCommand::Reject { id, reason } => {
-            decide(layout, out, id, DecisionKind::Reject, Some(reason.clone()))
-        }
+        MemoryCommand::Approve { id, reason } => decide(
+            service,
+            layout,
+            out,
+            id,
+            DecisionKind::Approve,
+            reason.clone(),
+        ),
+        MemoryCommand::Reject { id, reason } => decide(
+            service,
+            layout,
+            out,
+            id,
+            DecisionKind::Reject,
+            Some(reason.clone()),
+        ),
         MemoryCommand::Show { id } => {
-            let d = service().get(layout, id)?;
+            let d = service.get(layout, id)?;
             out.success(&d, || {
                 let mut s = detail(&d.memory);
                 if d.history.len() > 1 {
@@ -297,7 +305,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                 offset: 0,
                 ..MemoryQuery::default()
             };
-            let list = service().search(layout, query, a.cursor.as_deref())?;
+            let list = service.search(layout, query, a.cursor.as_deref())?;
             out.success(&list, || {
                 let mut s = String::new();
                 if list.items.is_empty() {
@@ -317,7 +325,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
             Ok(Exit::Success)
         }
         MemoryCommand::Audit { strict } => {
-            let report = service().audit(layout)?;
+            let report = service.audit(layout)?;
             out.success(&report, || {
                 let mut s = format!(
                     "Audited {} memories: {} with warnings, {} similar pair(s)\n",
@@ -362,7 +370,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
             })
         }
         MemoryCommand::Verify => {
-            let report = service().verify(layout)?;
+            let report = service.verify(layout)?;
             out.success(&report, || {
                 let mut s = format!(
                     "Checked {} memories: {} verified, {} stale, {} without verifiable sources\n",
@@ -382,7 +390,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
             Ok(Exit::Success)
         }
         MemoryCommand::Export { dir, check, prune } => {
-            let r = service().export(
+            let r = service.export(
                 layout,
                 &ExportOptions {
                     directory: dir.clone(),
@@ -456,7 +464,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                     .map_err(|e| AppError::InvalidInput(format!("invalid repository `{r}`: {e}")))
             };
             let r = match c {
-                CaptureCommand::Docs { repos, dry_run } => service().capture_docs(
+                CaptureCommand::Docs { repos, dry_run } => service.capture_docs(
                     layout,
                     &DocCaptureOptions {
                         repositories: repos
@@ -470,7 +478,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
                     repo: r,
                     limit,
                     dry_run,
-                } => service().capture_reviews(
+                } => service.capture_reviews(
                     layout,
                     &barnhouse_repositories::GhCli::new(),
                     &ReviewCaptureOptions {
@@ -484,7 +492,7 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
             Ok(Exit::Success)
         }
         MemoryCommand::Import { dir, dry_run } => {
-            let r = service().import(
+            let r = service.import(
                 layout,
                 &ImportOptions {
                     directory: dir.clone(),
@@ -544,13 +552,14 @@ pub fn run(cmd: &MemoryCommand, layout: &WorkspaceLayout, out: &Output) -> AppRe
 }
 
 fn decide(
+    service: &impl MemoryService,
     layout: &WorkspaceLayout,
     out: &Output,
     id: &str,
     decision: DecisionKind,
     reason: Option<String>,
 ) -> AppResult<Exit> {
-    let m = service().decide(layout, &Actor::human("local-user"), id, decision, reason)?;
+    let m = service.decide(layout, &Actor::human("local-user"), id, decision, reason)?;
     out.success(&m, || format!("{} {}  {}", m.status, short(&m.id), m.title));
     Ok(Exit::Success)
 }

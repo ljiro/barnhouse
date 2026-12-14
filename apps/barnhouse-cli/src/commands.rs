@@ -1,17 +1,16 @@
 use std::fmt::Write as _;
 use std::io::{IsTerminal, Write as _};
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
+use barnhouse_application::Services;
 use barnhouse_application::trim::{Budgeted, Trimmed, trim_page, trim_trace};
 use barnhouse_application::{
     AppError, AppResult, CheckStatus, DatabaseService, IndexOutcome, IndexRequest, IndexService,
-    InitializeWorkspace, LocalDatabaseService, LocalIndexService, LocalRepositoryService,
-    LocalWorkspaceService, RegisterRepository, RepositoryService, RepositoryView, WorkspaceService,
-    doctor,
+    InitializeWorkspace, LocalDatabaseService, LocalWorkspaceService, RegisterRepository,
+    RepositoryService, RepositoryView, WorkspaceService, doctor,
 };
 use barnhouse_application::{
-    EvidencePage, KnowledgeService, LocalKnowledgeService, SearchRequest, SearchTarget, TraceReport,
+    EvidencePage, KnowledgeService, SearchRequest, SearchTarget, TraceReport,
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
@@ -25,29 +24,18 @@ use crate::cli::{
 use crate::exit::Exit;
 use crate::output::Output;
 
-fn service() -> LocalWorkspaceService<SqliteStoreProvider> {
-    LocalWorkspaceService::new(SqliteStoreProvider)
-}
+/// Every service the CLI uses, bound to the located workspace.
+pub(crate) type CliServices = Services<SqliteStoreProvider, GitCli>;
 
-fn repositories() -> LocalRepositoryService<SqliteStoreProvider, GitCli> {
-    LocalRepositoryService::new(SqliteStoreProvider, GitCli::new())
-}
-
-static HOOK_GIT: OnceLock<GitCli> = OnceLock::new();
-
-/// The Git handle of this process: one that reuses `git status` once after
-/// [`reuse_git_status`].
-pub(crate) fn git() -> GitCli {
-    HOOK_GIT.get().cloned().unwrap_or_default()
-}
-
-/// For the hook process only (see [`GitCli::reusing_status`]).
-pub(crate) fn reuse_git_status() {
-    let _ = HOOK_GIT.set(GitCli::new().reusing_status());
-}
-
-pub(crate) fn indexer() -> LocalIndexService<SqliteStoreProvider, GitCli> {
-    LocalIndexService::new(SqliteStoreProvider, git())
+/// Locate the workspace and build its services around `git` (built once in
+/// `main`: the hook process shares one `git status`, see
+/// [`GitCli::reusing_status`]).
+fn services(cli: &Cli, git: &GitCli) -> AppResult<CliServices> {
+    Ok(Services::new(
+        locate(cli)?,
+        SqliteStoreProvider,
+        git.clone(),
+    ))
 }
 
 /// Install a Ctrl-C handler: the first press requests cancellation (jobs stop
@@ -214,10 +202,6 @@ fn refresh_report_text(report: &barnhouse_application::RefreshReport) -> String 
         );
     }
     s
-}
-
-fn knowledge() -> LocalKnowledgeService<SqliteStoreProvider, GitCli> {
-    LocalKnowledgeService::new(SqliteStoreProvider, GitCli::new())
 }
 
 fn backends_text(list: &[barnhouse_application::BackendStatus]) -> String {
@@ -528,9 +512,12 @@ pub(crate) fn locate(cli: &Cli) -> AppResult<WorkspaceLayout> {
 
 /// `initialize` and `tools/list` through the MCP server in this process (no
 /// subprocess, no network).
-fn mcp_handshake_check(layout: &WorkspaceLayout) -> barnhouse_application::workspace::Check {
+fn mcp_handshake_check(
+    layout: &WorkspaceLayout,
+    git: &GitCli,
+) -> barnhouse_application::workspace::Check {
     use barnhouse_application::workspace::{Check, CheckStatus};
-    let tools = barnhouse_mcp::Tools::new(layout.clone(), SqliteStoreProvider, GitCli::new());
+    let tools = barnhouse_mcp::Tools::new(layout.clone(), SqliteStoreProvider, git.clone());
     let mut server = barnhouse_mcp::Server::new(tools, barnhouse_mcp::ServerOptions::default());
     let cancel = barnhouse_shared::CancelToken::new();
     let id = serde_json::json!(1);
@@ -562,18 +549,20 @@ fn mcp_handshake_check(layout: &WorkspaceLayout) -> barnhouse_application::works
     }
 }
 
-pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
+pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
     match &cli.command {
         Command::Init(args) => {
             let root = match (&args.path, &cli.global.workspace) {
                 (Some(p), _) | (None, Some(p)) => p.clone(),
                 (None, None) => current_dir()?,
             };
-            let result = service().initialize(InitializeWorkspace {
-                root,
-                id: args.id.clone(),
-                name: args.name.clone(),
-            })?;
+            let result = LocalWorkspaceService::new(SqliteStoreProvider).initialize(
+                InitializeWorkspace {
+                    root,
+                    id: args.id.clone(),
+                    name: args.name.clone(),
+                },
+            )?;
             out.success(&result, || {
                 let mut s = String::new();
                 let verb = if result.resumed {
@@ -600,8 +589,9 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Workspace(WorkspaceCommand::Status) => {
-            let layout = locate(cli)?;
-            let ov = service().overview(&layout)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let ov = svc.workspace.overview(layout)?;
             out.success(&ov, || {
                 let mut s = String::new();
                 let _ = writeln!(s, "Workspace  {} ({})", ov.workspace.id, ov.workspace.name);
@@ -625,9 +615,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Repo(RepoCommand::Add(args)) => {
-            let layout = locate(cli)?;
-            let result = repositories().register(
-                &layout,
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let result = svc.repositories.register(
+                layout,
                 RegisterRepository {
                     path: args.path.clone(),
                     id: args.id.clone(),
@@ -648,8 +639,9 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Repo(RepoCommand::List) => {
-            let layout = locate(cli)?;
-            let repos = repositories().list(&layout)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let repos = svc.repositories.list(layout)?;
             out.success(&repos, || {
                 if repos.is_empty() {
                     return "No repositories registered. Add one with `barnhouse repo add <path>`."
@@ -694,15 +686,17 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Repo(RepoCommand::Status { repo }) => {
-            let layout = locate(cli)?;
-            let view = repositories().status(&layout, repo)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let view = svc.repositories.status(layout, repo)?;
             out.success(&view, || describe(&view));
             Ok(Exit::Success)
         }
 
         Command::Repo(RepoCommand::Remove { repo }) => {
-            let layout = locate(cli)?;
-            let view = repositories().unregister(&layout, repo)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let view = svc.repositories.unregister(layout, repo)?;
             out.success(&view, || {
                 format!(
                     "Unregistered `{}`. Files at {} were not modified.",
@@ -714,7 +708,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Watch { repos, interval_ms } => {
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             let cancel = cancel_on_ctrl_c();
             let interval = std::time::Duration::from_millis((*interval_ms).max(200));
             if !cli.global.quiet && !cli.global.json {
@@ -731,7 +726,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let mut last_problem: Option<String> = None;
             while !cancel.is_cancelled() {
                 let results =
-                    indexer().sync(&layout, repos, std::time::Duration::from_secs(30), &cancel)?;
+                    svc.index
+                        .sync(layout, repos, std::time::Duration::from_secs(30), &cancel)?;
                 for r in &results {
                     use barnhouse_application::SyncOutcome as O;
                     let line = match r.outcome {
@@ -778,8 +774,9 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
 
         Command::Index(args) => match &args.command {
             Some(IndexCommand::Status { repos }) => {
-                let layout = locate(cli)?;
-                let statuses = indexer().status(&layout, repos)?;
+                let svc = services(cli, git)?;
+                let layout = &svc.layout;
+                let statuses = svc.index.status(layout, repos)?;
                 out.success(&statuses, || index_status_text(&statuses));
                 Ok(Exit::Success)
             }
@@ -788,7 +785,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 repos,
                 budget_ms,
             }) => {
-                let layout = locate(cli)?;
+                let svc = services(cli, git)?;
+                let layout = &svc.layout;
                 let cwd = std::env::current_dir()
                     .map_err(|e| AppError::Internal(format!("no current directory: {e}")))?;
                 // Plain relative paths are relative to the current directory.
@@ -803,8 +801,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                         }
                     })
                     .collect();
-                let report = indexer().refresh(
-                    &layout,
+                let report = svc.index.refresh(
+                    layout,
                     &barnhouse_application::RefreshRequest {
                         paths,
                         repositories: repos.clone(),
@@ -826,7 +824,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 )
             }
             None => {
-                let layout = locate(cli)?;
+                let svc = services(cli, git)?;
+                let layout = &svc.layout;
                 let cancel = cancel_on_ctrl_c();
                 let show_progress =
                     !cli.global.quiet && !cli.global.json && std::io::stderr().is_terminal();
@@ -838,8 +837,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                         );
                     }
                 };
-                let report = indexer().index(
-                    &layout,
+                let report = svc.index.index(
+                    layout,
                     &IndexRequest {
                         repositories: args.repos.clone(),
                         full_rebuild: args.full,
@@ -862,13 +861,14 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         },
 
         Command::Db(DbCommand::Maintain { dry_run }) => {
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             let maintained =
-                LocalDatabaseService::new(SqliteStoreProvider).maintain(&layout, *dry_run);
+                LocalDatabaseService::new(SqliteStoreProvider).maintain(layout, *dry_run);
             // Edit refreshes that found an index lock held by maintenance
             // (even one that then failed) left their paths for it.
-            if let Err(e) = indexer().refresh(
-                &layout,
+            if let Err(e) = svc.index.refresh(
+                layout,
                 &barnhouse_application::RefreshRequest::default(),
                 &cancel_on_ctrl_c(),
             ) {
@@ -905,9 +905,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
         Command::Db(DbCommand::Backup { destination }) => {
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             let report =
-                LocalDatabaseService::new(SqliteStoreProvider).backup(&layout, destination)?;
+                LocalDatabaseService::new(SqliteStoreProvider).backup(layout, destination)?;
             out.success(&report, || {
                 format!(
                     "Backed up {} to {} ({} bytes)",
@@ -927,8 +928,9 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                         .into(),
                 ));
             }
-            let layout = locate(cli)?;
-            let report = LocalDatabaseService::new(SqliteStoreProvider).restore(&layout, source)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let report = LocalDatabaseService::new(SqliteStoreProvider).restore(layout, source)?;
             out.success(&report, || {
                 let mut s = format!(
                     "Restored {} from {} (schema v{})",
@@ -945,7 +947,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Search(args) => {
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             let req = SearchRequest {
                 text: args.query.join(" "),
                 target: if args.files {
@@ -960,8 +963,9 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                 limit: args.limit,
                 cursor: args.cursor.clone(),
             };
-            let mut page: Budgeted<EvidencePage> = knowledge()
-                .search(&layout, &req, &CancelToken::new())?
+            let mut page: Budgeted<EvidencePage> = svc
+                .knowledge
+                .search(layout, &req, &CancelToken::new())?
                 .into();
             if let Some(max) = args.max_tokens {
                 let after = |n: u32| {
@@ -969,8 +973,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                         limit: n,
                         ..req.clone()
                     };
-                    knowledge()
-                        .search(&layout, &next, &CancelToken::new())
+                    svc.knowledge
+                        .search(layout, &next, &CancelToken::new())
                         .map(|p| p.next_cursor)
                 };
                 page = trim_page(page.result, max, req.cursor.is_none(), Some(&after), |p| {
@@ -985,21 +989,25 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             qualified_name,
             repo,
         } => {
-            let layout = locate(cli)?;
-            let page = knowledge().lookup(&layout, qualified_name, repo.as_deref())?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let page = svc
+                .knowledge
+                .lookup(layout, qualified_name, repo.as_deref())?;
             out.success(&page, || page_text(&page));
             Ok(Exit::Success)
         }
 
         Command::Trace(args) => {
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             let direction = match args.direction {
                 DirectionArg::Outgoing => barnhouse_domain::knowledge::Direction::Outgoing,
                 DirectionArg::Incoming => barnhouse_domain::knowledge::Direction::Incoming,
                 DirectionArg::Both => barnhouse_domain::knowledge::Direction::Both,
             };
-            let report = knowledge().trace(
-                &layout,
+            let report = svc.knowledge.trace(
+                layout,
                 &args.target,
                 direction,
                 args.depth,
@@ -1012,16 +1020,17 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Graph(args) => {
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             let g = match &args.target {
                 Some(t) => barnhouse_application::graph::neighbourhood(
-                    &knowledge(),
-                    &layout,
+                    &svc.knowledge,
+                    layout,
                     t,
                     args.depth,
                     &CancelToken::new(),
                 )?,
-                None => barnhouse_application::graph::repository_graph(&knowledge().map(&layout)?),
+                None => barnhouse_application::graph::repository_graph(&svc.knowledge.map(layout)?),
             };
             if args.dot && !out.is_json() {
                 out.raw(&barnhouse_application::graph::to_dot(&g));
@@ -1031,9 +1040,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
         Command::Impact(args) if args.tests => {
-            let layout = locate(cli)?;
-            let report = knowledge().affected_tests(
-                &layout,
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let report = svc.knowledge.affected_tests(
+                layout,
                 &args.targets,
                 args.since.as_deref(),
                 &cancel_on_ctrl_c(),
@@ -1042,9 +1052,10 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
         Command::Impact(args) => {
-            let layout = locate(cli)?;
-            let report = knowledge().impact(
-                &layout,
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let report = svc.knowledge.impact(
+                layout,
                 &args.targets,
                 args.depth,
                 args.limit,
@@ -1056,8 +1067,8 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Context(cmd) => {
-            let layout = locate(cli)?;
-            crate::context_commands::run(cmd, &layout, out, &cancel_on_ctrl_c())
+            let svc = services(cli, git)?;
+            crate::context_commands::run(cmd, &svc, out, &cancel_on_ctrl_c())
         }
 
         Command::Eval {
@@ -1065,20 +1076,23 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             budget,
             backends,
         } => {
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             crate::context_commands::eval(
                 dataset,
                 *budget,
                 backends.as_deref(),
-                &layout,
+                layout,
+                git,
                 out,
                 &cancel_on_ctrl_c(),
             )
         }
 
         Command::Backends => {
-            let layout = locate(cli)?;
-            let list = knowledge().backends(&layout)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let list = svc.knowledge.backends(layout)?;
             out.success(&list, || backends_text(&list));
             Ok(Exit::Success)
         }
@@ -1091,16 +1105,14 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             let mut server = match locate(cli) {
                 Ok(layout) => {
                     tracing::info!(workspace = %layout.root().display(), "serving MCP on stdio");
-                    let tools =
-                        barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, GitCli::new());
+                    let tools = barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, git.clone());
                     barnhouse_mcp::Server::new(tools, options)
                 }
                 // Without a workspace the client would only see "failed to
                 // connect". Answer the handshake and explain in every call.
                 Err(e) => {
                     let layout = WorkspaceLayout::at(&current_dir()?)?;
-                    let tools =
-                        barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, GitCli::new());
+                    let tools = barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, git.clone());
                     tracing::warn!(error = %e, "serving MCP without a workspace");
                     barnhouse_mcp::Server::without_workspace(
                         tools,
@@ -1118,15 +1130,17 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Map => {
-            let layout = locate(cli)?;
-            let map = knowledge().map(&layout)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let map = svc.knowledge.map(layout)?;
             out.success(&map, || map_text(&map));
             Ok(Exit::Success)
         }
 
         Command::Activity { limit, follow } => {
             use barnhouse_application::{ActivityService, LocalActivityService};
-            let layout = locate(cli)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
             let svc = LocalActivityService::new(SqliteStoreProvider);
             let color = !out.is_json() && std::io::stdout().is_terminal();
             let render = |e: &barnhouse_domain::activity::ActivityEntry| {
@@ -1137,7 +1151,7 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
                     barnhouse_tui::views::to_plain(&line)
                 }
             };
-            let mut entries = svc.recent(&layout, None, None, *limit)?;
+            let mut entries = svc.recent(layout, None, None, *limit)?;
             entries.reverse();
             if !*follow {
                 out.success(&entries, || {
@@ -1166,7 +1180,7 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             }
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
-                let mut new = svc.recent(&layout, last, None, 1_000)?;
+                let mut new = svc.recent(layout, last, None, 1_000)?;
                 new.reverse();
                 for e in &new {
                     print(e)?;
@@ -1179,7 +1193,7 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
 
         Command::Ui | Command::Shell => {
             let layout = locate(cli)?;
-            let services = barnhouse_tui::Services::new(layout, SqliteStoreProvider, GitCli::new());
+            let services = barnhouse_tui::Services::new(layout, SqliteStoreProvider, git.clone());
             let io_err = |e: std::io::Error| AppError::Internal(format!("terminal: {e}"));
             let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
             if matches!(cli.command, Command::Ui) {
@@ -1213,44 +1227,48 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Task(cmd) => {
-            let layout = locate(cli)?;
-            crate::agent_commands::task(cmd, &layout, out)
+            let svc = services(cli, git)?;
+            crate::agent_commands::task(cmd, &svc, out)
         }
 
         Command::Session(cmd) => {
-            let layout = locate(cli)?;
-            crate::agent_commands::session(cmd, &layout, out)
+            let svc = services(cli, git)?;
+            crate::agent_commands::session(cmd, &svc, out)
         }
 
         Command::Events(crate::cli::EventsCommand::Ingest) => {
-            let layout = locate(cli)?;
-            crate::agent_commands::ingest(&layout, out)
+            let svc = services(cli, git)?;
+            crate::agent_commands::ingest(&svc, out)
         }
 
         Command::Hooks(crate::cli::HooksCommand::ClaudeCode(cmd)) => {
-            crate::agent_commands::claude_code(cmd, cli.global.workspace.as_deref(), out)
+            crate::agent_commands::claude_code(cmd, cli.global.workspace.as_deref(), out, git)
         }
 
         Command::Setup(args) => {
-            let layout = locate(cli)?;
-            crate::setup_commands::run(args, &layout, out)
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            crate::setup_commands::run(args, layout, out)
         }
         Command::Check(args) => {
-            let layout = locate(cli)?;
-            crate::check_commands::run(args, &layout, out)
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            crate::check_commands::run(args, layout, git, out)
         }
         Command::Changes(args) => {
-            let layout = locate(cli)?;
-            crate::check_commands::changes(args, &layout, out)
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            crate::check_commands::changes(args, layout, git, out)
         }
         Command::Memory(cmd) => {
-            let layout = locate(cli)?;
-            crate::memory_commands::run(cmd, &layout, out)
+            let svc = services(cli, git)?;
+            crate::memory_commands::run(cmd, &svc, out)
         }
 
         Command::Config(ConfigCommand::Show) => {
-            let layout = locate(cli)?;
-            let cfg = service().config(&layout)?;
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let cfg = svc.workspace.config(layout)?;
             if !cli.global.quiet {
                 for w in cfg.warnings() {
                     eprintln!("warning: config.toml {w}");
@@ -1279,13 +1297,14 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Doctor => {
-            let layout = locate(cli)?;
-            let mut report = doctor(&service(), &repositories(), &layout);
-            if let Some(check) = crate::setup_commands::integration_check(&layout) {
+            let svc = services(cli, git)?;
+            let layout = &svc.layout;
+            let mut report = doctor(&svc.workspace, &svc.repositories, layout);
+            if let Some(check) = crate::setup_commands::integration_check(layout) {
                 report.add(check);
             }
-            report.add(mcp_handshake_check(&layout));
-            if let Ok(size) = LocalDatabaseService::new(SqliteStoreProvider).size(&layout) {
+            report.add(mcp_handshake_check(layout, git));
+            if let Ok(size) = LocalDatabaseService::new(SqliteStoreProvider).size(layout) {
                 let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
                 // Worth maintaining when a quarter of the file is reclaimable.
                 let heavy = size.free_bytes * 4 > size.bytes

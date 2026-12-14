@@ -5,11 +5,9 @@ use barnhouse_application::edit_context::{FileContext, render_after_edit, render
 use barnhouse_application::trim::{Budgeted, trim_file_context, trim_page, trim_trace};
 use barnhouse_application::{
     ActivityInput, ActivityService, AgentService, AppError, AppResult, ContextService,
-    EvidencePage, IndexService, KnowledgeService, LocalActivityService, LocalAgentService,
-    LocalContextService, LocalIndexService, LocalKnowledgeService, LocalMemoryService,
-    LocalRepositoryService, LocalWorkspaceService, MemoryChanges, MemoryService, NewTask,
-    RepositoryService, SearchRequest, SearchTarget, TaskChanges, TraceReport, WorkspaceService,
-    build_scope, parse_source,
+    EvidencePage, IndexService, KnowledgeService, MemoryChanges, MemoryService, NewTask,
+    RepositoryService, SearchRequest, SearchTarget, Services, TaskChanges, TraceReport,
+    WorkspaceService, build_scope, parse_source,
 };
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::agent::TaskStatus;
@@ -354,16 +352,15 @@ impl Output {
 /// The services behind the tools, bound to one workspace.
 #[derive(Debug)]
 pub struct Tools<P, G> {
-    pub layout: WorkspaceLayout,
-    workspace: LocalWorkspaceService<P>,
-    repositories: LocalRepositoryService<P, G>,
-    index: LocalIndexService<P, G>,
-    knowledge: LocalKnowledgeService<P, G>,
-    memory: LocalMemoryService<P>,
-    context: LocalContextService<P, G>,
-    agent: LocalAgentService<P, G>,
-    activity: LocalActivityService<P>,
-    edit_context: barnhouse_application::edit_context::LocalEditContextService<P, G>,
+    services: Services<P, G>,
+}
+
+impl<P, G> std::ops::Deref for Tools<P, G> {
+    type Target = Services<P, G>;
+
+    fn deref(&self) -> &Services<P, G> {
+        &self.services
+    }
 }
 
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, Output> {
@@ -455,19 +452,7 @@ where
 {
     pub fn new(layout: WorkspaceLayout, stores: P, git: G) -> Self {
         Self {
-            layout,
-            workspace: LocalWorkspaceService::new(stores.clone()),
-            repositories: LocalRepositoryService::new(stores.clone(), git.clone()),
-            index: LocalIndexService::new(stores.clone(), git.clone()),
-            knowledge: LocalKnowledgeService::new(stores.clone(), git.clone()),
-            memory: LocalMemoryService::new(stores.clone()),
-            context: LocalContextService::new(stores.clone(), git.clone()),
-            activity: LocalActivityService::new(stores.clone()),
-            edit_context: barnhouse_application::edit_context::LocalEditContextService::new(
-                stores.clone(),
-                git.clone(),
-            ),
-            agent: LocalAgentService::new(stores, git),
+            services: Services::new(layout, stores, git),
         }
     }
 
