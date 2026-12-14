@@ -33,6 +33,8 @@ pub use agent::{
     AgentService, IngestOutcome, LocalAgentService, NewTask, TaskChanges, TaskDetail, TaskList,
 };
 pub use backends::parse_backend_order;
+/// Re-exported so adapters need not depend on the indexer crate.
+pub use barnhouse_indexer::IndexProgress;
 pub use check::{
     CheckReport, CheckRequest, CheckService, CitedState, Finding, FindingKind, LocalCheckService,
     Severity,

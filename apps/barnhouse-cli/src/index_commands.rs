@@ -135,7 +135,7 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                 let cancel = cancel_on_ctrl_c();
                 let show_progress =
                     !cli.global.quiet && !cli.global.json && std::io::stderr().is_terminal();
-                let progress = |repo: &str, p: barnhouse_indexer::IndexProgress| {
+                let progress = |repo: &str, p: barnhouse_application::IndexProgress| {
                     if show_progress {
                         eprint!(
                             "\r\x1b[2K  indexing {repo}: {} files ({} parsed, {} reused)",
