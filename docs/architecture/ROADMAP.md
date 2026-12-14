@@ -40,7 +40,8 @@ tests before claims.
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 | 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a built opt-in, not confirmed (ADR 0051); 37b any-word search done, ranked packet memories rejected twice (ADRs 0054, 0057); 37c done (ADR 0052); 37d built opt-in, no signal (ADR 0056); 37e not built; 37f on hold; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–d) | Platform | M–L | 28, 34 | — (**done**, approved 2026-12-10: 38a ADR 0053; 38b measured, not adopted; 38c ADR 0055, migration 0018; 38d ADR 0058, migration 0019; [tasks](../tasks/phase-38/README.md)) |
-| 39 | Access, cost and docs (39a–k) | Platform | M–L | 38 | **Approved** 2026-12-12 (the user said to proceed with the pending tasks; the four decisions below are still open); 39a done, 39b–k next; four items need a decision ([tasks](../tasks/phase-39/README.md)) |
+| 39 | Access, cost and docs (39a–l) | Platform | M–L | 38 | **Approved** 2026-12-12 (tasks; the four decisions below are still open); 39a–c, 39e, 39f, 39h–k done, 39d in part; 39g open; 39l moved to 40m ([tasks](../tasks/phase-39/README.md)) |
+| 40 | Agent ergonomics, lean output, hot paths, structure (40a–r) | Mixed | L | 39 | **Proposed 2026-12-14, not approved**; seven items need a decision ([tasks](../tasks/phase-40/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -968,3 +969,139 @@ estimates unless they cite a measurement; each task measures before it claims.
 benefit); `mmap_size` for reads (expected 0–15%). **Checked and dropped:**
 the SessionEnd 1.5 s budget (Barnhouse's `timeout: 5` raises it, per the
 hooks docs).
+
+### Phase 40 — Agent ergonomics, lean output, hot paths, structure
+
+**Proposed 2026-12-14, not approved.** Drawn from four read-only surveys
+(performance, architecture, tokens, agent use) of `c8fea25`; the main
+agent re-read the cited code for the claims it relies on. Every gain below
+is an **estimate from reading code**; nothing was built or measured. Each
+task measures before it claims, and none of the offline benchmarks measure
+agent task success. Briefs for Sonnet/Haiku agents:
+[docs/tasks/phase-40](../tasks/phase-40/README.md).
+
+Why now: the Phase 27 pilot saw agents never call a Barnhouse tool, and
+several results still point MCP-only agents at CLI commands they cannot run
+(`barnhouse impact …` in after-edit text, `barnhouse context explain` in
+every packet). Phases 22–39 made results small and hooks fast; the remaining
+friction is in what an agent sees when it guesses an id, passes a path, or
+hits an empty or unindexed repository.
+
+**Track A — agent ease of use (offline-testable):**
+
+- **40a — Name MCP tools in agent-facing text.** After-edit, packet,
+  `changes` and task errors name `barnhouse_trace`/`barnhouse_context_explain`/
+  `barnhouse_task_update` (CLI as the alternative, as `recovery.rs` already
+  does); one phrasing for "stale" (results usable, the user re-indexes).
+  Keep co-change recall and the constant packet line.
+- **40b — Actionable errors.** Unknown repository lists the registered ids;
+  unknown `kinds`/`languages` list valid values (schema enums from
+  `SymbolKind::ALL`); a single string accepted where a list is expected; a
+  never-indexed repository warns instead of returning "0 results"; a task
+  reference that matches nothing points to `barnhouse_task_list`.
+- **40c — Lenient targets.** `trace` targets and `seeds` accept a plain or
+  absolute path (via `agent::locate`; the only repository when one is
+  registered); a symbol's short name falls back to `symbols.name` and
+  returns ranked exact ids instead of "not found".
+- **40d — Status and startup.** The default `barnhouse_status` lists
+  repository ids with freshness; the MCP server starts without a workspace
+  and answers every call with `not_a_workspace` and the one-line fix (today
+  it exits before the handshake, `commands.rs` `McpCommand::Serve`);
+  `doctor` checks index coverage and runs an in-process `initialize`;
+  CLI parse errors honour `--json`.
+
+**Track B — tokens:**
+
+- **40e — Leaner terse MCP text.** Trace/impact lines grouped by the shared
+  endpoint (estimate −15–30% of trace text); memory search prints short ids
+  (−15–20 tokens per memory); search lines stop repeating the qualified
+  name; file hits drop "typescript file (indexed)"; task tools get a terse
+  projection (today full JSON, up to thousands of tokens after compaction).
+  `structuredContent` and JSON-era text unchanged.
+- **40f — Shorter hook text.** After-edit header `dependents of F (changed:
+  …; removed: …)` (~12% of a median text), `inferred` once per label, the
+  count line names the file once, no `repo:` prefix for dependents in the
+  edited file's own repository. Fingerprints unchanged.
+- **40g — Leaner packets.** Signature-only lines under their file heading,
+  the `repo:` prefix written once in one-repository packets, per-item
+  `(dirty)`/`(stale)` dropped when it equals the repository warning, the
+  "Not included" line shortened, the task title capped (MCP). Byte-stable
+  above the footer; frees budget, so selection can move: pooled eval, and
+  opt-in if any metric drops.
+
+**Track C — hot paths** (estimates; 40h measures first):
+
+- **40h — Python, Go and busy-workspace workloads.** The scale benchmark is
+  TypeScript-only with an empty activity table, so it cannot see 40i/40j.
+  Add `--repo` runs on a large pinned Python and Go clone and a seeded
+  activity table.
+- **40i — Graph building for Python and Go.** Absolute Python imports scan
+  every file twice per binding (`resolve.rs` `resolve_python`: O(imports ×
+  files), on every after-edit hook for a `.py` file); build a suffix map
+  once per graph. Go graphs read every symbol twice. `CallIndex::outgoing`
+  scans all calls. Identical results (differential tests).
+- **40j — Hook query indexes (migration 0021).** `symbol_calls.callee` has
+  no index and `current_calls_named` runs on every TS/JS after-edit hook
+  (also with no names); relative-import narrowing scans every relative
+  import in the database with `instr`; `idx_symbols_snapshot` (29.7 MB at
+  100k, ~5.5%) only serves a check that `files.snapshot_id` already implies;
+  activity pruning walks up to 50,000 index entries inside every hook's
+  write transaction. One migration for all of it.
+- **40k — Small reads.** The flag cache hashes `.git/index` two to four
+  times per process; baseline reads sort and de-duplicate rows callers turn
+  into hash maps.
+- **40l — Full-text limit before the snapshot join.** Since ADR 0034 the
+  full-text rows are current-only, so the `CURRENT` join can move after
+  `LIMIT`. `EXPLAIN QUERY PLAN` first; packets byte-identical.
+- **40m — Discovery.** Parallel walker for full walks (no-op index 0.62 s,
+  first search after a commit 477 ms at 100k); 39l's restricted discovery
+  by ancestor directories instead of a filtered walk. Real-repository
+  measurement first.
+
+**Track D — structure** (no behaviour change; after the tracks above land in
+the same files):
+
+- **40n — One store-error mapping.** `StoreError::NotFound` ("database not
+  found at memory …") is reused for records; five private `store_error`
+  helpers map it three ways. Add a record variant; map once.
+- **40o — One composition root.** `barnhouse_application::Services` used by
+  CLI, MCP and TUI (drops the `HOOK_GIT` static); split the 761-line CLI
+  `run`; `NodeRef::label()` once; `IndexProgress` re-exported so the CLI
+  drops its indexer dependency.
+- **40p — Stages for `compile_with` (~1,035 lines) and hook renderers.**
+  Candidates, memories, selection as methods/modules; hook renderers in
+  their own module. Guard: byte-identical packets and hook text.
+- **40q — Split `index_store.rs` and `native.rs`.** Move-only, after 40i,
+  40j, 40l.
+- **40r — Test and port hygiene.** One CLI integration-test binary with
+  shared helpers (`concurrency.rs` stays separate); `GitInspector` methods
+  without silent defaults; `WorkspaceName` in `barnhouse-shared`.
+
+**Need a decision (not tasks):**
+
+1. **"When to use" instructions.** Rewrite server instructions and the four
+   upfront tool descriptions as triggers ("who calls X → barnhouse_trace,
+   not grep"). Needs the 700-character cap of ADR 0030 raised; only a live
+   A/B shows an effect.
+2. **SessionStart orientation** with no focused task (indexed repositories,
+   tool names): tokens certain, benefit unmeasured (like 37f).
+3. **`setup --instructions`** writing a short block into AGENTS.md /
+   GEMINI.md / `.cursor/rules` after a diff and confirmation (new kind of
+   write to user files).
+4. **Remove measured, never-adopted features** (keys kept, parsed with a
+   "removed, ignored" warning because config uses `deny_unknown_fields`):
+   tier A `centred_snippets`, `test_links`, `similar_commits_gate`,
+   `ranking.agent_access`; tier B `similar_commits` and
+   `ranking.change_frequency`, the only users of the commit-history
+   subsystem (`history_store.rs`, `sync_history`, migration 0015 tables).
+5. **Config version 2** dropping the original spec's ignored keys
+   (`orchestration.*`, `indexing.watch_files`, …) with an explicit migrate
+   command.
+6. **LFS / `filter=` repositories:** check only files that carry those
+   attributes instead of every file on every query (touches ADR 0040/0041
+   freshness).
+7. **Short task ids in the recovery brief:** needs suffix resolution of
+   `task_ref` before memory scoping, or task-scoped memories silently drop.
+
+Not proposed: a status line, a web viewer, and any change to
+`synchronous = FULL`.
