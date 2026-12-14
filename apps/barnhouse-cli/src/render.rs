@@ -275,25 +275,6 @@ pub(crate) fn evidence_line(e: &barnhouse_domain::knowledge::EvidenceItem) -> St
     format!("{location}  {}  [{}]", e.summary, tags.join(", "))
 }
 
-pub(crate) fn node_label(n: &barnhouse_domain::knowledge::NodeRef) -> String {
-    use barnhouse_domain::knowledge::NodeRef;
-    match n {
-        NodeRef::File {
-            repository_id,
-            path,
-        } => format!("{repository_id}:{path}"),
-        NodeRef::Symbol {
-            repository_id,
-            qualified_name,
-            path,
-        } => match path {
-            Some(p) => format!("{repository_id}:{p}#{qualified_name}"),
-            None => format!("{repository_id}#{qualified_name}"),
-        },
-        NodeRef::External { native_ref, .. } => native_ref.clone(),
-    }
-}
-
 /// What is printed for `data`, to measure it against `--max-tokens`.
 pub(crate) fn rendered<T: serde::Serialize>(
     out: &Output,
@@ -373,8 +354,8 @@ pub(crate) fn trace_text(report: &barnhouse_application::TraceReport) -> String 
             s,
             "{:>2}  {} -> {}  {} (line {})  [{}{}]",
             step.depth,
-            node_label(&step.from),
-            node_label(&step.to),
+            step.from.label(),
+            step.to.label(),
             step.relationship,
             step.evidence.lines.map_or(0, |l| l.0),
             step.evidence.evidence,

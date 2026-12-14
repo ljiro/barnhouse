@@ -265,6 +265,28 @@ pub enum NodeRef {
     },
 }
 
+impl NodeRef {
+    /// The short human form: `repo:path`, `repo:path#symbol` (`repo#symbol`
+    /// without a path), or an external node's own reference.
+    pub fn label(&self) -> String {
+        match self {
+            Self::File {
+                repository_id,
+                path,
+            } => format!("{repository_id}:{path}"),
+            Self::Symbol {
+                repository_id,
+                qualified_name,
+                path,
+            } => match path {
+                Some(p) => format!("{repository_id}:{p}#{qualified_name}"),
+                None => format!("{repository_id}#{qualified_name}"),
+            },
+            Self::External { native_ref, .. } => native_ref.clone(),
+        }
+    }
+}
+
 /// One normalized, provenance-carrying fact.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EvidenceItem {

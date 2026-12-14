@@ -7,7 +7,7 @@ use barnhouse_application::{
     TaskList, TraceReport, WorkspaceOverview,
 };
 use barnhouse_domain::agent::AgentSession;
-use barnhouse_domain::knowledge::{BackendHealth, NodeRef};
+use barnhouse_domain::knowledge::BackendHealth;
 use barnhouse_domain::map::{LinkKind, RepositoryLink, WorkspaceMap};
 use barnhouse_domain::memory::{MemoryRecord, MemoryStatus};
 use ratatui::style::{Color, Modifier, Style};
@@ -349,24 +349,6 @@ pub fn search_line(i: usize, e: &barnhouse_domain::knowledge::EvidenceItem) -> L
     Line::from(spans)
 }
 
-fn node(n: &NodeRef) -> String {
-    match n {
-        NodeRef::File {
-            repository_id,
-            path,
-        } => format!("{repository_id}:{path}"),
-        NodeRef::Symbol {
-            repository_id,
-            qualified_name,
-            path,
-        } => match path {
-            Some(p) => format!("{repository_id}:{p}#{qualified_name}"),
-            None => format!("{repository_id}#{qualified_name}"),
-        },
-        NodeRef::External { native_ref, .. } => native_ref.clone(),
-    }
-}
-
 pub fn trace(r: &TraceReport) -> Lines {
     let mut out = vec![Line::from(dim(format!("backend {}", r.backend)))];
     if r.steps.is_empty() {
@@ -375,9 +357,9 @@ pub fn trace(r: &TraceReport) -> Lines {
     for s in &r.steps {
         out.push(Line::from(vec![
             dim(format!("{}{} ", "  ".repeat(usize::from(s.depth)), s.depth)),
-            Span::raw(node(&s.from)),
+            Span::raw(s.from.label()),
             dim(" → "),
-            Span::styled(node(&s.to), Style::default().fg(Color::Green)),
+            Span::styled(s.to.label(), Style::default().fg(Color::Green)),
             dim(format!(
                 "  {} [{}]",
                 s.relationship,

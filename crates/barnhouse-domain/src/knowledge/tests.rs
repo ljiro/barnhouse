@@ -353,3 +353,25 @@ fn symbol_refs_round_trip() {
     assert_eq!(parse_symbol_ref("backend:a.ts"), None);
     assert_eq!(parse_symbol_ref("backend:#X"), None);
 }
+
+#[test]
+fn node_labels_are_short_references() {
+    let repository_id = RepositoryId::new("api").unwrap();
+    let file = NodeRef::File {
+        repository_id: repository_id.clone(),
+        path: "src/a.ts".into(),
+    };
+    assert_eq!(file.label(), "api:src/a.ts");
+    let symbol = |path: Option<&str>| NodeRef::Symbol {
+        repository_id: repository_id.clone(),
+        qualified_name: "A.run".into(),
+        path: path.map(str::to_owned),
+    };
+    assert_eq!(symbol(Some("src/a.ts")).label(), "api:src/a.ts#A.run");
+    assert_eq!(symbol(None).label(), "api#A.run");
+    let external = NodeRef::External {
+        backend: BackendId::new("cbm").unwrap(),
+        native_ref: "node-7".into(),
+    };
+    assert_eq!(external.label(), "node-7");
+}
