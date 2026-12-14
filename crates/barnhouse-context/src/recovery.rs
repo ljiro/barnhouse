@@ -9,6 +9,11 @@ fn short(id: &str) -> &str {
     &id[id.len().saturating_sub(8)..]
 }
 
+/// The `YYYY-MM-DD` start of an RFC 3339 time.
+fn date(rfc3339: &str) -> &str {
+    rfc3339.get(..10).unwrap_or(rfc3339)
+}
+
 fn state(s: &RepositoryState) -> String {
     if let Some(e) = &s.error {
         return format!("unavailable ({e})");
@@ -61,7 +66,7 @@ pub fn render_recovery(b: &RecoveryBrief, max_chars: usize) -> String {
             let _ = writeln!(
                 head,
                 "\n## Latest checkpoint ({} by {}; {} in total)\n\n{}",
-                c.created_at,
+                date(&c.created_at.to_rfc3339()),
                 c.created_by,
                 b.checkpoint_count,
                 c.summary.trim()
@@ -122,10 +127,9 @@ pub fn render_recovery(b: &RecoveryBrief, max_chars: usize) -> String {
     }
 
     let footer = format!(
-        "\nRecord progress with a checkpoint (`barnhouse task checkpoint` or the \
-         barnhouse_task_checkpoint tool); compile code context for the task with \
-         barnhouse_context_compile (task_ref `{}`).\n",
-        t.id
+        "\nRecord progress with barnhouse_task_checkpoint (CLI: `barnhouse task checkpoint`); \
+         compile code context with barnhouse_context_compile, task_ref `{}`.\n",
+        short(&t.id.to_string())
     );
 
     let mut out = head;
@@ -223,7 +227,15 @@ mod tests {
 
     #[test]
     fn renders_all_sections() {
-        let md = render_recovery(&brief(2), 10_000);
+        let b = brief(2);
+        let md = render_recovery(&b, 10_000);
+        let id = b.task.id.to_string();
+        let tail = &id[id.len() - 8..];
+        assert!(md.contains(&format!("task_ref `{tail}`")), "{md}");
+        assert!(!md.contains(&id), "the full id is not printed: {md}");
+        let day = b.generated_at.to_rfc3339();
+        assert!(md.contains(&format!("({} by", &day[..10])), "{md}");
+        assert!(!md.contains(&day), "no full timestamp: {md}");
         for want in [
             "# Barnhouse task: Add pagination",
             "focused",
@@ -232,6 +244,7 @@ mod tests {
             "HEAD moved",
             "api:src/file1.ts",
             "barnhouse_task_checkpoint",
+            "task_ref `",
         ] {
             assert!(md.contains(want), "missing {want}: {md}");
         }
