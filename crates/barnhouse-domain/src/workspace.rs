@@ -5,7 +5,8 @@ use std::fmt;
 use std::path::PathBuf;
 
 use barnhouse_shared::{Slug, SlugError, Timestamp};
-use serde::{Deserialize, Deserializer, Serialize};
+pub use barnhouse_shared::{WORKSPACE_NAME_MAX_CHARS, WorkspaceName, WorkspaceNameError};
+use serde::{Deserialize, Serialize};
 
 /// Stable, human-chosen workspace identifier (slug rules apply).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -32,60 +33,6 @@ impl fmt::Display for WorkspaceId {
     }
 }
 
-/// Maximum length of a workspace display name, in characters.
-pub const WORKSPACE_NAME_MAX_CHARS: usize = 128;
-
-/// Human-readable workspace name: non-blank, at most 128 characters, no
-/// control characters.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
-#[serde(transparent)]
-pub struct WorkspaceName(String);
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum WorkspaceNameError {
-    #[error("workspace name must not be blank")]
-    Blank,
-    #[error("workspace name is {chars} characters; the maximum is {WORKSPACE_NAME_MAX_CHARS}")]
-    TooLong { chars: usize },
-    #[error("workspace name must not contain control characters")]
-    ControlChar,
-}
-
-impl WorkspaceName {
-    pub fn new(value: impl Into<String>) -> Result<Self, WorkspaceNameError> {
-        let value = value.into();
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
-            return Err(WorkspaceNameError::Blank);
-        }
-        let chars = trimmed.chars().count();
-        if chars > WORKSPACE_NAME_MAX_CHARS {
-            return Err(WorkspaceNameError::TooLong { chars });
-        }
-        if trimmed.chars().any(char::is_control) {
-            return Err(WorkspaceNameError::ControlChar);
-        }
-        Ok(Self(trimmed.to_owned()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for WorkspaceName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for WorkspaceName {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = String::deserialize(deserializer)?;
-        WorkspaceName::new(raw).map_err(serde::de::Error::custom)
-    }
-}
-
 /// A persisted workspace record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Workspace {
@@ -100,20 +47,6 @@ pub struct Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn name_is_trimmed_and_validated() {
-        assert_eq!(WorkspaceName::new("  Main  ").unwrap().as_str(), "Main");
-        assert_eq!(WorkspaceName::new("   "), Err(WorkspaceNameError::Blank));
-        assert_eq!(
-            WorkspaceName::new("bad\u{7}name"),
-            Err(WorkspaceNameError::ControlChar)
-        );
-        assert!(matches!(
-            WorkspaceName::new("x".repeat(129)),
-            Err(WorkspaceNameError::TooLong { chars: 129 })
-        ));
-    }
 
     #[test]
     fn id_uses_slug_rules() {

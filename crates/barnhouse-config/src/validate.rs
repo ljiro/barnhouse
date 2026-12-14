@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::{Component, Path};
 
-use barnhouse_shared::Slug;
+use barnhouse_shared::{Slug, WORKSPACE_NAME_MAX_CHARS, WorkspaceName, WorkspaceNameError};
 use serde::Serialize;
 
 use crate::model::Config;
@@ -45,15 +45,16 @@ impl Config {
         if let Err(e) = Slug::new(self.workspace.id.clone()) {
             push("workspace.id", e.to_string());
         }
-        let name = self.workspace.name.trim();
-        if name.is_empty() {
-            push("workspace.name", "must not be blank".into());
-        } else if name.chars().count() > 128 {
-            push("workspace.name", "must be at most 128 characters".into());
-        } else if name.chars().any(char::is_control) {
+        if let Err(e) = WorkspaceName::new(self.workspace.name.clone()) {
             push(
                 "workspace.name",
-                "must not contain control characters".into(),
+                match e {
+                    WorkspaceNameError::Blank => "must not be blank".into(),
+                    WorkspaceNameError::TooLong { .. } => {
+                        format!("must be at most {WORKSPACE_NAME_MAX_CHARS} characters")
+                    }
+                    WorkspaceNameError::ControlChar => "must not contain control characters".into(),
+                },
             );
         }
 

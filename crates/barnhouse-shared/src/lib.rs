@@ -12,8 +12,10 @@ pub mod redact;
 pub mod secrets;
 pub mod slug;
 pub mod timestamp;
+pub mod workspace_name;
 
 pub use cancel::CancelToken;
 pub use id::Uid;
 pub use slug::{Slug, SlugError};
 pub use timestamp::{Timestamp, TimestampError};
+pub use workspace_name::{WORKSPACE_NAME_MAX_CHARS, WorkspaceName, WorkspaceNameError};
