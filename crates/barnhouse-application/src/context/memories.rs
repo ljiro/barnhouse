@@ -199,7 +199,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                         memory_relevance: relevance.min(1.0),
                         source_confidence: m.confidence.unwrap_or(0.5),
                         change_frequency: 0.0,
-                        agent_access: 0.0,
                         total: 0.0,
                     },
                     mandatory,

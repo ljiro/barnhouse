@@ -10,17 +10,16 @@ use barnhouse_domain::knowledge::{
     BackendError, Capability, Direction, FileQuery, KnowledgeBackend, NodeRef, QueryScope,
     SymbolQuery, TextQuery, TraceRequest, file_ref,
 };
-use barnhouse_shared::Timestamp;
 
 use super::history::{
-    AGENT_ACCESS_HALF_LIFE_DAYS, CHANGE_FREQUENCY_HALF_LIFE_DAYS,
-    CHANGE_FREQUENCY_MAX_COMMIT_FILES, fused_relevance, normalise_change_frequency,
+    CHANGE_FREQUENCY_HALF_LIFE_DAYS, CHANGE_FREQUENCY_MAX_COMMIT_FILES, fused_relevance,
+    normalise_change_frequency,
 };
 use super::{
-    AFFINITY_FLOOR, CENTRED_READ_LINES, CONTENT_FILES, CodeHit, Compile, EXPANSION_SOURCES,
-    FILES_PER_TERM, HEAD_LINES, MAX_FILE_CANDIDATES, MAX_SYMBOL_CANDIDATES, Payload, SNIPPET_LINES,
-    SYMBOLS_PER_TERM, TEST_FILE_WEIGHT, add_hit, code_location, freshness_value, head_of, history,
-    item_cost, rank_score, snippet, symbol_parts, test_links,
+    AFFINITY_FLOOR, CONTENT_FILES, CodeHit, Compile, EXPANSION_SOURCES, FILES_PER_TERM,
+    MAX_FILE_CANDIDATES, MAX_SYMBOL_CANDIDATES, Payload, SNIPPET_LINES, SYMBOLS_PER_TERM,
+    TEST_FILE_WEIGHT, add_hit, code_location, freshness_value, head_of, history, item_cost,
+    rank_score, symbol_parts,
 };
 use crate::backends::{Attempt, any_answer, attempt, candidates as usable_backends, first_answer};
 use crate::error::{AppError, AppResult};
@@ -363,10 +362,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
             }
         }
 
-        if request.include_code && cx.test_links {
-            test_links::add_test_links(backends, n_terms, &mut hits, used_backends, cancel)?;
-        }
-
         // Similar past commits: files they changed, as a second ranked list
         // (see `fused_relevance`). Runs after import expansion, which stays
         // seeded by search alone.
@@ -377,11 +372,7 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                 store,
                 set.repositories(),
                 backends,
-                &history::history_query(
-                    &terms.words,
-                    &request.repositories,
-                    cx.similar_commits_gate,
-                ),
+                &history::history_query(&terms.words, &request.repositories),
                 &mut hits,
                 used_backends,
             )?;
@@ -460,8 +451,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
         let Self {
             request,
             cx,
-            terms,
-            ws,
             store,
             cancel,
             ..
@@ -478,48 +467,38 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
         } else {
             Vec::new()
         };
-        // Centred snippets read further into a long symbol to find the match.
-        let read_lines = if cx.centred_snippets {
-            CENTRED_READ_LINES
-        } else {
-            SNIPPET_LINES
-        };
-        // The change-frequency and agent-access priors (opt-in): scored over
-        // the candidates that will be kept, one store query per repository.
+        // The change-frequency prior (opt-in): scored over the candidates
+        // that will be kept, one store query per repository.
         let change_weight = cx.ranking.change_frequency;
-        let access_weight = cx.ranking.agent_access;
-        let kept_paths: BTreeMap<RepositoryId, BTreeSet<String>> =
-            if change_weight > 0.0 || access_weight > 0.0 {
-                let (mut symbols, mut files) = (0usize, 0usize);
-                let mut by_repo: BTreeMap<RepositoryId, BTreeSet<String>> = BTreeMap::new();
-                for (_, _, h) in &code {
-                    let over = match h.kind {
-                        ItemKind::Symbol => {
-                            symbols += 1;
-                            symbols > MAX_SYMBOL_CANDIDATES
-                        }
-                        _ => {
-                            files += 1;
-                            files > MAX_FILE_CANDIDATES
-                        }
-                    };
-                    if over && !h.mandatory {
-                        continue;
+        let kept_paths: BTreeMap<RepositoryId, BTreeSet<String>> = if change_weight > 0.0 {
+            let (mut symbols, mut files) = (0usize, 0usize);
+            let mut by_repo: BTreeMap<RepositoryId, BTreeSet<String>> = BTreeMap::new();
+            for (_, _, h) in &code {
+                let over = match h.kind {
+                    ItemKind::Symbol => {
+                        symbols += 1;
+                        symbols > MAX_SYMBOL_CANDIDATES
                     }
-                    if let Some(path) = &h.evidence.path {
-                        by_repo
-                            .entry(h.evidence.repository_id.clone())
-                            .or_default()
-                            .insert(path.clone());
+                    _ => {
+                        files += 1;
+                        files > MAX_FILE_CANDIDATES
                     }
+                };
+                if over && !h.mandatory {
+                    continue;
                 }
-                by_repo
-            } else {
-                BTreeMap::new()
-            };
+                if let Some(path) = &h.evidence.path {
+                    by_repo
+                        .entry(h.evidence.repository_id.clone())
+                        .or_default()
+                        .insert(path.clone());
+                }
+            }
+            by_repo
+        } else {
+            BTreeMap::new()
+        };
         let mut change_scores: BTreeMap<(RepositoryId, String), f64> = BTreeMap::new();
-        let mut access_scores: BTreeMap<(RepositoryId, String), f64> = BTreeMap::new();
-        let now = Timestamp::now();
         for (repo, paths) in &kept_paths {
             let paths: Vec<String> = paths.iter().cloned().collect();
             if change_weight > 0.0 {
@@ -533,21 +512,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                     .map_err(|e| AppError::store_context("history read failed", e))?;
                 for (path, score) in normalise_change_frequency(&raw) {
                     change_scores.insert((repo.clone(), path), score);
-                }
-            }
-            if access_weight > 0.0 {
-                let raw = store
-                    .agent_access(
-                        ws,
-                        repo,
-                        &paths,
-                        now,
-                        AGENT_ACCESS_HALF_LIFE_DAYS,
-                        request.session_ref.as_deref(),
-                    )
-                    .map_err(|e| AppError::store_context("activity read failed", e))?;
-                for (path, score) in normalise_change_frequency(&raw) {
-                    access_scores.insert((repo.clone(), path), score);
                 }
             }
         }
@@ -574,8 +538,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
             }
             let mut evidence = h.evidence;
             let mut snippet = None;
-            // The first line of the text read.
-            let mut read_from = None;
             if h.kind == ItemKind::Symbol
                 && let Some(native_ref) = evidence.native_ref.clone()
                 && let Some((path, qualified)) = symbol_parts(&native_ref)
@@ -591,37 +553,16 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                 order.sort_by_key(|b| b.descriptor().id != evidence.backend);
                 let found = order.iter().find_map(|b| {
                     b.snippets()
-                        .and_then(|s| s.snippet(&node, read_lines, cancel).ok().flatten())
+                        .and_then(|s| s.snippet(&node, SNIPPET_LINES, cancel).ok().flatten())
                         .map(|(ev, text)| (b.descriptor().id == evidence.backend, ev, text))
                 });
                 if let Some((same_backend, ev, text)) = found {
-                    read_from = ev.lines.map(|(start, _)| start);
                     evidence.freshness = ev.freshness;
                     if same_backend {
                         evidence.summary = ev.summary;
                     }
                     snippet = Some(text);
                 }
-            }
-            // The window around the task's words, when it shows more of them
-            // than the first lines do (`context.centred_snippets`).
-            let mut centred_short = None;
-            // The first lines, without a window: what is cut to shorten.
-            let mut head_source = None;
-            if cx.centred_snippets
-                && let Some(text) = snippet.take()
-            {
-                // A text read from another line than the item's (a second
-                // definition of the name) cannot be numbered: not centred.
-                let range = evidence
-                    .lines
-                    .filter(|(start, _)| read_from == Some(*start));
-                let window = |shown| snippet::centred(&text, range, &terms.words, shown);
-                let lines: Vec<&str> = text.lines().take(SNIPPET_LINES as usize).collect();
-                let first = lines.join("\n");
-                centred_short = window(HEAD_LINES);
-                snippet = Some(window(SNIPPET_LINES as usize).unwrap_or_else(|| first.clone()));
-                head_source = Some(first);
             }
             if let Some(text) = &snippet {
                 snippets.insert(key.clone(), text.clone());
@@ -634,17 +575,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                 .unwrap_or(0.0);
             if change_frequency > 0.0 {
                 h.reasons.push("changed often in recent history".to_owned());
-            }
-            let agent_access = evidence
-                .path
-                .as_ref()
-                .and_then(|p| access_scores.get(&(evidence.repository_id.clone(), p.clone())))
-                .copied()
-                .unwrap_or(0.0);
-            if agent_access > 0.0 {
-                h.reasons.push(
-                    "opened by agents in earlier sessions (depends on the current time)".to_owned(),
-                );
             }
             let cost = item_cost(ContextItem {
                 key: key.clone(),
@@ -667,16 +597,11 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                 memory_relevance: 0.0,
                 source_confidence: evidence.confidence.unwrap_or(0.5),
                 change_frequency,
-                agent_access,
                 total: 0.0,
             };
             // A long symbol can be shown in part if it does not fit whole
-            // (ADR 0027): its first lines, or the centred window.
-            let short = head_source
-                .as_deref()
-                .or(snippet.as_deref())
-                .and_then(|text| head_of(text, &evidence))
-                .map(|head| centred_short.unwrap_or(head));
+            // (ADR 0027): its first lines.
+            let short = snippet.as_deref().and_then(|text| head_of(text, &evidence));
             let short_tokens = short.as_ref().map(|text| {
                 item_cost(ContextItem {
                     key: key.clone(),

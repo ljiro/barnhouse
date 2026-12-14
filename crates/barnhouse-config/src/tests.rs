@@ -352,10 +352,37 @@ fn memory_index_defaults_off_and_parses() {
 #[test]
 fn ranking_defaults_follow_adr_0036() {
     assert!(ContextConfig::default().one_pass_selection);
-    assert!(!ContextConfig::default().similar_commits_gate);
-    assert!(!ContextConfig::default().test_links);
-    assert!(!ContextConfig::default().centred_snippets);
     assert!(ContextConfig::default().early_stop);
+}
+
+/// Keys removed in 0.2.0 (ADR 0063) still load, warn and change nothing.
+#[test]
+fn removed_context_keys_load_and_warn() {
+    let head = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
+    let plain = parse(head, origin()).unwrap();
+    assert!(plain.warnings().is_empty());
+    for (section, key, value) in [
+        ("context", "centred_snippets", "true"),
+        ("context", "test_links", "true"),
+        ("context", "similar_commits_gate", "true"),
+        ("context.ranking", "agent_access", "0.4"),
+    ] {
+        let text = format!("{head}[{section}]\n{key} = {value}\n");
+        let cfg = parse(&text, origin()).unwrap();
+        let warnings = cfg.warnings();
+        let full = format!("{section}.{key}");
+        assert_eq!(warnings.len(), 1, "{full}: {warnings:?}");
+        assert_eq!(warnings[0].key, full);
+        assert!(warnings[0].message.contains("removed in 0.2.0, ignored"));
+        // Round trips, so a rewrite never drops a user's line silently.
+        let back = parse(&to_toml_string(&cfg).unwrap(), origin()).unwrap();
+        assert_eq!(back, cfg);
+        // `false` / 0 (the old defaults) are quiet and not written.
+        let off = if value == "true" { "false" } else { "0.0" };
+        let cfg = parse(&format!("{head}[{section}]\n{key} = {off}\n"), origin()).unwrap();
+        assert!(cfg.warnings().is_empty(), "{full}");
+        assert!(!to_toml_string(&cfg).unwrap().contains(key));
+    }
 }
 
 /// The configuration reference (`docs/guides/configuration.md`) is generated

@@ -52,11 +52,11 @@ Context compilation settings. Omitted from new configs (defaults apply).
 | `session_end_nudge` | boolean | `false` | When an agent that changed files is about to stop (Claude Code `Stop`), tell it once per session how to checkpoint and propose memories for what it learned. The agent writes them; a human approves. Off unless set. |
 | `session_orientation` | boolean | `true` | When a session starts with no focused task, Claude Code's `SessionStart` hook prints two lines: how many repositories Barnhouse indexes (ids; those not yet indexed are flagged) and the names of its lookup tools. Read from the configuration and the database only. On unless set to `false`. |
 | `similar_commits` | boolean | `false` | Rank files changed by past commits whose messages match the task (read with `git log` at the current snapshot's commit; stored locally as search terms and short subjects). Opt-in: measured gains were not significant on the frozen sets (ADR 0035). |
-| `similar_commits_gate` | boolean | `false` | With `similar_commits`, ignore a repository's history for generic tasks: some task word other than a maintenance word ("bump", "typo", "deps" …) must match a few of its commits. Opt-in (ADR 0036). |
+| `similar_commits_gate` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `memory_index` | boolean | `false` | Packets list memories that are not binding as one line each (title and id, to be read with `memory show`) instead of their text. Off unless set. |
-| `test_links` | boolean | `false` | Add the source file a matched test file is named after (`x.test.ts` → `x.ts`, `x_test.go` → `x.go`, `test_x.py` → `x.py`). Opt-in (ADR 0036). |
+| `test_links` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `one_pass_selection` | boolean | `true` | Decide files and symbols in one ranked pass, combining a file's relevance with its best symbol's, instead of symbols first and the larger value (ADR 0032). On unless set to `false` (ADR 0036). |
-| `centred_snippets` | boolean | `false` | Show a long symbol by its signature and the lines holding the most task words, instead of its first lines. Opt-in (ADR 0043). |
+| `centred_snippets` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `early_stop` | boolean | `true` | End a packet at the first item (after the fifth) scoring below 70% of the top item's score, instead of filling the budget; mandatory items stay. On unless set to `false`; saves tokens without recall loss in offline evals (ADR 0044, ADR 0059). |
 
 ### `[context].ranking`
@@ -71,7 +71,7 @@ Weights of the context ranking score (each 0–1; they need not sum to 1).
 | `memory_relevance` | number | `0.15` | Match between the task and engineering memory. |
 | `source_confidence` | number | `0.1` | Confidence reported for the evidence. |
 | `change_frequency` | number | `0.0` | Files that changed often and recently in the repository's history rank higher among the candidates that matched the task. Off (0) by default; reads the commit history even when `similar_commits` is off. |
-| `agent_access` | number | `0.0` | Files agents opened on their own initiative in earlier sessions (reads and edits, decayed, not counting files Barnhouse showed them first) rank higher among the candidates that matched the task. Off (0) by default; depends on the current time. |
+| `agent_access` | number | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 
 ## `[knowledge]`
 

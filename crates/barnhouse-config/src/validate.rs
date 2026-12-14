@@ -150,7 +150,6 @@ impl Config {
                 ("memory_relevance", w.memory_relevance),
                 ("source_confidence", w.source_confidence),
                 ("change_frequency", w.change_frequency),
-                ("agent_access", w.agent_access),
             ] {
                 if !(0.0..=1.0).contains(&v) {
                     push(
@@ -308,6 +307,21 @@ impl Config {
                  remove this section (it will be rejected in configuration version 2)",
             ));
         }
+        if let Some(c) = &self.context {
+            for (key, set) in [
+                ("context.centred_snippets", c.centred_snippets),
+                ("context.test_links", c.test_links),
+                ("context.similar_commits_gate", c.similar_commits_gate),
+                (
+                    "context.ranking.agent_access",
+                    c.ranking.agent_access != 0.0,
+                ),
+            ] {
+                if set {
+                    out.push(removed_key(key));
+                }
+            }
+        }
         if self.context.as_ref().is_some_and(|c| !c.include_provenance) {
             out.push(Diagnostic::new(
                 "context.include_provenance",
@@ -337,6 +351,14 @@ impl Config {
         }
         out
     }
+}
+
+/// Warning for a key that earlier versions read and this one ignores (ADR 0063).
+fn removed_key(key: &str) -> Diagnostic {
+    Diagnostic::new(
+        key,
+        "removed in 0.2.0, ignored: delete this line (see ADR 0063)",
+    )
 }
 
 /// Returns a problem description if `value` is not a non-empty relative path

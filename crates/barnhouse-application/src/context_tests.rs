@@ -1421,155 +1421,6 @@ fn history_reasons_quote_subjects_on_one_line() {
 }
 
 #[test]
-fn the_history_gate_leaves_generic_tasks_to_search() {
-    let f = fixture();
-    seed_history(
-        &f,
-        "backend",
-        None,
-        &[("Bump deps", "bump deps paginate", &["src/billing.ts"])],
-    );
-    let task = |t: &str| compile(&f, ContextRequest::new(t)).unwrap();
-    let off = packet_json(&task("bump deps"));
-    set_similar_commits(&f, true);
-    assert_ne!(packet_json(&task("bump deps")), off);
-    let path = f.layout.config_path();
-    let text = fs::read_to_string(&path).unwrap();
-    fs::write(&path, format!("{text}similar_commits_gate = true\n")).unwrap();
-    assert_eq!(packet_json(&task("bump deps")), off);
-    // A specific word brings history back.
-    assert!(
-        task("bump deps paginate")
-            .items
-            .iter()
-            .any(|i| !history_reasons(i).is_empty())
-    );
-}
-
-#[test]
-fn test_links_add_the_tested_source_only_when_enabled() {
-    let f = fixture_with(&[(
-        "web",
-        &[
-            (
-                "src/slug.ts",
-                "export function normalize(v: string) {\n  return v;\n}\n",
-            ),
-            (
-                "src/__tests__/slug.test.ts",
-                "// trailing hyphen collapse\nexport function checksTrailingHyphen() {}\n",
-            ),
-        ],
-    )]);
-    let linked = |p: &ContextPacket| {
-        p.items
-            .iter()
-            .any(|i| i.reasons.iter().any(|r| r.starts_with("tested by ")))
-    };
-    let request = || ContextRequest::new("trailing hyphen collapse");
-    assert!(!linked(&compile(&f, request()).unwrap()));
-    let path = f.layout.config_path();
-    let text = fs::read_to_string(&path).unwrap();
-    fs::write(&path, format!("{text}\n[context]\ntest_links = true\n")).unwrap();
-    let packet = compile(&f, request()).unwrap();
-    assert!(linked(&packet), "{:?}", keys(&packet));
-    assert!(keys(&packet).contains(&"file:web:src/slug.ts"));
-}
-
-#[test]
-fn test_links_follow_a_python_test_beside_its_source() {
-    let f = fixture_with(&[(
-        "web",
-        &[
-            ("pkg/slug.py", "def normalize(v):\n    return v\n"),
-            (
-                "pkg/test_slug.py",
-                "# trailing hyphen collapse\ndef checks_trailing_hyphen():\n    pass\n",
-            ),
-        ],
-    )]);
-    let path = f.layout.config_path();
-    let text = fs::read_to_string(&path).unwrap();
-    fs::write(&path, format!("{text}\n[context]\ntest_links = true\n")).unwrap();
-    let packet = compile(&f, ContextRequest::new("trailing hyphen collapse")).unwrap();
-    assert!(
-        packet.items.iter().any(|i| i
-            .reasons
-            .iter()
-            .any(|r| r == "tested by web:pkg/test_slug.py")),
-        "{:?}",
-        keys(&packet)
-    );
-}
-
-#[test]
-fn centred_snippets_show_the_matched_lines_of_a_long_symbol() {
-    let mut source = String::from("export class Mailer {\n");
-    for i in 0..90 {
-        source.push_str(&format!("  step{i}() {{ return {i}; }}\n"));
-    }
-    source.push_str("  deliver() { return \"bounce backoff\"; }\n}\n");
-    let files: &[(&str, &str)] = &[("src/mailer.ts", &source)];
-    let f = fixture_with(&[("mail", files)]);
-    let request = || ContextRequest::new("Mailer bounce backoff");
-    let shown = |p: &ContextPacket| {
-        p.items
-            .iter()
-            .filter(|i| i.key.ends_with("Mailer"))
-            .filter_map(|i| i.snippet.clone())
-            .collect::<String>()
-    };
-    let off = compile(&f, request()).unwrap();
-    assert!(!shown(&off).contains("bounce backoff"), "{}", shown(&off));
-
-    let path = f.layout.config_path();
-    let mut cfg = fs::read_to_string(&path).unwrap();
-    cfg.push_str("\n[context]\ncentred_snippets = true\n");
-    fs::write(&path, cfg).unwrap();
-    let on = compile(&f, request()).unwrap();
-    let text = shown(&on);
-    assert!(text.starts_with("export class Mailer {"), "{text}");
-    assert!(text.contains("bounce backoff"), "{text}");
-    assert!(text.contains("not shown"), "{text}");
-    assert_eq!(text, shown(&compile(&f, request()).unwrap()));
-}
-
-#[test]
-fn a_shortened_form_never_cuts_a_centred_window() {
-    // The first 15 lines hold as many task words as any 12-line window, the
-    // 57-line window holds more than the first 60.
-    let mut source = String::from("export class Mailer {\n");
-    for i in 1..140 {
-        source.push_str(&match i {
-            5 => "  // zebra\n".to_owned(),
-            90 => "  // bounce\n".to_owned(),
-            120 => "  // backoff\n".to_owned(),
-            _ => format!("  step{i}() {{ return {i}; }}\n"),
-        });
-    }
-    source.push_str("}\n");
-    let files: &[(&str, &str)] = &[("src/mailer.ts", &source)];
-    let f = fixture_with(&[("mail", files)]);
-    let path = f.layout.config_path();
-    let mut cfg = fs::read_to_string(&path).unwrap();
-    cfg.push_str("\n[context]\ncentred_snippets = true\n");
-    fs::write(&path, cfg).unwrap();
-    let mut request = ContextRequest::new("Mailer zebra bounce backoff");
-    request.token_budget = Some(400);
-    let packet = compile(&f, request).unwrap();
-    let text = packet
-        .items
-        .iter()
-        .find(|i| i.key.ends_with("Mailer"))
-        .and_then(|i| i.snippet.clone())
-        .unwrap_or_else(|| panic!("{:?}", keys(&packet)));
-    let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 16, "{text}");
-    assert_eq!(lines[5], "  // zebra", "{text}");
-    assert_eq!(lines[15], "… lines 16–141 not shown", "{text}");
-}
-
-#[test]
 fn early_stop_is_on_by_default_and_only_trims_the_tail() {
     let mut files: Vec<(String, String)> = Vec::new();
     for i in 0..12 {
@@ -1620,6 +1471,38 @@ fn early_stop_is_on_by_default_and_only_trims_the_tail() {
     {
         assert!(!keys(&on).contains(&e.key));
     }
+}
+
+/// Keys removed in 0.2.0 (ADR 0063) are accepted and change nothing: the
+/// packet (JSON and Markdown above the footer) is the same with them set.
+#[test]
+fn removed_keys_leave_packets_unchanged() {
+    let f = fixture();
+    let compile_once = |f: &Fx| {
+        let mut req = ContextRequest::new(TASK);
+        req.token_budget = Some(2_000);
+        let p = svc()
+            .compile_unstored(&f.layout, req, &CancelToken::new())
+            .unwrap();
+        let md = render_markdown(&p);
+        let body = md[..md.rfind("\nPacket `").unwrap()].to_owned();
+        (serde_json::to_string(&packet_json(&p)).unwrap(), body)
+    };
+    let base = compile_once(&f);
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    let text = match text.find("\n[context") {
+        Some(at) => text[..at].to_owned(),
+        None => text,
+    };
+    fs::write(
+        &path,
+        format!(
+            "{text}\n[context]\ncentred_snippets = true\ntest_links = true\nsimilar_commits_gate = true\n[context.ranking]\nagent_access = 0.5\n"
+        ),
+    )
+    .unwrap();
+    assert_eq!(compile_once(&f), base);
 }
 
 // ---- change-frequency prior (`context.ranking.change_frequency`) ----
@@ -1698,115 +1581,6 @@ fn change_frequency_scores_files_that_changed_often() {
                 != Some("src/users/service.ts"))
             .all(|i| i.score.change_frequency == 0.0)
     );
-}
-
-// ---- agent-access prior (`context.ranking.agent_access`) ----
-
-fn set_agent_access(f: &Fx, weight: f64) {
-    let path = f.layout.config_path();
-    let text = fs::read_to_string(&path).unwrap();
-    let text = match text.find("\n[context") {
-        Some(at) => text[..at].to_owned(),
-        None => text,
-    };
-    fs::write(
-        &path,
-        format!("{text}\n[context]\nsimilar_commits = false\n[context.ranking]\nagent_access = {weight}\n"),
-    )
-    .unwrap();
-}
-
-/// One session that read `repo:path` yesterday, recorded in the activity
-/// timeline.
-fn seed_read(f: &Fx, external: &str, target: &str) {
-    use barnhouse_domain::activity::{ActivityKind, ActivitySource, NewActivity};
-    use barnhouse_domain::agent::{AgentSession, ClientInfo, SessionStatus};
-    use barnhouse_domain::ports::AgentStore;
-    let cfg = config::load(&f.layout.config_path()).unwrap();
-    let store = SqliteStoreProvider
-        .open(&f.layout.database_path(&cfg), OpenMode::ExistingOnly)
-        .unwrap();
-    let ws = WorkspaceId::new(cfg.workspace.id.clone()).unwrap();
-    let at = Timestamp::now().minus_days(1);
-    let session = AgentSession {
-        id: Uid::new(),
-        workspace_id: ws.clone(),
-        client: ClientInfo {
-            kind: "claude-code".into(),
-            version: None,
-        },
-        external_id: external.into(),
-        task_id: None,
-        status: SessionStatus::Active,
-        start_source: None,
-        end_reason: None,
-        started_at: at,
-        last_seen_at: at,
-        ended_at: None,
-    };
-    store.save_session(&session, None).unwrap();
-    store
-        .insert_activity(&[NewActivity {
-            workspace_id: ws,
-            occurred_at: at,
-            source: ActivitySource::Hook,
-            kind: ActivityKind::FileRead,
-            actor: "claude-code".into(),
-            session_id: Some(session.id),
-            task_id: None,
-            tool: Some("Read".into()),
-            target: Some(target.into()),
-            summary: None,
-            result_count: None,
-            packet_id: None,
-            duration_ms: None,
-            is_error: false,
-        }])
-        .unwrap();
-}
-
-#[test]
-fn agent_access_off_leaves_packets_unchanged() {
-    let f = fixture();
-    let run = |f: &Fx| {
-        let mut req = ContextRequest::new(TASK);
-        req.token_budget = Some(2_000);
-        let p = compile(f, req).unwrap();
-        serde_json::to_string(&packet_json(&p)).unwrap()
-    };
-    let without = run(&f);
-    seed_read(&f, "earlier", "backend:src/users/service.ts");
-    set_agent_access(&f, 0.0);
-    assert_eq!(run(&f), without, "weight 0 with activity stored");
-    assert!(!without.contains("agent_access"), "{without}");
-}
-
-#[test]
-fn agent_access_scores_files_other_sessions_opened_but_not_the_callers_own() {
-    let f = fixture();
-    seed_read(&f, "earlier", "backend:src/users/service.ts");
-    set_agent_access(&f, 0.2);
-    let service = |p: &ContextPacket| {
-        p.items
-            .iter()
-            .find(|i| {
-                i.evidence.as_ref().and_then(|e| e.path.as_deref()) == Some("src/users/service.ts")
-            })
-            .map(|i| (i.score.agent_access, i.reasons.clone()))
-            .unwrap_or_else(|| panic!("service in packet: {:?}", keys(p)))
-    };
-    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
-    let (score, reasons) = service(&p);
-    assert!((score - 1.0).abs() < 1e-9, "{score}");
-    assert!(
-        reasons.iter().any(|r| r.starts_with("opened by agents")),
-        "{reasons:?}"
-    );
-    // The session that opened it is the caller: nothing to boost.
-    let mut own = ContextRequest::new(TASK);
-    own.session_ref = Some("earlier".into());
-    let (score, _) = service(&compile(&f, own).unwrap());
-    assert_eq!(score, 0.0);
 }
 
 fn new_task(f: &Fx, title: &str) -> barnhouse_domain::agent::Task {

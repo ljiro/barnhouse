@@ -30,14 +30,11 @@ use serde::Serialize;
 use crate::backends::Backends;
 use crate::error::{AppError, AppResult};
 use crate::knowledge::repo_id;
-use crate::paths::is_test_path;
 
 mod assemble;
 mod candidates;
 mod history;
 mod memories;
-mod snippet;
-mod test_links;
 #[cfg(test)]
 use history::{HISTORY_PROXIMITY, HISTORY_SUBJECT_CHARS, history_reason};
 
@@ -59,9 +56,6 @@ const MAX_FILE_CANDIDATES: usize = 30;
 /// Code hits expanded through imports.
 const EXPANSION_SOURCES: usize = 5;
 const SNIPPET_LINES: u32 = 60;
-/// Lines of a long symbol searched for its centred window (the most a
-/// backend returns).
-const CENTRED_READ_LINES: u32 = 200;
 /// Exclusions listed in a packet (all are counted).
 const MAX_LISTED_EXCLUSIONS: usize = 50;
 
@@ -145,7 +139,6 @@ fn weights(cfg: &Config) -> ScoreWeights {
         memory_relevance: w.memory_relevance,
         source_confidence: w.source_confidence,
         change_frequency: w.change_frequency,
-        agent_access: w.agent_access,
     }
 }
 

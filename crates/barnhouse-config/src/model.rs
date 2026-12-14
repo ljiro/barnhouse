@@ -154,24 +154,25 @@ pub struct ContextConfig {
     /// as search terms and short subjects). Opt-in: measured gains were not
     /// significant on the frozen sets (ADR 0035).
     pub similar_commits: bool,
-    /// With `similar_commits`, ignore a repository's history for generic
-    /// tasks: some task word other than a maintenance word ("bump", "typo",
-    /// "deps" …) must match a few of its commits. Opt-in (ADR 0036).
+    /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schemars(extend("deprecated" = true))]
     pub similar_commits_gate: bool,
     /// Packets list memories that are not binding as one line each (title and
     /// id, to be read with `memory show`) instead of their text. Off unless
     /// set.
     pub memory_index: bool,
-    /// Add the source file a matched test file is named after
-    /// (`x.test.ts` → `x.ts`, `x_test.go` → `x.go`, `test_x.py` → `x.py`).
-    /// Opt-in (ADR 0036).
+    /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schemars(extend("deprecated" = true))]
     pub test_links: bool,
     /// Decide files and symbols in one ranked pass, combining a file's
     /// relevance with its best symbol's, instead of symbols first and the
     /// larger value (ADR 0032). On unless set to `false` (ADR 0036).
     pub one_pass_selection: bool,
-    /// Show a long symbol by its signature and the lines holding the most
-    /// task words, instead of its first lines. Opt-in (ADR 0043).
+    /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schemars(extend("deprecated" = true))]
     pub centred_snippets: bool,
     /// End a packet at the first item (after the fifth) scoring below 70% of
     /// the top item's score, instead of filling the budget; mandatory items
@@ -261,6 +262,14 @@ impl Default for ContextConfig {
     }
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
 /// Weights of the context ranking score (each 0–1; they need not sum to 1).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, default)]
@@ -279,10 +288,9 @@ pub struct RankingWeights {
     /// rank higher among the candidates that matched the task. Off (0) by
     /// default; reads the commit history even when `similar_commits` is off.
     pub change_frequency: f64,
-    /// Files agents opened on their own initiative in earlier sessions
-    /// (reads and edits, decayed, not counting files Barnhouse showed
-    /// them first) rank higher among the candidates that matched the task.
-    /// Off (0) by default; depends on the current time.
+    /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
+    #[serde(skip_serializing_if = "is_zero")]
+    #[schemars(extend("deprecated" = true))]
     pub agent_access: f64,
 }
 

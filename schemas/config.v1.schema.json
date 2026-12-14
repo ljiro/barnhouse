@@ -241,8 +241,7 @@
             "freshness": 0.2,
             "memory_relevance": 0.15,
             "source_confidence": 0.1,
-            "change_frequency": 0.0,
-            "agent_access": 0.0
+            "change_frequency": 0.0
           }
         },
         "edit_time": {
@@ -271,9 +270,9 @@
           "default": false
         },
         "similar_commits_gate": {
-          "description": "With `similar_commits`, ignore a repository's history for generic\ntasks: some task word other than a maintenance word (\"bump\", \"typo\",\n\"deps\" …) must match a few of its commits. Opt-in (ADR 0036).",
+          "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",
           "type": "boolean",
-          "default": false
+          "deprecated": true
         },
         "memory_index": {
           "description": "Packets list memories that are not binding as one line each (title and\nid, to be read with `memory show`) instead of their text. Off unless\nset.",
@@ -281,9 +280,9 @@
           "default": false
         },
         "test_links": {
-          "description": "Add the source file a matched test file is named after\n(`x.test.ts` → `x.ts`, `x_test.go` → `x.go`, `test_x.py` → `x.py`).\nOpt-in (ADR 0036).",
+          "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",
           "type": "boolean",
-          "default": false
+          "deprecated": true
         },
         "one_pass_selection": {
           "description": "Decide files and symbols in one ranked pass, combining a file's\nrelevance with its best symbol's, instead of symbols first and the\nlarger value (ADR 0032). On unless set to `false` (ADR 0036).",
@@ -291,9 +290,9 @@
           "default": true
         },
         "centred_snippets": {
-          "description": "Show a long symbol by its signature and the lines holding the most\ntask words, instead of its first lines. Opt-in (ADR 0043).",
+          "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",
           "type": "boolean",
-          "default": false
+          "deprecated": true
         },
         "early_stop": {
           "description": "End a packet at the first item (after the fifth) scoring below 70% of\nthe top item's score, instead of filling the budget; mandatory items\nstay. On unless set to `false`; saves tokens without recall loss in\noffline evals (ADR 0044, ADR 0059).",
@@ -344,10 +343,10 @@
           "default": 0.0
         },
         "agent_access": {
-          "description": "Files agents opened on their own initiative in earlier sessions\n(reads and edits, decayed, not counting files Barnhouse showed\nthem first) rank higher among the candidates that matched the task.\nOff (0) by default; depends on the current time.",
+          "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",
           "type": "number",
           "format": "double",
-          "default": 0.0
+          "deprecated": true
         }
       },
       "additionalProperties": false
