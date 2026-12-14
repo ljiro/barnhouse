@@ -8,6 +8,7 @@ use std::process::{Command as StdCommand, Stdio};
 use std::time::{Duration, Instant};
 
 use predicates::prelude::*;
+#[cfg(unix)]
 use serde_json::Value;
 
 use crate::common::{barnhouse, git, json};
