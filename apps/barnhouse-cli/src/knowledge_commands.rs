@@ -1,6 +1,6 @@
 //! `barnhouse search|symbol|trace|graph|impact|backends|map`. Translation and rendering only.
 
-use barnhouse_application::trim::{Budgeted, trim_page};
+use barnhouse_application::trim::{Budgeted, trim_search};
 use barnhouse_application::{
     AppError, AppResult, EvidencePage, KnowledgeService, SearchRequest, SearchTarget,
 };
@@ -37,18 +37,15 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                 .search(layout, &req, &CancelToken::new())?
                 .into();
             if let Some(max) = args.max_tokens {
-                let after = |n: u32| {
-                    let next = SearchRequest {
-                        limit: n,
-                        ..req.clone()
-                    };
-                    svc.knowledge
-                        .search(layout, &next, &CancelToken::new())
-                        .map(|p| p.next_cursor)
-                };
-                page = trim_page(page.result, max, req.cursor.is_none(), Some(&after), |p| {
-                    rendered(out, p, || search_text(p))
-                })?;
+                page = trim_search(
+                    &svc.knowledge,
+                    layout,
+                    &req,
+                    page.result,
+                    max,
+                    &CancelToken::new(),
+                    |p| rendered(out, p, || search_text(p)),
+                )?;
             }
             out.success(&page, || search_text(&page));
             Ok(Exit::Success)

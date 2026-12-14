@@ -2,7 +2,9 @@
 //! translate arguments and shape results; all rules live in the services.
 
 use barnhouse_application::edit_context::{FileContext, render_after_edit, render_before_edit};
-use barnhouse_application::trim::{Budgeted, trim_file_context, trim_page, trim_trace};
+use barnhouse_application::trim::{
+    Budgeted, trim_file_context, trim_page, trim_search, trim_trace,
+};
 use barnhouse_application::{
     ActivityInput, ActivityService, AgentService, AppError, AppResult, ContextService,
     EvidencePage, IndexService, KnowledgeService, MemoryChanges, MemoryService, NewTask,
@@ -584,21 +586,12 @@ where
                         limit: a.limit.unwrap_or(args::DEFAULT_LIMIT),
                         cursor: a.cursor,
                     };
-                    let after = |n: u32| {
-                        let page = SearchRequest {
-                            limit: n,
-                            ..req.clone()
-                        };
-                        self.knowledge
-                            .search(l, &page, cancel)
-                            .map(|p| p.next_cursor)
-                    };
                     self.knowledge
                         .search(l, &req, cancel)
                         .and_then(|v| match a.max_tokens {
                             None => Ok(Output::evidence(&v)),
                             Some(max) => {
-                                trim_page(v, max, req.cursor.is_none(), Some(&after), render)
+                                trim_search(&self.knowledge, l, &req, v, max, cancel, render)
                                     .map(|v| Output::evidence(&v))
                             }
                         })

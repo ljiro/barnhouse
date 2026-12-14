@@ -5,11 +5,13 @@
 //! are never dropped: a budget too small for them yields no items.
 
 use barnhouse_context::estimate_text;
+use barnhouse_shared::CancelToken;
+use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
 use crate::edit_context::{FileContext, MAX_MEMORIES};
 use crate::error::AppResult;
-use crate::knowledge::{EvidencePage, TraceReport};
+use crate::knowledge::{EvidencePage, KnowledgeService, SearchRequest, TraceReport};
 
 /// What a budget left of a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -95,6 +97,36 @@ pub fn trim_page(
         out.result.next_cursor = after(u32::try_from(k).unwrap_or(u32::MAX))?;
     }
     Ok(out)
+}
+
+/// Trim the result of `knowledge.search(request)` to `max_tokens`. When the
+/// cut leaves items out, the continuation cursor comes from searching again
+/// with the shorter limit.
+pub fn trim_search(
+    knowledge: &impl KnowledgeService,
+    layout: &WorkspaceLayout,
+    request: &SearchRequest,
+    page: EvidencePage,
+    max_tokens: u32,
+    cancel: &CancelToken,
+    render: impl Fn(&Budgeted<EvidencePage>) -> String,
+) -> AppResult<Budgeted<EvidencePage>> {
+    let after = |n: u32| {
+        let shorter = SearchRequest {
+            limit: n,
+            ..request.clone()
+        };
+        knowledge
+            .search(layout, &shorter, cancel)
+            .map(|p| p.next_cursor)
+    };
+    trim_page(
+        page,
+        max_tokens,
+        request.cursor.is_none(),
+        Some(&after),
+        render,
+    )
 }
 
 /// Trim a trace or impact report. Steps are in traversal order, so the
