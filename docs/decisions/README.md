@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0061**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
+One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0064**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
 
 | # | Title | Status | Phase |
 |---|---|---|---|
@@ -38,15 +38,15 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0032](0032-covering-symbols-keep-their-files-rank.md) | A covering symbol keeps its file's rank | accepted | — |
 | [0033](0033-honest-evaluation.md) | Honest evaluation | accepted | — |
 | [0034](0034-current-only-search-index.md) | Full-text index of current file versions only | accepted | — |
-| [0035](0035-similar-past-commits.md) | Similar past commits (opt-in) | accepted (setting off by default) | 29a |
-| [0036](0036-one-pass-selection-and-retrieval-experiments.md) | One-pass selection, and the other Phase 29 experiments | accepted | 29 |
+| [0035](0035-similar-past-commits.md) | Similar past commits (opt-in) | accepted; removed in 0.2.0 by [0063](0063-remove-unadopted-features.md) | 29a |
+| [0036](0036-one-pass-selection-and-retrieval-experiments.md) | One-pass selection, and the other Phase 29 experiments | accepted; test links and the history gate removed in 0.2.0 by [0063](0063-remove-unadopted-features.md) | 29 |
 | [0037](0037-result-budgets-and-trace-paths.md) | Result budgets, ranked candidates and trace paths | accepted | 30a |
 | [0038](0038-memory-quality.md) | Memory quality | accepted (compact memory index off by default) | 31 |
 | [0039](0039-affected-tests-and-removed-code.md) | Affected tests, users of removed code, and not doing 23e | accepted (23e not adopted) | 30b–c |
 | [0040](0040-scale-and-robustness.md) | Scale and robustness | accepted (after-edit target not met) | 28 |
 | [0041](0041-one-git-status-per-edit-hook.md) | One `git status` per edit hook | accepted (after-edit target not met) | 34a |
 | [0042](0042-background-activity-hooks.md) | Record reads, searches and commands in the background | accepted (not verified in a live session) | 34b |
-| [0043](0043-centred-snippets-and-shown-lines.md) | Count shown lines, and offer snippets centred on the task | accepted for the metric; centred snippets opt-in, measured: no change | 35 (35b and the session benchmark) |
+| [0043](0043-centred-snippets-and-shown-lines.md) | Count shown lines, and offer snippets centred on the task | accepted for the metric; centred snippets opt-in, measured: no change; centred snippets removed in 0.2.0 by [0063](0063-remove-unadopted-features.md) | 35 (35b and the session benchmark) |
 | [0044](0044-early-stop.md) | End a packet below a share of the top score | implemented; opt-in when written, **on by default since [ADR 0059](0059-early-stop-default.md)**; measured offline (tokens down, recall unchanged) | 35 (35c) |
 | [0045](0045-compaction-note-grouping.md) | Group files in the compaction note; no hook memory index | accepted | 35d (part) |
 | [0046](0046-smaller-tool-list.md) | A smaller tool list | accepted | 35 (35e) |
@@ -54,15 +54,16 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0048](0048-one-status-per-query.md) | One `git status` per query; no parallel stats | accepted | 34d |
 | [0049](0049-retry-reads-on-schema-change.md) | Retry full-text reads that race a schema change | accepted | — |
 | [0050](0050-documentation-files-in-affected-tests.md) | Documentation files no longer force "run everything" | implemented (default); measured offline by commit replay | 35 (35d leftover) |
-| [0051](0051-change-frequency-prior.md) | Change-frequency prior (opt-in, not confirmed) | implemented, opt-in (`[context.ranking] change_frequency`, default 0); **not confirmed on the frozen sets** | 37 (37a) |
+| [0051](0051-change-frequency-prior.md) | Change-frequency prior (opt-in, not confirmed) | implemented, opt-in (`[context.ranking] change_frequency`, default 0); **not confirmed on the frozen sets**; removed in 0.2.0 by [0063](0063-remove-unadopted-features.md) | 37 (37a) |
 | [0052](0052-memory-usage-counts.md) | Memory usage counts in audit and index order | implemented | 37 (37c) |
 | [0053](0053-one-transaction-per-hook.md) | One write transaction per hook | implemented; no latency change measured; Windows lock failures not seen in 5 of 5 CI runs since | 38 (38a) |
 | [0054](0054-memory-search-any-word-and-ranked-packet-memories.md) | Any-word memory search; ranked packet memories rejected | any-word fallback implemented (default); `memory_bm25` built, measured, **not merged** | 37 (37b) |
 | [0055](0055-snapshot-file-list-membership.md) | Snapshot file-list membership — a refresh changes the list in place | implemented (default); migration 0018 | 38 (38c-2) |
-| [0056](0056-agent-access-prior.md) | Agent-access prior (opt-in, no evidence of benefit) | implemented, opt-in (`[context.ranking] agent_access`, default 0); **benefit not shown** (not measurable offline; no real activity logs were available to replay) | 37 (37d) |
+| [0056](0056-agent-access-prior.md) | Agent-access prior (opt-in, no evidence of benefit) | implemented, opt-in (`[context.ranking] agent_access`, default 0); **benefit not shown** (not measurable offline; no real activity logs were available to replay); removed in 0.2.0 by [0063](0063-remove-unadopted-features.md) | 37 (37d) |
 | [0057](0057-ranked-packet-memories-second-try.md) | Ranked packet memories, second try: rejected again | negative result; nothing merged, packets unchanged | 37 (37b-2); follows ADR 0054 |
 | [0058](0058-lookup-indexes-and-first-open.md) | Lookup indexes (migration 0019); the slow first open; the journal gap | implemented; migration 0019 | 38 (38d) |
 | [0059](0059-early-stop-default.md) | Early stop is on by default | implemented (default); `early_stop = false` restores full packets | 38 |
 | [0060](0060-subagent-aware-deliveries.md) | Deliveries are remembered per agent (migration 0020) | implemented; migration 0020 | 39 (39b) |
 | [0061](0061-git-flag-cache.md) | Git's index-derived flags are kept between processes | implemented | 39 (39e) |
 | [0062](0062-in-place-walks.md) | A full walk changes the current file list in place | implemented (default); no migration | 39 (39f) |
+| [0063](0063-remove-unadopted-features.md) | Remove measured, never-adopted opt-in features | implemented; keys accepted and ignored; no migration | 40 (decision 4) |

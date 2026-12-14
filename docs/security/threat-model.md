@@ -51,10 +51,15 @@ Spec §10 lists the security requirements. Status per requirement:
 | Indexing secrets | Only identifiers and comments (never string literals); long digit-heavy tokens dropped; secret files are never read | `search_terms_come_from_identifiers_and_comments_only`, `random_looking_tokens_are_dropped`, `text_search_ranks_files_by_content_terms` |
 | Unbounded index growth | 20,000 terms per file; rows deleted with their file version | — |
 
-## Commit history (Phase 29a, ADR 0035)
+## Commit history (Phase 29a, ADR 0035; removed in 0.2.0, ADR 0063)
 
-Read only when `[context] similar_commits` is on (default off), locally,
-with one `git log` per HEAD change per repository.
+Barnhouse no longer reads commit history: `git log` is not run and the tables
+of migration 0015 are neither written nor read (a database that already
+holds history keeps its rows until a future migration drops them). The table
+below records what the feature guarded against, for databases and
+checkouts of the 0.1.x era. It was read only when `[context] similar_commits`
+was on (default off), locally, with one `git log` per HEAD change per
+repository. The tests named below were deleted with it.
 
 | Threat | Mitigation | Tests |
 |---|---|---|

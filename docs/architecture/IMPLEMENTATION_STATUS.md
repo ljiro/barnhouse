@@ -67,15 +67,15 @@ Last updated: 2026-12-13 (Phase 39: 39a, 39b, 39e, 39f, 39h–k; schema version 
 | Explain, expand, feedback; packets stored without source text | Implemented |
 | Evaluation against a grep-style baseline (P@5, R@10, MRR, duplicates, tokens, latency) | Implemented (`eval`); [baseline](../performance/baseline-2026-12-01.md) and [Phase 11 results](../performance/retrieval-2026-12-01.md): on held-out tasks now above grep on MRR and recall@10 at 8,000 tokens, below it on recall at 2,000; re-measured at each task's parent commit with paired intervals (ADR 0033, [report](../performance/honest-eval-2026-12-04.md)): frozen sets recall@10 0.729 vs grep 0.584, MRR 0.543 vs 0.298 at 2,000 tokens |
 | Ranking with content matches, repository affinity and test down-weighting, each shown as a reason | Implemented (ADR 0013) |
-| Similar past commits: files changed by past commits whose messages match the task, fused with search, reason "changed with similar past commits: …"; history read with `git log` at the snapshot's commit, search terms and screened subjects stored (migration 0015) | Implemented (ADR 0035), **opt-in** (`[context] similar_commits`, default off): better on tuning and held-out sets, no significant pooled change on the frozen sets ([report](../performance/similar-commits-2026-12-04.md)); +~340 tokens per packet at 8,000 |
-| Test-to-source links by file name (`test_links`); generic-query gate for history (`similar_commits_gate`) | Implemented (ADR 0036), **opt-in**; no measured gain |
+| Similar past commits: files changed by past commits whose messages match the task, fused with search, reason "changed with similar past commits: …"; history read with `git log` at the snapshot's commit, search terms and screened subjects stored (migration 0015) | Removed in 0.2.0 (ADR 0063; built in ADR 0035). Not significant on the pooled frozen sets; never default. The key is accepted and ignored; migration 0015 tables stay, unused |
+| Test-to-source links by file name (`test_links`); generic-query gate for history (`similar_commits_gate`) | Removed in 0.2.0 (ADR 0063; built in ADR 0036). Opt-in, no measured gain; keys accepted and ignored |
 | Early stop below 70% of the top score (`early_stop`) | Implemented (ADR 0044), **on by default** since ADR 0059 (`early_stop = false` opts out): recall@10, precision@5 and `shown_coverage` identical on pooled tuning+held-out (360 tasks) and on the frozen sets (178 tasks); estimated tokens -1.5% at 2,000 and -5.4% at 8,000 on the frozen sets (pooled: -1.9% and -5.5%) ([report](../performance/phase35c-early-stop-2026-12-09.md)); agent task success not measured |
 | Tool list trimmed (ADR 0046): 3,216 → 3,144 `o200k_base` tokens for `tools/list` plus instructions; `scripts/tool-list-sizes.py`; effect on agent tool use not measured |
-| Snippets centred on the task's words (`centred_snippets`) | Implemented (ADR 0043), **opt-in**; measured: no significant change |
+| Snippets centred on the task's words (`centred_snippets`) | Removed in 0.2.0 (ADR 0063; built in ADR 0043). Opt-in, measured: no significant change; key accepted and ignored |
 | Compaction note lists edited files grouped by repository and directory | Implemented (ADR 0045); saves ~60% of that line on a 20-file sample, nothing for one file |
 | Compact memory index: non-binding memories as one line each | Implemented (ADR 0038), **opt-in** (`[context] memory_index`, default off) |
-| Change-frequency prior: files changed often and recently in commit history rank higher among matched candidates (`[context.ranking] change_frequency`) | Implemented (ADR 0051), **opt-in** (weight 0): frozen recall@10 +0.030 at 2,000 (p = 0.026), no change at 8,000, MRR -0.04 at both, +9% tokens at 8,000; not confirmed |
-| Agent-access prior: files other sessions read or edited on their own (`[context.ranking] agent_access`) | Implemented (ADR 0056), **opt-in** (weight 0); not measurable offline, no benefit shown |
+| Change-frequency prior: files changed often and recently in commit history rank higher among matched candidates (`[context.ranking] change_frequency`) | Removed in 0.2.0 (ADR 0063; built in ADR 0051). Not confirmed on the frozen sets; key accepted and ignored |
+| Agent-access prior: files other sessions read or edited on their own (`[context.ranking] agent_access`) | Removed in 0.2.0 (ADR 0063; built in ADR 0056). Not measurable offline, no benefit shown; key accepted and ignored |
 | Packet memories ranked by one BM25 query (`memory_bm25`) | Measured twice and rejected (ADRs 0054, 0057): every variant raised memory items per packet past the rule's 10% limit (with worse snippet hits at 2,000) or was degenerate on the seeded memories; not merged, packets unchanged |
 | Contracts as first-class records; agent-specific tokenizers | Not started |
 
@@ -114,7 +114,7 @@ warning says so); the after-edit context matches them by name (ADR 0039); change
 | Consistent backup; validated restore with pre-restore copy | Implemented | `db backup`, `db restore --yes` |
 | Full-text index of current file versions only, so incremental and fresh indexes rank identically | Implemented (ADR 0034, migration 0014) | automatic |
 | Git calls ignore inherited redirecting variables (`GIT_DIR`, `GIT_CONFIG_PARAMETERS`, `GIT_EXTERNAL_DIFF` …), set `GIT_NO_LAZY_FETCH=1` so partial clones don't fetch missing objects (honoured by Git 2.45+; older Git may still fetch); tests that option-like revisions and paths are not options | Implemented (ADR 0035) | automatic |
-| Commit history per repository (migration 0015), compacted by `db maintain` with the other full-text tables | Implemented (ADR 0035) | `db maintain` |
+| Commit history per repository (migration 0015), compacted by `db maintain` with the other full-text tables | Reading removed in 0.2.0 (ADR 0063): nothing writes or reads the tables any more; they stay, and a future migration may drop them | `db maintain` |
 | Full-text reads that race a schema change from `db maintain` (`VACUUM`, `PRAGMA optimize`) run again, up to eight times, on that error only | Implemented (ADR 0049) | automatic |
 | Each hook's outcome written in one transaction (re-planned if another process changed the session first) | Implemented (ADR 0053); no latency change measured; Windows lock failures not seen in 5 of 5 CI runs since | automatic |
 | Opt-in lock and refresh diagnostics as JSON lines (`BARNHOUSE_DIAG_FILE`, `BARNHOUSE_DIAG_MIN_MS`) | Implemented ([CLI reference](../api/cli.md#environment-variables)) | environment |
@@ -153,12 +153,13 @@ of the edit-context benchmark. 23e not adopted. Measured offline only.
 Documentation files (`.md`, `.mdx`, `.rst`) outside test, hidden and
 test-bearing directories no longer force "run everything" (ADR 0050).
 
-Phase 37d (**built, opt-in**, ADR 0056): `[context.ranking] agent_access` (default 0), recency-decayed reads and edits by other sessions with a guard against files Barnhouse showed first; `scripts/access-prior-replay.py`. Identical results on the frozen sets (no activity there); not replayed on real activity; no benefit shown.
+Phase 37d (built, **removed in 0.2.0**, ADR 0063): `[context.ranking] agent_access` (default 0), recency-decayed reads and edits by other sessions with a guard against files Barnhouse showed first; (`scripts/access-prior-replay.py`, since deleted). Identical results on the frozen sets (no activity there); not replayed on real activity; no benefit shown.
 
-Phase 29 (**partly done**, ADR 0035, 0036): similar past commits (opt-in),
-one-pass selection (default), test links and generic-query gate (opt-in).
-The change-frequency prior was built later (Phase 37a, ADR 0051; opt-in,
-weight 0, not confirmed on the frozen sets). Not done: feature-weight
+Phase 29 (**partly done**, ADR 0035, 0036): similar past commits, test
+links and the generic-query gate (all three **removed in 0.2.0**, ADR 0063),
+one-pass selection (default).
+The change-frequency prior was built later (Phase 37a, ADR 0051; not
+confirmed on the frozen sets; **removed in 0.2.0**, ADR 0063). Not done: feature-weight
 tuning, per-language weighting, correcting the memory-versus-code shift.
 
 Phase 37 (approved 2026-12-10): 37a change-frequency prior built, opt-in,

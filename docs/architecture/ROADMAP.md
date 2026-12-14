@@ -1088,7 +1088,7 @@ the same files):
 3. **`setup --instructions`** writing a short block into AGENTS.md /
    GEMINI.md / `.cursor/rules` after a diff and confirmation (new kind of
    write to user files).
-4. **Remove measured, never-adopted features** (keys kept, parsed with a
+4. **Remove measured, never-adopted features** (done, [ADR 0063](../decisions/0063-remove-unadopted-features.md); keys kept, parsed with a
    "removed, ignored" warning because config uses `deny_unknown_fields`):
    tier A `centred_snippets`, `test_links`, `similar_commits_gate`,
    `ranking.agent_access`; tier B `similar_commits` and
