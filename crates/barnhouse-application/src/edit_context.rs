@@ -738,7 +738,6 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         self.compute(layout, &ws, &repo, &path, dependents, cancel)
     }
 
-    #[allow(clippy::too_many_lines)]
     fn deliver(
         &self,
         layout: &WorkspaceLayout,
@@ -758,144 +757,218 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         let ws = crate::repository::workspace_id(&cfg)?;
 
         // Gather what could be given now.
-        let mut offers: Vec<Offer> = Vec::new();
-        // Before an edit: memories per file. After: (key, rendered text).
-        // Prompt: (key, line).
-        let mut before: Vec<(String, Vec<CitedMemory>)> = Vec::new();
-        // After an edit or at session end: (key, text, short text).
-        let mut after: Vec<(String, String, String)> = Vec::new();
-        let mut prompt_lines: Vec<(String, String)> = Vec::new();
-        let mut targets: Vec<String> = Vec::new();
-        match &request.moment {
-            Moment::BeforeEdit(paths) | Moment::AfterEdit(paths) => {
-                let is_after = matches!(request.moment, Moment::AfterEdit(_));
-                for raw in paths {
-                    let Ok((repo, path)) = self.locate(layout, raw) else {
-                        continue;
-                    };
-                    let file = format!("{repo}:{path}");
-                    let ctx = self.compute(layout, &ws, &repo, &path, is_after, cancel)?;
-                    targets.push(file.clone());
-                    if is_after {
-                        if ctx.dependents.is_empty() {
-                            continue;
-                        }
-                        let (text, shown) = render_after_edit(&file, &ctx, AFTER_EDIT_CHARS);
-                        if shown == 0 {
-                            continue;
-                        }
-                        // Line numbers move with unrelated edits: not part
-                        // of what makes the list new.
-                        let identities: Vec<String> =
-                            ctx.dependents.iter().map(Dependent::identity).collect();
-                        let key = format!("dependents:{file}");
-                        offers.push(Offer {
-                            key: key.clone(),
-                            fingerprint: blake3::hash(identities.join("\n").as_bytes())
-                                .to_hex()
-                                .to_string(),
-                        });
-                        let short = render_after_edit_count(&file, &ctx);
-                        after.push((key, text, short));
-                    } else if !ctx.memories.is_empty() {
-                        for m in &ctx.memories {
-                            offers.push(Offer {
-                                key: format!("memory:{}", m.lineage_id),
-                                fingerprint: m.id.to_string(),
-                            });
-                        }
-                        before.push((file, ctx.memories));
-                    }
-                }
-            }
-            Moment::SessionEnd => {
-                let store = self
-                    .stores
-                    .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-                    .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
-                let Some(session) = store
-                    .find_session(&ws, &request.client.kind, &request.session_id)
-                    .map_err(|e| AppError::store_context("session lookup failed", e))?
-                else {
-                    return Ok(Delivery::empty(0));
-                };
-                let changes = store
-                    .list_file_changes(&FileChangeFilter {
-                        session_id: Some(session.id),
-                        limit: 200,
-                        ..FileChangeFilter::default()
-                    })
-                    .map_err(|e| AppError::store_context("file change lookup failed", e))?;
-                // Only sessions that changed something have something to tell.
-                if changes.is_empty() {
-                    return Ok(Delivery::empty(0));
-                }
-                let files: Vec<String> = changes
-                    .iter()
-                    .map(|c| format!("{}:{}", c.repository_id, c.path))
-                    .collect();
-                let key = "nudge:session-end".to_owned();
-                offers.push(Offer {
-                    key: key.clone(),
-                    fingerprint: "asked".into(),
-                });
-                let text = render_session_end(&files);
-                after.push((key, text.clone(), text));
-            }
-            Moment::Prompt(text) => {
-                let mut req = ContextRequest::new(text.clone());
-                req.token_budget = Some(PROMPT_TOKENS);
-                req.include_dependencies = false;
-                // Never persisted: the prompt is not stored anywhere.
-                let packet = self
-                    .context
-                    .compile_with(layout, req, None, false, None, cancel)?;
-                for item in &packet.items {
-                    if let Some(m) = &item.memory {
-                        offers.push(Offer {
-                            key: format!("memory:{}", m.lineage_id),
-                            fingerprint: m.id.to_string(),
-                        });
-                        prompt_lines.push((
-                            format!("memory:{}", m.lineage_id),
-                            format!(
-                                "- {} ({}, memory {}): {}",
-                                one_line(&m.title),
-                                m.memory_type.as_str().replace('_', " "),
-                                short_id(&m.lineage_id),
-                                shorten(&m.content, MEMORY_TEXT_CHARS)
-                            ),
-                        ));
-                    } else if let Some(e) = &item.evidence {
-                        offers.push(Offer {
-                            key: item.key.clone(),
-                            fingerprint: "seen".into(),
-                        });
-                        let at = match (&e.path, e.lines) {
-                            (Some(p), Some((l, _))) => format!("{}:{p}:{l}", e.repository_id),
-                            (Some(p), None) => format!("{}:{p}", e.repository_id),
-                            _ => e.repository_id.to_string(),
-                        };
-                        prompt_lines.push((
-                            item.key.clone(),
-                            format!("- {at} {}", shorten(&e.summary, 200)),
-                        ));
-                    }
-                }
-            }
-        }
-        if offers.is_empty() {
+        let gathered = match &request.moment {
+            Moment::BeforeEdit(paths) => self.gather_before_edit(layout, &ws, paths, cancel)?,
+            Moment::AfterEdit(paths) => self.gather_after_edit(layout, &ws, paths, cancel)?,
+            Moment::SessionEnd => match self.gather_session_end(layout, &cfg, &ws, &request)? {
+                Some(gathered) => gathered,
+                None => return Ok(Delivery::empty(0)),
+            },
+            Moment::Prompt(text) => self.gather_prompt(layout, text, cancel)?,
+        };
+        if gathered.offers.is_empty() {
             return Ok(Delivery::empty(0));
         }
+        self.give(layout, &cfg, &ws, &request, gathered)
+    }
+}
 
-        // Leave out what this session already has, unchanged; then record
-        // the session being seen, what was given and the timeline entry in
-        // one transaction. Everything slow happened above.
+/// What could be given at one moment, before the session's earlier
+/// deliveries are taken out.
+#[derive(Default)]
+struct Gathered {
+    offers: Vec<Offer>,
+    /// Before an edit: memories per file.
+    before: Vec<(String, Vec<CitedMemory>)>,
+    /// After an edit or at session end: (key, text, short text).
+    after: Vec<(String, String, String)>,
+    /// Prompt: (key, line).
+    prompt_lines: Vec<(String, String)>,
+    targets: Vec<String>,
+}
+
+impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
+    LocalEditContextService<P, G>
+{
+    /// Before an edit: the memories citing each file.
+    fn gather_before_edit(
+        &self,
+        layout: &WorkspaceLayout,
+        ws: &WorkspaceId,
+        paths: &[String],
+        cancel: &CancelToken,
+    ) -> AppResult<Gathered> {
+        let mut g = Gathered::default();
+        for raw in paths {
+            let Ok((repo, path)) = self.locate(layout, raw) else {
+                continue;
+            };
+            let file = format!("{repo}:{path}");
+            let ctx = self.compute(layout, ws, &repo, &path, false, cancel)?;
+            g.targets.push(file.clone());
+            if !ctx.memories.is_empty() {
+                for m in &ctx.memories {
+                    g.offers.push(Offer {
+                        key: format!("memory:{}", m.lineage_id),
+                        fingerprint: m.id.to_string(),
+                    });
+                }
+                g.before.push((file, ctx.memories));
+            }
+        }
+        Ok(g)
+    }
+
+    /// After an edit: what depends on each file.
+    fn gather_after_edit(
+        &self,
+        layout: &WorkspaceLayout,
+        ws: &WorkspaceId,
+        paths: &[String],
+        cancel: &CancelToken,
+    ) -> AppResult<Gathered> {
+        let mut g = Gathered::default();
+        for raw in paths {
+            let Ok((repo, path)) = self.locate(layout, raw) else {
+                continue;
+            };
+            let file = format!("{repo}:{path}");
+            let ctx = self.compute(layout, ws, &repo, &path, true, cancel)?;
+            g.targets.push(file.clone());
+            if ctx.dependents.is_empty() {
+                continue;
+            }
+            let (text, shown) = render_after_edit(&file, &ctx, AFTER_EDIT_CHARS);
+            if shown == 0 {
+                continue;
+            }
+            // Line numbers move with unrelated edits: not part
+            // of what makes the list new.
+            let identities: Vec<String> = ctx.dependents.iter().map(Dependent::identity).collect();
+            let key = format!("dependents:{file}");
+            g.offers.push(Offer {
+                key: key.clone(),
+                fingerprint: blake3::hash(identities.join("\n").as_bytes())
+                    .to_hex()
+                    .to_string(),
+            });
+            let short = render_after_edit_count(&file, &ctx);
+            g.after.push((key, text, short));
+        }
+        Ok(g)
+    }
+
+    /// At session end: one nudge, for a session that changed files.
+    fn gather_session_end(
+        &self,
+        layout: &WorkspaceLayout,
+        cfg: &config::Config,
+        ws: &WorkspaceId,
+        request: &DeliveryRequest,
+    ) -> AppResult<Option<Gathered>> {
+        let mut g = Gathered::default();
         let store = self
             .stores
-            .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
+            .open(&layout.database_path(cfg), OpenMode::ReadOnly)
             .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
-        let seen = Self::seen_session(&store, &ws, &request.client, &request.session_id)?;
+        let Some(session) = store
+            .find_session(ws, &request.client.kind, &request.session_id)
+            .map_err(|e| AppError::store_context("session lookup failed", e))?
+        else {
+            return Ok(None);
+        };
+        let changes = store
+            .list_file_changes(&FileChangeFilter {
+                session_id: Some(session.id),
+                limit: 200,
+                ..FileChangeFilter::default()
+            })
+            .map_err(|e| AppError::store_context("file change lookup failed", e))?;
+        // Only sessions that changed something have something to tell.
+        if changes.is_empty() {
+            return Ok(None);
+        }
+        let files: Vec<String> = changes
+            .iter()
+            .map(|c| format!("{}:{}", c.repository_id, c.path))
+            .collect();
+        let key = "nudge:session-end".to_owned();
+        g.offers.push(Offer {
+            key: key.clone(),
+            fingerprint: "asked".into(),
+        });
+        let text = render_session_end(&files);
+        g.after.push((key, text.clone(), text));
+        Ok(Some(g))
+    }
+
+    /// A prompt: the memories and code a packet for it holds.
+    fn gather_prompt(
+        &self,
+        layout: &WorkspaceLayout,
+        text: &str,
+        cancel: &CancelToken,
+    ) -> AppResult<Gathered> {
+        let mut g = Gathered::default();
+        let mut req = ContextRequest::new(text.to_owned());
+        req.token_budget = Some(PROMPT_TOKENS);
+        req.include_dependencies = false;
+        // Never persisted: the prompt is not stored anywhere.
+        let packet = self
+            .context
+            .compile_with(layout, req, None, false, None, cancel)?;
+        for item in &packet.items {
+            if let Some(m) = &item.memory {
+                g.offers.push(Offer {
+                    key: format!("memory:{}", m.lineage_id),
+                    fingerprint: m.id.to_string(),
+                });
+                g.prompt_lines.push((
+                    format!("memory:{}", m.lineage_id),
+                    format!(
+                        "- {} ({}, memory {}): {}",
+                        one_line(&m.title),
+                        m.memory_type.as_str().replace('_', " "),
+                        short_id(&m.lineage_id),
+                        shorten(&m.content, MEMORY_TEXT_CHARS)
+                    ),
+                ));
+            } else if let Some(e) = &item.evidence {
+                g.offers.push(Offer {
+                    key: item.key.clone(),
+                    fingerprint: "seen".into(),
+                });
+                let at = match (&e.path, e.lines) {
+                    (Some(p), Some((l, _))) => format!("{}:{p}:{l}", e.repository_id),
+                    (Some(p), None) => format!("{}:{p}", e.repository_id),
+                    _ => e.repository_id.to_string(),
+                };
+                g.prompt_lines.push((
+                    item.key.clone(),
+                    format!("- {at} {}", shorten(&e.summary, 200)),
+                ));
+            }
+        }
+        Ok(g)
+    }
+
+    /// Leave out what this session already has, unchanged; then record the
+    /// session being seen, what was given and the timeline entry in one
+    /// transaction. Everything slow happened before.
+    fn give(
+        &self,
+        layout: &WorkspaceLayout,
+        cfg: &config::Config,
+        ws: &WorkspaceId,
+        request: &DeliveryRequest,
+        gathered: Gathered,
+    ) -> AppResult<Delivery> {
+        let offers = &gathered.offers;
+        let store = self
+            .stores
+            .open(&layout.database_path(cfg), OpenMode::ExistingOnly)
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
+        let seen = Self::seen_session(&store, ws, &request.client, &request.session_id)?;
         let limits = cfg.activity.unwrap_or_default();
         let agent = request.agent.clone().unwrap_or_default();
         let (_, delivery) = crate::activity::apply_hook(&store, &seen, |mut writes| {
@@ -915,64 +988,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             }
 
             // Render only the new items.
-            let mut parts = Vec::new();
-            let mut given: Vec<String> = Vec::new();
-            for (file, memories) in &before {
-                let memories: Vec<CitedMemory> = memories
-                    .iter()
-                    .filter(|m| {
-                        let key = format!("memory:{}", m.lineage_id);
-                        fresh.contains_key(key.as_str()) && !given.contains(&key)
-                    })
-                    .cloned()
-                    .collect();
-                if !memories.is_empty() {
-                    let (text, shown) = render_before_edit(file, &memories, BEFORE_EDIT_CHARS);
-                    given.extend(
-                        memories
-                            .iter()
-                            .take(shown)
-                            .map(|m| format!("memory:{}", m.lineage_id)),
-                    );
-                    parts.push(text);
-                }
-            }
-            // Full dependents lists this session so far; past the limit, a count.
-            let mut full_lists = if after.iter().any(|(k, _, _)| k.starts_with("dependents:")) {
-                store
-                    .count_delivered(&session.id, &agent, "dependents:")
-                    .map_err(|e| AppError::store_context("delivery lookup failed", e))?
-            } else {
-                0
-            };
-            for (key, text, short) in &after {
-                if fresh.contains_key(key.as_str()) {
-                    let dependents = key.starts_with("dependents:");
-                    if dependents && full_lists >= FULL_DEPENDENTS_PER_SESSION {
-                        parts.push(short.clone());
-                    } else {
-                        if dependents {
-                            full_lists += 1;
-                        }
-                        parts.push(text.clone());
-                    }
-                    given.push(key.clone());
-                }
-            }
-            let new: Vec<&(String, String)> = prompt_lines
-                .iter()
-                .filter(|(k, _)| fresh.contains_key(k.as_str()) && !given.contains(k))
-                .collect();
-            if !new.is_empty() {
-                let (text, shown) = fit(
-                    "Barnhouse: approved team knowledge and code that match this request:".into(),
-                    new.iter().map(|(_, line)| line.clone()).collect(),
-                    PROMPT_CHARS,
-                    "barnhouse context compile",
-                );
-                given.extend(new.into_iter().take(shown).map(|(k, _)| k.clone()));
-                parts.push(text);
-            }
+            let (parts, given) = Self::render_fresh(&store, &gathered, &fresh, &session, &agent)?;
             if given.is_empty() {
                 return Ok((writes, Delivery::empty(already_given)));
             }
@@ -989,30 +1005,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 .collect();
             writes.delivered_at = now;
 
-            // One timeline entry per delivery: what kind, where, how much.
-            let memories = given.iter().filter(|k| k.starts_with("memory:")).count();
-            let other = given.len() - memories;
-            let mut entry = ActivityInput::new(
-                ActivitySource::Hook,
-                ActivityKind::ContextInjected,
-                request.client.kind.clone(),
-            );
-            entry.session_id = Some(session.id);
-            entry.tool = Some(request.moment.label().to_owned());
-            entry.target = match &request.moment {
-                Moment::Prompt(_) | Moment::SessionEnd => None,
-                _ => Some(targets.join(", ")),
-            };
-            entry.summary = Some(match &request.moment {
-                Moment::AfterEdit(_) => format!("dependents of {} file(s)", other),
-                Moment::SessionEnd => "asked the agent to propose memories".to_owned(),
-                _ if other > 0 => format!("{memories} memories, {other} code locations"),
-                _ => format!("{memories} memories"),
-            });
-            entry.result_count = u32::try_from(given.len()).ok();
-            entry.occurred_at = Some(now);
-            writes.activity = vec![crate::activity::to_new(&ws, session.task_id, entry)];
-            crate::activity::with_pruning(&mut writes, &ws, &limits);
+            let entry = delivery_entry(request, &session, &gathered.targets, &given, now);
+            writes.activity = vec![crate::activity::to_new(ws, session.task_id, entry)];
+            crate::activity::with_pruning(&mut writes, ws, &limits);
             Ok((
                 writes,
                 Delivery {
@@ -1024,6 +1019,113 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         })?;
         Ok(delivery)
     }
+
+    /// The text parts and item keys of what the session has not had yet.
+    fn render_fresh(
+        store: &P::Store,
+        gathered: &Gathered,
+        fresh: &HashMap<&str, &str>,
+        session: &AgentSession,
+        agent: &str,
+    ) -> AppResult<(Vec<String>, Vec<String>)> {
+        let Gathered {
+            before,
+            after,
+            prompt_lines,
+            ..
+        } = gathered;
+        let mut parts = Vec::new();
+        let mut given: Vec<String> = Vec::new();
+        for (file, memories) in before {
+            let memories: Vec<CitedMemory> = memories
+                .iter()
+                .filter(|m| {
+                    let key = format!("memory:{}", m.lineage_id);
+                    fresh.contains_key(key.as_str()) && !given.contains(&key)
+                })
+                .cloned()
+                .collect();
+            if !memories.is_empty() {
+                let (text, shown) = render_before_edit(file, &memories, BEFORE_EDIT_CHARS);
+                given.extend(
+                    memories
+                        .iter()
+                        .take(shown)
+                        .map(|m| format!("memory:{}", m.lineage_id)),
+                );
+                parts.push(text);
+            }
+        }
+        // Full dependents lists this session so far; past the limit, a count.
+        let mut full_lists = if after.iter().any(|(k, _, _)| k.starts_with("dependents:")) {
+            store
+                .count_delivered(&session.id, agent, "dependents:")
+                .map_err(|e| AppError::store_context("delivery lookup failed", e))?
+        } else {
+            0
+        };
+        for (key, text, short) in after {
+            if fresh.contains_key(key.as_str()) {
+                let dependents = key.starts_with("dependents:");
+                if dependents && full_lists >= FULL_DEPENDENTS_PER_SESSION {
+                    parts.push(short.clone());
+                } else {
+                    if dependents {
+                        full_lists += 1;
+                    }
+                    parts.push(text.clone());
+                }
+                given.push(key.clone());
+            }
+        }
+        let new: Vec<&(String, String)> = prompt_lines
+            .iter()
+            .filter(|(k, _)| fresh.contains_key(k.as_str()) && !given.contains(k))
+            .collect();
+        if !new.is_empty() {
+            let (text, shown) = fit(
+                "Barnhouse: approved team knowledge and code that match this request:".into(),
+                new.iter().map(|(_, line)| line.clone()).collect(),
+                PROMPT_CHARS,
+                "barnhouse context compile",
+            );
+            given.extend(new.into_iter().take(shown).map(|(k, _)| k.clone()));
+            parts.push(text);
+        }
+        Ok((parts, given))
+    }
+}
+
+/// One timeline entry per delivery: what kind, where, how much.
+fn delivery_entry(
+    request: &DeliveryRequest,
+    session: &AgentSession,
+    targets: &[String],
+    given: &[String],
+    now: Timestamp,
+) -> ActivityInput {
+    let memories = given.iter().filter(|k| k.starts_with("memory:")).count();
+    let other = given.len() - memories;
+    let mut entry = ActivityInput::new(
+        ActivitySource::Hook,
+        ActivityKind::ContextInjected,
+        request.client.kind.clone(),
+    );
+    entry.session_id = Some(session.id);
+    entry.tool = Some(request.moment.label().to_owned());
+    entry.target = match &request.moment {
+        Moment::Prompt(_) | Moment::SessionEnd => None,
+        _ => Some(targets.join(", ")),
+    };
+    entry.summary = Some(match &request.moment {
+        Moment::AfterEdit(_) => format!("dependents of {} file(s)", other),
+        Moment::SessionEnd => "asked the agent to propose memories".to_owned(),
+        _ if other > 0 => format!("{memories} memories, {other} code locations"),
+        _ => format!("{memories} memories"),
+    });
+    entry.result_count = u32::try_from(given.len()).ok();
+    entry.occurred_at = Some(now);
+    entry
 }
 
 #[cfg(test)]
