@@ -98,6 +98,9 @@ pub struct GitCli {
     status_once: Option<Arc<Mutex<StatusByRoot>>>,
     /// With `status_once`: the oldest status that may be reused.
     status_max_age: Option<Duration>,
+    /// With `reusing_status`: flag-cache keys (a hash of `.git/index`) already
+    /// computed, by root, valid as long as a status would be.
+    keys: Option<Arc<Mutex<flag_cache::Keys>>>,
     /// See [`GitInspector::caching_flags`]: where the cache file lives.
     flag_cache: Option<PathBuf>,
 }
@@ -121,6 +124,7 @@ impl GitCli {
             timeout: DEFAULT_TIMEOUT,
             status_once: None,
             status_max_age: None,
+            keys: None,
             flag_cache: None,
         }
     }
@@ -131,6 +135,7 @@ impl GitCli {
             timeout: DEFAULT_TIMEOUT,
             status_once: None,
             status_max_age: None,
+            keys: None,
             flag_cache: None,
         }
     }
@@ -142,6 +147,7 @@ impl GitCli {
     #[must_use]
     pub fn reusing_status(mut self) -> Self {
         self.status_once = Some(Arc::default());
+        self.keys = Some(Arc::default());
         self.status_max_age = None;
         self
     }

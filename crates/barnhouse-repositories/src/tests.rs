@@ -551,6 +551,30 @@ fn flag_cache_answers_without_git_while_the_index_is_unchanged() {
 }
 
 #[test]
+fn flag_cache_key_is_hashed_once_where_status_is_reused() {
+    use crate::flag_cache::HASHED;
+    let (_tmp, repo, _dir, git) = flag_cache_fixture();
+    let root = fs::canonicalize(&repo).unwrap();
+    let git = git.reusing_status();
+    HASHED.with(|c| c.set(0));
+    assert!(git.tracked_paths(&root, true).unwrap().is_empty());
+    assert!(!git.can_hide_changes(&root, &[]).unwrap());
+    // One hash for the key, one in `store` for the first miss, one in
+    // `store` for the second; the keys themselves were computed once.
+    assert_eq!(HASHED.with(std::cell::Cell::get), 3);
+    // Without reuse every lookup hashes.
+    let plain = GitCli::new().caching_flags(_dir);
+    HASHED.with(|c| c.set(0));
+    plain.tracked_paths(&root, true).unwrap();
+    plain.tracked_paths(&root, true).unwrap();
+    assert_eq!(
+        HASHED.with(std::cell::Cell::get),
+        2,
+        "two lookups, two hashes (hit)"
+    );
+}
+
+#[test]
 fn flag_cache_follows_the_index() {
     let (_tmp, repo, _dir, git) = flag_cache_fixture();
     assert!(git.tracked_paths(&repo, true).unwrap().is_empty());

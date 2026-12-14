@@ -13,8 +13,11 @@
 //! new file whole; a result is stored only if the index still hashes to the
 //! key after Git answered.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
@@ -31,13 +34,25 @@ pub(crate) struct Entry {
     pub attributes: Option<Vec<String>>,
 }
 
+/// Keys already computed, by root, with the time they were made.
+pub(crate) type Keys = HashMap<PathBuf, (Instant, Key)>;
+
+#[derive(Clone, Debug)]
 pub(crate) struct Key {
     file: PathBuf,
     index_path: PathBuf,
     hash: String,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Index files hashed by this thread.
+    pub(crate) static HASHED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 fn hash_file(path: &Path) -> Option<String> {
+    #[cfg(test)]
+    HASHED.with(|c| c.set(c.get() + 1));
     let bytes = std::fs::read(path).ok()?;
     Some(blake3::hash(&bytes).to_hex().to_string())
 }
@@ -46,7 +61,33 @@ impl Key {
     /// `None` where the cache is off or the index cannot be vouched for: a
     /// `.git` that is not a directory (worktrees, submodules) or a split
     /// index, whose content is partly in another file.
+    ///
+    /// Where the handle reuses statuses (short-lived processes), the key of
+    /// a root is computed once per status window: the lookups of one query
+    /// or hook hash the index once. [`Key::store`] still hashes again, to
+    /// check the index did not change while Git ran.
     pub fn new(git: &GitCli, root: &Path) -> Option<Self> {
+        git.flag_cache.as_ref()?;
+        let Some(memo) = git.keys.as_ref() else {
+            return Self::compute(git, root);
+        };
+        let window = git.status_max_age;
+        {
+            let keys = memo.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((at, key)) = keys.get(root)
+                && window.is_none_or(|w| at.elapsed() <= w)
+            {
+                return Some(key.clone());
+            }
+        }
+        let key = Self::compute(git, root)?;
+        memo.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(root.to_owned(), (Instant::now(), key.clone()));
+        Some(key)
+    }
+
+    fn compute(git: &GitCli, root: &Path) -> Option<Self> {
         let dir = git.flag_cache.as_ref()?;
         let git_dir = root.join(".git");
         if !git_dir.is_dir() {
