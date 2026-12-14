@@ -143,6 +143,12 @@ pub struct ContextConfig {
     /// memories for what it learned. The agent writes them; a human approves.
     /// Off unless set.
     pub session_end_nudge: bool,
+    /// When a session starts with no focused task, Claude Code's
+    /// `SessionStart` hook prints two lines: how many repositories Barnhouse
+    /// indexes (ids; those not yet indexed are flagged) and the names of
+    /// its lookup tools. Read from the configuration and the database only.
+    /// On unless set to `false`.
+    pub session_orientation: bool,
     /// Rank files changed by past commits whose messages match the task
     /// (read with `git log` at the current snapshot's commit; stored locally
     /// as search terms and short subjects). Opt-in: measured gains were not
@@ -243,6 +249,7 @@ impl Default for ContextConfig {
             edit_time: true,
             prompt_time: false,
             session_end_nudge: false,
+            session_orientation: true,
             similar_commits: false,
             similar_commits_gate: false,
             memory_index: false,

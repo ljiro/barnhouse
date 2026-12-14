@@ -18,7 +18,7 @@ use barnhouse_domain::agent::{
 };
 use barnhouse_domain::memory::{Actor, MemoryQuery, MemoryScope, MemoryStatus};
 use barnhouse_domain::ports::{
-    AgentStore, FileChangeFilter, GitInspector, OpenMode, StoreProvider,
+    AgentStore, FileChangeFilter, GitInspector, OpenMode, RepositoryStore, StoreProvider,
 };
 use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
 use barnhouse_shared::{Timestamp, Uid};
@@ -29,6 +29,43 @@ use crate::activity::ActivityInput;
 use crate::error::{AppError, AppResult};
 use crate::memory::{LocalMemoryService, MemoryService};
 use crate::repository::resolve_entry_path;
+
+/// Repository ids named in the orientation before "and N more".
+const ORIENTATION_IDS: usize = 12;
+
+/// The two-line session orientation: (repository id, indexed) pairs and the
+/// lookup tool names. Ids are configuration text, so each is made one line.
+pub fn render_orientation(repositories: &[(&str, bool)]) -> String {
+    use crate::edit_context::one_line;
+    let n = repositories.len();
+    let mut ids: Vec<String> = repositories
+        .iter()
+        .take(ORIENTATION_IDS)
+        .map(|(id, _)| one_line(id).into_owned())
+        .collect();
+    if n > ORIENTATION_IDS {
+        ids.push(format!("and {} more", n - ORIENTATION_IDS));
+    }
+    let mut out = format!(
+        "Barnhouse indexes {n} {}: {}",
+        if n == 1 { "repository" } else { "repositories" },
+        ids.join(", ")
+    );
+    let pending: Vec<String> = repositories
+        .iter()
+        .filter(|(_, indexed)| !indexed)
+        .take(ORIENTATION_IDS)
+        .map(|(id, _)| one_line(id).into_owned())
+        .collect();
+    if !pending.is_empty() {
+        out.push_str(&format!(" (not yet indexed: {})", pending.join(", ")));
+    }
+    out.push_str(
+        ".\nMCP tools: barnhouse_context_compile (task context), barnhouse_search (symbols, paths), \
+         barnhouse_trace (callers, imports, impact), barnhouse_file_context (before editing a file).",
+    );
+    out
+}
 
 /// Changed files listed in a recovery brief.
 pub const BRIEF_FILES: usize = 50;
@@ -131,6 +168,12 @@ pub trait AgentService {
         layout: &WorkspaceLayout,
         reference: Option<&str>,
     ) -> AppResult<RecoveryBrief>;
+    /// Orientation for a session that starts with no focused task: the
+    /// registered repositories (ids; those not yet indexed flagged) and the
+    /// lookup tool names. `None` when `[context] session_orientation` is
+    /// off or no repository is registered. Reads configuration and the
+    /// database only: no Git calls, no repository scans.
+    fn orientation(&self, layout: &WorkspaceLayout) -> AppResult<Option<String>>;
     /// Accept one agent event (see `AgentEvent`).
     fn ingest(&self, layout: &WorkspaceLayout, event: AgentEvent) -> AppResult<IngestOutcome>;
     fn sessions(
@@ -770,6 +813,28 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let (cfg, ws, store) = self.open(layout, false)?;
         let task = Self::resolve(&store, &ws, reference)?;
         self.brief(layout, &cfg, &ws, &store, task)
+    }
+
+    fn orientation(&self, layout: &WorkspaceLayout) -> AppResult<Option<String>> {
+        let (cfg, ws, store) = self.open(layout, false)?;
+        if !cfg.context.clone().unwrap_or_default().session_orientation
+            || cfg.repositories.is_empty()
+        {
+            return Ok(None);
+        }
+        let indexed: std::collections::HashSet<String> = store
+            .list_repositories(&ws)
+            .map_err(|e| AppError::store_context("cannot list repositories", e))?
+            .into_iter()
+            .filter(|r| r.indexed_commit.is_some())
+            .map(|r| r.id.to_string())
+            .collect();
+        let repositories: Vec<(&str, bool)> = cfg
+            .repositories
+            .iter()
+            .map(|e| (e.id.as_str(), indexed.contains(&e.id)))
+            .collect();
+        Ok(Some(render_orientation(&repositories)))
     }
 
     fn ingest(&self, layout: &WorkspaceLayout, event: AgentEvent) -> AppResult<IngestOutcome> {

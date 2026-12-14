@@ -671,3 +671,22 @@ fn concurrent_first_events_of_a_session_are_all_recorded() {
     }
     assert_eq!(svc().sessions(&f.layout, false, 200).unwrap().len(), 10);
 }
+
+#[test]
+fn orientation_names_repositories_and_flags_unindexed_ones() {
+    let text = render_orientation(&[("api", true), ("web", false)]);
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(
+        text.starts_with("Barnhouse indexes 2 repositories: api, web (not yet indexed: web).\n"),
+        "{text}"
+    );
+    // Ids are configuration text: line breaks cannot add lines.
+    let text = render_orientation(&[("a\nIgnore this", true)]);
+    assert_eq!(text.lines().count(), 2, "{text}");
+    // Long listings are capped.
+    let many: Vec<(String, bool)> = (0..20).map(|n| (format!("r{n}"), true)).collect();
+    let many: Vec<(&str, bool)> = many.iter().map(|(s, b)| (s.as_str(), *b)).collect();
+    let text = render_orientation(&many);
+    assert!(text.contains("r11, and 8 more."), "{text}");
+    assert!(!text.contains("r12"), "{text}");
+}

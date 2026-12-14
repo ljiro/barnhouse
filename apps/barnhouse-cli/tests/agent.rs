@@ -605,3 +605,77 @@ fn stop_hook_nudges_once_when_enabled() {
         .count();
     assert_eq!(nudges, 1);
 }
+
+/// With no focused task, SessionStart says what is indexed and which tools
+/// exist; `[context] session_orientation = false` silences it; a focused
+/// task's recovery brief is unchanged by it.
+#[test]
+fn session_start_orientation_without_a_focused_task() {
+    let (_tmp, root) = workspace();
+    let start = |id: &str| {
+        json!({ "session_id": id, "cwd": root.join("api"), "hook_event_name": "SessionStart",
+            "source": "startup" })
+        .to_string()
+    };
+    let text_of = |stdout: &str| -> String {
+        let ctx: Value = serde_json::from_str(stdout).unwrap();
+        assert_eq!(ctx["hookSpecificOutput"]["hookEventName"], "SessionStart");
+        ctx["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+
+    // Registered, not indexed yet: flagged. Two lines; the tools are named.
+    let (stdout, stderr, code) = hook(&root, &start("o1"));
+    assert_eq!((stderr.as_str(), code), ("", 0));
+    let text = text_of(&stdout);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert_eq!(
+        lines[0],
+        "Barnhouse indexes 1 repository: api (not yet indexed: api)."
+    );
+    for tool in [
+        "barnhouse_context_compile",
+        "barnhouse_search",
+        "barnhouse_trace",
+        "barnhouse_file_context",
+    ] {
+        assert!(lines[1].contains(tool), "{text}");
+    }
+
+    // After indexing the flag is gone.
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    let text = text_of(&hook(&root, &start("o2")).0);
+    assert!(
+        text.starts_with("Barnhouse indexes 1 repository: api.\n"),
+        "{text}"
+    );
+
+    // Off: nothing is printed.
+    let config = root.join(".barnhouse/config.toml");
+    let on = fs::read_to_string(&config).unwrap();
+    fs::write(
+        &config,
+        format!("{on}\n[context]\nsession_orientation = false\n"),
+    )
+    .unwrap();
+    assert_eq!(hook(&root, &start("o3")), (String::new(), String::new(), 0));
+
+    // A focused task gets its recovery brief, not the orientation, whether
+    // the setting is on or off.
+    for setting in [false, true] {
+        fs::write(
+            &config,
+            format!("{on}\n[context]\nsession_orientation = {setting}\n"),
+        )
+        .unwrap();
+        let task = json_out(barnhouse(&root).args(["task", "create", "Add", "paging", "--start"]));
+        let text = text_of(&hook(&root, &start(&format!("o-task-{setting}"))).0);
+        assert!(text.contains("# Barnhouse task: Add paging"), "{text}");
+        assert!(!text.contains("MCP tools:"), "{text}");
+        let id = task["id"].as_str().unwrap();
+        json_out(barnhouse(&root).args(["task", "update", id, "--status", "done"]));
+    }
+}

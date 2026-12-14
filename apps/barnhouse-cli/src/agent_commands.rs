@@ -533,6 +533,16 @@ fn run_hook(workspace: Option<&Path>) -> Result<(), String> {
             if let Some(brief) = outcome.brief {
                 let context = render_recovery(&brief, claude_code::MAX_CONTEXT_CHARS);
                 println!("{}", claude_code::session_start_output(&context));
+            } else if starting {
+                // No focused task: say what is indexed and which tools exist.
+                // A failure prints nothing.
+                match service().orientation(&layout) {
+                    Ok(Some(text)) => {
+                        println!("{}", claude_code::session_start_output(&text));
+                    }
+                    Ok(None) => {}
+                    Err(e) => eprintln!("barnhouse hook: {e}"),
+                }
             } else if outcome.event_type == "FILES_MODIFIED" && !outcome.recorded.is_empty() {
                 give(
                     session_id,
