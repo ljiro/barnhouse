@@ -401,7 +401,7 @@
           "default": 14
         },
         "max_entries": {
-          "description": "Entries kept per workspace at most (1,000–1,000,000).",
+          "description": "Entries kept per workspace at most (1,000–1,000,000). Hooks enforce the\ncap every 256 entries, so it can be exceeded by up to 256 between checks.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0,

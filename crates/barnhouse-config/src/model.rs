@@ -214,7 +214,8 @@ impl RetentionConfig {
 pub struct ActivityConfig {
     /// Days an entry is kept (1–365).
     pub retention_days: u32,
-    /// Entries kept per workspace at most (1,000–1,000,000).
+    /// Entries kept per workspace at most (1,000–1,000,000). Hooks enforce the
+    /// cap every 256 entries, so it can be exceeded by up to 256 between checks.
     pub max_entries: u32,
 }
 

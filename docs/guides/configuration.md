@@ -96,7 +96,7 @@ How much agent activity is kept. Older entries, and entries beyond the cap, are 
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `retention_days` | integer | `14` | Days an entry is kept (1–365). |
-| `max_entries` | integer | `50000` | Entries kept per workspace at most (1,000–1,000,000). |
+| `max_entries` | integer | `50000` | Entries kept per workspace at most (1,000–1,000,000). Hooks enforce the cap every 256 entries, so it can be exceeded by up to 256 between checks. |
 
 ## `[retention]`
 

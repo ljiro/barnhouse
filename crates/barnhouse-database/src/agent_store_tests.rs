@@ -800,3 +800,45 @@ fn delivery_agents_migration_keeps_existing_rows_as_the_main_agent() {
         .unwrap();
     assert_eq!(n, 2, "the subagent's row sits beside the main agent's");
 }
+
+#[test]
+fn hooks_enforce_the_activity_count_cap_only_every_256_rows() {
+    use barnhouse_domain::ports::HookWrites;
+    let (_d, s, _, _) = hook_fixture(); // activity row id 1
+    let rows = |s: &SqliteStore| -> i64 {
+        s.conn
+            .query_row("SELECT COUNT(*) FROM activity", [], |r| r.get(0))
+            .unwrap()
+    };
+    let hook = |s: &SqliteStore| {
+        let seen = session("hooked");
+        let found = s.find_session(&ws(), "claude-code", "hooked").unwrap();
+        let expected = AgentSession::touched(found, &seen);
+        let mut w = HookWrites::new(seen, expected);
+        w.activity = vec![activity(
+            barnhouse_domain::activity::ActivityKind::FileEdit,
+            "2026-06-01T00:00:00Z",
+        )];
+        // Retention far in the past: only the count cap can delete.
+        w.prune_activity = Some((ws(), Timestamp::parse("2000-01-01T00:00:00Z").unwrap(), 3));
+        assert!(s.apply_hook_writes(&w).unwrap().is_some());
+    };
+    for _ in 0..10 {
+        hook(&s);
+    }
+    assert_eq!(rows(&s), 11, "no cap check yet: ids 2..=11");
+    for _ in 0..244 {
+        hook(&s);
+    }
+    assert_eq!(rows(&s), 255);
+    hook(&s); // row id 256
+    assert_eq!(rows(&s), 3, "the cap is enforced when ids cross 256");
+    for _ in 0..10 {
+        hook(&s);
+    }
+    assert_eq!(rows(&s), 13, "and not again until the next multiple");
+    // The explicit prune (maintenance, `barnhouse` commands) stays exact.
+    s.prune_activity(&ws(), Timestamp::parse("2000-01-01T00:00:00Z").unwrap(), 3)
+        .unwrap();
+    assert_eq!(rows(&s), 3);
+}

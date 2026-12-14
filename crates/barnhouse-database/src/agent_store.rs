@@ -172,11 +172,14 @@ fn insert_activity_rows(
     Ok(())
 }
 
+/// How many activity rows may pile up past the cap before a hook enforces it.
+const COUNT_CAP_EVERY: i64 = 256;
+
 fn prune_activity_rows(
     conn: &rusqlite::Connection,
     workspace: &WorkspaceId,
     before: Timestamp,
-    keep: u32,
+    keep: Option<u32>,
 ) -> Result<u64, StoreError> {
     let old = conn
         .execute(
@@ -184,14 +187,19 @@ fn prune_activity_rows(
             params![workspace.as_str(), before.to_rfc3339()],
         )
         .map_err(backend)?;
-    let excess = conn
-        .execute(
-            "DELETE FROM activity WHERE workspace_id = ?1 AND id <= (
-                 SELECT id FROM activity WHERE workspace_id = ?1
-                 ORDER BY id DESC LIMIT 1 OFFSET ?2)",
-            params![workspace.as_str(), keep],
-        )
-        .map_err(backend)?;
+    // `None`: the count cap is skipped (its `OFFSET` walks up to `keep` index
+    // entries, too much for every hook's write transaction).
+    let excess = match keep {
+        Some(keep) => conn
+            .execute(
+                "DELETE FROM activity WHERE workspace_id = ?1 AND id <= (
+                     SELECT id FROM activity WHERE workspace_id = ?1
+                     ORDER BY id DESC LIMIT 1 OFFSET ?2)",
+                params![workspace.as_str(), keep],
+            )
+            .map_err(backend)?,
+        None => 0,
+    };
     Ok((old + excess) as u64)
 }
 
@@ -609,7 +617,13 @@ impl AgentStore for SqliteStore {
         }
         insert_activity_rows(&tx, &w.activity)?;
         if let Some((ws, before, keep)) = &w.prune_activity {
-            prune_activity_rows(&tx, ws, *before, *keep)?;
+            // The count cap runs only when this write crossed a multiple of
+            // `COUNT_CAP_EVERY` row ids, so the cap is approximate by at most
+            // that many rows. The time-based retention runs every time.
+            let last = tx.last_insert_rowid();
+            let first = last - i64::try_from(w.activity.len()).unwrap_or(i64::MAX);
+            let crossed = first.div_euclid(COUNT_CAP_EVERY) != last.div_euclid(COUNT_CAP_EVERY);
+            prune_activity_rows(&tx, ws, *before, crossed.then_some(*keep))?;
         }
         tx.commit().map_err(backend)?;
         Ok(Some(session))
@@ -667,7 +681,7 @@ impl AgentStore for SqliteStore {
         before: Timestamp,
         keep: u32,
     ) -> Result<u64, StoreError> {
-        prune_activity_rows(&self.conn, workspace, before, keep)
+        prune_activity_rows(&self.conn, workspace, before, Some(keep))
     }
 
     fn list_activity(
