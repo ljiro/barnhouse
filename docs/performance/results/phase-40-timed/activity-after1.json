@@ -1,0 +1,100 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "df0e18fc7e9b3d5438d1cd2e2736bf9fdbd73a33",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {
+    "10000": {
+      "tracked_files": 10000,
+      "source_files": 10000,
+      "cold_index_s": 1.27,
+      "cold_index_rss_bytes": 26673152,
+      "noop_index_s": 0.07,
+      "database_bytes": 55451648,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 33.4,
+          "p95_ms": 34.0,
+          "max_ms": 43.1
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 59.0,
+          "p95_ms": 59.9,
+          "max_ms": 60.0
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 51.4,
+          "p95_ms": 57.0,
+          "max_ms": 57.6
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 78.4,
+          "p95_ms": 83.9,
+          "max_ms": 84.7
+        },
+        "dirty_files": 10
+      },
+      "activity_rows_seeded": 50000,
+      "activity_seed_s": 0.29,
+      "activity_rows_before": 50000,
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 5.9,
+          "p95_ms": 6.2,
+          "max_ms": 6.3,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 52.6,
+          "p95_ms": 59.0,
+          "max_ms": 65.8,
+          "with_output": 25
+        },
+        "first_after_edit_ms": 65.8,
+        "read": {
+          "runs": 30,
+          "p50_ms": 8.5,
+          "p95_ms": 8.8,
+          "max_ms": 8.9
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      },
+      "rss_bytes": {
+        "noop_index": 21053440,
+        "search": 14876672,
+        "context_compile": 19955712,
+        "pre_edit_hook": 11993088,
+        "read_hook": 16121856,
+        "version": 7798784
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 79.2,
+          "p95_ms": 80.3,
+          "max_ms": 80.3
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 36.2,
+          "p95_ms": 36.2,
+          "max_ms": 36.2
+        }
+      },
+      "activity_rows_after": 50086
+    }
+  },
+  "activity_rows": 50000
+}

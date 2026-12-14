@@ -1,0 +1,100 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "df0e18fc7e9b3d5438d1cd2e2736bf9fdbd73a33",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {
+    "10000": {
+      "tracked_files": 10000,
+      "source_files": 10000,
+      "cold_index_s": 1.14,
+      "cold_index_rss_bytes": 26836992,
+      "noop_index_s": 0.072,
+      "database_bytes": 57229312,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 33.9,
+          "p95_ms": 34.4,
+          "max_ms": 43.1
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 65.2,
+          "p95_ms": 66.2,
+          "max_ms": 66.2
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 50.7,
+          "p95_ms": 58.2,
+          "max_ms": 58.4
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 81.1,
+          "p95_ms": 86.9,
+          "max_ms": 87.7
+        },
+        "dirty_files": 10
+      },
+      "activity_rows_seeded": 50000,
+      "activity_seed_s": 0.29,
+      "activity_rows_before": 50000,
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 6.1,
+          "p95_ms": 6.3,
+          "max_ms": 6.8,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 55.4,
+          "p95_ms": 60.9,
+          "max_ms": 67.1,
+          "with_output": 25
+        },
+        "first_after_edit_ms": 67.1,
+        "read": {
+          "runs": 30,
+          "p50_ms": 9.0,
+          "p95_ms": 9.7,
+          "max_ms": 9.8
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      },
+      "rss_bytes": {
+        "noop_index": 23707648,
+        "search": 14843904,
+        "context_compile": 21479424,
+        "pre_edit_hook": 11862016,
+        "read_hook": 15941632,
+        "version": 7831552
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 77.0,
+          "p95_ms": 79.6,
+          "max_ms": 79.6
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 36.8,
+          "p95_ms": 37.0,
+          "max_ms": 37.0
+        }
+      },
+      "activity_rows_after": 50000
+    }
+  },
+  "activity_rows": 50000
+}

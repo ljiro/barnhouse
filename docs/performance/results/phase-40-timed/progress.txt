@@ -1,0 +1,32 @@
+17:43:36 START synthetic before1
+17:46:00 END   synthetic before1 exit 0
+17:46:00 START synthetic after1
+17:48:19 END   synthetic after1 exit 0
+17:48:19 START synthetic after2
+17:50:38 END   synthetic after2 exit 0
+17:50:38 START synthetic before2
+17:52:58 END   synthetic before2 exit 0
+17:52:58 START django before1
+17:59:01 END   django before1 exit 0
+17:59:01 START django after1
+18:00:05 END   django after1 exit 0
+18:00:05 START django after2
+18:01:02 END   django after2 exit 0
+18:01:02 START django before2
+18:06:57 END   django before2 exit 0
+18:06:57 START terraform before1
+18:07:41 END   terraform before1 exit 0
+18:07:41 START terraform after1
+18:08:24 END   terraform after1 exit 0
+18:08:24 START terraform after2
+18:09:07 END   terraform after2 exit 0
+18:09:07 START terraform before2
+18:09:48 END   terraform before2 exit 0
+18:09:48 START activity before1
+18:10:05 END   activity before1 exit 0
+18:10:05 START activity after1
+18:10:21 END   activity after1 exit 0
+18:10:21 START activity after2
+18:10:38 END   activity after2 exit 0
+18:10:38 START activity before2
+18:10:54 END   activity before2 exit 0

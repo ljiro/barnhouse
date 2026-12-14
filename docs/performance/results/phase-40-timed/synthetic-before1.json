@@ -1,0 +1,180 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "df0e18fc7e9b3d5438d1cd2e2736bf9fdbd73a33",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {
+    "10000": {
+      "tracked_files": 10000,
+      "source_files": 10000,
+      "cold_index_s": 1.16,
+      "cold_index_rss_bytes": 26820608,
+      "noop_index_s": 0.072,
+      "database_bytes": 57245696,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 33.9,
+          "p95_ms": 35.3,
+          "max_ms": 43.0
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 65.0,
+          "p95_ms": 66.2,
+          "max_ms": 67.1
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 48.9,
+          "p95_ms": 57.0,
+          "max_ms": 57.2
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 80.6,
+          "p95_ms": 86.6,
+          "max_ms": 88.0
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 5.9,
+          "p95_ms": 6.3,
+          "max_ms": 6.3,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 48.5,
+          "p95_ms": 57.1,
+          "max_ms": 59.5,
+          "with_output": 25
+        },
+        "first_after_edit_ms": 59.5,
+        "read": {
+          "runs": 30,
+          "p50_ms": 5.8,
+          "p95_ms": 6.2,
+          "max_ms": 6.3
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      },
+      "rss_bytes": {
+        "noop_index": 23707648,
+        "search": 14761984,
+        "context_compile": 21774336,
+        "pre_edit_hook": 11878400,
+        "read_hook": 13549568,
+        "version": 7815168
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 76.4,
+          "p95_ms": 77.1,
+          "max_ms": 77.1
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 36.6,
+          "p95_ms": 37.2,
+          "max_ms": 37.2
+        }
+      }
+    },
+    "100000": {
+      "tracked_files": 100000,
+      "source_files": 100000,
+      "cold_index_s": 21.06,
+      "cold_index_rss_bytes": 39108608,
+      "noop_index_s": 0.454,
+      "database_bytes": 571367424,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 141.1,
+          "p95_ms": 142.9,
+          "max_ms": 174.2
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 370.2,
+          "p95_ms": 376.8,
+          "max_ms": 379.8
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 206.9,
+          "p95_ms": 219.9,
+          "max_ms": 232.0
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 441.0,
+          "p95_ms": 449.1,
+          "max_ms": 451.0
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 6.3,
+          "p95_ms": 6.9,
+          "max_ms": 7.1,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 241.7,
+          "p95_ms": 254.0,
+          "max_ms": 275.3,
+          "with_output": 21
+        },
+        "first_after_edit_ms": 275.3,
+        "read": {
+          "runs": 30,
+          "p50_ms": 5.9,
+          "p95_ms": 6.3,
+          "max_ms": 6.7
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      },
+      "rss_bytes": {
+        "noop_index": 67829760,
+        "search": 30605312,
+        "context_compile": 30605312,
+        "pre_edit_hook": 11829248,
+        "read_hook": 13451264,
+        "version": 7815168
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 458.0,
+          "p95_ms": 460.5,
+          "max_ms": 460.5
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 165.4,
+          "p95_ms": 166.2,
+          "max_ms": 166.2
+        }
+      }
+    }
+  }
+}
