@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use barnhouse_database::SqliteStore;
 use barnhouse_domain::knowledge::*;
 use barnhouse_domain::ports::{GitError, GitInspector, OpenMode, RepositoryStore, WorkspaceStore};
+use barnhouse_domain::search::ImportRow;
 use barnhouse_domain::{
     Event, EventType, GitSnapshot, NewSnapshot, Repository, RepositoryId, RepositoryStatus,
     SymbolKind, WorkingTreeChanges, Workspace, WorkspaceId, WorkspaceName,
@@ -1358,7 +1359,7 @@ fn replaced_rows_match_the_quadratic_scan() {
                 && split.iter().any(|s| s.path == r.path && s.line == r.line))
         });
         let mut new = rows;
-        drop_replaced_rows(&mut new, &split);
+        graph::drop_replaced_rows(&mut new, &split);
         assert_eq!(new, old);
     }
 }
