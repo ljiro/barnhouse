@@ -238,13 +238,28 @@ pub fn trace(v: &Value) -> String {
     s
 }
 
-/// Said when a trace stopped at its step limit.
-pub fn limit_hint(steps: usize, limit: u32, depth: u8) -> Option<String> {
-    (steps >= limit as usize).then(|| {
-        format!(
-            "limit reached ({limit} steps at depth {depth}): pass a higher `limit` (up to 200), a lower `depth`, or a narrower target\n"
-        )
-    })
+/// Said on the footer when a trace stopped at its step limit.
+pub fn limit_hint(steps: usize, limit: u32) -> Option<&'static str> {
+    (steps >= limit as usize)
+        .then_some(" (limit; raise `limit` ≤200, lower `depth` or narrow the target)")
+}
+
+/// Put `hint` at the end of the `steps: N` footer line.
+pub fn with_footer_hint(text: &str, hint: &str) -> String {
+    let mut out = String::with_capacity(text.len() + hint.len());
+    let mut done = false;
+    for line in text.split_inclusive('\n') {
+        match line.strip_suffix('\n') {
+            Some(l) if !done && l.starts_with("steps: ") => {
+                done = true;
+                out.push_str(l);
+                out.push_str(hint);
+                out.push('\n');
+            }
+            _ => out.push_str(line),
+        }
+    }
+    out
 }
 
 /// A memory source in `memory propose --source` syntax.
@@ -481,12 +496,16 @@ mod tests {
             trace(&json!({ "steps": [weak] })),
             "r:a.ts -> r:b.ts#B.f CALLS d1 (path inferred)\nsteps: 1\n"
         );
-        assert!(
-            limit_hint(2, 2, 1)
-                .unwrap()
-                .contains("limit reached (2 steps at depth 1)")
+        let hint = limit_hint(2, 2).unwrap();
+        assert!(hint.contains("raise `limit` ≤200"));
+        assert!(limit_hint(1, 2).is_none());
+        assert_eq!(
+            with_footer_hint(
+                "a -> b X d1\nsteps: 2; more with cursor \"2\"\nnote: n\n",
+                hint
+            ),
+            format!("a -> b X d1\nsteps: 2; more with cursor \"2\"{hint}\nnote: n\n")
         );
-        assert!(limit_hint(1, 2, 1).is_none());
     }
 
     #[test]

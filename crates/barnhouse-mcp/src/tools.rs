@@ -285,10 +285,10 @@ impl Output {
         }
     }
 
-    /// Append a hint to the terse text.
-    fn with_hint(mut self, hint: Option<String>) -> Output {
+    /// Add a hint to the footer of the terse text.
+    fn with_hint(mut self, hint: Option<&str>) -> Output {
         if let (Some(h), Some(t)) = (hint, &self.terse) {
-            self.terse = Some(format!("{t}{h}").into_boxed_str());
+            self.terse = Some(crate::terse::with_footer_hint(t, h).into_boxed_str());
         }
         self
     }
@@ -649,9 +649,8 @@ where
                     }
                 };
                 report.map(|v| {
-                    let hint = crate::terse::limit_hint(v.steps.len(), limit, depth);
-                    let output =
-                        |v: &Budgeted<TraceReport>| Output::evidence(v).with_hint(hint.clone());
+                    let hint = crate::terse::limit_hint(v.steps.len(), limit);
+                    let output = |v: &Budgeted<TraceReport>| Output::evidence(v).with_hint(hint);
                     match a.max_tokens {
                         None => output(&v.into()),
                         Some(max) => output(&trim_trace(v, max, |v| output(v).read_by(structured))),

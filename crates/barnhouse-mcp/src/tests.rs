@@ -890,6 +890,40 @@ fn max_tokens_trims_text_and_structured_content_alike() {
 }
 
 #[test]
+fn trace_limit_hint_is_on_the_footer() {
+    let (_t, layout) = workspace();
+    let repo = layout.root().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    let source: String = std::iter::once("export function widget0() { return 0; }\n".to_owned())
+        .chain((1..4).map(|n| format!("export function user{n}() {{ return widget0(); }}\n")))
+        .collect();
+    std::fs::write(repo.join("a.ts"), source).unwrap();
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+    let args = json!({ "targets": ["app:a.ts#widget0"], "direction": "incoming", "limit": 2 });
+    initialize(&mut s, "2025-11-25");
+    let r = call(&mut s, "barnhouse_trace", args.clone());
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("steps: 2 (limit; raise `limit` ≤200, lower `depth` or narrow the target)\n"),
+        "{text}"
+    );
+    assert!(!text.contains("limit reached"), "{text}");
+    // Older clients read JSON, with no hint; `structuredContent` is as before.
+    assert_eq!(
+        r["result"]["structuredContent"]["steps"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    initialize(&mut s, "2025-03-26");
+    let r = call(&mut s, "barnhouse_trace", args);
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with('{') && !text.contains("limit;"), "{text}");
+}
+
+#[test]
 fn terse_search_text_drops_what_the_line_already_says() {
     let (_t, layout) = workspace();
     let repo = layout.root().join("app");
