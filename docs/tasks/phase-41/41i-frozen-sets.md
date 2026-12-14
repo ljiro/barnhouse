@@ -1,5 +1,7 @@
 # 41i — Phase 40 frozen-set retrieval check
 
+**Dropped 2026-12-14: superseded by [41l](41l-release-comparison.md)**, which runs the frozen sets for v0.1.0 against `main`. That covers Phase 40 and everything since the release. The text below is kept for the record.
+
 Agent: **Sonnet**, run by or for the orchestrator. Size S. **Measurement only.** Read [README](README.md) first.
 
 ## Why

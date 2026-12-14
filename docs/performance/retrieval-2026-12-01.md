@@ -1,6 +1,6 @@
 # Retrieval quality, Phase 11 (2026-12-01)
 
-Before and after [Phase 11](../architecture/ROADMAP.md#phase-11--retrieval-quality),
+Before and after [Phase 11](../architecture/ROADMAP_HISTORY.md#phase-11--retrieval-quality-done),
 measured with `scripts/benchmark.sh` on the same machine (Apple M5, 24 GB),
 workspace (hono `717dc17c`, zod `d40c3299`, ky `3541888`) and settings as the
 [baseline](baseline-2026-12-01.md). Raw results: `results/2026-12-01-phase11-*`.

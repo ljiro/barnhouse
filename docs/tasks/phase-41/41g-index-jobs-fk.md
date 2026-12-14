@@ -24,4 +24,4 @@ run, so it is probably small, but **unmeasured**. The missing `idx_symbols_snaps
 
 ## Check
 
-Gate (README). For a migration: the fixture (`scripts/generate-db-fixture.sh 23`), the concurrency test 5×, and CHANGELOG.
+Gate (README). For a migration: the fixture (`scripts/generate-db-fixture.sh 23`), the concurrency test 5×, and a changelog fragment `changelog.d/41g.md`.

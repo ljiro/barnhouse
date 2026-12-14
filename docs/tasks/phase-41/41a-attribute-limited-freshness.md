@@ -4,15 +4,16 @@ Agent: **Sonnet**. Size M. No migration. Read [README](README.md) first.
 
 ## State
 
-Decision 6 was approved and built, but **not committed**. It was stopped by the user mid-way on 2026-12-14. The work is uncommitted in the worktree
-`<scratchpad>/wt-dec6` (branch `phase-dec6`, based on `02cd6c8`). Its files are:
+Decision 6 was approved and built; the user stopped it mid-way on 2026-12-14. The work is secured as **one WIP commit `b4a0fcf`** on branch
+`phase-dec6` (based on `02cd6c8`; worktree `<scratchpad>/wt-dec6`, recreate it with `git worktree add <path> phase-dec6` if it is gone). Not
+reviewed, not timed. Its files are:
 - `crates/barnhouse-repositories/src/{lib.rs,flag_cache.rs,tests.rs}`
 - `crates/barnhouse-application/src/{index.rs,index_tests.rs}`
 - `crates/barnhouse-domain/src/ports.rs`
 - `scripts/scale-benchmark.py`
 
 **Verified 2026-12-14 by the orchestrator:** fmt, clippy `-D warnings` and `cargo test --workspace` pass on those edits (721 tests, 0 failed), and so
-does the concurrency test (5 of 5). If the worktree is gone, the uncommitted edits are lost and the design below has to be rebuilt.
+does the concurrency test (5 of 5).
 
 ## What it does
 
@@ -51,9 +52,11 @@ If any point fails and cannot be fixed within this task, keep `Everything` for t
 
 ## Commits
 
+Replace the WIP commit with clean ones on the same branch (`git reset --soft 02cd6c8`, then commit in pieces; the branch is local and unpushed):
 1. "Make freshness checks compare only files whose attributes can hide a change". Code and tests, nothing else.
-2. "Document Phase 41a: ADR 0066, attribute-limited freshness". `docs/decisions/0066-attribute-limited-freshness.md`, plus its row in
-   `docs/decisions/README.md` and the "next number" sentence there set to 0067. Also `CHANGELOG.md` and the `IMPLEMENTATION_STATUS.md` freshness row.
+2. "Document Phase 41a: ADR 0066, attribute-limited freshness". `docs/decisions/0066-attribute-limited-freshness.md`, the changelog fragment
+   `changelog.d/41a.md`, and the `IMPLEMENTATION_STATUS.md` freshness row. The orchestrator adds the row in `docs/decisions/README.md`.
+3. Set your row in `docs/tasks/BOARD.md` to `committed`.
 
 ## Check
 

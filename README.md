@@ -97,7 +97,7 @@ Every command supports `--json` (machine-readable output on stdout),
 - [Architecture decisions](docs/decisions/README.md) — index of the ADRs
 - [Terminal interfaces](docs/guides/terminal-interfaces.md) — `barnhouse ui` and `barnhouse shell`
 - [Target architecture](docs/architecture/TARGET_ARCHITECTURE.md) — subsystems and principles
-- [Roadmap](docs/architecture/ROADMAP.md) — phases, their status and results · [Trail-code assessment](docs/architecture/COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)
+- [Roadmap](docs/architecture/ROADMAP.md) — direction and what is next · [Task board](docs/tasks/BOARD.md) · [Roadmap history](docs/architecture/ROADMAP_HISTORY.md) — every phase, its status and results · [Trail-code assessment](docs/architecture/COMPETITIVE_ASSESSMENT_TRAIL_CODE.md)
 - [Implementation status](docs/architecture/IMPLEMENTATION_STATUS.md) — what works today
 - [Changelog](CHANGELOG.md) — changes and upgrade notes
 - [Architecture overview](docs/architecture/overview.md) — crates and dependency rules

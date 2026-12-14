@@ -1,34 +1,22 @@
 # Phase 41 — Finish, verify, narrow: task briefs
 
-**Proposed 2026-12-14, not approved.** Do not start a task until the user approves Phase 41 (or the task). Roadmap:
-[ROADMAP.md § Phase 41](../../architecture/ROADMAP.md#phase-41--finish-verify-narrow).
+**Proposed 2026-12-14.** The user approved the strategy, the roadmap restructure and the changelog fragments. Each task below starts
+only on the user's go, and its status lives in [BOARD.md](../BOARD.md). Direction and Now/Next/Later: [ROADMAP.md](../../architecture/ROADMAP.md).
+The original proposal text: [ROADMAP_HISTORY.md § Phase 41](../../architecture/ROADMAP_HISTORY.md#phase-41--finish-verify-narrow).
 
-Each brief is self-contained and written for a **Sonnet or Haiku** agent. The orchestrator (main agent) assigns tasks, reviews each diff
-against the brief **and the code**, merges by cherry-pick one commit at a time, runs the full gate once on the combined result, writes ADRs
-and reports, and pushes after the previous push's CI is green.
+**How to work: [TEMPLATE.md](../TEMPLATE.md)** (roles and models, brief template, working rules, merging). It replaces the per-phase rules.
+The essentials:
+- Set `model` explicitly on every subagent (the Model column below). **Opus** orchestrates, **Sonnet** implements, **Haiku** measures and edits docs.
+- Each brief starts with a premise check. Make WIP commits at every green test run.
+- No direct `CHANGELOG.md` edits: write `changelog.d/<task>.md`.
+- One timing lane, with nothing else building.
+- Numbers assigned here: next migration **0023**; ADR **0066** for 41a; next free ADR **0067**. If 41f and 41g both adopt a migration, they share 0023.
 
 Line numbers drift: **find code by the quoted text (`grep -n`)**. Every gain in a brief is an estimate unless it cites a measurement.
 
-## Shared rules
-
-The rules of [Phase 40's README](../phase-40/README.md#how-to-work-every-task) apply unchanged (own worktree, branch and `CARGO_TARGET_DIR`
-under the session scratchpad; never push, force or touch the main checkout; gate before reporting; CHANGELOG for anything visible; migrations
-only as new numbered files — next is **0023**; next ADR is **0067**, 0066 is reserved for 41a). In addition:
-
-- **Timing is a separate, exclusive step.** An agent that builds must not time. Timed runs happen with nothing else building, under
-  `caffeinate -is`, order before, after, after, before, and are compared with
-  `python3 -I -B scripts/phase40-compare-timed.py DIR NAME` (files `NAME-before1.json`, `NAME-before2.json`, `NAME-after1.json`,
-  `NAME-after2.json`). A change counts only beyond both arms' run-to-run spread **and** 2%.
-- **Check binaries before timing them**: in a shared `CARGO_TARGET_DIR` cargo can say "Finished" without rebuilding after a worktree switch.
-  Compare `shasum -a 256` of before and after binaries; if equal, `touch` the sources and rebuild.
-- **Merging:** cherry-pick one commit at a time; at a conflict stop, resolve by hand, `git add`, `GIT_EDITOR=true git cherry-pick --continue`.
-  `CHANGELOG.md` and `docs/decisions/README.md` conflicts are "keep both"; code conflicts need reading.
-- **Windows:** CI runs Windows. A bare `/x` is not an absolute path there; imports used only under `#[cfg(unix)]` must be gated too.
-- zsh does not word-split `$var`: pass arguments explicitly.
-
 ## Tasks
 
-| Task | Title | Agent | Depends on | Files it owns |
+| Task | Title | Model | Depends on | Files it owns |
 |---|---|---|---|---|
 | [41a](41a-attribute-limited-freshness.md) | Finish decision 6: attribute-limited freshness (review, commit, ADR 0066, time) | Sonnet | — | `wt-dec6` worktree: `barnhouse-repositories`, `application/src/index.rs`, `ports.rs` |
 | [41b](41b-discovery.md) | Finish 40m: restricted discovery (Part 2), then parallel full walk (Part 1) | Sonnet | — | `barnhouse-indexer/src/discovery*` |
@@ -38,16 +26,17 @@ only as new numbered files — next is **0023**; next ADR is **0067**, 0066 is r
 | [41f](41f-cold-index-cost.md) | Cold-index cost of migration 0021's indexes | Sonnet | 41c | `index_store*`, `migrations/` only if adopted |
 | [41g](41g-index-jobs-fk.md) | `index_jobs.snapshot_id` foreign key: measure, index if it pays | Haiku | — | `migrations/` (0023 if adopted) |
 | [41h](41h-estimate-grouping.md) | Packet item estimates that know the grouping (opt-in) | Sonnet | — | `application/src/context*`, `barnhouse-context/src/render.rs` |
-| [41i](41i-frozen-sets.md) | Phase 40 frozen-set retrieval check (orchestrator) | Sonnet | — | none (measurement only) |
+| [41i](41i-frozen-sets.md) | ~~Phase 40 frozen-set retrieval check~~ **dropped**: superseded by 41l | — | — | — |
+| [41l](41l-release-comparison.md) | Is 0.2.0 better than 0.1.0? Measured verdict before release | Haiku runs, Sonnet upgrade test, Opus verdict | 41c | none (results and report only) |
 | [41j](41j-docs.md) | Documentation debt from Phase 40 | Haiku | 41a–41c decided | docs only |
 | [41k](41k-cleanup.md) | Branch, worktree and scratchpad cleanup (**ask the user first**) | Haiku | everything merged | none in the repository |
 
 ## Order
 
-- **Wave 1 (parallel builds, no timing):** 41a, 41b, 41e (profile build only), 41g (code reading + test), 41h.
-- **Exclusive timing slot:** 41c (39g, 41a, 41b candidates), then 41e's profile runs, then 41g's measurement.
-- **Wave 2:** 41d and 41f (each then its own exclusive timing slot). 41i any time nothing else needs the CPU for long (it is CPU-heavy but deterministic).
-- **Last:** 41j, then 41k (after the user says yes).
+- **Now:** 41a and 41b in parallel (builds only), then **41c** in the timing lane, then **41l** (frozen sets, timing lane, upgrade test). The
+  41l verdict decides the 0.2.0 release (the user's OK is still required).
+- **Next:** 41d and 41e, each with its own timing slot.
+- **Later:** 41f, 41g, 41h, 41j and 41k (disk space was already reclaimed on 2026-12-14; only branch pruning is left).
 
 ## What to report back (every task)
 

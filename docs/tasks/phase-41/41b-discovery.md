@@ -4,9 +4,11 @@ Agent: **Sonnet**. Size M. No migration. Read [README](README.md) and [40m](../p
 
 ## State
 
-The work is **not committed**. It is in the worktree `<scratchpad>/wt-40m` (branch `phase-40m`, based on `02cd6c8`):
-- `crates/barnhouse-indexer/src/discovery.rs` is modified.
-- `crates/barnhouse-indexer/src/discovery/restricted.rs` is new and untracked.
+The work is secured as **one WIP commit `7f2fc96`** on branch `phase-40m` (based on `02cd6c8`; worktree `<scratchpad>/wt-40m`, recreate it
+with `git worktree add <path> phase-40m` if it is gone). Not reviewed, not timed. It changes:
+- `crates/barnhouse-indexer/src/discovery.rs` (modified).
+- `crates/barnhouse-indexer/src/discovery/restricted.rs` (new).
+Replace the WIP commit with the clean commits below (`git reset --soft 02cd6c8`; the branch is local and unpushed).
 
 What exists:
 - **Part 2 only:** discovery of requested paths by checking their ancestor directories, plus differential tests against the old filtered walk.

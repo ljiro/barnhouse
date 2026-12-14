@@ -69,4 +69,4 @@ by default (opt-out). A hosted team workspace is "coming soon".
    and after each improvement. The first [baseline](../performance/baseline-2026-12-01.md)
    shows Barnhouse's own retrieval below a grep-style search today.
 
-The phased plan is in [ROADMAP.md](ROADMAP.md).
+The phased plan is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md); current direction in [ROADMAP.md](ROADMAP.md).

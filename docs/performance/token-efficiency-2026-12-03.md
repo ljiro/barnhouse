@@ -89,7 +89,7 @@ Importer lists are given even when only a private function was added.
 - Masking old observations halves cost at equal solve rate (JetBrains, Aug
   2025): results should be re-fetchable by a stable id after compaction.
 
-The resulting work is Phases 22–25 in [ROADMAP.md](../architecture/ROADMAP.md).
+The resulting work is Phases 22–25 in [ROADMAP_HISTORY.md](../architecture/ROADMAP_HISTORY.md).
 
 ## Phase 22 results
 

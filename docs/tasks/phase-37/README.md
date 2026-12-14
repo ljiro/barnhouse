@@ -1,6 +1,6 @@
 # Phase 37 — Usage-aware retrieval: task pointers
 
-Approved 2026-12-10 (all sub-phases). Roadmap: [ROADMAP.md § Phase 37](../../architecture/ROADMAP.md#phase-37--usage-aware-retrieval).
+Approved 2026-12-10 (all sub-phases). Roadmap: [ROADMAP.md § Phase 37](../../architecture/ROADMAP_HISTORY.md#phase-37--usage-aware-retrieval).
 Each file here is a self-contained brief for one agent (Sonnet or smaller).
 The orchestrator (main agent) assigns them, reviews diffs against the code,
 cherry-picks, runs the gate and the frozen sets, and writes the ADRs.

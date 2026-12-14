@@ -1,6 +1,6 @@
 # Phase 38 — Platform hardening: task pointers
 
-Approved 2026-12-10. Roadmap: [ROADMAP.md § Phase 38](../../architecture/ROADMAP.md#phase-38--platform-hardening).
+Approved 2026-12-10. Roadmap: [ROADMAP.md § Phase 38](../../architecture/ROADMAP_HISTORY.md#phase-38--platform-hardening).
 Shared rules: [Phase 37 README](../phase-37/README.md#rules-every-task-inherits-also-in-claudemd)
 (worktrees, gate, concurrency test, migrations, no pushes).
 

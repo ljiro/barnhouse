@@ -4,14 +4,11 @@ Agent: **Haiku**. Size S. Docs only. Do it after 41a–41c are decided, so the s
 
 ## Items
 
-1. **`docs/architecture/ROADMAP.md`**
-   - Summary rows 39 and 40 still say "39g open" and "40a–r in progress". Set them to done, with links:
-     - the report, written in `ROADMAP.md` as `[report](../performance/phase40-results-2026-12-14.md)`
-     - ADRs 0063–0066
-     - the 39g, 40m and 41 outcomes
+1. **`docs/architecture/ROADMAP_HISTORY.md`** (the old roadmap, split off 2026-12-14; the short `ROADMAP.md` and `docs/tasks/BOARD.md` are
+   already current)
+   - Summary rows 39–41: record the 39g, 41a and 41b outcomes from 41c, and ADR 0066.
    - Rows 15–20 still show the original "Needs a decision" text, though their sections say done. Replace it with "— (**done**: ADR n)", taking
      each ADR number from its section.
-   - In the Phase 40 section, mark every item done, or say what happened to it.
 2. **`docs/architecture/IMPLEMENTATION_STATUS.md`**
    - Update the "last updated" line: schema version 22, config version 2, ADR 0066 (or the latest), and the test count from the latest gate.
    - Rows for: `setup --instructions`, `config migrate`, SessionStart orientation, the removed features (ADR 0063), short task references, and the
@@ -23,11 +20,10 @@ Agent: **Haiku**. Size S. Docs only. Do it after 41a–41c are decided, so the s
    - **Not measured:** agent behaviour. It needs the live A/B.
    - **Open:** Cursor's `.mdc` format was verified only against its web docs.
    - Add the row to `docs/decisions/README.md` and set its next number.
-4. **`docs/performance/README.md`:** add the Phase 40 report (and Phase 41 reports when they exist).
-5. **`CLAUDE.md` "Working practices"** gets three short lines (keep the existing style):
-   - cherry-pick one commit at a time
-   - check binary `shasum` before timing
-   - a foreign-key child index is needed for deletes (ADR 0064)
+4. **`docs/performance/README.md`:** add the Phase 41 reports when they exist (the Phase 40 report was added 2026-12-14).
+
+Done 2026-12-14 by the orchestrator, no longer part of this task: the roadmap split, the board, the template, the changelog fragments, the
+Phase 40 entry in the performance README, and the `CLAUDE.md` pointer and practice lines.
 
 ## Check
 
