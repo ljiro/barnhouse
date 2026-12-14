@@ -27,7 +27,7 @@ use barnhouse_shared::Uid;
 use barnhouse_workspace::{WorkspaceError, WorkspaceLayout};
 use serde::{Deserialize, Serialize};
 
-use super::{LocalMemoryService, build_scope, short, store_error};
+use super::{LocalMemoryService, build_scope, short};
 use crate::error::{AppError, AppResult};
 
 /// Subdirectory of `.barnhouse-context/` used when no directory is given.
@@ -543,7 +543,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
                     ..MemoryQuery::default()
                 },
             )
-            .map_err(|e| store_error("memory listing failed", e))
+            .map_err(|e| AppError::store_context("memory listing failed", e))
     }
 
     /// What an existing file holds relative to this workspace's versions of
@@ -554,7 +554,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         };
         let versions = store
             .lineage(lineage)
-            .map_err(|e| store_error("lookup failed", e))?;
+            .map_err(|e| AppError::store_context("lookup failed", e))?;
         Ok(
             match versions.iter().find(|v| same_knowledge(&parsed.draft, v)) {
                 None => FileState::Unknown,
@@ -586,7 +586,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         let versions = match &lineage {
             Some(l) => store
                 .lineage(l)
-                .map_err(|e| store_error("lookup failed", e))?,
+                .map_err(|e| AppError::store_context("lookup failed", e))?,
             None => vec![],
         };
         let approved = versions.iter().find(|v| v.status == MemoryStatus::Approved);
@@ -641,7 +641,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         if let Some(other) = draft.supersedes
             && store
                 .lineage(&other)
-                .map_err(|e| store_error("lookup failed", e))?
+                .map_err(|e| AppError::store_context("lookup failed", e))?
                 .is_empty()
         {
             warnings.push(format!(

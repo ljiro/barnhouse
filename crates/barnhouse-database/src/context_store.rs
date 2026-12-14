@@ -124,9 +124,7 @@ impl ContextStore for SqliteStore {
             rusqlite::Error::SqliteFailure(c, _)
                 if c.code == rusqlite::ErrorCode::ConstraintViolation =>
             {
-                StoreError::NotFound {
-                    path: format!("context packet {}", f.packet_id),
-                }
+                StoreError::RecordNotFound(format!("context packet {}", f.packet_id))
             }
             other => backend(other),
         })?;
@@ -429,7 +427,7 @@ mod tests {
         };
         assert!(matches!(
             store.add_feedback(&orphan, &event()),
-            Err(StoreError::NotFound { .. })
+            Err(StoreError::RecordNotFound(_))
         ));
     }
 

@@ -416,9 +416,8 @@ impl MemoryStore for SqliteStore {
         event: &Event,
     ) -> Result<MemoryRecord, StoreError> {
         let tx = self.write_tx()?;
-        let target = get_in(&tx, id)?.ok_or_else(|| StoreError::NotFound {
-            path: format!("memory {id}"),
-        })?;
+        let target =
+            get_in(&tx, id)?.ok_or_else(|| StoreError::RecordNotFound(format!("memory {id}")))?;
         if target.status != MemoryStatus::Proposed {
             return Err(StoreError::Conflict(format!(
                 "version {} is {}, not proposed",
@@ -562,9 +561,7 @@ impl MemoryStore for SqliteStore {
             )
             .map_err(backend)?;
         if n == 0 {
-            return Err(StoreError::NotFound {
-                path: format!("memory {id}"),
-            });
+            return Err(StoreError::RecordNotFound(format!("memory {id}")));
         }
         Ok(())
     }

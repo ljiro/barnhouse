@@ -108,7 +108,7 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
         let size_bytes = self
             .stores
             .backup(&database, &destination)
-            .map_err(|e| AppError::store("backup failed", e))?;
+            .map_err(|e| AppError::store_context("backup failed", e))?;
         tracing::info!(destination = %destination.display(), size_bytes, "database backed up");
         Ok(BackupReport {
             database,
@@ -132,7 +132,7 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
                 dry_run,
                 &cutoffs(cfg.retention.unwrap_or_default(), Timestamp::now()),
             )
-            .map_err(|e| AppError::store("maintenance failed", e))?;
+            .map_err(|e| AppError::store_context("maintenance failed", e))?;
         tracing::info!(
             dry_run,
             files = report.unreferenced_file_versions,
@@ -146,7 +146,7 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
         let cfg = config::load(&layout.config_path())?;
         self.stores
             .size_report(&layout.database_path(&cfg))
-            .map_err(|e| AppError::store("cannot measure the database", e))
+            .map_err(|e| AppError::store_context("cannot measure the database", e))
     }
 
     fn restore(&self, layout: &WorkspaceLayout, source: &Path) -> AppResult<RestoreReport> {
@@ -161,7 +161,7 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
             .collect::<Result<Vec<_>, _>>()?;
 
         let (_, workspaces) = self.stores.inspect_backup(&source).map_err(|e| {
-            AppError::store(format!("{} is not a usable backup", source.display()), e)
+            AppError::store_context(format!("{} is not a usable backup", source.display()), e)
         })?;
         if !workspaces.iter().any(|w| w.id.as_str() == cfg.workspace.id) {
             let found: Vec<String> = workspaces.iter().map(|w| w.id.to_string()).collect();
@@ -176,7 +176,7 @@ impl<P: StoreProvider + DatabaseMaintenance> DatabaseService for LocalDatabaseSe
         let outcome = self
             .stores
             .restore(&source, &database)
-            .map_err(|e| AppError::store("restore failed", e))?;
+            .map_err(|e| AppError::store_context("restore failed", e))?;
         tracing::info!(source = %source.display(), "database restored");
         Ok(RestoreReport {
             database,

@@ -27,7 +27,7 @@ use barnhouse_shared::Uid;
 use barnhouse_workspace::{PathScope, WorkspaceLayout};
 use serde::Serialize;
 
-use super::{LocalMemoryService, store_error};
+use super::LocalMemoryService;
 use crate::error::{AppError, AppResult};
 
 /// Guidance files read at a repository's root (or `.github/`, `docs/`).
@@ -525,7 +525,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         let versions = match captured.get(&key) {
             Some(l) => store
                 .lineage(l)
-                .map_err(|e| store_error("lookup failed", e))?,
+                .map_err(|e| AppError::store_context("lookup failed", e))?,
             None => vec![],
         };
         if let Some(same) = versions

@@ -213,7 +213,7 @@ pub fn run_eval<
     let context = LocalContextService::new(stores.clone(), git.clone());
     let store = stores
         .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-        .map_err(|e| AppError::store("cannot open workspace database", e))?;
+        .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
     let token_budget =
         budget.unwrap_or(cfg.context.clone().unwrap_or_default().default_token_budget);
 
@@ -288,7 +288,7 @@ pub fn run_eval<
             };
             for f in store
                 .current_files(&id)
-                .map_err(|e| AppError::store("cannot read index", e))?
+                .map_err(|e| AppError::store_context("cannot read index", e))?
             {
                 if matches!(
                     f.status,

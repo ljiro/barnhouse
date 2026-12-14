@@ -87,6 +87,13 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - Before a query, only files that Git reports or hides (assume-unchanged, skip-worktree), and files indexed while Git could not vouch for them (edited, untracked, ignored), are compared with the working tree. Repositories whose Git attributes (committed, repository-private, user or system) use `filter` (including Git LFS), `ident` or `working-tree-encoding` can hide content changes from `git status`, so every file is still checked there. Line-ending conversion (`text`, `eol`, `core.autocrlf`) does not count: it can only hide carriage returns before newlines, which change no line number, symbol or search term.
 - Packet "Not included": the heading now reads `## Not included (N) — barnhouse_context_explain lists them` and the constant bullet below it is gone; over-budget keys are printed without the `symbol:`/`file:` prefix.
 - Leaner packet Markdown (selection can change slightly: the task title is reserved at its shortened size): signature-only lines go under their file's `###` heading as `- L12-40 function add — add(…) (signature only)`; when every item is from one repository the packet says `Repository: x` once and drops `x:` from headings and paths; an item's `(stale)`/`(dirty)` mark is dropped when the packet's staleness warning already names that repository and state; the title echoes at most 100 characters of the task (`…` after the cut).
+- A missing memory, task or packet is now reported as `not_found` with a
+  message like "memory <id> not found" (it used to read "database not found
+  at memory …"). Store errors now map to error kinds in one place: missing
+  records are `not_found`, conflicts `already_exists`, the rest `storage`.
+  Operations that used to report `storage` for a missing or conflicting
+  record in changes, edit-context, context and activity paths now report
+  `not_found` / `already_exists`.
 
 ### Fixed
 

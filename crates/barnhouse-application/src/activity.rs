@@ -89,7 +89,7 @@ pub(crate) fn store_entries<S: AgentStore>(
     if entries.is_empty() {
         return Ok(());
     }
-    let err = |e| AppError::store("cannot record activity", e);
+    let err = |e| AppError::store_context("cannot record activity", e);
     store.insert_activity(entries).map_err(err)?;
     store
         .prune_activity(
@@ -132,7 +132,7 @@ pub(crate) fn apply_hook<S: AgentStore, T>(
         barnhouse_domain::ports::HookWrites,
     ) -> AppResult<(barnhouse_domain::ports::HookWrites, T)>,
 ) -> AppResult<(barnhouse_domain::agent::AgentSession, T)> {
-    let err = |e| AppError::store("cannot record the hook", e);
+    let err = |e| AppError::store_context("cannot record the hook", e);
     for _ in 0..HOOK_ATTEMPTS {
         let found = store
             .find_session(&seen.workspace_id, &seen.client.kind, &seen.external_id)
@@ -193,7 +193,10 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> LocalActivityServic
             .stores
             .open(&layout.database_path(&cfg), mode)
             .map_err(|e| {
-                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+                AppError::store_context(
+                    "cannot open workspace database (run `barnhouse doctor`)",
+                    e,
+                )
             })?;
         Ok((ws, store, cfg.activity.unwrap_or_default()))
     }
@@ -218,7 +221,7 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> ActivityService
         let (ws, store, limits) = self.open(layout, true)?;
         let focus = store
             .focus(&ws)
-            .map_err(|e| AppError::store("cannot record activity", e))?;
+            .map_err(|e| AppError::store_context("cannot record activity", e))?;
         let entries: Vec<NewActivity> =
             entries.into_iter().map(|i| to_new(&ws, focus, i)).collect();
         store_entries(&store, &ws, &limits, &entries)
@@ -242,7 +245,7 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> ActivityService
                     limit,
                 },
             )
-            .map_err(|e| AppError::store("cannot read activity", e))
+            .map_err(|e| AppError::store_context("cannot read activity", e))
     }
 
     fn packets(&self, layout: &WorkspaceLayout, limit: u32) -> AppResult<Vec<PacketSummary>> {
@@ -250,7 +253,7 @@ impl<P: StoreProvider<Store: crate::stores::ActivityStores>> ActivityService
         let (ws, store, _) = self.open(layout, false)?;
         store
             .list_packets(&ws, limit)
-            .map_err(|e| AppError::store("cannot list packets", e))
+            .map_err(|e| AppError::store_context("cannot list packets", e))
     }
 }
 

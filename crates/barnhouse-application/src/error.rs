@@ -72,19 +72,34 @@ pub enum AppError {
 
 impl From<StoreError> for AppError {
     fn from(source: StoreError) -> Self {
-        AppError::Store {
-            message: source.to_string(),
-            source,
+        map_store("", source)
+    }
+}
+
+/// The one mapping from store errors to application errors. `context` is
+/// prefixed to the message when not empty.
+fn map_store(context: &str, source: StoreError) -> AppError {
+    let with = |m: String| {
+        if context.is_empty() {
+            m
+        } else {
+            format!("{context}: {m}")
         }
+    };
+    match source {
+        StoreError::RecordNotFound(what) => AppError::NotFound(with(format!("{what} not found"))),
+        StoreError::Conflict(m) => AppError::AlreadyExists(with(m)),
+        source => AppError::Store {
+            message: with(source.to_string()),
+            source,
+        },
     }
 }
 
 impl AppError {
-    pub fn store(context: impl Into<String>, source: StoreError) -> Self {
-        AppError::Store {
-            message: format!("{}: {source}", context.into()),
-            source,
-        }
+    /// Map a store error, prefixing `what` (e.g. "loading task") to the message.
+    pub fn store_context(what: impl AsRef<str>, source: StoreError) -> Self {
+        map_store(what.as_ref(), source)
     }
 
     pub fn kind(&self) -> ErrorKind {
@@ -113,10 +128,7 @@ impl AppError {
                 | WorkspaceError::Escape { .. } => ErrorKind::InvalidInput,
                 WorkspaceError::Io { .. } => ErrorKind::Io,
             },
-            AppError::Store { source, .. } => match source {
-                StoreError::Conflict(_) => ErrorKind::AlreadyExists,
-                _ => ErrorKind::Storage,
-            },
+            AppError::Store { .. } => ErrorKind::Storage,
             AppError::Internal(_) => ErrorKind::Internal,
         }
     }
@@ -127,5 +139,52 @@ impl AppError {
             AppError::Config(e) => e.diagnostics(),
             _ => &[],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_not_found_maps_to_not_found_with_context() {
+        let e = AppError::store_context(
+            "task lookup failed",
+            StoreError::RecordNotFound("task t1".into()),
+        );
+        assert_eq!(e.kind(), ErrorKind::NotFound);
+        assert_eq!(e.to_string(), "task lookup failed: task t1 not found");
+        assert_eq!(
+            AppError::from(StoreError::RecordNotFound("memory m".into())).to_string(),
+            "memory m not found"
+        );
+    }
+
+    #[test]
+    fn conflict_maps_to_already_exists() {
+        let e = AppError::store_context("cannot store", StoreError::Conflict("dup".into()));
+        assert_eq!(e.kind(), ErrorKind::AlreadyExists);
+        assert_eq!(e.to_string(), "cannot store: dup");
+        assert_eq!(
+            AppError::from(StoreError::Conflict("dup".into())).kind(),
+            ErrorKind::AlreadyExists
+        );
+    }
+
+    #[test]
+    fn other_store_errors_and_missing_database_map_to_storage() {
+        for source in [
+            StoreError::NotFound { path: "/x".into() },
+            StoreError::Backend("boom".into()),
+            StoreError::Corrupt("bad".into()),
+        ] {
+            assert_eq!(
+                AppError::store_context("ctx", source).kind(),
+                ErrorKind::Storage
+            );
+        }
+        let e = AppError::from(StoreError::NotFound { path: "/x".into() });
+        assert_eq!(e.kind(), ErrorKind::Storage);
+        assert_eq!(e.to_string(), "database not found at /x");
     }
 }

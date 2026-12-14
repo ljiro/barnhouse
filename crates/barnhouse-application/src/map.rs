@@ -241,9 +241,9 @@ pub(crate) fn http_links_into<P: StoreProvider<Store: crate::stores::KnowledgeSt
     let store = stores
         .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
         .map_err(|e| {
-            AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+            AppError::store_context("cannot open workspace database (run `barnhouse doctor`)", e)
         })?;
-    let err = |e| AppError::store("map failed", e);
+    let err = |e| AppError::store_context("map failed", e);
     let Some(snapshot) = store.current_snapshot(repo).map_err(err)? else {
         return Ok(Vec::new());
     };
@@ -317,9 +317,9 @@ pub fn workspace_map<P: StoreProvider<Store: crate::stores::KnowledgeStores>>(
     let store = stores
         .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
         .map_err(|e| {
-            AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+            AppError::store_context("cannot open workspace database (run `barnhouse doctor`)", e)
         })?;
-    let err = |e| AppError::store("map failed", e);
+    let err = |e| AppError::store_context("map failed", e);
     let mut facts = Vec::new();
     let mut nodes = Vec::new();
     let mut notes = Vec::new();

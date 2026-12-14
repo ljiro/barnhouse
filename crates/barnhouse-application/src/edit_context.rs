@@ -262,10 +262,6 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
     }
 }
 
-fn store_error(what: &str, e: barnhouse_domain::ports::StoreError) -> AppError {
-    AppError::store(what, e)
-}
-
 fn cited(m: MemoryRecord) -> CitedMemory {
     CitedMemory {
         id: m.id,
@@ -596,7 +592,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                     ..MemoryQuery::default()
                 },
             )
-            .map_err(|e| store_error("memory lookup failed", e))?;
+            .map_err(|e| AppError::store_context("memory lookup failed", e))?;
         for m in packages {
             if memories.len() >= MAX_MEMORIES as usize {
                 break;
@@ -618,7 +614,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         repo: &RepositoryId,
         path: &str,
     ) -> AppResult<Option<Option<StoredFile>>> {
-        let err = |e| store_error("snapshot lookup failed", e);
+        let err = |e| AppError::store_context("snapshot lookup failed", e);
         let Some(prev) = store.previous_snapshot(repo).map_err(err)? else {
             return Ok(None);
         };
@@ -681,14 +677,14 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             let store = self
                 .stores
                 .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-                .map_err(|e| store_error("cannot open workspace database", e))?;
+                .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
             let current = store
                 .current_snapshot(repo)
-                .map_err(|e| store_error("snapshot lookup failed", e))?;
+                .map_err(|e| AppError::store_context("snapshot lookup failed", e))?;
             let file = match &current {
                 Some(c) => store
                     .snapshot_file(&c.id, path)
-                    .map_err(|e| store_error("snapshot lookup failed", e))?,
+                    .map_err(|e| AppError::store_context("snapshot lookup failed", e))?,
                 None => {
                     warnings.push(format!("`{repo}` is not indexed"));
                     None
@@ -702,7 +698,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             symbols.sort();
             ctx.memories = store
                 .memories_citing(ws, repo, path, &symbols, MAX_MEMORIES)
-                .map_err(|e| store_error("memory lookup failed", e))?
+                .map_err(|e| AppError::store_context("memory lookup failed", e))?
                 .into_iter()
                 .map(cited)
                 .collect();
@@ -739,7 +735,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             let store = self
                 .stores
                 .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-                .map_err(|e| store_error("cannot open workspace database", e))?;
+                .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
             let importers = ctx
                 .dependents
                 .iter()
@@ -865,7 +861,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         client: &ClientInfo,
         external_id: &str,
     ) -> AppResult<AgentSession> {
-        let err = |e| store_error("cannot record agent session", e);
+        let err = |e| AppError::store_context("cannot record agent session", e);
         let now = Timestamp::now();
         let known = store
             .find_session(ws, &client.kind, external_id)
@@ -912,8 +908,8 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-            .map_err(|e| store_error("cannot open workspace database", e))?;
-        let err = |e| store_error("cannot read the session", e);
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
+        let err = |e| AppError::store_context("cannot read the session", e);
         let Some(session) = store
             .find_session(&ws, &client.kind, session_id)
             .map_err(err)?
@@ -1113,10 +1109,10 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 let store = self
                     .stores
                     .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-                    .map_err(|e| store_error("cannot open workspace database", e))?;
+                    .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
                 let Some(session) = store
                     .find_session(&ws, &request.client.kind, &request.session_id)
-                    .map_err(|e| store_error("session lookup failed", e))?
+                    .map_err(|e| AppError::store_context("session lookup failed", e))?
                 else {
                     return Ok(Delivery::empty(0));
                 };
@@ -1126,7 +1122,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                         limit: 200,
                         ..FileChangeFilter::default()
                     })
-                    .map_err(|e| store_error("file change lookup failed", e))?;
+                    .map_err(|e| AppError::store_context("file change lookup failed", e))?;
                 // Only sessions that changed something have something to tell.
                 if changes.is_empty() {
                     return Ok(Delivery::empty(0));
@@ -1195,7 +1191,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
-            .map_err(|e| store_error("cannot open workspace database", e))?;
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
         let seen = Self::seen_session(&store, &ws, &request.client, &request.session_id)?;
         let limits = cfg.activity.unwrap_or_default();
         let agent = request.agent.clone().unwrap_or_default();
@@ -1204,7 +1200,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             let keys: Vec<String> = offers.iter().map(|o| o.key.clone()).collect();
             let had = store
                 .delivered(&session.id, &agent, &keys)
-                .map_err(|e| store_error("delivery lookup failed", e))?;
+                .map_err(|e| AppError::store_context("delivery lookup failed", e))?;
             let fresh: HashMap<&str, &str> = offers
                 .iter()
                 .filter(|o| had.get(&o.key) != Some(&o.fingerprint))
@@ -1242,7 +1238,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             let mut full_lists = if after.iter().any(|(k, _, _)| k.starts_with("dependents:")) {
                 store
                     .count_delivered(&session.id, &agent, "dependents:")
-                    .map_err(|e| store_error("delivery lookup failed", e))?
+                    .map_err(|e| AppError::store_context("delivery lookup failed", e))?
             } else {
                 0
             };

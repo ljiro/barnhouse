@@ -26,9 +26,7 @@ use barnhouse_domain::knowledge::{
 use barnhouse_domain::memory::{
     Actor, MemoryQuery, MemoryRecord, MemoryScope, MemoryStatus, MemoryType, MemoryVerification,
 };
-use barnhouse_domain::ports::{
-    ContextStore, GitInspector, MemoryStore, OpenMode, StoreError, StoreProvider,
-};
+use barnhouse_domain::ports::{ContextStore, GitInspector, MemoryStore, OpenMode, StoreProvider};
 use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
 use barnhouse_shared::{CancelToken, Timestamp, Uid};
 use barnhouse_workspace::WorkspaceLayout;
@@ -183,13 +181,6 @@ fn rank_score(rank: usize) -> f64 {
     (1.0 - 0.08 * rank as f64).max(0.3)
 }
 
-fn store_error(context: &str, e: StoreError) -> AppError {
-    match e {
-        StoreError::NotFound { path } => AppError::NotFound(format!("{context}: {path} not found")),
-        other => AppError::store(context, other),
-    }
-}
-
 /// `repo:path#qualified` from a native ref, split into parts.
 fn symbol_parts(native_ref: &str) -> Option<(&str, &str)> {
     parse_symbol_ref(native_ref).map(|(_, path, name)| (path, name))
@@ -280,14 +271,14 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
     fn resolve_packet(store: &P::Store, reference: &str) -> AppResult<ContextPacket> {
         let ids = store
             .find_packet_ids(reference)
-            .map_err(|e| store_error("packet lookup failed", e))?;
+            .map_err(|e| AppError::store_context("packet lookup failed", e))?;
         match ids.as_slice() {
             [] => Err(AppError::NotFound(format!(
                 "no context packet matches `{reference}` (use a full id or its last 6+ characters)"
             ))),
             [id] => store
                 .get_packet(id)
-                .map_err(|e| store_error("packet lookup failed", e))?
+                .map_err(|e| AppError::store_context("packet lookup failed", e))?
                 .ok_or_else(|| AppError::NotFound(format!("context packet {id} not found"))),
             _ => Err(AppError::InvalidInput(format!(
                 "`{reference}` matches several packets"
@@ -356,7 +347,10 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
             .map_err(|e| {
-                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+                AppError::store_context(
+                    "cannot open workspace database (run `barnhouse doctor`)",
+                    e,
+                )
             })?;
         let set = Backends::assemble(&store, &git, &cfg, layout, backend_order)?.verified(verified);
         let backends = set.list();
@@ -802,7 +796,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                         CHANGE_FREQUENCY_HALF_LIFE_DAYS,
                         CHANGE_FREQUENCY_MAX_COMMIT_FILES,
                     )
-                    .map_err(|e| store_error("history read failed", e))?;
+                    .map_err(|e| AppError::store_context("history read failed", e))?;
                 for (path, score) in normalise_change_frequency(&raw) {
                     change_scores.insert((repo.clone(), path), score);
                 }
@@ -817,7 +811,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                         AGENT_ACCESS_HALF_LIFE_DAYS,
                         request.session_ref.as_deref(),
                     )
-                    .map_err(|e| store_error("activity read failed", e))?;
+                    .map_err(|e| AppError::store_context("activity read failed", e))?;
                 for (path, score) in normalise_change_frequency(&raw) {
                     access_scores.insert((repo.clone(), path), score);
                 }
@@ -1003,7 +997,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     &ws,
                     Timestamp::parse("1970-01-01T00:00:00Z").unwrap_or_else(|_| Timestamp::now()),
                 )
-                .map_err(|e| store_error("cannot read memory usage", e))?
+                .map_err(|e| AppError::store_context("cannot read memory usage", e))?
                 .into_iter()
                 .map(|u| (format!("memory:{}", u.lineage_id), u.delivered))
                 .collect()
@@ -1037,7 +1031,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                             ..MemoryQuery::default()
                         },
                     )
-                    .map_err(|e| store_error("memory search failed", e))?;
+                    .map_err(|e| AppError::store_context("memory search failed", e))?;
                 collect(records, Some(term));
             }
             for (kind, wanted) in [
@@ -1055,7 +1049,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                                 ..MemoryQuery::default()
                             },
                         )
-                        .map_err(|e| store_error("memory search failed", e))?;
+                        .map_err(|e| AppError::store_context("memory search failed", e))?;
                     collect(records, None);
                 }
             }
@@ -1331,7 +1325,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         if persist {
             store
                 .insert_packet(&packet.without_snippets(), &event)
-                .map_err(|e| store_error("cannot store context packet", e))?;
+                .map_err(|e| AppError::store_context("cannot store context packet", e))?;
         }
         Ok(packet)
     }
@@ -1379,11 +1373,11 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-            .map_err(|e| AppError::store("cannot open workspace database", e))?;
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
         let packet = Self::resolve_packet(&store, reference)?;
         let feedback = store
             .list_feedback(&packet.id)
-            .map_err(|e| store_error("feedback lookup failed", e))?;
+            .map_err(|e| AppError::store_context("feedback lookup failed", e))?;
         Ok(PacketExplanation { packet, feedback })
     }
 
@@ -1400,7 +1394,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
             let store = self
                 .stores
                 .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-                .map_err(|e| AppError::store("cannot open workspace database", e))?;
+                .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
             Self::resolve_packet(&store, reference)?
         };
         if parent.token_budget >= max {
@@ -1448,7 +1442,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ExistingOnly)
-            .map_err(|e| AppError::store("cannot open workspace database", e))?;
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
         let packet = Self::resolve_packet(&store, reference)?;
         let known = packet.items.iter().any(|i| i.key == key)
             || packet.excluded.iter().any(|e| e.key == key);
@@ -1473,7 +1467,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         );
         store
             .add_feedback(&fb, &event)
-            .map_err(|e| store_error("cannot record feedback", e))?;
+            .map_err(|e| AppError::store_context("cannot record feedback", e))?;
         Ok(fb)
     }
 }

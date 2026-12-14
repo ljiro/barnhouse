@@ -222,7 +222,7 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
         let store = self
             .stores
             .open(&database_path, OpenMode::CreateIfMissing)
-            .map_err(|e| AppError::store("cannot open workspace database", e))?;
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
         let existing = store.list_workspaces()?;
         let resumed;
         let workspace = match existing.as_slice() {
@@ -253,16 +253,13 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
             }
             others => {
                 let ids: Vec<String> = others.iter().map(|w| w.id.to_string()).collect();
-                return Err(AppError::store(
-                    format!(
-                        "database {} already contains workspace(s) {} (expected `{id}`); \
-                         rerun with --id {} to complete that initialization, or move the database aside",
-                        database_path.display(),
-                        ids.join(", "),
-                        ids[0]
-                    ),
-                    StoreError::Conflict(ids.join(", ")),
-                ));
+                return Err(AppError::AlreadyExists(format!(
+                    "database {} already contains workspace(s) {} (expected `{id}`); \
+                     rerun with --id {} to complete that initialization, or move the database aside",
+                    database_path.display(),
+                    ids.join(", "),
+                    ids[0]
+                )));
             }
         };
 
@@ -287,12 +284,15 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
             .stores
             .open(&database_path, OpenMode::ExistingOnly)
             .map_err(|e| {
-                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+                AppError::store_context(
+                    "cannot open workspace database (run `barnhouse doctor`)",
+                    e,
+                )
             })?;
         let id = WorkspaceId::new(cfg.workspace.id.clone())
             .map_err(|e| AppError::Internal(e.to_string()))?;
         let workspace = store.get_workspace(&id)?.ok_or_else(|| {
-            AppError::store(
+            AppError::store_context(
                 format!("workspace `{id}` from config.toml is missing from the database"),
                 StoreError::Corrupt("workspace record missing".into()),
             )

@@ -18,7 +18,7 @@ use barnhouse_domain::agent::{
 };
 use barnhouse_domain::memory::{Actor, MemoryQuery, MemoryScope, MemoryStatus};
 use barnhouse_domain::ports::{
-    AgentStore, FileChangeFilter, GitInspector, OpenMode, StoreError, StoreProvider,
+    AgentStore, FileChangeFilter, GitInspector, OpenMode, StoreProvider,
 };
 use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
 use barnhouse_shared::{Timestamp, Uid};
@@ -179,14 +179,6 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
     }
 }
 
-fn store_error(context: &str, e: StoreError) -> AppError {
-    match e {
-        StoreError::NotFound { path } => AppError::NotFound(format!("{context}: {path} not found")),
-        StoreError::Conflict(m) => AppError::AlreadyExists(format!("{context}: {m}")),
-        other => AppError::store(context, other),
-    }
-}
-
 fn check(problems: Vec<String>) -> AppResult<()> {
     if problems.is_empty() {
         Ok(())
@@ -310,7 +302,10 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
             .stores
             .open(&layout.database_path(&cfg), mode)
             .map_err(|e| {
-                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+                AppError::store_context(
+                    "cannot open workspace database (run `barnhouse doctor`)",
+                    e,
+                )
             })?;
         Ok((cfg, ws, store))
     }
@@ -320,7 +315,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let id = match reference.map(str::trim).filter(|r| !r.is_empty()) {
             None => store
                 .focus(ws)
-                .map_err(|e| store_error("task lookup failed", e))?
+                .map_err(|e| AppError::store_context("task lookup failed", e))?
                 .ok_or_else(|| {
                     AppError::NotFound(
                         "no task is focused; give a task id or start one (barnhouse_task_update with start, CLI: `barnhouse task start`)"
@@ -330,7 +325,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
             Some(r) => {
                 let ids = store
                     .find_task_ids(r)
-                    .map_err(|e| store_error("task lookup failed", e))?;
+                    .map_err(|e| AppError::store_context("task lookup failed", e))?;
                 match ids.as_slice() {
                     [one] => *one,
                     [] => {
@@ -365,7 +360,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         };
         store
             .get_task(&id)
-            .map_err(|e| store_error("task lookup failed", e))?
+            .map_err(|e| AppError::store_context("task lookup failed", e))?
             .ok_or_else(|| AppError::NotFound(format!("task {id} not found")))
     }
 
@@ -446,7 +441,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         store: &P::Store,
         task: Task,
     ) -> AppResult<RecoveryBrief> {
-        let err = |e| store_error("recovery failed", e);
+        let err = |e| AppError::store_context("recovery failed", e);
         let focused = store.focus(ws).map_err(err)? == Some(task.id);
         let latest = store.list_checkpoints(&task.id, 1).map_err(err)?.pop();
         let checkpoint_count = store.count_checkpoints(&task.id).map_err(err)?;
@@ -566,11 +561,11 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                 &task,
                 &Self::task_event(&ws, EventType::TaskCreated, &task, actor),
             )
-            .map_err(|e| store_error("cannot create task", e))?;
+            .map_err(|e| AppError::store_context("cannot create task", e))?;
         if new.start {
             store
                 .set_focus(&ws, Some(&task.id), now)
-                .map_err(|e| store_error("cannot focus task", e))?;
+                .map_err(|e| AppError::store_context("cannot focus task", e))?;
         }
         Ok(task)
     }
@@ -621,13 +616,16 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                 &task,
                 &Self::task_event(&ws, EventType::TaskUpdated, &task, actor),
             )
-            .map_err(|e| store_error("cannot update task", e))?;
+            .map_err(|e| AppError::store_context("cannot update task", e))?;
         if task.status.is_closed()
-            && store.focus(&ws).map_err(|e| store_error("focus", e))? == Some(task.id)
+            && store
+                .focus(&ws)
+                .map_err(|e| AppError::store_context("focus", e))?
+                == Some(task.id)
         {
             store
                 .set_focus(&ws, None, now)
-                .map_err(|e| store_error("cannot clear focus", e))?;
+                .map_err(|e| AppError::store_context("cannot clear focus", e))?;
         }
         Ok(task)
     }
@@ -656,18 +654,18 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                     &task,
                     &Self::task_event(&ws, EventType::TaskUpdated, &task, actor),
                 )
-                .map_err(|e| store_error("cannot start task", e))?;
+                .map_err(|e| AppError::store_context("cannot start task", e))?;
         }
         store
             .set_focus(&ws, Some(&task.id), now)
-            .map_err(|e| store_error("cannot focus task", e))?;
+            .map_err(|e| AppError::store_context("cannot focus task", e))?;
         Ok(task)
     }
 
     fn get_task(&self, layout: &WorkspaceLayout, reference: Option<&str>) -> AppResult<TaskDetail> {
         let (_, ws, store) = self.open(layout, false)?;
         let task = Self::resolve(&store, &ws, reference)?;
-        let err = |e| store_error("task lookup failed", e);
+        let err = |e| AppError::store_context("task lookup failed", e);
         Ok(TaskDetail {
             focused: store.focus(&ws).map_err(err)? == Some(task.id),
             checkpoints: store.list_checkpoints(&task.id, 10).map_err(err)?,
@@ -707,7 +705,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         } else {
             statuses.to_vec()
         };
-        let err = |e| store_error("task list failed", e);
+        let err = |e| AppError::store_context("task list failed", e);
         Ok(TaskList {
             items: store.list_tasks(&ws, &statuses, limit).map_err(err)?,
             focused_task_id: store.focus(&ws).map_err(err)?,
@@ -760,7 +758,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         event.task_id = Some(task.id.to_string());
         store
             .insert_checkpoint(&checkpoint, &event)
-            .map_err(|e| store_error("cannot record checkpoint", e))?;
+            .map_err(|e| AppError::store_context("cannot record checkpoint", e))?;
         Ok(checkpoint)
     }
 
@@ -777,7 +775,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
     fn ingest(&self, layout: &WorkspaceLayout, event: AgentEvent) -> AppResult<IngestOutcome> {
         check(event.problems())?;
         let (cfg, ws, store) = self.open(layout, true)?;
-        let err = |e| store_error("cannot record agent event", e);
+        let err = |e| AppError::store_context("cannot record agent event", e);
         let at = event.occurred_at.unwrap_or_else(Timestamp::now);
         let focus = store.focus(&ws).map_err(err)?;
         // One transaction for everything the hook records, because hooks of
@@ -961,7 +959,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let (_, ws, store) = self.open(layout, false)?;
         store
             .list_sessions(&ws, active_only, None, limit)
-            .map_err(|e| store_error("session list failed", e))
+            .map_err(|e| AppError::store_context("session list failed", e))
     }
 
     fn note_client_processes(
@@ -977,13 +975,13 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let (_, ws, store) = self.open(layout, true)?;
         let Some(session) = store
             .find_session(&ws, client_kind, external_session)
-            .map_err(|e| store_error("session lookup failed", e))?
+            .map_err(|e| AppError::store_context("session lookup failed", e))?
         else {
             return Ok(());
         };
         store
             .record_session_processes(&session.id, pids, Timestamp::now())
-            .map_err(|e| store_error("cannot record session process", e))
+            .map_err(|e| AppError::store_context("cannot record session process", e))
     }
 
     fn reactivate_session(
@@ -992,7 +990,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         client_kind: &str,
         external_session: &str,
     ) -> AppResult<()> {
-        let err = |e| store_error("cannot reactivate the session", e);
+        let err = |e| AppError::store_context("cannot reactivate the session", e);
         let (_, ws, store) = self.open(layout, false)?;
         let expired = store
             .find_session(&ws, client_kind, external_session)
@@ -1021,7 +1019,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let (_, ws, store) = self.open(layout, false)?;
         store
             .session_for_process(&ws, pid, Timestamp::now().minus_days(SESSION_IDLE_DAYS))
-            .map_err(|e| store_error("session lookup failed", e))
+            .map_err(|e| AppError::store_context("session lookup failed", e))
     }
 }
 

@@ -9,7 +9,7 @@ use barnhouse_domain::memory::{
     MemoryRecord, MemoryScope, MemorySource, MemoryStatus, MemoryVerification, SourceKind,
 };
 use barnhouse_domain::ports::{
-    ContextStore, IndexStore, MemoryStore, OpenMode, SearchStore, StoreError, StoreProvider,
+    ContextStore, IndexStore, MemoryStore, OpenMode, SearchStore, StoreProvider,
 };
 use barnhouse_domain::{Event, EventType, RepositoryId, WorkspaceId};
 use barnhouse_shared::{Timestamp, Uid};
@@ -125,14 +125,6 @@ fn workspace_id(cfg: &Config) -> AppResult<WorkspaceId> {
     WorkspaceId::new(cfg.workspace.id.clone()).map_err(|e| AppError::Internal(e.to_string()))
 }
 
-fn store_error(context: &str, e: StoreError) -> AppError {
-    match e {
-        StoreError::Conflict(m) => AppError::AlreadyExists(format!("{context}: {m}")),
-        StoreError::NotFound { path } => AppError::NotFound(format!("{context}: {path} not found")),
-        other => AppError::store(context, other),
-    }
-}
-
 fn short(id: &Uid) -> String {
     let s = id.to_string();
     s[s.len() - 8..].to_owned()
@@ -162,7 +154,10 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
             .stores
             .open(&layout.database_path(&cfg), mode)
             .map_err(|e| {
-                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+                AppError::store_context(
+                    "cannot open workspace database (run `barnhouse doctor`)",
+                    e,
+                )
             })?;
         Ok((cfg, ws, store))
     }
@@ -171,19 +166,19 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
     fn resolve(store: &P::Store, reference: &str) -> AppResult<MemoryRecord> {
         let ids = store
             .find_memory_ids(reference)
-            .map_err(|e| store_error("memory lookup failed", e))?;
+            .map_err(|e| AppError::store_context("memory lookup failed", e))?;
         let mut versions: Vec<MemoryRecord> = Vec::new();
         for id in ids {
             if let Some(v) = store
                 .get_memory(&id)
-                .map_err(|e| store_error("memory lookup failed", e))?
+                .map_err(|e| AppError::store_context("memory lookup failed", e))?
             {
                 versions.push(v);
             } else {
                 // A lineage id: prefer its approved version, else the latest.
                 let lineage = store
                     .lineage(&id)
-                    .map_err(|e| store_error("memory lookup failed", e))?;
+                    .map_err(|e| AppError::store_context("memory lookup failed", e))?;
                 if let Some(v) = lineage
                     .iter()
                     .find(|r| r.status == MemoryStatus::Approved)
@@ -232,13 +227,13 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         };
         let Some(snapshot) = store
             .current_snapshot(repo)
-            .map_err(|e| store_error("cannot read the index", e))?
+            .map_err(|e| AppError::store_context("cannot read the index", e))?
         else {
             return Ok(None);
         };
         let Some(file) = store
             .snapshot_file(&snapshot.id, path)
-            .map_err(|e| store_error("cannot read the index", e))?
+            .map_err(|e| AppError::store_context("cannot read the index", e))?
         else {
             return Ok(None);
         };
@@ -246,7 +241,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
             let name = source.symbol.as_deref().unwrap_or_default();
             let found = store
                 .lookup_symbol(name, Some(repo))
-                .map_err(|e| store_error("cannot read the index", e))?
+                .map_err(|e| AppError::store_context("cannot read the index", e))?
                 .iter()
                 .any(|h| &h.path == path);
             if !found {
@@ -370,11 +365,11 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
                             })?;
                     let exists = store
                         .get_memory(&id)
-                        .map_err(|e| store_error("lookup failed", e))?
+                        .map_err(|e| AppError::store_context("lookup failed", e))?
                         .is_some()
                         || !store
                             .lineage(&id)
-                            .map_err(|e| store_error("lookup failed", e))?
+                            .map_err(|e| AppError::store_context("lookup failed", e))?
                             .is_empty();
                     if !exists {
                         return Err(AppError::NotFound(format!(
@@ -388,7 +383,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         if let Some(other) = draft.supersedes
             && store
                 .lineage(&other)
-                .map_err(|e| store_error("lookup failed", e))?
+                .map_err(|e| AppError::store_context("lookup failed", e))?
                 .is_empty()
         {
             return Err(AppError::NotFound(format!(
@@ -503,7 +498,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
                 record,
                 &Self::event(ws, EventType::MemoryProposed, record, author),
             )
-            .map_err(|e| store_error("cannot store memory", e))
+            .map_err(|e| AppError::store_context("cannot store memory", e))
     }
 }
 
@@ -560,7 +555,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
         let target = Self::resolve(&store, reference)?;
         let lineage = store
             .lineage(&target.lineage_id)
-            .map_err(|e| store_error("lookup failed", e))?;
+            .map_err(|e| AppError::store_context("lookup failed", e))?;
         let base = lineage
             .iter()
             .find(|r| r.status == MemoryStatus::Approved)
@@ -670,7 +665,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
             // lineage's single open proposal instead, if there is exactly one.
             let lineage = store
                 .lineage(&target.lineage_id)
-                .map_err(|e| store_error("lookup failed", e))?;
+                .map_err(|e| AppError::store_context("lookup failed", e))?;
             let proposals: Vec<&MemoryRecord> = lineage
                 .iter()
                 .filter(|r| r.status == MemoryStatus::Proposed)
@@ -703,7 +698,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
                 &record,
                 &Self::event(&ws, kind, &target, actor),
             )
-            .map_err(|e| store_error("cannot record decision", e))
+            .map_err(|e| AppError::store_context("cannot record decision", e))
     }
 
     fn get(&self, layout: &WorkspaceLayout, reference: &str) -> AppResult<MemoryDetail> {
@@ -711,7 +706,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
         let memory = Self::resolve(&store, reference)?;
         let history = store
             .lineage(&memory.lineage_id)
-            .map_err(|e| store_error("lookup failed", e))?;
+            .map_err(|e| AppError::store_context("lookup failed", e))?;
         Ok(MemoryDetail {
             approved_version_id: history
                 .iter()
@@ -750,7 +745,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
         query.limit += 1;
         let mut items = store
             .search_memories(&ws, &query)
-            .map_err(|e| store_error("memory search failed", e))?;
+            .map_err(|e| AppError::store_context("memory search failed", e))?;
         let mut note = None;
         let words = query.text.as_deref().map_or(0, |t| {
             t.split_whitespace()
@@ -761,7 +756,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
             query.match_any = true;
             items = store
                 .search_memories(&ws, &query)
-                .map_err(|e| store_error("memory search failed", e))?;
+                .map_err(|e| AppError::store_context("memory search failed", e))?;
             if !items.is_empty() {
                 note = Some(MATCH_ANY_NOTE.to_owned());
             }
@@ -791,7 +786,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
                         ..MemoryQuery::default()
                     },
                 )
-                .map_err(|e| store_error("memory listing failed", e))?;
+                .map_err(|e| AppError::store_context("memory listing failed", e))?;
             if page.is_empty() {
                 break;
             }
@@ -831,7 +826,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
         for (id, state) in updates {
             store
                 .set_memory_verification(&id, state, now)
-                .map_err(|e| store_error("cannot record verification", e))?;
+                .map_err(|e| AppError::store_context("cannot record verification", e))?;
         }
         Ok(report)
     }
@@ -849,7 +844,7 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> MemoryService for Loc
         let now = Timestamp::now();
         let usage = store
             .memory_usage(&ws, now.minus_days(i64::from(days)))
-            .map_err(|e| store_error("cannot read memory usage", e))?;
+            .map_err(|e| AppError::store_context("cannot read memory usage", e))?;
         report.usage = usage_findings(&records, &usage, days, now);
         report.usage_days = days;
         Ok(report)

@@ -105,7 +105,7 @@ fn tasks_round_trip_and_update() {
     let missing = task("never stored");
     assert!(matches!(
         s.update_task(&missing, &event(EventType::TaskUpdated)),
-        Err(StoreError::NotFound { .. })
+        Err(StoreError::RecordNotFound(_))
     ));
 }
 
@@ -122,7 +122,7 @@ fn focus_is_one_task_per_workspace() {
     assert_eq!(s.focus(&ws()).unwrap(), Some(b.id));
     assert!(matches!(
         s.set_focus(&ws(), Some(&Uid::new()), Timestamp::now()),
-        Err(StoreError::NotFound { .. })
+        Err(StoreError::RecordNotFound(_))
     ));
     s.set_focus(&ws(), None, Timestamp::now()).unwrap();
     assert_eq!(s.focus(&ws()).unwrap(), None);
@@ -166,7 +166,7 @@ fn checkpoints_newest_first() {
     };
     assert!(matches!(
         s.insert_checkpoint(&orphan, &event(EventType::TaskCheckpointed)),
-        Err(StoreError::NotFound { .. })
+        Err(StoreError::RecordNotFound(_))
     ));
 }
 
@@ -240,7 +240,7 @@ fn sessions_and_file_changes() {
     stray.session_id = Uid::new();
     assert!(matches!(
         s.record_file_changes(&[stray]),
-        Err(StoreError::NotFound { .. })
+        Err(StoreError::RecordNotFound(_))
     ));
 }
 
@@ -701,7 +701,7 @@ fn a_failing_hook_write_leaves_nothing_behind() {
     w.file_changes[0].session_id = Uid::new();
     assert!(matches!(
         s.apply_hook_writes(&w),
-        Err(StoreError::NotFound { .. })
+        Err(StoreError::RecordNotFound(_))
     ));
     assert_eq!(rows(&s, &known), before);
 }

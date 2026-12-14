@@ -468,7 +468,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-            .map_err(|e| AppError::store("cannot open workspace database", e))?;
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
         let mut out = Vec::with_capacity(targets.len());
         for entry in targets {
             let id = RepositoryId::new(entry.id.clone())

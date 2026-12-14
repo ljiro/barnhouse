@@ -339,7 +339,10 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
             .map_err(|e| {
-                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+                AppError::store_context(
+                    "cannot open workspace database (run `barnhouse doctor`)",
+                    e,
+                )
             })?;
         let unindexed = match warn {
             None => Vec::new(),
@@ -1046,7 +1049,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             let store = self
                 .stores
                 .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-                .map_err(|e| AppError::store("cannot open workspace database", e))?;
+                .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
             let mut out = Vec::new();
             for (id, root) in &roots {
                 if !repositories.is_empty() && !repositories.iter().any(|r| r == id.as_str()) {
@@ -1058,7 +1061,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
                 changes.files.retain(|f| !f.path.starts_with(".barnhouse/"));
                 let files = store
                     .current_files(id)
-                    .map_err(|e| AppError::store("cannot read the index", e))?
+                    .map_err(|e| AppError::store_context("cannot read the index", e))?
                     .into_iter()
                     .map(|f| (f.path, (f.language, f.status)))
                     .collect();

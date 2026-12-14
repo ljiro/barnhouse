@@ -145,7 +145,10 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryS
         self.stores
             .open(&layout.database_path(cfg), mode)
             .map_err(|e| {
-                AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
+                AppError::store_context(
+                    "cannot open workspace database (run `barnhouse doctor`)",
+                    e,
+                )
             })
     }
 

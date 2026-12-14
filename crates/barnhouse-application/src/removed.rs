@@ -124,7 +124,7 @@ pub(crate) fn users_of_removed<S: SearchStore>(
     removed: &[String],
     importers: &BTreeSet<String>,
 ) -> AppResult<(Vec<Dependent>, bool)> {
-    let err = |e| AppError::store("index lookup failed", e);
+    let err = |e| AppError::store_context("index lookup failed", e);
     let removed = &removed[..removed.len().min(MAX_NAMES)];
     // Only rows naming one of these are read: no repository-wide loads.
     let short: Vec<String> = removed.iter().map(|q| last(q).to_owned()).collect();

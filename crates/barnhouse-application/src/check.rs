@@ -308,7 +308,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-            .map_err(|e| AppError::store("cannot open workspace database", e))?;
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
 
         let mut consumer_files = 0usize;
         for entry in &cfg.repositories {
@@ -345,7 +345,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
             let scope = PathScope::new(&root).ok();
             let snapshot = store
                 .current_snapshot(&repo)
-                .map_err(|e| AppError::store("snapshot lookup failed", e))?;
+                .map_err(|e| AppError::store_context("snapshot lookup failed", e))?;
 
             for file in &changed {
                 let path = file.path.as_str();
@@ -354,7 +354,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 if let Some(s) = &snapshot
                     && let Some(f) = store
                         .snapshot_file(&s.id, path)
-                        .map_err(|e| AppError::store("snapshot lookup failed", e))?
+                        .map_err(|e| AppError::store_context("snapshot lookup failed", e))?
                 {
                     symbols.extend(
                         f.extraction
@@ -380,7 +380,7 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
                 let symbol_list: Vec<String> = symbols.iter().cloned().collect();
                 let cited: Vec<MemoryRecord> = store
                     .memories_citing(&ws, &repo, path, &symbol_list, MAX_MEMORIES_PER_FILE)
-                    .map_err(|e| AppError::store("memory lookup failed", e))?;
+                    .map_err(|e| AppError::store_context("memory lookup failed", e))?;
                 let mut seen: BTreeSet<Uid> = BTreeSet::new();
                 for m in cited {
                     seen.insert(m.lineage_id);

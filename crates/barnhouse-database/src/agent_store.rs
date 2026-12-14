@@ -135,7 +135,7 @@ fn fk_not_found(what: String) -> impl Fn(rusqlite::Error) -> StoreError {
         rusqlite::Error::SqliteFailure(c, _)
             if c.code == rusqlite::ErrorCode::ConstraintViolation =>
         {
-            StoreError::NotFound { path: what.clone() }
+            StoreError::RecordNotFound(what.clone())
         }
         other => backend(other),
     }
@@ -388,9 +388,7 @@ impl AgentStore for SqliteStore {
             )
             .map_err(backend)?;
         if n == 0 {
-            return Err(StoreError::NotFound {
-                path: format!("task {}", t.id),
-            });
+            return Err(StoreError::RecordNotFound(format!("task {}", t.id)));
         }
         Self::write_repositories(&tx, t)?;
         insert_event(&tx, event, &json(&event.payload)?)?;

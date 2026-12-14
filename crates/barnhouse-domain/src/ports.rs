@@ -20,8 +20,13 @@ use crate::workspace::{Workspace, WorkspaceId};
 /// underlying storage technology.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    /// The database file does not exist. Missing records use
+    /// [`StoreError::RecordNotFound`].
     #[error("database not found at {path}")]
     NotFound { path: String },
+    /// A record (memory, task, packet, ...) does not exist; the text names it.
+    #[error("{0} not found")]
+    RecordNotFound(String),
     #[error(
         "database schema version {found} is newer than this build supports ({supported}); \
          upgrade Barnhouse"

@@ -174,10 +174,6 @@ fn symbol_deltas(
     out
 }
 
-fn store_error(what: &str, e: barnhouse_domain::ports::StoreError) -> AppError {
-    AppError::store(what, e)
-}
-
 type Diff = (Vec<FileDelta>, Vec<SymbolDelta>);
 
 /// Compare two snapshots of one repository. `None` when either snapshot
@@ -191,7 +187,7 @@ fn diff<S: IndexStore>(
     let versions = |s: &SnapshotSummary, what: &str| -> AppResult<BTreeMap<String, String>> {
         Ok(store
             .snapshot_versions(&s.id)
-            .map_err(|e| store_error(what, e))?
+            .map_err(|e| AppError::store_context(what, e))?
             .into_iter()
             .map(|f| (f.path, f.content_hash))
             .collect())
@@ -228,7 +224,7 @@ fn diff<S: IndexStore>(
         let load = |snap: &SnapshotSummary| -> AppResult<BTreeMap<String, Def>> {
             Ok(store
                 .snapshot_file(&snap.id, &f.path)
-                .map_err(|e| store_error("cannot read a stored file", e))?
+                .map_err(|e| AppError::store_context("cannot read a stored file", e))?
                 .map(|x| defs(&x))
                 .unwrap_or_default())
         };
@@ -273,7 +269,7 @@ where
         let store = self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-            .map_err(|e| store_error("cannot open workspace database", e))?;
+            .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
         let mut out = Vec::new();
         for entry in &cfg.repositories {
             let Ok(repo) = RepositoryId::new(entry.id.clone()) else {
@@ -284,10 +280,10 @@ where
             }
             let to = store
                 .current_snapshot(&repo)
-                .map_err(|e| store_error("snapshot lookup failed", e))?;
+                .map_err(|e| AppError::store_context("snapshot lookup failed", e))?;
             let from = store
                 .previous_snapshot(&repo)
-                .map_err(|e| store_error("snapshot lookup failed", e))?;
+                .map_err(|e| AppError::store_context("snapshot lookup failed", e))?;
             let mut changes = RepositoryChanges {
                 repository_id: repo.clone(),
                 from: from.clone(),

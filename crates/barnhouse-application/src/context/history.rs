@@ -13,7 +13,7 @@ use barnhouse_domain::knowledge::{
 use barnhouse_domain::ports::HistoryStore;
 use barnhouse_knowledge::NATIVE_BACKEND_ID;
 
-use super::{CodeHit, add_hit, rank_score, store_error};
+use super::{AppError, CodeHit, add_hit, rank_score};
 use crate::error::AppResult;
 
 // ---- similar past commits (`context.similar_commits`, Phase 29a) ----
@@ -190,7 +190,7 @@ pub(super) fn add_history_hits(
     let mut fused = false;
     let found = store
         .search_history(query)
-        .map_err(|e| store_error("history search failed", e))?;
+        .map_err(|e| AppError::store_context("history search failed", e))?;
     // Evidence comes from the native index the history is gated to.
     let native = backends
         .iter()
