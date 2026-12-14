@@ -45,7 +45,6 @@ impl<T> Candidate<T> {
         f.freshness = f.freshness.max(o.freshness);
         f.memory_relevance = f.memory_relevance.max(o.memory_relevance);
         f.source_confidence = f.source_confidence.max(o.source_confidence);
-        f.change_frequency = f.change_frequency.max(o.change_frequency);
         self.mandatory |= other.mandatory;
         self.delivered = self.delivered.max(other.delivered);
         for r in other.reasons {
@@ -185,7 +184,6 @@ fn take_strongest(f: &mut ScoreBreakdown, o: &ScoreBreakdown) {
     f.freshness = f.freshness.max(o.freshness);
     f.memory_relevance = f.memory_relevance.max(o.memory_relevance);
     f.source_confidence = f.source_confidence.max(o.source_confidence);
-    f.change_frequency = f.change_frequency.max(o.change_frequency);
 }
 
 fn run<T>(
@@ -372,7 +370,6 @@ mod tests {
         freshness: 0.20,
         memory_relevance: 0.15,
         source_confidence: 0.10,
-        change_frequency: 0.0,
     };
 
     fn cand(

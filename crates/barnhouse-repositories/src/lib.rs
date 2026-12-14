@@ -19,7 +19,6 @@
 mod attributes;
 mod flag_cache;
 mod gh;
-mod log;
 mod porcelain;
 
 use std::collections::HashMap;
@@ -30,9 +29,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use barnhouse_domain::ports::{
-    ChangeSet, ChangedPath, CommitLogRequest, CommitRecord, FileStatus, GitError, GitInspector,
-};
+use barnhouse_domain::ports::{ChangeSet, ChangedPath, FileStatus, GitError, GitInspector};
 use barnhouse_domain::{GitRemote, GitSnapshot};
 use barnhouse_shared::redact::redact_url;
 use wait_timeout::ChildExt;
@@ -682,51 +679,6 @@ impl GitInspector for GitCli {
         })
     }
 
-    fn recent_commits(
-        &self,
-        root: &Path,
-        req: &CommitLogRequest,
-    ) -> Result<Vec<CommitRecord>, GitError> {
-        // Only a full commit id: a ref (`HEAD`, a branch) could move between
-        // the caller's snapshot and this read, and an option-like string
-        // must never reach Git.
-        let revision = req.revision.to_ascii_lowercase();
-        if !log::valid_sha(revision.as_bytes()) {
-            return Err(GitError::Failed {
-                command: "log".into(),
-                message: format!(
-                    "revision {:?} is not a full commit id (40 or 64 hex characters)",
-                    req.revision
-                ),
-            });
-        }
-        let root = canonical(root)?;
-        if req.limit == 0 {
-            return Ok(Vec::new());
-        }
-        let git = match req.timeout {
-            Some(t) => self.clone().with_timeout(t),
-            None => self.clone(),
-        };
-        let args = log::log_args(&revision, req.limit);
-        let out = git.run(Some(&root), &args)?;
-        if out.code == Some(0) {
-            return log::parse_log(&out.stdout);
-        }
-        // An unborn HEAD (empty repository) has no history.
-        let head = git.run(
-            Some(&root),
-            ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-        )?;
-        if head.code == Some(1) {
-            return Ok(Vec::new());
-        }
-        Err(GitError::Failed {
-            command: format!("git {}", args.join(" ")),
-            message: out.stderr,
-        })
-    }
-
     fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
         let root = canonical(root)?;
         let mut snapshot = self.inspect_status(&root)?;
@@ -762,9 +714,6 @@ impl GitCli {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod log_tests;
 
 /// A branch, tag or commit name safe to pass to Git: no option-like or
 /// range syntax, no whitespace or control characters.

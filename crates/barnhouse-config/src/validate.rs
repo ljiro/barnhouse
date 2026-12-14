@@ -149,7 +149,6 @@ impl Config {
                 ("freshness", w.freshness),
                 ("memory_relevance", w.memory_relevance),
                 ("source_confidence", w.source_confidence),
-                ("change_frequency", w.change_frequency),
             ] {
                 if !(0.0..=1.0).contains(&v) {
                     push(
@@ -315,6 +314,11 @@ impl Config {
                 (
                     "context.ranking.agent_access",
                     c.ranking.agent_access != 0.0,
+                ),
+                ("context.similar_commits", c.similar_commits),
+                (
+                    "context.ranking.change_frequency",
+                    c.ranking.change_frequency != 0.0,
                 ),
             ] {
                 if set {

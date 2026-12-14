@@ -33,10 +33,7 @@ use crate::knowledge::repo_id;
 
 mod assemble;
 mod candidates;
-mod history;
 mod memories;
-#[cfg(test)]
-use history::{HISTORY_PROXIMITY, HISTORY_SUBJECT_CHARS, history_reason};
 
 /// Smallest budget that leaves room for a useful packet.
 pub const MIN_TOKEN_BUDGET: u32 = 200;
@@ -138,7 +135,6 @@ fn weights(cfg: &Config) -> ScoreWeights {
         freshness: w.freshness,
         memory_relevance: w.memory_relevance,
         source_confidence: w.source_confidence,
-        change_frequency: w.change_frequency,
     }
 }
 
@@ -208,8 +204,6 @@ struct CodeHit {
     terms: BTreeSet<String>,
     reasons: Vec<String>,
     mandatory: bool,
-    /// Rank score in the similar-past-commits list; 0 when not in it.
-    history: f64,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -232,7 +226,6 @@ fn add_hit(
         terms: BTreeSet::new(),
         reasons: Vec::new(),
         mandatory: false,
-        history: 0.0,
     });
     entry.best_rank = entry.best_rank.max(rank);
     entry.proximity = entry.proximity.max(proximity);

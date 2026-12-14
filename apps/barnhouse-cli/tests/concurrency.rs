@@ -406,26 +406,16 @@ fn git_head(repo: &Path) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
-/// `(history_state.head_sha, current snapshot's commit)` of `api`.
-fn history_and_snapshot_heads(root: &Path) -> (Option<String>, Option<String>) {
-    let db = database(root);
-    let history = db
-        .query_row(
-            "SELECT h.head_sha FROM history_state h
-             JOIN repositories r ON r.id = h.repository_id WHERE r.name = 'api'",
-            [],
-            |r| r.get(0),
-        )
-        .ok();
-    let snapshot = db
+/// The current snapshot's commit of `api`.
+fn snapshot_head(root: &Path) -> Option<String> {
+    database(root)
         .query_row(
             "SELECT s.commit_sha FROM repositories r
              JOIN index_snapshots s ON s.id = r.current_snapshot_id WHERE r.name = 'api'",
             [],
             |r| r.get(0),
         )
-        .unwrap();
-    (history, snapshot)
+        .unwrap()
 }
 
 /// `index --json`, run again while a refresh still holds the repository: it
@@ -458,31 +448,18 @@ fn assert_ok_without_lock_errors(what: &str, out: &Output) {
     }
 }
 
-/// With `[context] similar_commits = true`, a commit lands while hooks, MCP
-/// servers (pre-query sync, packets querying history) and an index run:
-/// several processes may re-read the history at once, and it must end at
-/// the current snapshot's commit.
+/// A commit lands while hooks, MCP servers (pre-query sync) and an index
+/// run: the index must end at the current snapshot's commit.
 #[test]
-fn commit_history_is_reread_while_hooks_mcp_servers_and_an_index_run() {
+fn a_commit_landing_while_hooks_mcp_servers_and_an_index_run_ends_indexed() {
     let (_tmp, root) = workspace();
-    let config = root.join(".barnhouse/config.toml");
-    let text = fs::read_to_string(&config).unwrap();
-    assert!(!text.contains("[context]"), "{text}");
-    fs::write(
-        &config,
-        format!("{text}\n[context]\nsimilar_commits = true\n"),
-    )
-    .unwrap();
     barnhouse(&root).args(["index", "-q"]).assert().success();
     let repo = root.join("api");
     let first = git_head(&repo);
-    assert_eq!(
-        history_and_snapshot_heads(&root),
-        (Some(first.clone()), Some(first.clone()))
-    );
+    assert_eq!(snapshot_head(&root), Some(first.clone()));
 
     // Everyone starts together; the index starts once HEAD has moved, so it
-    // must re-read the history (unless a hook or MCP server already did).
+    // must index it (unless a hook or MCP server already did).
     let start = Arc::new(Barrier::new(3));
     let (moved_tx, moved_rx) = std::sync::mpsc::channel();
     let committer = {
@@ -529,14 +506,10 @@ fn commit_history_is_reread_while_hooks_mcp_servers_and_an_index_run() {
     let second = git_head(&repo);
     assert_ne!(first, second);
     assert_eq!(
-        history_and_snapshot_heads(&root),
-        (Some(second.clone()), Some(second)),
-        "history must end at the current snapshot's commit"
+        snapshot_head(&root),
+        Some(second),
+        "the index must end at the current commit"
     );
-    let commits: i64 = database(&root)
-        .query_row("SELECT commit_count FROM history_state", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(commits, 2);
     assert_sessions_recorded(&root);
     assert_edits_searchable(&root);
     barnhouse(&root).args(["doctor"]).assert().success();

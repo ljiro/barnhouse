@@ -1,5 +1,5 @@
 //! Code candidates (stages of `compile_with`): search, seeds, import
-//! expansion, test links and similar commits; scoring; snippets and priors.
+//! expansion; scoring; snippets.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,15 +11,11 @@ use barnhouse_domain::knowledge::{
     SymbolQuery, TextQuery, TraceRequest, file_ref,
 };
 
-use super::history::{
-    CHANGE_FREQUENCY_HALF_LIFE_DAYS, CHANGE_FREQUENCY_MAX_COMMIT_FILES, fused_relevance,
-    normalise_change_frequency,
-};
 use super::{
     AFFINITY_FLOOR, CONTENT_FILES, CodeHit, Compile, EXPANSION_SOURCES, FILES_PER_TERM,
     MAX_FILE_CANDIDATES, MAX_SYMBOL_CANDIDATES, Payload, SNIPPET_LINES, SYMBOLS_PER_TERM,
-    TEST_FILE_WEIGHT, add_hit, code_location, freshness_value, head_of, history, item_cost,
-    rank_score, symbol_parts,
+    TEST_FILE_WEIGHT, add_hit, code_location, freshness_value, head_of, item_cost, rank_score,
+    symbol_parts,
 };
 use crate::backends::{Attempt, any_answer, attempt, candidates as usable_backends, first_answer};
 use crate::error::{AppError, AppResult};
@@ -42,28 +38,23 @@ pub(super) struct Hits {
     hits: BTreeMap<String, CodeHit>,
     /// Sum of content-search rank scores per repository (affinity).
     content_scores: BTreeMap<RepositoryId, f64>,
-    /// Whether the similar-commits list was fused in.
-    fused: bool,
 }
 
 impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> Compile<'_, S, G> {
     /// Code candidates: symbol, file and content searches, seeds, one-hop
-    /// import expansion, test links and similar past commits.
+    /// import expansion.
     pub(super) fn search_hits(&mut self) -> AppResult<Hits> {
         let n_terms = self.n_terms;
         let backends = self.backends.as_slice();
         let Self {
             request,
-            cx,
             terms,
             repos,
             set,
-            store,
             cancel,
             used_backends,
             ..
         } = self;
-        let store = *store;
         let cancel = *cancel;
         let scope = |limit: u32| QueryScope {
             repositories: repos.iter().cloned().collect(),
@@ -362,24 +353,9 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
             }
         }
 
-        // Similar past commits: files they changed, as a second ranked list
-        // (see `fused_relevance`). Runs after import expansion, which stays
-        // seeded by search alone.
-        let fused = request.include_code
-            && cx.similar_commits
-            && !terms.words.is_empty()
-            && history::add_history_hits(
-                store,
-                set.repositories(),
-                backends,
-                &history::history_query(&terms.words, &request.repositories),
-                &mut hits,
-                used_backends,
-            )?;
         Ok(Hits {
             hits,
             content_scores,
-            fused,
         })
     }
 
@@ -388,7 +364,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
         let Hits {
             hits,
             content_scores,
-            fused,
         } = found;
         let n_terms = self.n_terms;
         let Self { terms, repos, .. } = self;
@@ -406,9 +381,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                 } else {
                     (0.6 * h.best_rank + 0.4 * coverage).min(1.0)
                 };
-                if fused && !h.mandatory {
-                    relevance = fused_relevance(relevance, h.history);
-                }
                 if !h.mandatory {
                     // Concentrate on repositories the task's terms point to.
                     if repos.len() > 1 && best_repo > 0.0 {
@@ -449,13 +421,8 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
     ) -> AppResult<CodeCandidates> {
         let backends = self.backends.as_slice();
         let Self {
-            request,
-            cx,
-            store,
-            cancel,
-            ..
+            request, cancel, ..
         } = self;
-        let store = *store;
         let cancel = *cancel;
         let mut candidates: Vec<Candidate<Payload>> = Vec::new();
         let mut snippets: BTreeMap<String, String> = BTreeMap::new();
@@ -467,55 +434,7 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
         } else {
             Vec::new()
         };
-        // The change-frequency prior (opt-in): scored over the candidates
-        // that will be kept, one store query per repository.
-        let change_weight = cx.ranking.change_frequency;
-        let kept_paths: BTreeMap<RepositoryId, BTreeSet<String>> = if change_weight > 0.0 {
-            let (mut symbols, mut files) = (0usize, 0usize);
-            let mut by_repo: BTreeMap<RepositoryId, BTreeSet<String>> = BTreeMap::new();
-            for (_, _, h) in &code {
-                let over = match h.kind {
-                    ItemKind::Symbol => {
-                        symbols += 1;
-                        symbols > MAX_SYMBOL_CANDIDATES
-                    }
-                    _ => {
-                        files += 1;
-                        files > MAX_FILE_CANDIDATES
-                    }
-                };
-                if over && !h.mandatory {
-                    continue;
-                }
-                if let Some(path) = &h.evidence.path {
-                    by_repo
-                        .entry(h.evidence.repository_id.clone())
-                        .or_default()
-                        .insert(path.clone());
-                }
-            }
-            by_repo
-        } else {
-            BTreeMap::new()
-        };
-        let mut change_scores: BTreeMap<(RepositoryId, String), f64> = BTreeMap::new();
-        for (repo, paths) in &kept_paths {
-            let paths: Vec<String> = paths.iter().cloned().collect();
-            if change_weight > 0.0 {
-                let raw = store
-                    .change_frequency(
-                        repo,
-                        &paths,
-                        CHANGE_FREQUENCY_HALF_LIFE_DAYS,
-                        CHANGE_FREQUENCY_MAX_COMMIT_FILES,
-                    )
-                    .map_err(|e| AppError::store_context("history read failed", e))?;
-                for (path, score) in normalise_change_frequency(&raw) {
-                    change_scores.insert((repo.clone(), path), score);
-                }
-            }
-        }
-        for (relevance, key, mut h) in code {
+        for (relevance, key, h) in code {
             let over = match h.kind {
                 ItemKind::Symbol => {
                     n_symbols += 1;
@@ -567,15 +486,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
             if let Some(text) = &snippet {
                 snippets.insert(key.clone(), text.clone());
             }
-            let change_frequency = evidence
-                .path
-                .as_ref()
-                .and_then(|p| change_scores.get(&(evidence.repository_id.clone(), p.clone())))
-                .copied()
-                .unwrap_or(0.0);
-            if change_frequency > 0.0 {
-                h.reasons.push("changed often in recent history".to_owned());
-            }
             let cost = item_cost(ContextItem {
                 key: key.clone(),
                 kind: h.kind,
@@ -596,7 +506,6 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
                 freshness: freshness_value(evidence.freshness),
                 memory_relevance: 0.0,
                 source_confidence: evidence.confidence.unwrap_or(0.5),
-                change_frequency,
                 total: 0.0,
             };
             // A long symbol can be shown in part if it does not fit whole

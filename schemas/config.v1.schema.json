@@ -240,8 +240,7 @@
             "dependency_proximity": 0.25,
             "freshness": 0.2,
             "memory_relevance": 0.15,
-            "source_confidence": 0.1,
-            "change_frequency": 0.0
+            "source_confidence": 0.1
           }
         },
         "edit_time": {
@@ -265,9 +264,9 @@
           "default": true
         },
         "similar_commits": {
-          "description": "Rank files changed by past commits whose messages match the task\n(read with `git log` at the current snapshot's commit; stored locally\nas search terms and short subjects). Opt-in: measured gains were not\nsignificant on the frozen sets (ADR 0035).",
+          "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",
           "type": "boolean",
-          "default": false
+          "deprecated": true
         },
         "similar_commits_gate": {
           "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",
@@ -337,10 +336,10 @@
           "default": 0.1
         },
         "change_frequency": {
-          "description": "Files that changed often and recently in the repository's history\nrank higher among the candidates that matched the task. Off (0) by\ndefault; reads the commit history even when `similar_commits` is off.",
+          "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",
           "type": "number",
           "format": "double",
-          "default": 0.0
+          "deprecated": true
         },
         "agent_access": {
           "description": "Removed in 0.2.0 (ADR 0063): accepted and ignored.",

@@ -51,7 +51,7 @@ Context compilation settings. Omitted from new configs (defaults apply).
 | `prompt_time` | boolean | `false` | The prompt hook (`UserPromptSubmit`) adds memories and code matching each prompt. Reads the prompt, in memory only; it is never stored or logged. Off unless set. |
 | `session_end_nudge` | boolean | `false` | When an agent that changed files is about to stop (Claude Code `Stop`), tell it once per session how to checkpoint and propose memories for what it learned. The agent writes them; a human approves. Off unless set. |
 | `session_orientation` | boolean | `true` | When a session starts with no focused task, Claude Code's `SessionStart` hook prints two lines: how many repositories Barnhouse indexes (ids; those not yet indexed are flagged) and the names of its lookup tools. Read from the configuration and the database only. On unless set to `false`. |
-| `similar_commits` | boolean | `false` | Rank files changed by past commits whose messages match the task (read with `git log` at the current snapshot's commit; stored locally as search terms and short subjects). Opt-in: measured gains were not significant on the frozen sets (ADR 0035). |
+| `similar_commits` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `similar_commits_gate` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `memory_index` | boolean | `false` | Packets list memories that are not binding as one line each (title and id, to be read with `memory show`) instead of their text. Off unless set. |
 | `test_links` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
@@ -70,7 +70,7 @@ Weights of the context ranking score (each 0–1; they need not sum to 1).
 | `freshness` | number | `0.2` | Fresh evidence scores higher than stale or dirty evidence. |
 | `memory_relevance` | number | `0.15` | Match between the task and engineering memory. |
 | `source_confidence` | number | `0.1` | Confidence reported for the evidence. |
-| `change_frequency` | number | `0.0` | Files that changed often and recently in the repository's history rank higher among the candidates that matched the task. Off (0) by default; reads the commit history even when `similar_commits` is off. |
+| `change_frequency` | number | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `agent_access` | number | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 
 ## `[knowledge]`

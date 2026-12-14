@@ -10,9 +10,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use barnhouse_domain::WorkspaceId;
-use barnhouse_domain::history::HistoryQuery;
 use barnhouse_domain::memory::MemoryQuery;
-use barnhouse_domain::ports::{HistoryStore, MemoryStore, OpenMode, SearchStore, StoreError};
+use barnhouse_domain::ports::{MemoryStore, OpenMode, SearchStore, StoreError};
 use barnhouse_domain::search::{ContentQuery, StoreSearch};
 
 use crate::store::SqliteStore;
@@ -31,14 +30,9 @@ fn search_everything(store: &SqliteStore) -> Result<(), StoreError> {
         ..StoreSearch::default()
     })?;
     store.search_files(&StoreSearch {
-        terms: terms.clone(),
+        terms,
         limit: 5,
         ..StoreSearch::default()
-    })?;
-    store.search_history(&HistoryQuery {
-        terms,
-        commits: 3,
-        ..HistoryQuery::default()
     })?;
     store.search_memories(
         &WorkspaceId::new("w").unwrap(),

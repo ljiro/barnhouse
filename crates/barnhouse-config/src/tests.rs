@@ -255,24 +255,6 @@ fn ranking_weights_are_validated() {
 }
 
 #[test]
-fn similar_commits_defaults_off_and_parses() {
-    assert!(!ContextConfig::default().similar_commits);
-    let head = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
-    let cfg = parse(&format!("{head}[context]\nprompt_time = true\n"), origin()).unwrap();
-    assert!(!cfg.context.as_ref().unwrap().similar_commits);
-    let cfg = parse(
-        &format!("{head}[context]\nsimilar_commits = true\n"),
-        origin(),
-    )
-    .unwrap();
-    assert!(cfg.context.as_ref().unwrap().similar_commits);
-    assert!(cfg.warnings().is_empty());
-    let text = to_toml_string(&cfg).unwrap();
-    assert!(text.contains("similar_commits = true"), "{text}");
-    assert_eq!(parse(&text, origin()).unwrap(), cfg);
-}
-
-#[test]
 fn knowledge_backends_are_validated() {
     let head = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
     // Absolute on this platform.
@@ -366,6 +348,8 @@ fn removed_context_keys_load_and_warn() {
         ("context", "test_links", "true"),
         ("context", "similar_commits_gate", "true"),
         ("context.ranking", "agent_access", "0.4"),
+        ("context", "similar_commits", "true"),
+        ("context.ranking", "change_frequency", "0.3"),
     ] {
         let text = format!("{head}[{section}]\n{key} = {value}\n");
         let cfg = parse(&text, origin()).unwrap();

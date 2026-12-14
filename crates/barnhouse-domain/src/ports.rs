@@ -888,7 +888,6 @@ pub trait AllStores:
     + MemoryStore
     + ContextStore
     + AgentStore
-    + HistoryStore
 {
 }
 
@@ -900,7 +899,6 @@ impl<T> AllStores for T where
         + MemoryStore
         + ContextStore
         + AgentStore
-        + HistoryStore
 {
 }
 
@@ -1054,50 +1052,7 @@ pub trait GitInspector {
     /// current branch forked from it), or HEAD without a base; untracked
     /// files count as added.
     fn changed_since(&self, root: &Path, base: Option<&str>) -> Result<ChangeSet, GitError>;
-
-    /// Up to `req.limit` non-merge commits reachable from `req.revision`,
-    /// newest first, with the repository-relative paths each one touched.
-    /// A `revision` that is not a full commit id is an error. An empty
-    /// repository (no HEAD) has none.
-    fn recent_commits(
-        &self,
-        root: &Path,
-        req: &CommitLogRequest,
-    ) -> Result<Vec<CommitRecord>, GitError>;
 }
-
-/// What [`GitInspector::recent_commits`] reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CommitLogRequest {
-    /// Full commit id (40 or 64 hex characters) the walk starts at, never
-    /// a ref such as `HEAD`: history must match the snapshot it belongs to
-    /// even when HEAD moves during the read.
-    pub revision: String,
-    /// Maximum number of commits returned.
-    pub limit: u32,
-    /// Overrides the implementation's default time limit.
-    pub timeout: Option<std::time::Duration>,
-}
-
-/// One commit read from history.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct CommitRecord {
-    /// Full commit id (40 or 64 lowercase hex characters).
-    pub sha: String,
-    /// Committer date, Unix seconds.
-    pub committed_at: i64,
-    pub subject: String,
-    /// Message after the subject, trailing whitespace removed.
-    pub body: String,
-    /// Repository-relative, `/` separated paths the commit touched, without
-    /// secret-like file names; empty when it touched more than
-    /// [`COMMIT_PATHS_MAX`] paths.
-    pub paths: Vec<String>,
-}
-
-/// Commits touching more paths than this keep their message but no paths
-/// (bulk renames and vendoring say little about which files belong together).
-pub const COMMIT_PATHS_MAX: usize = 100;
 
 /// How a file changed relative to a base revision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1120,47 +1075,4 @@ pub struct ChangeSet {
     /// Commit compared against (the fork point from the base, or HEAD).
     pub compared_to: Option<String>,
     pub files: Vec<ChangedPath>,
-}
-
-/// Commit history per repository (similar past commits as evidence).
-pub trait HistoryStore {
-    /// Replace the repository's whole history in one transaction and record
-    /// that it was read at `head_sha`.
-    fn replace_history(
-        &self,
-        repo: &RepositoryId,
-        head_sha: &str,
-        commits: &[crate::history::StoredCommit],
-        read_ms: u64,
-    ) -> Result<(), StoreError>;
-
-    /// The HEAD the repository's history was last read at.
-    fn history_head(&self, repo: &RepositoryId) -> Result<Option<String>, StoreError>;
-
-    /// How long the last history read took (milliseconds), for budgeting
-    /// the next one.
-    fn history_read_ms(&self, repo: &RepositoryId) -> Result<Option<u64>, StoreError>;
-
-    /// Current-snapshot files touched by the best-matching commits of each
-    /// repository whose history was read at its current snapshot's commit.
-    /// Ordered by score (descending), repository, then path.
-    fn search_history(
-        &self,
-        q: &crate::history::HistoryQuery,
-    ) -> Result<Vec<crate::history::HistoryHit>, StoreError>;
-
-    /// How often and how recently each of `paths` changed: per path,
-    /// `Σ 0.5^(age_days / half_life_days)` over the commits that touched
-    /// it, where age is measured from the repository's newest commit (not
-    /// the wall clock). Commits touching more than `max_commit_files` files
-    /// are ignored. Paths without commits are absent from the result; so
-    /// is everything when the repository's history was not read at its
-    /// current snapshot's commit.
-    fn change_frequency(
-        &self,
-        repo: &RepositoryId,
-        paths: &[String],
-        half_life_days: f64,
-        max_commit_files: u32,
-    ) -> Result<std::collections::BTreeMap<String, f64>, StoreError>;
 }

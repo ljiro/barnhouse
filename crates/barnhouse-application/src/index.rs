@@ -3,10 +3,7 @@
 use std::time::{Duration, Instant};
 
 use barnhouse_config::{self as config, Config, RepositoryEntry};
-use barnhouse_domain::history::StoredCommit;
-use barnhouse_domain::ports::{
-    CommitLogRequest, CommitRecord, GitInspector, HistoryStore, IndexStore, OpenMode, StoreProvider,
-};
+use barnhouse_domain::ports::{GitInspector, IndexStore, OpenMode, StoreProvider};
 use barnhouse_domain::{
     IndexCounters, LanguageCoverage, NewSnapshot, RepositoryId, RepositoryStatus, SnapshotSummary,
 };
@@ -158,16 +155,6 @@ const SYNC_MAX_TARGETED: usize = 256;
 const SYNC_MAX_CHECKED: usize = 200_000;
 /// More untracked files than this are left to `barnhouse index` / `watch`.
 const SYNC_MAX_UNTRACKED: usize = 1_000;
-/// Commits read into the history (`[context] similar_commits`).
-const HISTORY_COMMITS: u32 = 2_000;
-/// A budgeted history read needs at least this much time left, and 1.5×
-/// the previous read's duration.
-const HISTORY_MIN_BUDGET: Duration = Duration::from_millis(300);
-/// Stored commit subjects are cut to this many characters.
-const HISTORY_SUBJECT_CHARS: usize = 72;
-/// Distinct body search terms stored per commit.
-const HISTORY_BODY_TERMS: usize = 256;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncOutcome {
@@ -357,7 +344,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             cancel,
         );
         let budget = &deadline.token;
-        let ends = request.budget.map(|b| start + b);
         let stop = || budget.is_cancelled();
 
         let mut repositories = Vec::with_capacity(targets.len());
@@ -382,7 +368,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 entry,
                 &id,
                 budget,
-                ends,
                 &stop,
                 &mut result,
             ) {
@@ -539,8 +524,8 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
 impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspector + Clone>
     LocalIndexService<P, G>
 {
-    /// [`IndexService::index`]; with a `deadline`, history reads are
-    /// skipped when too little time is left.
+    /// [`IndexService::index`]; with a `deadline`, a refresh that runs out
+    /// of budget stops instead of reporting a cancellation.
     fn run_index(
         &self,
         layout: &WorkspaceLayout,
@@ -626,7 +611,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 .last()
                 .map(|(id, _)| *id);
             tracing::info!(repository = %entry.id, "indexing");
-            let mut read_history = false;
             match index_repository(&store, &git.root, &snapshot, &opts, cancel, &on_progress) {
                 Ok(run) => {
                     if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, queued_through) {
@@ -647,7 +631,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                             run.discovery.excluded_secrets
                         ));
                     }
-                    read_history = outcome == IndexOutcome::Completed;
                     results.push(RepositoryIndexResult {
                         repository_id: entry.id.clone(),
                         outcome,
@@ -663,25 +646,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 }
             }
             drop(lock);
-            // Commit history after releasing the lock: `git log` may take up
-            // to its timeout, and edit refreshes should not wait for it. It
-            // is stored under the completed snapshot's commit, which counts
-            // only while that snapshot is current.
-            if read_history && let Some(r) = results.last_mut() {
-                if let Some(note) = sync_history(
-                    &store,
-                    &self.git,
-                    &cfg,
-                    &snapshot.repository_id,
-                    &git.root,
-                    snapshot.commit_sha.as_deref(),
-                    cancel,
-                    deadline,
-                ) {
-                    add_note(&mut r.message, note);
-                }
-                r.duration_ms = elapsed_ms(start);
-            }
             // Edit refreshes that found the lock held during the walk left
             // their paths for this run ("deferred"); refresh them now, as
             // any other lock holder does after releasing it.
@@ -705,7 +669,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                     entry,
                     &snapshot.repository_id,
                     cancel,
-                    deadline,
                     &stop,
                     &mut drained,
                 ) {
@@ -743,7 +706,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
         entry: &RepositoryEntry,
         id: &RepositoryId,
         budget: &CancelToken,
-        deadline: Option<Instant>,
         stop: &dyn Fn() -> bool,
         result: &mut RepositoryRefresh,
     ) -> AppResult<&'static str> {
@@ -804,18 +766,6 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, through) {
                     store.dequeue_refresh_through(id, max)?;
                     result.outcome = RefreshOutcome::FullIndex;
-                    if let Some(note) = sync_history(
-                        store,
-                        &self.git,
-                        cfg,
-                        id,
-                        &git.root,
-                        git.head_commit.as_deref(),
-                        budget,
-                        deadline,
-                    ) {
-                        add_note(&mut result.message, note);
-                    }
                 } else {
                     result.outcome = RefreshOutcome::Pending;
                     return Ok("budget in full index");
@@ -1031,258 +981,6 @@ fn log_left_queued(
         paths = %paths.join("\n"),
         "paths left queued"
     );
-}
-
-/// Append a non-fatal note to a result message.
-fn add_note(message: &mut Option<String>, note: String) {
-    *message = Some(match message.take() {
-        Some(m) => format!("{m}; {note}"),
-        None => note,
-    });
-}
-
-/// Re-read a repository's commit history (`[context] similar_commits` or a
-/// positive `ranking.change_frequency`)
-/// when it was read at another HEAD than `head`, the commit of the snapshot
-/// just completed. At an unchanged HEAD this costs one `history_head`
-/// lookup. With a `deadline`, the read is skipped unless at least
-/// `max(300 ms, 1.5 × the last read)` is left. Never fails: a skipped or
-/// failed read keeps the old history (ignored by searches, which only use a
-/// history read at the current snapshot's commit) and returns a note.
-///
-/// May run without the index lock: if another run made a newer snapshot
-/// current meanwhile, the read is skipped (checked before reading and
-/// before storing); should it still land, the gate ignores it and the next
-/// index at the newer commit reads it again. `replace_history` is one
-/// write transaction, so concurrent stores never mix.
-#[allow(clippy::too_many_arguments)]
-fn sync_history<S: HistoryStore + IndexStore + ?Sized, G: GitInspector + ?Sized>(
-    store: &S,
-    git: &G,
-    cfg: &Config,
-    id: &RepositoryId,
-    root: &std::path::Path,
-    head: Option<&str>,
-    cancel: &CancelToken,
-    deadline: Option<Instant>,
-) -> Option<String> {
-    // The history serves similar-commit evidence and the change-frequency
-    // prior.
-    if !cfg
-        .context
-        .as_ref()
-        .is_some_and(|c| c.similar_commits || c.ranking.change_frequency > 0.0)
-    {
-        return None;
-    }
-    let Some(head) = head else {
-        return Some("commit history not read: the snapshot has no commit".into());
-    };
-    match store.history_head(id) {
-        Ok(Some(h)) if h == head => return None,
-        Ok(_) => {}
-        Err(e) => {
-            tracing::warn!(repository = %id, error = %e, "commit history not checked");
-            return Some(format!("commit history not checked: {e}"));
-        }
-    }
-    if cancel.is_cancelled() {
-        return Some("commit history not read: cancelled".into());
-    }
-    let timeout = match deadline {
-        None => None,
-        Some(d) => {
-            let left = d.saturating_duration_since(Instant::now());
-            let last = store.history_read_ms(id).ok().flatten().unwrap_or(0);
-            let need = HISTORY_MIN_BUDGET.max(Duration::from_millis(last.saturating_mul(3) / 2));
-            if left < need {
-                return Some(
-                    "commit history not read: too little time left; the next index reads it".into(),
-                );
-            }
-            Some(left)
-        }
-    };
-    if superseded(store, id, head) {
-        return Some(SUPERSEDED.into());
-    }
-    let start = Instant::now();
-    let records = match git.recent_commits(
-        root,
-        // At the snapshot's commit, not HEAD: a commit or checkout since the
-        // snapshot must not put newer commits in its history.
-        &CommitLogRequest {
-            revision: head.to_owned(),
-            limit: HISTORY_COMMITS,
-            timeout,
-        },
-    ) {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!(repository = %id, error = %e, "commit history not read");
-            return Some(format!("commit history not read: {e}"));
-        }
-    };
-    let read_ms = elapsed_ms(start);
-    if cancel.is_cancelled() {
-        return Some("commit history not stored: cancelled".into());
-    }
-    if superseded(store, id, head) {
-        return Some(SUPERSEDED.into());
-    }
-    let commits: Vec<StoredCommit> = records.into_iter().map(stored_commit).collect();
-    match store.replace_history(id, head, &commits, read_ms) {
-        Ok(()) => None,
-        Err(e) => {
-            tracing::warn!(repository = %id, error = %e, "commit history not stored");
-            Some(format!("commit history not stored: {e}"))
-        }
-    }
-}
-
-const SUPERSEDED: &str = "commit history not read: a newer snapshot is current";
-
-/// Whether the repository's current snapshot is no longer at `head` (a
-/// concurrent run completed another). A failed lookup is not treated as
-/// superseded: the gate still ignores a history at a stale commit.
-fn superseded<S: IndexStore + ?Sized>(store: &S, id: &RepositoryId, head: &str) -> bool {
-    matches!(
-        store.current_snapshot(id),
-        Ok(Some(s)) if s.commit_sha.as_deref() != Some(head)
-    )
-}
-
-/// A commit as stored: a bounded, screened subject and search terms only
-/// (never the raw body). A subject that looks like a credential is stored
-/// as `[withheld]` without terms; a body that does keeps no terms.
-/// Email addresses are not stored: in the subject they become `[email]`
-/// (the subject still reads as a sentence and shows that something was
-/// removed), and they are not search terms.
-fn stored_commit(c: CommitRecord) -> StoredCommit {
-    let withheld =
-        barnhouse_domain::activity::summarize(&c.subject).as_deref() == Some("[withheld]");
-    let summary = if withheld {
-        Some("[withheld]".to_owned())
-    } else {
-        barnhouse_domain::activity::summarize(&without_emails(&c.subject, "[email]"))
-    };
-    let subject = match summary {
-        Some(s) if !withheld && s.chars().count() > HISTORY_SUBJECT_CHARS => {
-            let cut: String = s.chars().take(HISTORY_SUBJECT_CHARS - 1).collect();
-            format!("{cut}…")
-        }
-        Some(s) => s,
-        None => String::new(),
-    };
-    let subject_terms = if withheld {
-        String::new()
-    } else {
-        history_terms(&without_emails(&c.subject, " "), usize::MAX)
-    };
-    let body_terms = if barnhouse_shared::secrets::find_secrets(&c.body).is_empty() {
-        history_terms(
-            &without_emails(&without_identity_trailers(&c.body), " "),
-            HISTORY_BODY_TERMS,
-        )
-    } else {
-        String::new()
-    };
-    StoredCommit {
-        sha: c.sha,
-        committed_at: c.committed_at,
-        subject,
-        subject_terms,
-        body_terms,
-        paths: c.paths,
-    }
-}
-
-/// `body` without trailer lines that name a person by email
-/// (`Signed-off-by: Name <a@b>`, `Co-authored-by:`, `Reviewed-by:` and so
-/// on): names and addresses are not search terms and are not stored.
-fn without_identity_trailers(body: &str) -> String {
-    body.lines()
-        .filter(|line| !is_identity_trailer(line))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// Whether `line` matches `^[A-Za-z][A-Za-z-]*: .*<[^>]*@[^>]*>\s*$`.
-fn is_identity_trailer(line: &str) -> bool {
-    let Some((key, value)) = line.split_once(": ") else {
-        return false;
-    };
-    let key_ok = key.starts_with(|c: char| c.is_ascii_alphabetic())
-        && key.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
-    let Some(rest) = value.trim_end().strip_suffix('>') else {
-        return false;
-    };
-    // `<[^>]*@[^>]*` before the final `>`: after the last other `>`, some
-    // `<` followed by text holding an `@`.
-    let tail = rest.rsplit_once('>').map_or(rest, |(_, t)| t);
-    let Some((_, addr)) = tail.split_once('<') else {
-        return false;
-    };
-    key_ok && addr.contains('@')
-}
-
-/// `text` with every whitespace-separated word that holds an email address
-/// replaced by `replacement`; whitespace is kept.
-fn without_emails(text: &str, replacement: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut word_start = None;
-    for (i, c) in text.char_indices().chain([(text.len(), ' ')]) {
-        if c.is_whitespace() {
-            if let Some(s) = word_start.take() {
-                let word = &text[s..i];
-                out.push_str(if holds_email(word) { replacement } else { word });
-            }
-            if i < text.len() {
-                out.push(c);
-            }
-        } else if word_start.is_none() {
-            word_start = Some(i);
-        }
-    }
-    out
-}
-
-/// Whether `word` (no whitespace) holds `local@domain.tld`: a local-part
-/// character before an `@`, then a domain of letters, digits and `-` with
-/// at least one dot, ending in a label of two or more letters. Version pins
-/// such as `lodash@4.17.21` do not match.
-fn holds_email(word: &str) -> bool {
-    word.match_indices('@').any(|(at, _)| {
-        let local_ok = word[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_alphanumeric() || "._%+-".contains(c));
-        let domain: &str = {
-            let rest = &word[at + 1..];
-            let end = rest
-                .find(|c: char| !(c.is_alphanumeric() || c == '-' || c == '.'))
-                .unwrap_or(rest.len());
-            rest[..end].trim_end_matches('.')
-        };
-        let labels: Vec<&str> = domain.split('.').collect();
-        local_ok
-            && labels.len() >= 2
-            && labels.iter().all(|l| !l.is_empty())
-            && labels
-                .last()
-                .is_some_and(|tld| tld.chars().count() >= 2 && tld.chars().all(char::is_alphabetic))
-    })
-}
-
-/// Distinct search tokens (the full-text index's tokenizer), space separated.
-fn history_terms(text: &str, max: usize) -> String {
-    let mut seen = std::collections::HashSet::new();
-    barnhouse_domain::search::search_tokens(text)
-        .into_iter()
-        .filter(|t| seen.insert(t.clone()))
-        .take(max)
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The files a full run may mark as verified: ordinary tracked files that

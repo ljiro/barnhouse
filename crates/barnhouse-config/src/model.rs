@@ -149,10 +149,9 @@ pub struct ContextConfig {
     /// its lookup tools. Read from the configuration and the database only.
     /// On unless set to `false`.
     pub session_orientation: bool,
-    /// Rank files changed by past commits whose messages match the task
-    /// (read with `git log` at the current snapshot's commit; stored locally
-    /// as search terms and short subjects). Opt-in: measured gains were not
-    /// significant on the frozen sets (ADR 0035).
+    /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schemars(extend("deprecated" = true))]
     pub similar_commits: bool,
     /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
     #[serde(skip_serializing_if = "is_false")]
@@ -284,9 +283,9 @@ pub struct RankingWeights {
     pub memory_relevance: f64,
     /// Confidence reported for the evidence.
     pub source_confidence: f64,
-    /// Files that changed often and recently in the repository's history
-    /// rank higher among the candidates that matched the task. Off (0) by
-    /// default; reads the commit history even when `similar_commits` is off.
+    /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
+    #[serde(skip_serializing_if = "is_zero")]
+    #[schemars(extend("deprecated" = true))]
     pub change_frequency: f64,
     /// Removed in 0.2.0 (ADR 0063): accepted and ignored.
     #[serde(skip_serializing_if = "is_zero")]

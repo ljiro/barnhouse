@@ -12,7 +12,6 @@ pub mod api;
 pub mod context;
 pub mod event;
 pub mod git;
-pub mod history;
 pub mod index;
 pub mod knowledge;
 pub mod map;

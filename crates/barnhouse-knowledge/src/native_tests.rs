@@ -64,16 +64,6 @@ impl GitInspector for FakeGit {
             message: "comparing revisions is not supported by this Git implementation".into(),
         })
     }
-    fn recent_commits(
-        &self,
-        _root: &Path,
-        _req: &barnhouse_domain::ports::CommitLogRequest,
-    ) -> Result<Vec<barnhouse_domain::ports::CommitRecord>, GitError> {
-        Err(GitError::Failed {
-            command: "log".into(),
-            message: "reading history is not supported by this Git implementation".into(),
-        })
-    }
 }
 
 const FILES: &[(&str, &str)] = &[
