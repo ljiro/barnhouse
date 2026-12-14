@@ -28,7 +28,8 @@ stores!(
 );
 stores!(
     /// Context compilation: knowledge and memory, packets.
-    ContextStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, ContextStore, HistoryStore
+    ContextStores: RepositoryStore, IndexStore, SearchStore, MemoryStore, ContextStore, HistoryStore,
+        AgentStore
 );
 stores!(
     /// Tasks, sessions and recovery briefs (which include task memories).

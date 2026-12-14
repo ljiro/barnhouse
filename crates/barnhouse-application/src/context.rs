@@ -301,7 +301,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
     pub(crate) fn compile_with(
         &self,
         layout: &WorkspaceLayout,
-        request: ContextRequest,
+        mut request: ContextRequest,
         parent: Option<Uid>,
         persist: bool,
         backend_order: Option<&[String]>,
@@ -363,6 +363,9 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
                     e,
                 )
             })?;
+        if let Some(r) = request.task_ref.take() {
+            request.task_ref = Some(crate::agent::resolve_task_ref(&store, r)?);
+        }
         let set = Backends::assemble(&store, &git, &cfg, layout, backend_order)?.verified(verified);
         let backends = set.list();
         let terms = extract_terms(&request.task);

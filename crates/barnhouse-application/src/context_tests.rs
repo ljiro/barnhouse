@@ -1808,3 +1808,96 @@ fn agent_access_scores_files_other_sessions_opened_but_not_the_callers_own() {
     let (score, _) = service(&compile(&f, own).unwrap());
     assert_eq!(score, 0.0);
 }
+
+fn new_task(f: &Fx, title: &str) -> barnhouse_domain::agent::Task {
+    use crate::agent::{AgentService, LocalAgentService, NewTask};
+    LocalAgentService::new(SqliteStoreProvider, GitCli::new())
+        .create_task(
+            &f.layout,
+            &Actor::human("lead"),
+            NewTask {
+                title: title.into(),
+                ..NewTask::default()
+            },
+        )
+        .unwrap()
+}
+
+fn compile_task_titles(f: &Fx, task_ref: &str) -> AppResult<Vec<String>> {
+    let mut req = ContextRequest::new(TASK);
+    req.task_ref = Some(task_ref.into());
+    req.repositories = vec!["backend".parse_repo()];
+    let p = compile(f, req)?;
+    assert!(p.request.task_ref.is_some());
+    Ok(p.items
+        .iter()
+        .filter_map(|i| i.memory.as_ref().map(|m| m.title.clone()))
+        .collect())
+}
+
+#[test]
+fn a_short_task_ref_resolves_to_the_full_task_id() {
+    let f = fixture();
+    let task = new_task(&f, "Paginate users");
+    let full = task.id.to_string();
+    remember(
+        &f,
+        MemoryType::TaskOutcome,
+        "Halfway through pagination",
+        "Repository side done; service pending.",
+        &[],
+        MemoryScope::Task { task: full.clone() },
+    );
+
+    // The regression: a short suffix must still find task-scoped memories.
+    for r in [full.clone(), full[full.len() - 8..].to_owned()] {
+        let titles = compile_task_titles(&f, &r).unwrap();
+        assert!(
+            titles.iter().any(|t| t == "Halfway through pagination"),
+            "`{r}`: {titles:?}"
+        );
+    }
+    let mut req = ContextRequest::new(TASK);
+    req.task_ref = Some(full[full.len() - 8..].to_owned());
+    let p = compile(&f, req).unwrap();
+    assert_eq!(p.request.task_ref.as_deref(), Some(full.as_str()));
+
+    // No task matches: the reference is used as given.
+    let mut req = ContextRequest::new(TASK);
+    req.task_ref = Some("TASK-7".into());
+    let p = compile(&f, req).unwrap();
+    assert_eq!(p.request.task_ref.as_deref(), Some("TASK-7"));
+}
+
+#[test]
+fn an_ambiguous_task_ref_lists_the_candidates() {
+    use barnhouse_domain::ports::{AgentStore, OpenMode, StoreProvider};
+    let f = fixture();
+    let a = new_task(&f, "First\nline");
+    let a_id = a.id.to_string();
+    // A second task whose id ends with the same 8 characters.
+    let mut b = a.clone();
+    b.id = format!("00000000-0000-4000-8000-0000{}", &a_id[a_id.len() - 8..])
+        .parse()
+        .unwrap();
+    b.title = "Second".into();
+    let cfg = barnhouse_config::load(&f.layout.config_path()).unwrap();
+    let store = SqliteStoreProvider
+        .open(&f.layout.database_path(&cfg), OpenMode::ExistingOnly)
+        .unwrap();
+    let event = Event::new(
+        a.workspace_id.clone(),
+        EventType::TaskCreated,
+        serde_json::json!({}),
+    );
+    store.insert_task(&b, &event).unwrap();
+    drop(store);
+
+    let err = compile_task_titles(&f, &a_id[a_id.len() - 8..]).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    let msg = err.to_string();
+    assert!(msg.contains("ambiguous") && msg.contains(&a_id) && msg.contains("Second"));
+    assert!(msg.contains("First line") && !msg.contains('\n'), "{msg}");
+    // Full ids stay unambiguous.
+    compile_task_titles(&f, &a_id).unwrap();
+}

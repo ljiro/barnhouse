@@ -222,6 +222,45 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
     }
 }
 
+/// The error for a task reference matching several tasks: their ids and
+/// (flattened, cut) titles.
+fn ambiguous_task_ref<S: AgentStore>(store: &S, r: &str, ids: &[Uid]) -> AppError {
+    AppError::InvalidInput(format!(
+        "`{r}` is ambiguous: {}",
+        ids.iter()
+            .map(|id| {
+                let title = store
+                    .get_task(id)
+                    .ok()
+                    .flatten()
+                    .map(|t| {
+                        let flat = crate::edit_context::one_line(&t.title);
+                        let cut: String = flat.chars().take(60).collect();
+                        format!(" ({cut})")
+                    })
+                    .unwrap_or_default();
+                format!("{id}{title}")
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+}
+
+/// A context request's `task_ref` as the full task id when it is a unique id
+/// suffix (6+ characters; one indexed lookup). A reference matching no task
+/// is kept as given (it may name something outside the task table); an
+/// ambiguous one is an error.
+pub(crate) fn resolve_task_ref<S: AgentStore>(store: &S, r: String) -> AppResult<String> {
+    let ids = store
+        .find_task_ids(&r)
+        .map_err(|e| AppError::store_context("task lookup failed", e))?;
+    match ids.as_slice() {
+        [one] => Ok(one.to_string()),
+        [] => Ok(r),
+        many => Err(ambiguous_task_ref(store, r.trim(), many)),
+    }
+}
+
 fn check(problems: Vec<String>) -> AppResult<()> {
     if problems.is_empty() {
         Ok(())
@@ -376,28 +415,7 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                             "no task matches `{r}` (use a full id or at least its last 6 characters); barnhouse_task_list shows ids"
                         )));
                     }
-                    many => {
-                        return Err(AppError::InvalidInput(format!(
-                            "`{r}` is ambiguous: {}",
-                            many.iter()
-                                .map(|id| {
-                                    let title = store
-                                        .get_task(id)
-                                        .ok()
-                                        .flatten()
-                                        .map(|t| {
-                                            let flat =
-                                                crate::edit_context::one_line(&t.title);
-                                            let cut: String = flat.chars().take(60).collect();
-                                            format!(" ({cut})")
-                                        })
-                                        .unwrap_or_default();
-                                    format!("{id}{title}")
-                                })
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        )));
-                    }
+                    many => return Err(ambiguous_task_ref(store, r, many)),
                 }
             }
         };
