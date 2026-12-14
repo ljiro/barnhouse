@@ -303,7 +303,7 @@ impl Config {
             out.push(Diagnostic::new(
                 "orchestration",
                 "deprecated and ignored: Barnhouse does not orchestrate agents or merges; \
-                 remove this section (it will be rejected in configuration version 2)",
+                 remove this section (configuration version 2 rejects it; `barnhouse config migrate` removes it)",
             ));
         }
         if let Some(c) = &self.context {

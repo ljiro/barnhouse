@@ -1,0 +1,110 @@
+//! `barnhouse config migrate` and `config schema` (ADR 0065).
+
+use std::fmt::Write as _;
+use std::io::{BufRead, IsTerminal, Write as _};
+
+use barnhouse_application::config_migrate::{self, ConfigMigration};
+use barnhouse_application::{AppError, AppResult};
+use barnhouse_workspace::WorkspaceLayout;
+use serde_json::json;
+
+use crate::exit::Exit;
+use crate::output::Output;
+
+fn render(plan: &ConfigMigration) -> String {
+    if !plan.needed {
+        return format!(
+            "{} is already version 2; nothing to do.\n",
+            plan.path.display()
+        );
+    }
+    let mut s = format!(
+        "Migrate {} from version {} to version {}:\n",
+        plan.path.display(),
+        plan.from_version,
+        plan.to_version
+    );
+    if plan.removed.is_empty() {
+        s.push_str("  No removed keys are set; only `version` changes.\n");
+    } else {
+        let _ = writeln!(s, "  Removes: {}", plan.removed.join(", "));
+    }
+    s.push('\n');
+    for line in plan.diff.lines() {
+        let _ = writeln!(s, "  {line}");
+    }
+    s
+}
+
+fn confirm() -> AppResult<bool> {
+    eprint!("Write the new config.toml? The current one is backed up first. [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut answer)
+        .map_err(|e| AppError::Internal(format!("cannot read the answer: {e}")))?;
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "YES" | "Yes"))
+}
+
+/// `barnhouse config migrate [--dry-run] [--yes]`. Never runs by itself.
+pub fn migrate(
+    layout: &WorkspaceLayout,
+    dry_run: bool,
+    yes: bool,
+    out: &Output,
+) -> AppResult<Exit> {
+    let plan = config_migrate::plan(layout)?;
+    if !plan.needed || dry_run {
+        out.success(&json!({ "plan": plan, "written": null }), || render(&plan));
+        return Ok(Exit::Success);
+    }
+    if !yes {
+        if out.is_json() || !std::io::stdin().is_terminal() {
+            return Err(AppError::InvalidInput(
+                "not asking without a terminal: pass --dry-run to see the change or --yes to write it"
+                    .into(),
+            ));
+        }
+        out.raw(&render(&plan));
+        if !confirm()? {
+            out.raw("Nothing written.\n");
+            return Ok(Exit::Success);
+        }
+    }
+    let applied = config_migrate::apply(layout, &plan)?;
+    let note = format!(
+        "wrote {} (backup: {})\n",
+        applied.path.display(),
+        applied.backup.display()
+    );
+    if yes {
+        out.success(&json!({ "plan": plan, "written": applied }), || {
+            format!("{}{note}", render(&plan))
+        });
+    } else {
+        out.raw(&note);
+    }
+    Ok(Exit::Success)
+}
+
+/// The schema of `version`, or of the version the workspace's file has (when
+/// there is one), or of the current version.
+pub fn schema(
+    layout: Option<&WorkspaceLayout>,
+    version: Option<u32>,
+) -> AppResult<serde_json::Value> {
+    let in_use = || {
+        let text = layout?.read_config_text().ok()?;
+        barnhouse_config::declared_version(&text)
+            .filter(|v| barnhouse_config::schema_for_version(*v).is_some())
+    };
+    let version = version
+        .or_else(in_use)
+        .unwrap_or(barnhouse_config::CURRENT_VERSION);
+    barnhouse_config::schema_for_version(version).ok_or_else(|| {
+        AppError::InvalidInput(format!(
+            "no schema for configuration version {version} (use 1 or 2)"
+        ))
+    })
+}

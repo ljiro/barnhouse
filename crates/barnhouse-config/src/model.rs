@@ -4,6 +4,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::CURRENT_VERSION;
 
+// One type covers versions 1 and 2. Version 1 files may set the keys version 2
+// removed (ADR 0065); `parse` rejects them in version 2 and `to_toml_string`
+// does not write them. The version-1 schema file is generated from this type
+// (its docs describe version 1); version 2's is derived from it in `migrate`.
+// (A plain comment, not a doc comment: doc comments end up in the schema.)
+
 /// Root of `.barnhouse/config.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

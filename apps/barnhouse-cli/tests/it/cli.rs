@@ -264,7 +264,7 @@ fn newer_config_version_is_rejected() {
         .args(["init", "--id", "a"])
         .assert()
         .success();
-    fs::write(tmp.path().join(".barnhouse/config.toml"), "version = 2\n").unwrap();
+    fs::write(tmp.path().join(".barnhouse/config.toml"), "version = 3\n").unwrap();
     barnhouse(tmp.path())
         .args(["config", "show"])
         .assert()
@@ -342,6 +342,8 @@ fn legacy_config_sections_warn_but_keep_working() {
         !text.contains("[orchestration]"),
         "new configs omit deprecated sections"
     );
+    // The removed keys load only in a version 1 file.
+    text = text.replacen("version = 2", "version = 1", 1);
     text.push_str(
         "\n[context]\ndefault_token_budget = 8000\nmax_token_budget = 20000\ninclude_provenance = true\n\n[orchestration]\nmax_parallel_agents = 2\nrequire_plan_approval = true\nrequire_merge_approval = true\n",
     );

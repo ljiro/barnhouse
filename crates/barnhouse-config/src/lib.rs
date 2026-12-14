@@ -4,11 +4,14 @@
 //! and validated on load. Validation collects *all* problems so users get a
 //! complete, actionable diagnostic instead of the first failure only.
 //!
-//! Version handling: this build understands [`CURRENT_VERSION`]. Older
-//! versions will be migrated explicitly by dedicated migration functions when
-//! a new version is introduced; unknown or newer versions are rejected.
+//! Version handling: this build writes [`CURRENT_VERSION`] (2) and reads it
+//! and version 1. Version 1 files load unchanged; version 2 no longer has the
+//! keys version 1 parsed and ignored (ADR 0065), and [`migrate::to_v2`] (run
+//! by `barnhouse config migrate`, never automatically) rewrites a version-1
+//! file. Unknown or newer versions are rejected.
 
 pub mod edit;
+pub mod migrate;
 mod model;
 mod validate;
 
@@ -22,8 +25,11 @@ pub use model::{
 };
 pub use validate::Diagnostic;
 
-/// The configuration format version produced and understood by this build.
-pub const CURRENT_VERSION: u32 = 1;
+/// The configuration format version written by this build.
+pub const CURRENT_VERSION: u32 = 2;
+
+/// The oldest version this build still reads.
+pub const OLDEST_VERSION: u32 = 1;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -40,8 +46,8 @@ pub enum ConfigError {
     )]
     MissingVersion { path: PathBuf },
     #[error(
-        "configuration {path} has version {found}, but this build supports version \
-         {CURRENT_VERSION}{hint}"
+        "configuration {path} has version {found}, but this build supports versions \
+         {OLDEST_VERSION} and {CURRENT_VERSION}{hint}"
     )]
     UnsupportedVersion {
         path: PathBuf,
@@ -68,7 +74,7 @@ impl fmt::Display for VersionHint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             VersionHint::Newer => f.write_str("; upgrade Barnhouse to read this workspace"),
-            VersionHint::Unknown => f.write_str("; set `version = 1`"),
+            VersionHint::Unknown => f.write_str("; set `version = 2`"),
         }
     }
 }
@@ -108,6 +114,12 @@ pub fn load(path: &Path) -> Result<Config, ConfigError> {
     parse(&text, path)
 }
 
+/// The `version` a configuration text declares, without validating the rest.
+pub fn declared_version(text: &str) -> Option<u32> {
+    let table: toml::Table = toml::from_str(text).ok()?;
+    u32::try_from(table.get("version")?.as_integer()?).ok()
+}
+
 /// Parse and validate configuration text. `origin` is used only in messages.
 pub fn parse(text: &str, origin: &Path) -> Result<Config, ConfigError> {
     let syntax = |e: toml::de::Error| ConfigError::Syntax {
@@ -124,7 +136,8 @@ pub fn parse(text: &str, origin: &Path) -> Result<Config, ConfigError> {
                 path: origin.to_owned(),
             });
         }
-        Some(toml::Value::Integer(v)) if *v == i64::from(CURRENT_VERSION) => {}
+        Some(toml::Value::Integer(v))
+            if (i64::from(OLDEST_VERSION)..=i64::from(CURRENT_VERSION)).contains(v) => {}
         Some(toml::Value::Integer(v)) => {
             let hint = if *v > i64::from(CURRENT_VERSION) {
                 VersionHint::Newer
@@ -142,12 +155,26 @@ pub fn parse(text: &str, origin: &Path) -> Result<Config, ConfigError> {
                 path: origin.to_owned(),
                 diagnostics: DiagnosticList(vec![Diagnostic::new(
                     "version",
-                    "must be an integer (e.g. `version = 1`)",
+                    "must be an integer (e.g. `version = 2`)",
                 )]),
             });
         }
     }
 
+    if table.get("version").and_then(toml::Value::as_integer) >= Some(2) {
+        let present = migrate::present_in(&table);
+        if !present.is_empty() {
+            return Err(ConfigError::Invalid {
+                path: origin.to_owned(),
+                diagnostics: DiagnosticList(
+                    present
+                        .into_iter()
+                        .map(|key| Diagnostic::new(key, migrate::REMOVED_MESSAGE))
+                        .collect(),
+                ),
+            });
+        }
+    }
     let config: Config = toml::from_str(text).map_err(syntax)?;
     let diagnostics = config.validate();
     if diagnostics.is_empty() {
@@ -161,18 +188,40 @@ pub fn parse(text: &str, origin: &Path) -> Result<Config, ConfigError> {
 }
 
 /// Serialize a configuration to TOML with a short explanatory header.
+///
+/// A version-2 configuration is written without the keys that version removed
+/// (the model still has them for version 1).
 pub fn to_toml_string(config: &Config) -> Result<String, ConfigError> {
-    let body = toml::to_string_pretty(config).map_err(|e| ConfigError::Serialize(e.to_string()))?;
+    let mut body =
+        toml::to_string_pretty(config).map_err(|e| ConfigError::Serialize(e.to_string()))?;
+    if config.version >= 2 {
+        let mut doc = body
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|e| ConfigError::Serialize(e.to_string()))?;
+        migrate::strip_removed(&mut doc);
+        body = doc.to_string();
+    }
     Ok(format!(
         "# Barnhouse workspace configuration.\n\
-         # Schema: schemas/config.v1.schema.json in the Barnhouse repository.\n\
-         # Paths are relative to the workspace root.\n\n{body}"
+         # Schema: schemas/config.v{}.schema.json in the Barnhouse repository.\n\
+         # Paths are relative to the workspace root.\n\n{body}",
+        config.version
     ))
 }
 
 /// JSON Schema for the current configuration version.
 pub fn json_schema() -> serde_json::Value {
-    serde_json::to_value(schemars::schema_for!(Config)).unwrap_or(serde_json::Value::Null)
+    schema_for_version(CURRENT_VERSION).unwrap_or(serde_json::Value::Null)
+}
+
+/// JSON Schema of a configuration version (1 or 2), `None` for others.
+pub fn schema_for_version(version: u32) -> Option<serde_json::Value> {
+    let v1 = || serde_json::to_value(schemars::schema_for!(Config)).ok();
+    match version {
+        1 => v1(),
+        2 => v1().map(migrate::schema_v2),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

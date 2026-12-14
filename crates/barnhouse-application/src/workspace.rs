@@ -364,7 +364,13 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
                     );
                 } else {
                     let list: Vec<String> = notes.iter().map(ToString::to_string).collect();
-                    report.push("config.deprecations", Warn, list.join("; "));
+                    let mut message = list.join("; ");
+                    if !cfg.legacy_keys().is_empty() {
+                        message.push_str(
+                            "; `barnhouse config migrate` drops the removed keys (configuration version 2)",
+                        );
+                    }
+                    report.push("config.deprecations", Warn, message);
                 }
                 cfg
             }

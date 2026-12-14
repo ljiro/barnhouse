@@ -7,6 +7,7 @@ pub mod agent;
 pub mod backends;
 pub mod changes;
 pub mod check;
+pub mod config_migrate;
 pub mod context;
 pub mod database;
 pub mod doctor;

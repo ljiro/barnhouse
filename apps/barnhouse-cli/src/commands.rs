@@ -316,8 +316,14 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
 
-        Command::Config(ConfigCommand::Schema) => {
-            let schema = barnhouse_config::json_schema();
+        Command::Config(ConfigCommand::Migrate { dry_run, yes }) => {
+            let svc = services(cli, git)?;
+            crate::config_commands::migrate(&svc.layout, *dry_run, *yes, out)
+        }
+
+        Command::Config(ConfigCommand::Schema { config_version }) => {
+            let layout = locate(cli).ok();
+            let schema = crate::config_commands::schema(layout.as_ref(), *config_version)?;
             if out.is_json() {
                 out.success(&schema, String::new);
             } else {

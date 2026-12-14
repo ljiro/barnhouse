@@ -5,6 +5,7 @@ mod agent;
 mod cli;
 mod codebase_memory;
 mod common;
+mod config;
 mod context;
 mod db;
 mod index;

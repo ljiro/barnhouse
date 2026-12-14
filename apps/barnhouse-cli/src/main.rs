@@ -5,6 +5,7 @@ mod agent_commands;
 mod check_commands;
 mod cli;
 mod commands;
+mod config_commands;
 mod context_commands;
 mod db_commands;
 mod exit;

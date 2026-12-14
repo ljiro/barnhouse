@@ -768,8 +768,25 @@ pub enum McpCommand {
 pub enum ConfigCommand {
     /// Print the effective configuration (defaults applied).
     Show,
-    /// Print the JSON Schema for config.toml.
-    Schema,
+    /// Print the JSON Schema for config.toml: of --config-version, else of the version
+    /// the workspace's file has, else of the current version (2).
+    Schema {
+        /// Configuration version (1 or 2).
+        #[arg(long = "config-version", value_name = "N")]
+        config_version: Option<u32>,
+    },
+    /// Rewrite a version 1 config.toml as version 2: drops the keys that were
+    /// parsed and ignored (ADR 0065), keeps everything else, shows the change
+    /// and writes only after you confirm; the old file is backed up. Never runs
+    /// by itself.
+    Migrate {
+        /// Show the change without writing anything.
+        #[arg(long, conflicts_with = "yes")]
+        dry_run: bool,
+        /// Write without asking.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[cfg(test)]

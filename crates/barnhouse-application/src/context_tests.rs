@@ -1225,6 +1225,8 @@ fn removed_keys_leave_packets_unchanged() {
         Some(at) => text[..at].to_owned(),
         None => text,
     };
+    // The keys are removed in configuration version 2; version 1 still loads them.
+    let text = text.replacen("version = 2", "version = 1", 1);
     fs::write(
         &path,
         format!(

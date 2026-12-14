@@ -1,14 +1,20 @@
 # Configuration reference
 
-Generated from [`schemas/config.v1.schema.json`](../../schemas/config.v1.schema.json), which is generated from the Rust types: do not edit by hand. Regenerate with `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`; the test `committed_configuration_reference_is_current` fails when this file is stale.
+Generated from [`schemas/config.v2.schema.json`](../../schemas/config.v2.schema.json), which is generated from the Rust types: do not edit by hand. Regenerate with `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`; the test `committed_configuration_reference_is_current` fails when this file is stale.
 
 The file is `.barnhouse/config.toml` in the workspace. Keys the schema does not list are rejected (`additionalProperties: false`), so a configuration that sets a key added in a newer version is refused by an older binary. "Unset" in the Default column means the key is absent unless you add it (the description says what absence means). Barnhouse never rewrites the file on its own.
+
+## Version 1
+
+This reference describes configuration version 2. A `version = 1` file still loads unchanged: it may set keys that were parsed and ignored (the `[orchestration]` table, `indexing.incremental`, `indexing.watch_files`, `context.include_provenance` and the keys removed in ADR 0063), each with a warning. Version 2 rejects them. `barnhouse config migrate` shows the change and rewrites a version 1 file after you confirm; see the [upgrading guide](upgrading.md) and ADR 0065. The version 1 schema stays in [`schemas/config.v1.schema.json`](../../schemas/config.v1.schema.json).
+
+This is the whole configuration file; omitted sections use defaults.
 
 ## Top-level keys
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `version` | integer | required | Configuration format version. Must be 1. |
+| `version` | integer | required | Configuration format version. Must be 2. |
 
 The sections below are tables, except `repositories`, which is an array of tables (`[[repositories]]`).
 
@@ -31,12 +37,10 @@ The sections below are tables, except `repositories`, which is an array of table
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `incremental` | boolean | `true` | Indexing is always incremental; `false` is not supported (use `barnhouse index --full`). |
-| `watch_files` | boolean | `false` | Background file-watching daemon. **Not implemented**; `true` produces a warning. Use `barnhouse watch` (foreground) or `auto_refresh`. |
+| `auto_refresh` | boolean | `true` | Keep the index current without `barnhouse index`: re-index files that agent hooks report as edited, and files whose size or modification time changed before answering knowledge queries (both time-bounded). |
+| `ignore` | array of string | `["node_modules","vendor","dist","build","coverage",".git",".next","target"]` | Directory or file names excluded from discovery, in addition to repository ignore files. |
 | `max_parallel_parsers` | integer | `4` | Upper bound on concurrent parser workers (1–64). |
 | `max_file_size_bytes` | integer | `2000000` | Files larger than this are recorded but not parsed. |
-| `ignore` | array of string | `["node_modules","vendor","dist","build","coverage",".git",".next","target"]` | Directory or file names excluded from discovery, in addition to repository ignore files. |
-| `auto_refresh` | boolean | `true` | Keep the index current without `barnhouse index`: re-index files that agent hooks report as edited, and files whose size or modification time changed before answering knowledge queries (both time-bounded). |
 
 ## `[context]`
 
@@ -46,18 +50,13 @@ Context compilation settings. Omitted from new configs (defaults apply).
 |---|---|---|---|
 | `default_token_budget` | integer | `8000` | Default estimated-token budget for compiled context packets. |
 | `max_token_budget` | integer | `20000` | Hard ceiling for any requested budget. |
-| `include_provenance` | boolean | `true` | Provenance is always included; `false` is not supported (warning). |
+| `early_stop` | boolean | `true` | End a packet at the first item (after the fifth) scoring below 70% of the top item's score, instead of filling the budget; mandatory items stay. On unless set to `false`; saves tokens without recall loss in offline evals (ADR 0044, ADR 0059). |
 | `edit_time` | boolean | `true` | Agent hooks add context around file edits: approved memories citing the file before an edit, and what depends on it after. |
 | `prompt_time` | boolean | `false` | The prompt hook (`UserPromptSubmit`) adds memories and code matching each prompt. Reads the prompt, in memory only; it is never stored or logged. Off unless set. |
 | `session_end_nudge` | boolean | `false` | When an agent that changed files is about to stop (Claude Code `Stop`), tell it once per session how to checkpoint and propose memories for what it learned. The agent writes them; a human approves. Off unless set. |
 | `session_orientation` | boolean | `true` | When a session starts with no focused task, Claude Code's `SessionStart` hook prints two lines: how many repositories Barnhouse indexes (ids; those not yet indexed are flagged) and the names of its lookup tools. Read from the configuration and the database only. On unless set to `false`. |
-| `similar_commits` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
-| `similar_commits_gate` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `memory_index` | boolean | `false` | Packets list memories that are not binding as one line each (title and id, to be read with `memory show`) instead of their text. Off unless set. |
-| `test_links` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 | `one_pass_selection` | boolean | `true` | Decide files and symbols in one ranked pass, combining a file's relevance with its best symbol's, instead of symbols first and the larger value (ADR 0032). On unless set to `false` (ADR 0036). |
-| `centred_snippets` | boolean | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
-| `early_stop` | boolean | `true` | End a packet at the first item (after the fifth) scoring below 70% of the top item's score, instead of filling the budget; mandatory items stay. On unless set to `false`; saves tokens without recall loss in offline evals (ADR 0044, ADR 0059). |
 
 ### `[context].ranking`
 
@@ -70,8 +69,6 @@ Weights of the context ranking score (each 0–1; they need not sum to 1).
 | `freshness` | number | `0.2` | Fresh evidence scores higher than stale or dirty evidence. |
 | `memory_relevance` | number | `0.15` | Match between the task and engineering memory. |
 | `source_confidence` | number | `0.1` | Confidence reported for the evidence. |
-| `change_frequency` | number | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
-| `agent_access` | number | unset | Removed in 0.2.0 (ADR 0063): accepted and ignored. (deprecated) |
 
 ## `[knowledge]`
 
@@ -111,16 +108,6 @@ Ages after which `barnhouse db maintain` deletes stored records. Each is off unl
 | `file_change_days` | integer (optional) | unset | Files reported as changed, by last change. |
 | `delivery_days` | integer (optional) | unset | Records of what ended sessions were already given, by delivery. |
 | `session_days` | integer (optional) | unset | Ended sessions, by last hook event, with their delivery records. A session with remaining file changes or activity is kept. |
-
-## `[orchestration]`
-
-**Deprecated**: Barnhouse no longer orchestrates agents or merges. Parsed and ignored with a warning; removed in configuration version 2.
-
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `max_parallel_agents` | integer | `2` | Maximum concurrent implementation agents (1–8; v1 recommends 2). |
-| `require_plan_approval` | boolean | `true` |  |
-| `require_merge_approval` | boolean | `true` |  |
 
 ## `[[repositories]]`
 

@@ -100,7 +100,7 @@ fn missing_version_is_reported() {
 
 #[test]
 fn newer_version_is_rejected_with_upgrade_hint() {
-    let err = parse("version = 2\n", origin()).unwrap_err();
+    let err = parse("version = 3\n", origin()).unwrap_err();
     assert!(err.to_string().contains("upgrade Barnhouse"), "{err}");
 }
 
@@ -188,19 +188,41 @@ fn storage_mode_must_be_known() {
 /// Regenerate with `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`.
 #[test]
 fn committed_json_schema_is_current() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/config.v1.schema.json");
-    let generated = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&json_schema()).unwrap()
-    );
-    if std::env::var_os("BARNHOUSE_UPDATE_SCHEMAS").is_some() {
-        std::fs::write(&path, &generated).unwrap();
+    for version in [1, 2] {
+        let name = format!("schemas/config.v{version}.schema.json");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(&name);
+        let generated = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&schema_for_version(version).unwrap()).unwrap()
+        );
+        if std::env::var_os("BARNHOUSE_UPDATE_SCHEMAS").is_some() {
+            std::fs::write(&path, &generated).unwrap();
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert_eq!(
+            committed, generated,
+            "{name} is stale; rerun with BARNHOUSE_UPDATE_SCHEMAS=1"
+        );
     }
-    let committed = std::fs::read_to_string(&path).unwrap_or_default();
-    assert_eq!(
-        committed, generated,
-        "schemas/config.v1.schema.json is stale; rerun with BARNHOUSE_UPDATE_SCHEMAS=1"
-    );
+    assert!(schema_for_version(3).is_none());
+}
+
+#[test]
+fn version_2_schema_lacks_the_removed_keys() {
+    let v1 = schema_for_version(1).unwrap().to_string();
+    let v2 = schema_for_version(2).unwrap();
+    let text = v2.to_string();
+    for key in migrate::REMOVED_IN_V2 {
+        let last = key.rsplit('.').next().unwrap();
+        assert!(v1.contains(&format!("\"{last}\"")), "{key} not in v1");
+        assert!(!text.contains(&format!("\"{last}\"")), "{key} still in v2");
+    }
+    assert!(!text.contains("\"deprecated\""), "deprecated keys remain");
+    assert!(!text.contains("OrchestrationConfig"));
+    assert!(text.contains("Must be 2."));
+    assert_eq!(json_schema(), v2);
 }
 
 #[test]
@@ -220,7 +242,12 @@ fn new_configs_have_no_warnings_or_legacy_sections() {
     let text = to_toml_string(&cfg).unwrap();
     assert!(!text.contains("[orchestration]"));
     assert!(!text.contains("[context]"));
-    assert!(text.contains("watch_files = false"));
+    assert_eq!(cfg.version, 2);
+    assert!(text.contains("version = 2"));
+    for key in migrate::REMOVED_IN_V2 {
+        let last = key.rsplit('.').next().unwrap();
+        assert!(!text.contains(last), "{key} written:\n{text}");
+    }
     assert!(cfg.warnings().is_empty());
 }
 
@@ -479,7 +506,7 @@ mod reference {
     pub fn generate(schema: &Value) -> String {
         let mut out = String::from(
             "# Configuration reference\n\n\
-             Generated from [`schemas/config.v1.schema.json`](../../schemas/config.v1.schema.json), \
+             Generated from [`schemas/config.v2.schema.json`](../../schemas/config.v2.schema.json), \
              which is generated from the Rust types: do not edit by hand. Regenerate with \
              `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`; the test \
              `committed_configuration_reference_is_current` fails when this file is stale.\n\n\
@@ -487,7 +514,16 @@ mod reference {
              rejected (`additionalProperties: false`), so a configuration that sets a key added in a \
              newer version is refused by an older binary. \"Unset\" in the Default column means the key is \
              absent unless you add it (the description says what absence means). Barnhouse never \
-             rewrites the file on its own.\n",
+             rewrites the file on its own.\n\n\
+             ## Version 1\n\n\
+             This reference describes configuration version 2. A `version = 1` file still loads \
+             unchanged: it may set keys that were parsed and ignored (the `[orchestration]` table, \
+             `indexing.incremental`, `indexing.watch_files`, `context.include_provenance` and the keys \
+             removed in ADR 0063), each with a warning. Version 2 rejects them. `barnhouse config migrate` \
+             shows the change and rewrites a version 1 file after you confirm; see the \
+             [upgrading guide](upgrading.md) and ADR 0065. The version 1 schema stays in \
+             [`schemas/config.v1.schema.json`](../../schemas/config.v1.schema.json).\n\n\
+             This is the whole configuration file; omitted sections use defaults.\n",
         );
         let required: Vec<&str> = schema["required"]
             .as_array()
@@ -552,4 +588,201 @@ fn committed_configuration_reference_is_current() {
         committed, generated,
         "docs/guides/configuration.md is stale; rerun with BARNHOUSE_UPDATE_SCHEMAS=1"
     );
+}
+
+const HEAD_V2: &str = "version = 2\n[workspace]\nid = \"w\"\nname = \"W\"\n";
+const HEAD_V1: &str = "version = 1\n[workspace]\nid = \"w\"\nname = \"W\"\n";
+
+/// Every removed key with a section and a value to set it to.
+const REMOVED_SAMPLES: [(&str, &str, &str); 9] = [
+    ("indexing", "incremental", "true"),
+    ("indexing", "watch_files", "true"),
+    ("context", "include_provenance", "true"),
+    ("context", "centred_snippets", "true"),
+    ("context", "test_links", "true"),
+    ("context", "similar_commits_gate", "true"),
+    ("context", "similar_commits", "true"),
+    ("context.ranking", "agent_access", "0.4"),
+    ("context.ranking", "change_frequency", "0.3"),
+];
+
+#[test]
+fn version_1_still_loads_every_removed_key() {
+    for (section, key, value) in REMOVED_SAMPLES {
+        let text = format!("{HEAD_V1}[{section}]\n{key} = {value}\n");
+        let cfg = parse(&text, origin()).unwrap_or_else(|e| panic!("{section}.{key}: {e}"));
+        assert_eq!(cfg.version, 1);
+    }
+    let cfg = parse(
+        &format!("{HEAD_V1}[orchestration]\nmax_parallel_agents = 3\n"),
+        origin(),
+    )
+    .unwrap();
+    assert_eq!(cfg.warnings()[0].key, "orchestration");
+    // The version 1 reading is the one SPEC_EXAMPLE exercises above.
+    assert_eq!(cfg.legacy_keys(), vec!["orchestration"]);
+}
+
+#[test]
+fn version_2_rejects_every_removed_key_with_the_migrate_hint() {
+    for (section, key, value) in REMOVED_SAMPLES {
+        let text = format!("{HEAD_V2}[{section}]\n{key} = {value}\n");
+        let err = parse(&text, origin()).unwrap_err();
+        let path = format!("{section}.{key}");
+        let d = err.diagnostics();
+        assert_eq!(d.len(), 1, "{path}: {err}");
+        assert_eq!(d[0].key, path);
+        assert!(
+            d[0].message
+                .contains("removed in config version 2; run `barnhouse config migrate`"),
+            "{err}"
+        );
+    }
+    let err = parse(
+        &format!("{HEAD_V2}[orchestration]\nmax_parallel_agents = 3\n"),
+        origin(),
+    )
+    .unwrap_err();
+    assert_eq!(err.diagnostics()[0].key, "orchestration");
+    // All of them are reported at once, in a stable order.
+    let all = format!(
+        "{HEAD_V2}[orchestration]\n[indexing]\nwatch_files = false\n[context]\ntest_links = false\n"
+    );
+    let keys: Vec<String> = parse(&all, origin())
+        .unwrap_err()
+        .diagnostics()
+        .iter()
+        .map(|d| d.key.clone())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "orchestration",
+            "indexing.watch_files",
+            "context.test_links"
+        ]
+    );
+    // Other unknown keys keep their ordinary error.
+    let err = parse(&format!("{HEAD_V2}[indexing]\nmax_parsers = 3\n"), origin()).unwrap_err();
+    assert!(err.to_string().contains("max_parsers"), "{err}");
+}
+
+const V1_FILE: &str = r#"# my workspace
+version = 1 # format
+
+[workspace]
+id = "w" # the id
+name = "W"
+
+[indexing]
+# keep this comment
+incremental = true
+watch_files = true
+max_parallel_parsers = 2
+
+[context]
+include_provenance = false
+test_links = true
+edit_time = false # quiet
+
+[context.ranking]
+relevance = 0.5
+agent_access = 0.4
+
+[orchestration]
+max_parallel_agents = 3
+
+[[repositories]]
+id = "a"
+path = "./a"
+role = "x" # role
+"#;
+
+#[test]
+fn migration_removes_only_the_removed_keys() {
+    let before = parse(V1_FILE, origin()).unwrap();
+    let m = migrate::to_v2(V1_FILE, origin()).unwrap().unwrap();
+    assert_eq!(
+        m.removed,
+        [
+            "orchestration",
+            "indexing.incremental",
+            "indexing.watch_files",
+            "context.include_provenance",
+            "context.test_links",
+            "context.ranking.agent_access"
+        ]
+    );
+    let after = parse(&m.text, origin()).unwrap();
+    assert_eq!(after, m.config);
+    assert_eq!(after.version, 2);
+    // Every setting that survives has the value it had.
+    assert_eq!(after.indexing.max_parallel_parsers, 2);
+    assert!(!after.context.as_ref().unwrap().edit_time);
+    assert_eq!(after.context.as_ref().unwrap().ranking.relevance, 0.5);
+    assert_eq!(after.repositories, before.repositories);
+    assert_eq!(after.workspace, before.workspace);
+    assert!(after.warnings().is_empty());
+    // Comments, ordering and trailing comments of the remaining keys survive,
+    // and so does the comment after `version`. A comment on its own line above
+    // a removed key goes with that key.
+    assert!(m.text.starts_with("# my workspace\nversion = 2 # format\n"));
+    for kept in ["# the id", "# quiet", "# role", "max_parallel_parsers = 2"] {
+        assert!(m.text.contains(kept), "{kept} lost:\n{}", m.text);
+    }
+    assert!(!m.text.contains("# keep this comment"));
+    assert!(!m.text.contains("orchestration"));
+    let order = |k: &str| m.text.find(k).unwrap();
+    assert!(order("[workspace]") < order("[indexing]"));
+    assert!(order("[indexing]") < order("[context]"));
+    assert!(order("[context]") < order("[[repositories]]"));
+}
+
+#[test]
+fn migration_of_inline_tables_and_idempotence() {
+    let text = format!("{HEAD_V1}indexing = {{ watch_files = true, auto_refresh = false }}\n");
+    // `indexing = {...}` after [workspace] belongs to [workspace]: put it first.
+    let text = format!(
+        "version = 1\nindexing = {{ watch_files = true, auto_refresh = false }}\n{}",
+        text.split_once('\n').unwrap().1.replace(
+            "indexing = { watch_files = true, auto_refresh = false }\n",
+            ""
+        )
+    );
+    let m = migrate::to_v2(&text, origin()).unwrap().unwrap();
+    assert_eq!(m.removed, ["indexing.watch_files"]);
+    assert!(!m.config.indexing.auto_refresh);
+    // Already version 2 (also the migrated result): nothing to do.
+    assert!(migrate::to_v2(&m.text, origin()).unwrap().is_none());
+    assert!(migrate::to_v2(HEAD_V2, origin()).unwrap().is_none());
+    // A version 1 file with none of the keys only gets its version changed.
+    let plain = migrate::to_v2(HEAD_V1, origin()).unwrap().unwrap();
+    assert_eq!(plain.text, HEAD_V2);
+    assert!(plain.removed.is_empty());
+}
+
+#[test]
+fn migration_refuses_files_that_do_not_load() {
+    for bad in [
+        "version = 1\n[workspace\n",
+        "version = 1\n[workspace]\nid = \"BAD ID\"\nname = \"W\"\n",
+        &format!("{HEAD_V1}[indexing]\nmax_parsers = 3\n"),
+        "[workspace]\nid = \"w\"\nname = \"W\"\n",
+        "version = 3\n",
+    ] {
+        assert!(migrate::to_v2(bad, origin()).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn migrated_file_equals_the_original_effective_configuration() {
+    for (section, key, value) in REMOVED_SAMPLES {
+        let text = format!("{HEAD_V1}[{section}]\n{key} = {value}\n");
+        let m = migrate::to_v2(&text, origin()).unwrap().unwrap();
+        assert_eq!(m.removed, [format!("{section}.{key}")]);
+        // The migrated configuration writes and reads back unchanged, and
+        // `to_v2` itself checked it against the original.
+        let back = parse(&to_toml_string(&m.config).unwrap(), origin()).unwrap();
+        assert_eq!(back, m.config);
+    }
 }
