@@ -1004,7 +1004,7 @@ fn max_tokens_trims_file_context() {
     }
     index(&layout, &repo);
     let mut s = server(layout, None);
-    for (version, max) in [("2025-03-26", 250), ("2025-11-25", 80)] {
+    for (version, max) in [("2025-03-26", 120), ("2025-11-25", 50)] {
         initialize(&mut s, version);
         let r = call(
             &mut s,

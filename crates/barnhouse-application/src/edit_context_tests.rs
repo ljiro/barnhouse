@@ -366,13 +366,10 @@ fn after_edit_gives_dependents_of_changed_symbols_and_records_activity() {
     let d = deliver(&f, "s1", Moment::AfterEdit(vec![file.clone()]));
     let text = d.text.unwrap();
     assert!(
-        text.contains("code that depends on backend:src/users/service.ts"),
+        text.contains("dependents of backend:src/users/service.ts"),
         "{text}"
     );
-    assert!(
-        text.contains("changed since the previous index: UserService.find"),
-        "{text}"
-    );
+    assert!(text.contains("changed: UserService.find"), "{text}");
     assert!(
         !text.contains("UserService.list"),
         "unchanged symbols are not listed: {text}"
@@ -380,7 +377,7 @@ fn after_edit_gives_dependents_of_changed_symbols_and_records_activity() {
     // Grouped by directory: one line for backend:src/.
     assert!(
         text.contains(
-            "- backend:src/ — imports: server.ts:1; calls UserService.find: server.ts:3 (handle)"
+            "- src/ — imports: server.ts:1; calls UserService.find (inferred): server.ts:3 (handle)"
         ),
         "{text}"
     );
@@ -492,14 +489,11 @@ fn after_edit_header_is_bounded_and_dependents_still_shown() {
         .unwrap();
     assert!(text.chars().count() <= AFTER_EDIT_CHARS, "{text}");
     assert!(
-        text.contains("previous index: UserService.find, helperNumber"),
+        text.contains("changed: UserService.find, helperNumber"),
         "modified symbols first: {text}"
     );
     assert!(text.contains("and 143 more"), "{text}");
-    assert!(
-        text.contains("- backend:src/ — imports: server.ts:1"),
-        "{text}"
-    );
+    assert!(text.contains("- src/ — imports: server.ts:1"), "{text}");
 }
 
 /// A subagent has its own conversation: what its parent was given is not in
@@ -562,7 +556,7 @@ fn moved_dependent_lines_are_not_new() {
         first
             .text
             .unwrap()
-            .contains("- backend:src/users/ — imports: service.ts:1"),
+            .contains("- src/users/ — imports: service.ts:1"),
         "the importer and its line are shown"
     );
 
@@ -665,15 +659,12 @@ fn dependents_lists_are_capped_per_session() {
         })
         .collect();
     for t in &texts[..FULL_DEPENDENTS_PER_SESSION] {
-        assert!(
-            t.contains("- backend:src/mods/ — imports: index.ts:"),
-            "{t}"
-        );
+        assert!(t.contains("- src/mods/ — imports: index.ts:"), "{t}");
     }
     let last = &texts[FULL_DEPENDENTS_PER_SESSION];
     assert!(
         last.contains("1 place(s) in 1 file(s) depend on backend:src/mods/m12.ts")
-            && last.contains("barnhouse_trace (direction impact) on backend:src/mods/m12.ts"),
+            && last.contains("barnhouse_trace impact lists them"),
         "{last}"
     );
     // Another session starts with full lists again.
@@ -1068,4 +1059,67 @@ fn after_edit_keeps_symbol_names_on_one_line() {
     let (text, _) = render_after_edit("api:a.ts", &ctx, usize::MAX);
     assert_eq!(text.lines().count(), 2, "{text}");
     assert!(!text.contains('\u{2028}'), "{text}");
+}
+
+fn dep(repo: &str, path: &str, rel: &str, inferred: bool) -> Dependent {
+    Dependent {
+        repository_id: repo.into(),
+        path: path.into(),
+        line: Some(1),
+        caller: None,
+        relationship: rel.into(),
+        target: "find".into(),
+        inferred,
+    }
+}
+
+fn file_context(dependents: Vec<Dependent>) -> FileContext {
+    FileContext {
+        repository_id: "api".into(),
+        path: "a.ts".into(),
+        memories: Vec::new(),
+        changed_symbols: vec!["find".into()],
+        removed_symbols: vec!["gone".into()],
+        dependents,
+        truncated: false,
+        warnings: Vec::new(),
+    }
+}
+
+#[test]
+fn after_edit_says_inferred_once_per_label_when_all_are() {
+    let all = file_context(vec![
+        dep("api", "src/b.ts", "calls", true),
+        dep("api", "src/c.ts", "calls", true),
+        dep("api", "src/d.ts", "imports", false),
+    ]);
+    let (text, _) = render_after_edit("api:a.ts", &all, usize::MAX);
+    assert!(
+        text.starts_with("Barnhouse: dependents of api:a.ts (changed: find; removed: gone):"),
+        "{text}"
+    );
+    assert!(
+        text.contains("calls find (inferred): b.ts:1, c.ts:1; imports find: d.ts:1"),
+        "{text}"
+    );
+    let mixed = file_context(vec![
+        dep("api", "src/b.ts", "calls", true),
+        dep("api", "src/c.ts", "calls", false),
+    ]);
+    let (text, _) = render_after_edit("api:a.ts", &mixed, usize::MAX);
+    assert!(
+        text.contains("calls find: b.ts:1 inferred, c.ts:1"),
+        "{text}"
+    );
+}
+
+#[test]
+fn after_edit_prefixes_only_other_repositories() {
+    let ctx = file_context(vec![
+        dep("api", "src/b.ts", "calls", false),
+        dep("web", "src/c.ts", "calls", false),
+    ]);
+    let (text, _) = render_after_edit("api:a.ts", &ctx, usize::MAX);
+    assert!(text.contains("\n- src/ — calls find: b.ts:1"), "{text}");
+    assert!(text.contains("\n- web:src/ — calls find: c.ts:1"), "{text}");
 }

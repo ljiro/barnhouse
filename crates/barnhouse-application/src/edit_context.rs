@@ -420,15 +420,20 @@ pub fn render_before_edit(file: &str, memories: &[CitedMemory], max: usize) -> (
 
 /// Dependents grouped by directory, one line per directory:
 /// `- repo:dir/ — imports: a.ts:3, b.ts:9; calls find: c.ts:12 (handle)`.
-/// Groups keep the order of their first dependent.
-fn dependent_groups(file_path: &str, deps: &[Dependent]) -> Vec<String> {
-    // A relationship (`imports`, `calls find`) and the places it occurs.
-    type Labelled = (String, Vec<String>);
+/// Groups keep the order of their first dependent. Directories of the edited
+/// file's own repository drop the `repo:` prefix. A label whose entries are
+/// all inferred says so once: `calls find (inferred): …`.
+fn dependent_groups(file_repo: &str, file_path: &str, deps: &[Dependent]) -> Vec<String> {
+    // A relationship (`imports`, `calls find`) and the places it occurs,
+    // each with whether it is inferred.
+    type Labelled = (String, Vec<(String, bool)>);
     let mut groups: Vec<(String, Vec<Labelled>)> = Vec::new();
     for d in deps {
         let path = one_line(&d.path);
         let (dir, name) = match path.rsplit_once('/') {
+            Some((dir, name)) if d.repository_id == file_repo => (format!("{dir}/"), name),
             Some((dir, name)) => (format!("{}:{dir}/", d.repository_id), name),
+            None if d.repository_id == file_repo => ("./".to_owned(), path.as_ref()),
             None => (format!("{}:", d.repository_id), path.as_ref()),
         };
         let target = one_line(&d.target);
@@ -447,9 +452,7 @@ fn dependent_groups(file_path: &str, deps: &[Dependent]) -> Vec<String> {
         if let Some(c) = &d.caller {
             entry.push_str(&format!(" ({})", one_line(c)));
         }
-        if d.inferred {
-            entry.push_str(" inferred");
-        }
+        let entry = (entry, d.inferred);
         let at = match groups.iter().position(|(g, _)| *g == dir) {
             Some(i) => i,
             None => {
@@ -472,7 +475,22 @@ fn dependent_groups(file_path: &str, deps: &[Dependent]) -> Vec<String> {
         .map(|(dir, labels)| {
             let parts: Vec<String> = labels
                 .into_iter()
-                .map(|(label, entries)| format!("{label}: {}", entries.join(", ")))
+                .map(|(label, entries)| {
+                    if entries.iter().all(|(_, inferred)| *inferred) {
+                        let names: Vec<&str> = entries.iter().map(|(e, _)| e.as_str()).collect();
+                        format!("{label} (inferred): {}", names.join(", "))
+                    } else {
+                        let names: Vec<String> = entries
+                            .into_iter()
+                            .map(
+                                |(e, inferred)| {
+                                    if inferred { format!("{e} inferred") } else { e }
+                                },
+                            )
+                            .collect();
+                        format!("{label}: {}", names.join(", "))
+                    }
+                })
                 .collect();
             format!("- {dir} — {}", parts.join("; "))
         })
@@ -492,8 +510,7 @@ pub fn render_after_edit_count(file: &str, ctx: &FileContext) -> String {
         .collect();
     let file = one_line(file);
     format!(
-        "Barnhouse: {} place(s) in {} file(s) depend on {file}; barnhouse_trace (direction impact) on {file} lists them \
-         (full lists stop after {FULL_DEPENDENTS_PER_SESSION} files per session).",
+        "Barnhouse: {} place(s) in {} file(s) depend on {file} (barnhouse_trace impact lists them).",
         ctx.dependents.len(),
         files.len()
     )
@@ -502,9 +519,8 @@ pub fn render_after_edit_count(file: &str, ctx: &FileContext) -> String {
 /// Text given after editing `file`, and how many dependents it shows.
 pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, usize) {
     let file = one_line(file);
-    let changed = if ctx.changed_symbols.is_empty() {
-        String::new()
-    } else {
+    let mut lists: Vec<String> = Vec::new();
+    if !ctx.changed_symbols.is_empty() {
         let mut names = ctx
             .changed_symbols
             .iter()
@@ -516,23 +532,23 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, 
         if rest > 0 {
             names.push_str(&format!(" and {rest} more"));
         }
-        format!(
-            " (definitions changed since the previous index: {})",
-            one_line(&names)
-        )
-    };
-    let removed = if ctx.removed_symbols.is_empty() {
-        String::new()
-    } else {
+        lists.push(format!("changed: {}", one_line(&names)));
+    }
+    if !ctx.removed_symbols.is_empty() {
         let names = listing(
             &ctx.removed_symbols[..ctx.removed_symbols.len().min(HEADER_SYMBOLS)],
             ctx.removed_symbols.len(),
         );
-        format!(" (removed or renamed: {})", one_line(&names))
+        lists.push(format!("removed: {}", one_line(&names)));
+    }
+    let lists = if lists.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", lists.join("; "))
     };
     let (mut text, shown) = fit(
-        format!("Barnhouse: code that depends on {file}{changed}{removed}:"),
-        dependent_groups(&ctx.path, &ctx.dependents),
+        format!("Barnhouse: dependents of {file}{lists}:"),
+        dependent_groups(&ctx.repository_id, &ctx.path, &ctx.dependents),
         max,
         &format!("barnhouse_trace impact {file}"),
     );
