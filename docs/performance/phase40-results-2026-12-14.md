@@ -61,6 +61,29 @@ byte-identity checks; their timings are not separated.
   benefit attributable to the pruning change alone is small (about 2–3 ms of the 5 ms seed cost). The count cap is now approximate by up to 256
   rows (the seeded run ends at about 50,090 rows, as designed).
 
+## After the 0022 fix (final build `020c8e5`)
+
+Re-measured against the pre-40j binary (`9346388`, so this isolates the 40j fix and everything after it, not all of Phase 40), 10,000 and 100,000
+synthetic files, order final, pre-40j, pre-40j, final, same method. Raw: `results/phase-40-timed/final/`.
+
+| Metric (100,000 files unless noted) | pre-40j | final | Change |
+|---|---|---|---|
+| dirty `search` p50 / p95 | 201.4 / 213.5 ms | 201.7 / 218.9 ms | within noise (the regression is gone) |
+| after-edit hook p50 | 237.6 ms | 197.6 ms | **-16.8%** |
+| first after-edit hook | 275.3 ms | 237.6 ms | -13.7% |
+| clean `context compile` p50 | 363.2 ms | 285.9 ms | **-21.3%** |
+| dirty `context compile` p50 | 435.4 ms | 356.4 ms | -18.1% |
+| clean `search` p50, first search after a commit, no-op index, pre-edit hook | | | within noise |
+| cold index | 19.2 s | 23.8 s | **+24.0%** (10,000 files: 1.125 → 1.295 s, +15.1%) |
+| database size | 571.4 MB | 584.6 MB | **+2.3%** |
+| after-edit hook p50, 10,000 files | 49.05 ms | 45.3 ms | -7.6% |
+
+**Standing cost of Phase 40's index work:** the cold index is 15–24% slower and the database 2.2–2.3% larger than before migration 0021, because of the
+callee index and the stored specifier stem; the earlier -3% database size was the dropped symbols index, which is back (0022). Both are one-time costs per
+repository (and the database growth is permanent); the gains above are per query and per edit. The callee index's own share of the cold-index cost is
+about 3 s at 100,000 files (bisect above); whether it earns that against its after-edit effect (about -4% in the bisect) was not measured separately
+from the stem lookup in the final build.
+
 ## Output size (deterministic, not timings)
 
 | Change | Measure | Result |

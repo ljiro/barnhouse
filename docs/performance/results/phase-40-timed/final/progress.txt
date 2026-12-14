@@ -1,0 +1,8 @@
+21:00:19 START after1
+21:02:32 END   after1 exit 0
+21:02:32 START before1
+21:04:47 END   before1 exit 0
+21:04:47 START before2
+21:07:01 END   before2 exit 0
+21:07:01 START after2
+21:09:14 END   after2 exit 0
