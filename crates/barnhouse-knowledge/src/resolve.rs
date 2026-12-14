@@ -7,7 +7,7 @@
 //! reads the filesystem. Path aliases (`tsconfig` `paths`), package
 //! `exports` maps and workspace packages are **not** resolved here.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// What a module specifier refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -225,12 +225,52 @@ pub enum PyTarget {
     Package(String),
 }
 
+/// For every dotted suffix of every Python file's module name (`a.b.c` →
+/// `c`, `b.c`, `a.b.c`), the file an absolute import of that suffix resolves
+/// to: the shortest path, ties by path. Built once per file set.
+#[derive(Debug)]
+pub struct PythonSuffixes<'a> {
+    best: HashMap<String, &'a String>,
+}
+
+impl<'a> PythonSuffixes<'a> {
+    pub fn new(files: &'a BTreeSet<String>) -> Self {
+        let mut best: HashMap<String, &'a String> = HashMap::new();
+        // `files` iterates in path order, so a strictly shorter path is the
+        // only replacement needed to keep `(len, path)` minimal.
+        for file in files {
+            let Some(module) = python_module(file) else {
+                continue;
+            };
+            let starts = std::iter::once(0).chain(module.match_indices('.').map(|(i, _)| i + 1));
+            for start in starts {
+                match best.entry(module[start..].to_owned()) {
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert(file);
+                    }
+                    std::collections::hash_map::Entry::Occupied(mut e) => {
+                        if file.len() < e.get().len() {
+                            e.insert(file);
+                        }
+                    }
+                }
+            }
+        }
+        Self { best }
+    }
+}
+
 /// Resolve a Python import specifier (`.models`, `..`, `app.models`) from
 /// file `from` against the repository's files. Relative imports climb from
 /// the importing file's package; absolute imports match a module whose dotted
 /// path from the repository root equals the specifier or ends with it (so
 /// `src/` and nested project layouts work), preferring the shortest path.
-pub fn resolve_python(from: &str, specifier: &str, files: &BTreeSet<String>) -> Option<PyTarget> {
+pub fn resolve_python(
+    from: &str,
+    specifier: &str,
+    files: &BTreeSet<String>,
+    suffixes: &PythonSuffixes<'_>,
+) -> Option<PyTarget> {
     let spec = specifier.trim();
     let dots = spec.chars().take_while(|c| *c == '.').count();
     let rest = &spec[dots..];
@@ -276,13 +316,7 @@ pub fn resolve_python(from: &str, specifier: &str, files: &BTreeSet<String>) -> 
     let parts: Vec<&str> = rest.split('.').collect();
     for take in (1..=parts.len()).rev().take(2) {
         let wanted = parts[..take].join(".");
-        let suffix = format!(".{wanted}");
-        let mut matches: Vec<&String> = files
-            .iter()
-            .filter(|f| python_module(f).is_some_and(|m| m == wanted || m.ends_with(&suffix)))
-            .collect();
-        matches.sort_by_key(|f| (f.len(), (*f).clone()));
-        if let Some(best) = matches.first() {
+        if let Some(best) = suffixes.best.get(&wanted) {
             return Some(PyTarget::File((*best).clone()));
         }
     }
@@ -403,6 +437,122 @@ mod tests {
         assert_eq!(r("./d.cjs").as_deref(), Some("src/d.cts"));
     }
 
+    /// The previous implementation: scan every file per lookup.
+    fn resolve_python_scan(
+        from: &str,
+        specifier: &str,
+        files: &BTreeSet<String>,
+    ) -> Option<PyTarget> {
+        let spec = specifier.trim();
+        let dots = spec.chars().take_while(|c| *c == '.').count();
+        let rest = &spec[dots..];
+        if dots > 0 || rest.is_empty() {
+            // Relative and empty cases are untouched by the suffix map.
+            return resolve_python(from, specifier, files, &PythonSuffixes::new(files));
+        }
+        let parts: Vec<&str> = rest.split('.').collect();
+        for take in (1..=parts.len()).rev().take(2) {
+            let wanted = parts[..take].join(".");
+            let suffix = format!(".{wanted}");
+            let mut matches: Vec<&String> = files
+                .iter()
+                .filter(|f| python_module(f).is_some_and(|m| m == wanted || m.ends_with(&suffix)))
+                .collect();
+            matches.sort_by_key(|f| (f.len(), (*f).clone()));
+            if let Some(best) = matches.first() {
+                return Some(PyTarget::File((*best).clone()));
+            }
+        }
+        Some(PyTarget::Package(parts[0].to_owned()))
+    }
+
+    #[test]
+    fn suffix_map_matches_the_scan_on_fixtures_and_generated_inputs() {
+        let f = files(&[
+            "app/__init__.py",
+            "app/api/routes.py",
+            "app/models.py",
+            "src/app/models.py",
+            "src/billing/core.py",
+            "billing/core.py",
+            "stubs/thing.pyi",
+            "a./__init__.py",
+            "a//b.py",
+            "x.y/z.py",
+            "__init__.py",
+            "readme.md",
+        ]);
+        let sfx = PythonSuffixes::new(&f);
+        for spec in [
+            "app",
+            "app.models",
+            "models",
+            "app.models.User",
+            "billing.core",
+            "core",
+            "thing",
+            "stubs.thing",
+            "os.path",
+            "a.",
+            "a..b",
+            "b",
+            "x.y.z",
+            "y.z",
+            "z",
+            "y",
+            "",
+            ".",
+            "..x",
+            "readme",
+            "__init__",
+            "app.api",
+            "api.routes.f",
+        ] {
+            for from in ["x.py", "app/api/routes.py"] {
+                assert_eq!(
+                    resolve_python(from, spec, &f, &sfx),
+                    resolve_python_scan(from, spec, &f),
+                    "{from} {spec:?}"
+                );
+            }
+        }
+        // Generated: small alphabet so suffixes collide often.
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let seg = ["a", "b", "c", "ab", "", "__init__"];
+        for _ in 0..300 {
+            let mut set = BTreeSet::new();
+            for _ in 0..next(12) {
+                let depth = 1 + next(4);
+                let mut path: Vec<&str> = (0..depth).map(|_| seg[next(6) as usize]).collect();
+                path.push(["x", "__init__", "a"][next(3) as usize]);
+                set.insert(format!(
+                    "{}.{}",
+                    path.join("/"),
+                    ["py", "pyi", "txt"][next(3) as usize]
+                ));
+            }
+            let sfx = PythonSuffixes::new(&set);
+            for _ in 0..40 {
+                let n = 1 + next(3);
+                let spec: Vec<&str> = (0..n)
+                    .map(|_| ["a", "b", "c", "ab", "x"][next(5) as usize])
+                    .collect();
+                let spec = spec.join(".");
+                assert_eq!(
+                    resolve_python("m.py", &spec, &set, &sfx),
+                    resolve_python_scan("m.py", &spec, &set),
+                    "{set:?} {spec}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn resolves_python_imports() {
         let f = files(&[
@@ -414,7 +564,8 @@ mod tests {
             "src/billing/core.py",
             "stubs/thing.pyi",
         ]);
-        let r = |from: &str, spec: &str| resolve_python(from, spec, &f);
+        let sfx = PythonSuffixes::new(&f);
+        let r = |from: &str, spec: &str| resolve_python(from, spec, &f, &sfx);
         assert_eq!(
             r("app/api/routes.py", ".."),
             Some(PyTarget::File("app/__init__.py".into()))

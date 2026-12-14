@@ -29,8 +29,8 @@ use barnhouse_shared::CancelToken;
 
 use crate::calls::{Binding, CallIndex, Strength, SymbolKey};
 use crate::resolve::{
-    GoTarget, PyTarget, SpecifierKind, classify, dir_of, is_go, is_python, relative_candidates,
-    resolve_go, resolve_python, resolve_relative,
+    GoTarget, PyTarget, PythonSuffixes, SpecifierKind, classify, dir_of, is_go, is_python,
+    relative_candidates, resolve_go, resolve_python, resolve_relative,
 };
 
 /// Callers in more files than this are resolved with the full index.
@@ -411,6 +411,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         };
         // Python `from pkg import name`: a name that is a submodule
         // (`pkg/name.py`) gets its own import of that module.
+        let suffixes = PythonSuffixes::new(paths);
         let mut split = Vec::new();
         for row in &mut rows {
             if !is_python(&row.path) || row.specifier.chars().all(|c| c == '.') {
@@ -425,7 +426,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                     return true;
                 }
                 let sub = format!("{}.{}", template.specifier, b.imported);
-                match resolve_python(&template.path, &sub, paths) {
+                match resolve_python(&template.path, &sub, paths, &suffixes) {
                     Some(PyTarget::File(f))
                         if crate::resolve::python_module(&f)
                             .is_some_and(|m| m.ends_with(&b.imported)) =>
@@ -492,7 +493,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                 continue;
             }
             let target = if is_python(&row.path) {
-                match resolve_python(&row.path, &row.specifier, paths) {
+                match resolve_python(&row.path, &row.specifier, paths, &suffixes) {
                     Some(PyTarget::File(path)) => Target::File(path),
                     Some(PyTarget::Package(name)) => Target::Package(name),
                     None => continue,
