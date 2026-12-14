@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 
 use barnhouse_config::{self as config, Config};
 use barnhouse_domain::ports::{
-    OpenMode, RepositoryStore, SchemaStatus, StoreError, StoreHealth, StoreProvider,
-    WorkspaceStore,
+    OpenMode, RepositoryStore, SchemaStatus, StoreError, StoreHealth, StoreProvider, WorkspaceStore,
 };
 use barnhouse_domain::{Event, EventType, Workspace, WorkspaceId, WorkspaceName};
 use barnhouse_shared::{Slug, Timestamp};
@@ -177,7 +176,9 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> LocalWorkspaceSe
     }
 }
 
-impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService for LocalWorkspaceService<P> {
+impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
+    for LocalWorkspaceService<P>
+{
     #[tracing::instrument(name = "barnhouse.workspace.initialize", skip_all, fields(root = %request.root.display()))]
     fn initialize(&self, request: InitializeWorkspace) -> AppResult<InitializedWorkspace> {
         let layout = WorkspaceLayout::at(&request.root)?;

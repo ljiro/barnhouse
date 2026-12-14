@@ -1048,16 +1048,33 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
         }
 
         Command::Mcp(McpCommand::Serve { agent }) => {
-            let layout = locate(cli)?;
-            tracing::info!(workspace = %layout.root().display(), "serving MCP on stdio");
-            let tools = barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, GitCli::new());
-            let mut server = barnhouse_mcp::Server::new(
-                tools,
-                barnhouse_mcp::ServerOptions {
-                    client_pid: crate::agent_commands::parent_pid(),
-                    agent: agent.clone(),
-                },
-            );
+            let options = barnhouse_mcp::ServerOptions {
+                client_pid: crate::agent_commands::parent_pid(),
+                agent: agent.clone(),
+            };
+            let mut server = match locate(cli) {
+                Ok(layout) => {
+                    tracing::info!(workspace = %layout.root().display(), "serving MCP on stdio");
+                    let tools =
+                        barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, GitCli::new());
+                    barnhouse_mcp::Server::new(tools, options)
+                }
+                // Without a workspace the client would only see "failed to
+                // connect". Answer the handshake and explain in every call.
+                Err(e) => {
+                    let layout = WorkspaceLayout::at(&current_dir()?)?;
+                    let tools =
+                        barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, GitCli::new());
+                    tracing::warn!(error = %e, "serving MCP without a workspace");
+                    barnhouse_mcp::Server::without_workspace(
+                        tools,
+                        options,
+                        format!(
+                            "{e}. Run `barnhouse init` in the project directory, or start the server with `--workspace <path>`."
+                        ),
+                    )
+                }
+            };
             let stdin = std::io::BufReader::new(std::io::stdin());
             barnhouse_mcp::serve(&mut server, stdin, std::io::stdout().lock())
                 .map_err(|e| AppError::Internal(format!("MCP transport: {e}")))?;

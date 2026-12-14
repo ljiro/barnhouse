@@ -322,19 +322,6 @@ fn serves_per_request_versioning_and_an_agent_override() {
     assert!(c.close().success());
 }
 
-#[test]
-fn refuses_to_start_outside_a_workspace() {
-    let tmp = tempfile::tempdir().unwrap();
-    let out = barnhouse(tmp.path())
-        .args(["--json", "mcp", "serve"])
-        .assert()
-        .code(4)
-        .get_output()
-        .clone();
-    // Even with --json, stdout stays free of non-protocol output.
-    assert!(out.stdout.is_empty());
-}
-
 /// The test process plays the agent client: it runs the SessionStart hook
 /// and starts the MCP server, so both are its children.
 #[cfg(unix)]
@@ -699,4 +686,53 @@ fn older_clients_get_the_slimmed_json_as_text() {
     }
     assert!(old.close().success());
     assert!(new.close().success());
+}
+
+#[test]
+fn serves_the_handshake_without_a_workspace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = fs::canonicalize(tmp.path()).unwrap();
+    let input = [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+            "protocolVersion":"2025-06-18","capabilities":{},
+            "clientInfo":{"name":"t","version":"1"}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/call",
+            "params":{"name":"barnhouse_status","arguments":{}}}),
+    ]
+    .iter()
+    .map(|m| format!("{m}\n"))
+    .collect::<String>();
+    let out = barnhouse(&dir)
+        .args(["mcp", "serve"])
+        .write_stdin(input)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let replies: Vec<Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(replies.len(), 3, "{replies:?}");
+    let instructions = replies[0]["result"]["instructions"].as_str().unwrap();
+    assert!(instructions.contains("barnhouse init"), "{instructions}");
+    assert!(replies[1]["result"]["tools"].as_array().unwrap().len() > 10);
+    let call = &replies[2]["result"];
+    assert_eq!(call["isError"], true);
+    assert_eq!(
+        call["structuredContent"]["error"]["kind"],
+        "not_a_workspace"
+    );
+    assert!(
+        call["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("barnhouse init"),
+        "{call}"
+    );
+    // Nothing is created on disk.
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
 }

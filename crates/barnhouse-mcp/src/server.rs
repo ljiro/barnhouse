@@ -86,6 +86,9 @@ pub struct Server<P, G> {
     /// Negotiated by `initialize`.
     legacy_version: Option<&'static str>,
     legacy_client: Option<String>,
+    /// Set when there is no workspace: the server still completes the
+    /// handshake and lists tools, and every call fails with this message.
+    unavailable: Option<String>,
 }
 
 /// Which protocol rules apply to one request.
@@ -142,6 +145,30 @@ where
             options,
             legacy_version: None,
             legacy_client: None,
+            unavailable: None,
+        }
+    }
+
+    /// A server for a directory that is not a Barnhouse workspace. `tools`
+    /// must not be used: `message` (with the fix) is the answer to every
+    /// call, so the agent sees why instead of "failed to connect".
+    pub fn without_workspace(
+        tools: Tools<P, G>,
+        options: ServerOptions,
+        message: impl Into<String>,
+    ) -> Self {
+        let mut server = Self::new(tools, options);
+        server.unavailable = Some(message.into());
+        server
+    }
+
+    fn instructions(&self) -> String {
+        match &self.unavailable {
+            Some(m) => format!(
+                "Barnhouse is not usable here: {m} Every tool call will fail until a \
+                 workspace exists; restart the MCP server afterwards."
+            ),
+            None => INSTRUCTIONS.to_owned(),
         }
     }
 
@@ -211,7 +238,7 @@ where
                     era.complete(json!({
                         "supportedVersions": supported(),
                         "capabilities": { "tools": {} },
-                        "instructions": INSTRUCTIONS,
+                        "instructions": self.instructions(),
                         "ttlMs": TTL_MS,
                         "cacheScope": "private",
                         "_meta": { META_SERVER: server_info() },
@@ -275,7 +302,7 @@ where
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": server_info(),
-                "instructions": INSTRUCTIONS,
+                "instructions": self.instructions(),
             }),
         )
     }
@@ -329,6 +356,18 @@ where
                 None,
             );
         };
+        if let Some(message) = &self.unavailable {
+            let out = tools::Output::failure("not_a_workspace", message);
+            let result = json!({
+                "content": [{ "type": "text", "text": out.text }],
+                "isError": true,
+            });
+            let mut result = result;
+            if era.structured() {
+                result["structuredContent"] = out.structured;
+            }
+            return jsonrpc::result(id, era.complete(result));
+        }
         let arguments = match params.get("arguments") {
             None | Some(Value::Null) => Value::Object(Map::new()),
             Some(v @ Value::Object(_)) => v.clone(),

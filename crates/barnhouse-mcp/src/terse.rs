@@ -277,11 +277,10 @@ pub fn overview(v: &Value) -> Value {
         out["repositories"] = repos
             .iter()
             .map(|r| {
-                let state = r["indexed_commit"]
-                    .as_str()
-                    .map_or_else(|| "never indexed".to_owned(), |c| {
-                        format!("indexed {}", c.get(..7).unwrap_or(c))
-                    });
+                let state = r["indexed_commit"].as_str().map_or_else(
+                    || "never indexed".to_owned(),
+                    |c| format!("indexed {}", c.get(..7).unwrap_or(c)),
+                );
                 json!({ "id": r["id"], "state": state })
             })
             .collect();
