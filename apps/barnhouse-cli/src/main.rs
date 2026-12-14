@@ -24,7 +24,29 @@ fn main() -> ExitCode {
         print!("{}", first_run_guide());
         return ExitCode::SUCCESS;
     }
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) => {
+            // With `--json`, scripts expect the error envelope, not clap's text.
+            // `--help` and `--version` are not errors and print as usual.
+            let json = std::env::args_os()
+                .skip(1)
+                .take_while(|a| a != "--")
+                .any(|a| a == "--json");
+            if e.use_stderr() && json {
+                let err = barnhouse_application::AppError::InvalidInput(
+                    e.render()
+                        .to_string()
+                        .trim()
+                        .trim_start_matches("error: ")
+                        .to_owned(),
+                );
+                Output::new(true, false).error(&err);
+                return exit::for_error(&err).into();
+            }
+            e.exit()
+        }
+    };
     let verbosity =
         barnhouse_observability::Verbosity::from_flags(cli.global.quiet, cli.global.verbose);
     let log_format = if cli.global.json {

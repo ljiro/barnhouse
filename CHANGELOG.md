@@ -23,6 +23,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Added
 
+- With `--json`, a command-line mistake (unknown command or flag, missing argument) prints the usual error envelope (`{"ok":false,"error":{"kind":"invalid_input",…}}`) on stdout and exits with code 2, instead of clap's text on stderr. `--help` and `--version` are unchanged.
 - `barnhouse doctor` adds `index.coverage` (warns for each registered repository that was never indexed, with the fix) and `mcp.handshake` (runs `initialize` and `tools/list` through the MCP server in the same process and reports the tool count; no subprocess or network).
 - `barnhouse mcp serve` outside a workspace no longer exits before the handshake (the client only showed "failed to connect"). It answers `initialize` and `tools/list`, its instructions say the workspace is missing and how to fix it (`barnhouse init`, or `--workspace`), and every tool call returns an error result of kind `not_a_workspace`. Nothing is created on disk; restart the server after initializing.
 - `barnhouse_status` (default `about: workspace`) now lists each configured repository with its id and index state (`indexed <commit>` or `never indexed`), so agents have the id for `repo:path` targets without a second call. Read from stored records; no Git calls. Same data in `structuredContent` and in JSON text for older clients.

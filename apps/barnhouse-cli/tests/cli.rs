@@ -464,3 +464,35 @@ fn doctor_reports_unindexed_repositories_and_the_mcp_handshake() {
     barnhouse(root).args(["index", "-q"]).assert().success();
     assert_eq!(check("index.coverage")["status"], "pass");
 }
+
+#[test]
+fn argument_errors_use_the_json_envelope_with_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = barnhouse(tmp.path())
+        .args(["--json", "no-such-command"])
+        .assert()
+        .code(2)
+        .get_output()
+        .clone();
+    let v = json_of(&out.stdout);
+    assert_eq!(v["ok"], false);
+    assert_eq!(v["error"]["kind"], "invalid_input");
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("no-such-command")
+    );
+    // Without --json, clap's text on stderr; --help and --version are unchanged.
+    barnhouse(tmp.path())
+        .arg("no-such-command")
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(predicate::str::contains("no-such-command"));
+    barnhouse(tmp.path())
+        .args(["--json", "--version"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("barnhouse"));
+}
