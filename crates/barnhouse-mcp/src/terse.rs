@@ -66,8 +66,16 @@ fn footer(s: &mut String, v: &Value, count: usize, noun: &str) {
 }
 
 /// A symbol summary is `kind qualified.name — signature` and its ref ends in
-/// `#qualified.name`: drop the name from the summary.
+/// `#qualified.name`: drop the name from the summary. A file summary is
+/// `language file (parsed)` (the usual status; there is no `indexed`): drop it (other
+/// statuses are worth reading).
 fn without_repeated_name(at: &str, summary: &str) -> String {
+    if summary
+        .strip_suffix(" file (parsed)")
+        .is_some_and(|lang| !lang.contains(' '))
+    {
+        return String::new();
+    }
     if let Some((kind, rest)) = summary.split_once(' ') {
         for (i, _) in at.match_indices('#') {
             let name = &at[i + 1..];
@@ -416,6 +424,14 @@ mod tests {
             "method A.fx — fx()"
         );
         assert_eq!(without_repeated_name("r:a.ts", "ts file"), "ts file");
+        assert_eq!(
+            without_repeated_name("r:a.ts", "typescript file (parsed)"),
+            ""
+        );
+        assert_eq!(
+            without_repeated_name("r:a.ts", "typescript file (unsupported)"),
+            "typescript file (unsupported)"
+        );
     }
 
     #[test]

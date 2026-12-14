@@ -890,6 +890,46 @@ fn max_tokens_trims_text_and_structured_content_alike() {
 }
 
 #[test]
+fn terse_search_text_drops_what_the_line_already_says() {
+    let (_t, layout) = workspace();
+    let repo = layout.root().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("a.ts"), "export function widget0() {}\n").unwrap();
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+    let text_of = |s: &mut TestServer, version: &str, args: Value| {
+        initialize(s, version);
+        let r = call(s, "barnhouse_search", args);
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    // Terse era: the symbol's name is in its ref only; indexed files carry
+    // no summary.
+    let symbols = text_of(&mut s, "2025-11-25", json!({ "query": "widget0" }));
+    assert!(
+        symbols.starts_with("app:a.ts#widget0 L1 function — "),
+        "{symbols}"
+    );
+    let files = text_of(
+        &mut s,
+        "2025-11-25",
+        json!({ "query": "a.ts", "files": true }),
+    );
+    assert!(files.starts_with("app:a.ts\n"), "{files}");
+    // Older clients keep the JSON, summaries included.
+    let old = text_of(&mut s, "2025-03-26", json!({ "query": "widget0" }));
+    assert!(old.contains("function widget0"), "{old}");
+    let old = text_of(
+        &mut s,
+        "2025-03-26",
+        json!({ "query": "a.ts", "files": true }),
+    );
+    assert!(old.contains("file (parsed)"), "{old}");
+}
+
+#[test]
 fn max_tokens_trims_file_context() {
     let (_t, layout) = workspace();
     let repo = layout.root().join("app");
