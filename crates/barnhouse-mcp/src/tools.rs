@@ -122,21 +122,21 @@ pub static TOOLS: &[ToolDef] = &[
         "Search code",
         Read,
         SearchArgs,
-        "Search symbol definitions (functions, classes, types, routes) or file paths across registered repositories, or look up a symbol by exact qualified name."
+        "Where a function, class, type or route is defined, or which files match a name or path, across all registered repositories; also looks up a symbol by exact qualified name. Ranks definitions, not text matches."
     ),
     tool!(
         "barnhouse_trace",
         "Trace dependencies and impact",
         Read,
         TraceToolArgs,
-        "Follow imports or calls from a file or symbol (outgoing, incoming, both), or find what depends on files or symbols transitively (impact); each step says how it is known."
+        "Who calls or imports a file or symbol, what it calls, and what depends on it transitively (impact), across repositories. Skips comments and strings; each step says how it is known."
     ),
     tool!(
         "barnhouse_file_context",
         "Context for a file",
         Read,
         FileContextArgs,
-        "For a file: approved memories (decisions, constraints, known bugs) citing it, and what depends on it (importers, callers of changed symbols, HTTP clients of its routes)."
+        "Before editing a file: approved memories (decisions, constraints, known bugs) citing it, and what depends on it (importers, callers of changed symbols, HTTP clients of its routes)."
     ),
     tool!(
         "barnhouse_memory_search",
@@ -171,7 +171,7 @@ pub static TOOLS: &[ToolDef] = &[
         "Compile task context",
         Record,
         ContextCompileArgs,
-        "Context for a task within a token budget: ranked code with snippets, related files and approved engineering memory. Stored for explain, expand and feedback."
+        "For a new task or an unfamiliar area: ranked code with snippets, related files and approved engineering memory within a token budget. Stored for explain, expand and feedback."
     ),
     tool!(
         "barnhouse_context_expand",

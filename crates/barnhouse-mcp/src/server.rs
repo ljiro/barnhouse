@@ -38,13 +38,19 @@ const MAX_PENDING_CANCELLATIONS: usize = 1024;
 
 /// Read before tools are searched (Claude Code defers most tools): name the
 /// entry points and what each is for.
-pub const INSTRUCTIONS: &str = "Barnhouse: code intelligence and approved engineering memory for one local \
-workspace of Git repositories. Start a task with barnhouse_context_compile (ranked code, related files \
-and memories within a token budget). Dig further with barnhouse_search (symbols, files, exact names) and \
-barnhouse_trace (imports, calls, impact). Before editing a file, barnhouse_file_context gives the \
-decisions and constraints citing it and what depends on it. Record progress with barnhouse_task_checkpoint; \
-propose what you learned with barnhouse_memory_propose: only a human can approve it. No tool modifies source files, \
-Git state or configuration.";
+pub const INSTRUCTIONS: &str = "Barnhouse indexes the Git repositories of one local workspace and keeps \
+engineering memory that humans approved. Its index of symbols, imports and calls spans every registered \
+repository, which text search does not.\n\
+- Who calls or imports X, or what changes if X changes: barnhouse_trace (skips comments and strings; \
+follows links across repositories).\n\
+- Before editing a file: barnhouse_file_context lists the approved decisions and constraints citing it \
+and what depends on it.\n\
+- A new task or an unfamiliar area: barnhouse_context_compile returns ranked code, related files and \
+memories within a token budget.\n\
+- Where a symbol or path is defined: barnhouse_search (symbols, files, exact qualified names).\n\
+- Progress is recorded with barnhouse_task_checkpoint; what was learned is proposed with \
+barnhouse_memory_propose, and only a human can approve it.\n\
+No Barnhouse tool modifies source files, Git state or configuration.";
 
 #[derive(Debug, Clone, Default)]
 pub struct ServerOptions {

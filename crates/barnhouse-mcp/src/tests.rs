@@ -773,13 +773,21 @@ fn tool_calls_are_recorded_on_the_activity_timeline() {
 }
 
 /// Claude Code cuts upfront descriptions and instructions at 4,096
-/// characters; ADR 0030 keeps the instructions under 700.
+/// characters; Phase 40 caps the instructions at 1,200 (ADR 0030 had 700).
 #[test]
 fn instructions_and_descriptions_fit_their_limits() {
     const CLAUDE_CODE_CAP: usize = 4_096;
     let chars = crate::INSTRUCTIONS.chars().count();
-    assert!(chars < 700, "instructions: {chars} characters (ADR 0030)");
+    // ADR 0030 held 700; trigger-style instructions (Phase 40, decision 1) need room
+    // for one line per entry point. 1,200 stays well under the 4,096 cut.
+    assert!(chars <= 1_200, "instructions: {chars} characters");
     assert!(chars <= CLAUDE_CODE_CAP);
+    // Every tool the instructions name exists under exactly that name.
+    for word in crate::INSTRUCTIONS.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+        if word.starts_with("barnhouse_") {
+            assert!(TOOLS.iter().any(|t| t.name == word), "unknown tool {word}");
+        }
+    }
 
     let (_t, layout) = workspace();
     let mut s = server(layout, None);
