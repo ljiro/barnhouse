@@ -1,0 +1,4 @@
+2000 /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/5c5ee6fd-4ae5-47f1-86c0-faa1fa09985c/scratchpad/bh-40g-before: real mean 1682 max 2030 | estimate mean 1915 | over budget 1/60
+2000 /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/5c5ee6fd-4ae5-47f1-86c0-faa1fa09985c/scratchpad/bh-40g-after: real mean 1676 max 1997 | estimate mean 1914 | over budget 0/60
+8000 /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/5c5ee6fd-4ae5-47f1-86c0-faa1fa09985c/scratchpad/bh-40g-before: real mean 3798 max 7089 | estimate mean 4430 | over budget 0/60
+8000 /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/5c5ee6fd-4ae5-47f1-86c0-faa1fa09985c/scratchpad/bh-40g-after: real mean 3788 max 7061 | estimate mean 4418 | over budget 0/60
