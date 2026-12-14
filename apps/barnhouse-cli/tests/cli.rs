@@ -397,3 +397,70 @@ fn legacy_config_sections_warn_but_keep_working() {
     // The file is never rewritten.
     assert_eq!(fs::read_to_string(&cfg).unwrap(), text);
 }
+
+#[test]
+fn doctor_reports_unindexed_repositories_and_the_mcp_handshake() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    barnhouse(root)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    let repo = root.join("app");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("a.ts"), "export const a = 1;\n").unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["add", "-A"],
+        &[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "x",
+        ],
+    ] {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+    barnhouse(root)
+        .args(["repo", "add", "app", "-q"])
+        .assert()
+        .success();
+    let check = |id: &str| {
+        let out = barnhouse(root)
+            .args(["doctor", "--json"])
+            .assert()
+            .get_output()
+            .stdout
+            .clone();
+        json_of(&out)["data"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap_or_else(|| panic!("no check {id}"))
+            .clone()
+    };
+    let c = check("index.coverage");
+    assert_eq!(c["status"], "warn");
+    assert!(c["detail"].as_str().unwrap().contains("never indexed: app"));
+    let h = check("mcp.handshake");
+    assert_eq!(h["status"], "pass");
+    assert!(h["detail"].as_str().unwrap().contains("tools"));
+
+    barnhouse(root).args(["index", "-q"]).assert().success();
+    assert_eq!(check("index.coverage")["status"], "pass");
+}

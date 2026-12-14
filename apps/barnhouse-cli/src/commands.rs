@@ -526,6 +526,42 @@ pub(crate) fn locate(cli: &Cli) -> AppResult<WorkspaceLayout> {
     }
 }
 
+/// `initialize` and `tools/list` through the MCP server in this process (no
+/// subprocess, no network).
+fn mcp_handshake_check(layout: &WorkspaceLayout) -> barnhouse_application::workspace::Check {
+    use barnhouse_application::workspace::{Check, CheckStatus};
+    let tools = barnhouse_mcp::Tools::new(layout.clone(), SqliteStoreProvider, GitCli::new());
+    let mut server = barnhouse_mcp::Server::new(tools, barnhouse_mcp::ServerOptions::default());
+    let cancel = barnhouse_shared::CancelToken::new();
+    let id = serde_json::json!(1);
+    let init = server.handle(
+        &id,
+        "initialize",
+        &serde_json::json!({ "protocolVersion": barnhouse_mcp::LEGACY_VERSIONS[0] }),
+        &cancel,
+    );
+    if init["result"]["serverInfo"]["name"] != "barnhouse" {
+        return Check::new(
+            "mcp.handshake",
+            CheckStatus::Fail,
+            format!("initialize failed: {init}"),
+        );
+    }
+    let list = server.handle(&id, "tools/list", &serde_json::json!({}), &cancel);
+    match list["result"]["tools"].as_array() {
+        Some(t) if !t.is_empty() => Check::new(
+            "mcp.handshake",
+            CheckStatus::Pass,
+            format!("initialize and tools/list work; {} tools", t.len()),
+        ),
+        _ => Check::new(
+            "mcp.handshake",
+            CheckStatus::Fail,
+            format!("tools/list failed: {list}"),
+        ),
+    }
+}
+
 pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
     match &cli.command {
         Command::Init(args) => {
@@ -1248,6 +1284,7 @@ pub fn run(cli: &Cli, out: &Output) -> AppResult<Exit> {
             if let Some(check) = crate::setup_commands::integration_check(&layout) {
                 report.add(check);
             }
+            report.add(mcp_handshake_check(&layout));
             if let Ok(size) = LocalDatabaseService::new(SqliteStoreProvider).size(&layout) {
                 let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
                 // Worth maintaining when a quarter of the file is reclaimable.

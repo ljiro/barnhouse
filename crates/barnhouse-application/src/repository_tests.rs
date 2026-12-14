@@ -352,8 +352,19 @@ fn registers_five_independent_repositories() {
         &f.layout,
     );
     assert!(report.ok, "{report:#?}");
+    // Nothing was indexed: that is the only warning.
     assert!(
-        report.checks.iter().all(|c| c.status == CheckStatus::Pass),
+        report
+            .checks
+            .iter()
+            .all(|c| c.status == CheckStatus::Pass || c.id == "index.coverage"),
+        "{report:#?}"
+    );
+    let coverage = report.checks.iter().find(|c| c.id == "index.coverage");
+    assert!(
+        coverage.is_some_and(|c| c.status == CheckStatus::Warn
+            && c.detail.contains("never indexed: ")
+            && c.detail.contains("frontend")),
         "{report:#?}"
     );
 }

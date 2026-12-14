@@ -680,6 +680,28 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
                         ),
                     ));
                 }
+                let never: Vec<&str> = resolved
+                    .iter()
+                    .filter(|(e, _)| {
+                        by_id
+                            .get(e.id.as_str())
+                            .is_none_or(|r| r.indexed_commit.is_none())
+                    })
+                    .map(|(e, _)| e.id.as_str())
+                    .collect();
+                if never.is_empty() {
+                    checks.push(Check::new(
+                        "index.coverage",
+                        Pass,
+                        "every repository has an index snapshot",
+                    ));
+                } else {
+                    checks.push(Check::new(
+                        "index.coverage",
+                        Warn,
+                        format!("never indexed: {}; run `barnhouse index`", never.join(", ")),
+                    ));
+                }
             }
             Err(e) => checks.push(Check::new("repositories.records", Fail, e.to_string())),
         }

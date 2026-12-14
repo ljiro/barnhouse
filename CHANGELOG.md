@@ -23,6 +23,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
 ### Added
 
+- `barnhouse doctor` adds `index.coverage` (warns for each registered repository that was never indexed, with the fix) and `mcp.handshake` (runs `initialize` and `tools/list` through the MCP server in the same process and reports the tool count; no subprocess or network).
 - `barnhouse mcp serve` outside a workspace no longer exits before the handshake (the client only showed "failed to connect"). It answers `initialize` and `tools/list`, its instructions say the workspace is missing and how to fix it (`barnhouse init`, or `--workspace`), and every tool call returns an error result of kind `not_a_workspace`. Nothing is created on disk; restart the server after initializing.
 - `barnhouse_status` (default `about: workspace`) now lists each configured repository with its id and index state (`indexed <commit>` or `never indexed`), so agents have the id for `repo:path` targets without a second call. Read from stored records; no Git calls. Same data in `structuredContent` and in JSON text for older clients.
 - The edit hook's repository refresh no longer runs two Git processes for the remote and the default branch; it keeps the stored values (`index`, `repo` and `status` still refresh them). After-edit hook about 7 ms faster at 10,000 files and 9 ms at 100,000.
