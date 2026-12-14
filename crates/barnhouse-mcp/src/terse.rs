@@ -370,6 +370,148 @@ pub fn memories(v: &Value) -> String {
     s
 }
 
+/// `YYYY-MM-DD` of an RFC 3339 timestamp.
+fn date(v: &Value, key: &str) -> Option<String> {
+    str_of(v, key).map(|t| t.get(..10).unwrap_or(t).to_owned())
+}
+
+/// `- id [status] title (repos) updated date`, `*` marks the focused task.
+pub fn task_list(v: &Value) -> String {
+    let mut s = String::new();
+    let focus = str_of(v, "focused_task_id");
+    let items = v.get("items").and_then(Value::as_array);
+    for t in items.into_iter().flatten() {
+        let id = str_of(t, "id").unwrap_or_default();
+        let repos: Vec<&str> = string_list(t, "repositories");
+        let repos = if repos.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", repos.join(", "))
+        };
+        let _ = writeln!(
+            s,
+            "{} {} [{}] {}{repos}, updated {}",
+            if focus == Some(id) { "*" } else { "-" },
+            short_id(id),
+            str_of(t, "status").unwrap_or_default(),
+            str_of(t, "title").unwrap_or_default(),
+            date(t, "updated_at").unwrap_or_default()
+        );
+    }
+    let _ = writeln!(s, "tasks: {}", items.map_or(0, Vec::len));
+    s
+}
+
+fn string_list<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
+    v.get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+/// One task: header, checkpoints with their next steps, files grouped by
+/// directory, and a session count.
+pub fn task_detail(v: &Value) -> String {
+    let mut s = String::new();
+    let t = &v["task"];
+    let _ = write!(
+        s,
+        "{} [{}] {}",
+        short_id(str_of(t, "id").unwrap_or_default()),
+        str_of(t, "status").unwrap_or_default(),
+        str_of(t, "title").unwrap_or_default()
+    );
+    if v["focused"] == json!(true) {
+        s.push_str(" (focused)");
+    }
+    s.push('\n');
+    let repos = string_list(t, "repositories");
+    if !repos.is_empty() {
+        let _ = writeln!(s, "repositories: {}", repos.join(", "));
+    }
+    for (label, key) in [("description", "description"), ("outcome", "outcome")] {
+        if let Some(text) = str_of(t, key).map(str::trim).filter(|x| !x.is_empty()) {
+            let _ = writeln!(s, "{label}: {text}");
+        }
+    }
+    let checkpoints = v.get("checkpoints").and_then(Value::as_array);
+    for c in checkpoints.into_iter().flatten() {
+        let _ = writeln!(
+            s,
+            "checkpoint {}: {}",
+            date(c, "created_at").unwrap_or_default(),
+            str_of(c, "summary").unwrap_or_default().trim()
+        );
+        let next = string_list(c, "next_steps");
+        if !next.is_empty() {
+            let _ = writeln!(s, "  next: {}", next.join("; "));
+        }
+    }
+    let shown = checkpoints.map_or(0, Vec::len);
+    let count = v["checkpoint_count"].as_u64().unwrap_or(0);
+    if count > shown as u64 {
+        let _ = writeln!(s, "({shown} of {count} checkpoints shown)");
+    }
+    // Aggregated per session: a file can appear once for each.
+    let mut files: Vec<(&str, &str)> = Vec::new();
+    for f in v
+        .get("file_changes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let at = (
+            str_of(f, "repository_id").unwrap_or_default(),
+            str_of(f, "path").unwrap_or_default(),
+        );
+        if !files.contains(&at) {
+            files.push(at);
+        }
+    }
+    if !files.is_empty() {
+        let _ = writeln!(s, "files: {}", grouped_files(&files));
+    }
+    let sessions = v.get("sessions").and_then(Value::as_array);
+    let n = sessions.map_or(0, Vec::len);
+    if n > 0 {
+        let last = sessions
+            .into_iter()
+            .flatten()
+            .filter_map(|x| date(x, "last_seen_at"))
+            .max()
+            .unwrap_or_default();
+        let _ = writeln!(
+            s,
+            "{n} session{}, last {last}",
+            if n == 1 { "" } else { "s" }
+        );
+    }
+    s
+}
+
+/// `repo:dir/ a, b; repo:other/ c`: the repository and directory once per
+/// group, groups in order of first appearance.
+fn grouped_files(paths: &[(&str, &str)]) -> String {
+    let mut groups: Vec<(String, Vec<&str>)> = Vec::new();
+    for (repo, path) in paths {
+        let (dir, name) = match path.rsplit_once('/') {
+            Some((dir, name)) => (format!("{repo}:{dir}/"), name),
+            None => (format!("{repo}:"), *path),
+        };
+        match groups.iter_mut().find(|(g, _)| *g == dir) {
+            Some((_, names)) => names.push(name),
+            None => groups.push((dir, vec![name])),
+        }
+    }
+    groups
+        .iter()
+        .map(|(dir, names)| format!("{dir} {}", names.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// `workspace_overview` without absolute paths or the migration list.
 pub fn overview(v: &Value) -> Value {
     let schema = &v["schema"];
@@ -505,6 +647,40 @@ mod tests {
                 hint
             ),
             format!("a -> b X d1\nsteps: 2; more with cursor \"2\"{hint}\nnote: n\n")
+        );
+    }
+
+    #[test]
+    fn tasks_as_text() {
+        let detail = json!({
+            "task": { "id": "0192f3a4-7b1c-7d2e-8f30-123456789abc", "title": "Fix routing",
+                "status": "in_progress", "description": null, "outcome": null,
+                "repositories": ["hono"], "created_at": "2026-12-01T10:00:00Z",
+                "updated_at": "2026-12-03T10:00:00Z" },
+            "focused": true,
+            "checkpoints": [{ "summary": "Router done", "next_steps": ["tests", "docs"],
+                "created_at": "2026-12-02T09:00:00Z", "repositories": [] }],
+            "checkpoint_count": 3,
+            "sessions": [{ "last_seen_at": "2026-12-02T09:00:00Z" },
+                         { "last_seen_at": "2026-12-03T09:00:00Z" }],
+            "file_changes": [
+                { "repository_id": "hono", "path": "src/a.ts" },
+                { "repository_id": "hono", "path": "src/b.ts" },
+                { "repository_id": "hono", "path": "src/a.ts" },
+                { "repository_id": "hono", "path": "README.md" }]
+        });
+        assert_eq!(
+            task_detail(&detail),
+            "56789abc [in_progress] Fix routing (focused)\nrepositories: hono\n\
+             checkpoint 2026-12-02: Router done\n  next: tests; docs\n\
+             (1 of 3 checkpoints shown)\nfiles: hono:src/ a.ts, b.ts; hono: README.md\n\
+             2 sessions, last 2026-12-03\n"
+        );
+        let list = json!({ "items": [detail["task"].clone()],
+            "focused_task_id": "0192f3a4-7b1c-7d2e-8f30-123456789abc" });
+        assert_eq!(
+            task_list(&list),
+            "* 56789abc [in_progress] Fix routing (hono), updated 2026-12-03\ntasks: 1\n"
         );
     }
 

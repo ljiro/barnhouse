@@ -285,6 +285,12 @@ impl Output {
         }
     }
 
+    /// Terse text written from the structured result.
+    fn with_text(mut self, f: fn(&Value) -> String) -> Output {
+        self.terse = Some(f(&self.structured).into_boxed_str());
+        self
+    }
+
     /// Add a hint to the footer of the terse text.
     fn with_hint(mut self, hint: Option<&str>) -> Output {
         if let (Some(h), Some(t)) = (hint, &self.terse) {
@@ -723,13 +729,13 @@ where
                 let a: TaskListArgs = parse(a)?;
                 self.agent
                     .list_tasks(l, &a.statuses, a.limit)
-                    .map(|v| Output::data(&v))
+                    .map(|v| Output::data(&v).with_text(crate::terse::task_list))
             }
             "barnhouse_task_get" => {
                 let a: TaskRefArgs = parse(a)?;
                 self.agent
                     .get_task(l, a.task_id.as_deref())
-                    .map(|v| Output::data(&v))
+                    .map(|v| Output::data(&v).with_text(crate::terse::task_detail))
             }
             "barnhouse_task_create" => {
                 let a: TaskCreateArgs = parse(a)?;

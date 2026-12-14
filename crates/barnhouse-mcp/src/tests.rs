@@ -600,6 +600,34 @@ fn agents_track_tasks_and_checkpoints() {
         r["result"]["structuredContent"]["items"][0]["id"]
     );
     let id = r["result"]["structuredContent"]["items"][0]["id"].clone();
+    let short = &id.as_str().unwrap()[id.as_str().unwrap().len() - 8..];
+    let list_text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        list_text.starts_with(&format!("* {short} [in_progress] Add pagination")),
+        "{list_text}"
+    );
+    let r = call(&mut s, "barnhouse_task_get", json!({}));
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with(&format!("{short} [in_progress] Add pagination (focused)\n")),
+        "{text}"
+    );
+    assert!(
+        text.contains("checkpoint ") && text.contains("  next: Add tests\n"),
+        "{text}"
+    );
+    assert!(r["result"]["structuredContent"]["task"]["id"].is_string());
+    // Older clients keep the JSON.
+    initialize(&mut s, "2025-03-26");
+    for tool in ["barnhouse_task_get", "barnhouse_task_list"] {
+        let r = call(&mut s, tool, json!({}));
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(
+            serde_json::from_str::<Value>(text).is_ok(),
+            "{tool}: {text}"
+        );
+    }
+    initialize(&mut s, "2025-11-25");
     let r = call(
         &mut s,
         "barnhouse_task_update",
