@@ -7,12 +7,21 @@ use barnhouse_domain::{
     BaselineFile, ExportKind, ExtractedApiCall, ExtractedCall, ExtractedExport, ExtractedImport,
     ExtractedSymbol, Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind,
     IndexCounters, IndexedFile, Language, LanguageCoverage, NewSnapshot, RepositoryId,
-    RepositoryStatus, SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
+    SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
 };
 use barnhouse_shared::{Timestamp, Uid};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::store::{SqliteStore, backend};
+
+mod extraction;
+mod search_rows;
+mod snapshot_view;
+
+use extraction::insert_extraction;
+pub(crate) use search_rows::sync_search_rows;
+use search_rows::{add_search_rows, insert_terms, remove_search_rows};
+use snapshot_view::{make_current, prune_history, read_tx, resolve_view};
 
 fn corrupt(what: impl std::fmt::Display) -> StoreError {
     StoreError::Corrupt(what.to_string())
@@ -152,114 +161,6 @@ fn upsert_file(
     Ok(file_id)
 }
 
-/// Store the file version's search terms (path, symbol names, body terms).
-/// They enter the full-text index only while the version is current
-/// ([`sync_search_rows`]).
-fn insert_terms(
-    tx: &Transaction<'_>,
-    file_id: i64,
-    path: &str,
-    x: Option<&Extraction>,
-) -> Result<(), StoreError> {
-    use barnhouse_domain::search::search_tokens;
-    let path_terms = search_tokens(path).join(" ");
-    let symbol_terms = x
-        .map(|x| {
-            x.symbols
-                .iter()
-                .flat_map(|s| search_tokens(&s.name))
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .unwrap_or_default();
-    let body = x.map(|x| x.terms.as_str()).unwrap_or_default();
-    tx.prepare_cached(
-        "INSERT INTO file_terms (file_id, path, symbols, body) VALUES (?1, ?2, ?3, ?4)",
-    )
-    .map_err(backend)?
-    .execute(params![file_id, path_terms, symbol_terms, body])
-    .map_err(backend)?;
-    Ok(())
-}
-
-/// Make the full-text tables hold exactly the file versions of the
-/// repository's new current snapshot (migration 0014). FTS5 ranks with
-/// statistics over all rows, so rows of versions kept only for the previous
-/// snapshot would make an incremental index rank differently from a fresh
-/// one. Runs in the completion transaction, after the switch and before
-/// pruning.
-pub(crate) fn sync_search_rows(
-    tx: &Transaction<'_>,
-    repo: &str,
-    snapshot: &str,
-) -> Result<(), StoreError> {
-    // (a) Versions that left the current snapshot.
-    let stale = "SELECT c.file_id FROM search_current c
-                 WHERE c.repository_id = ?1 AND NOT EXISTS (
-                     SELECT 1 FROM snapshot_files sf
-                     WHERE sf.snapshot_id = ?2 AND sf.file_id = c.file_id)";
-    remove_search_rows(tx, stale, params![repo, snapshot])?;
-    // (b) Versions that became current.
-    let fresh = "SELECT sf.file_id FROM snapshot_files sf
-                 WHERE sf.snapshot_id = ?1 AND NOT EXISTS (
-                     SELECT 1 FROM search_current c WHERE c.file_id = sf.file_id)";
-    add_search_rows(tx, fresh, [snapshot])
-}
-
-/// Drop the full-text rows of the file ids selected by `ids`.
-fn remove_search_rows(
-    tx: &Transaction<'_>,
-    ids: &str,
-    args: impl rusqlite::Params + Copy,
-) -> Result<(), StoreError> {
-    for sql in [
-        format!("DELETE FROM file_terms_fts WHERE rowid IN ({ids})"),
-        format!("DELETE FROM paths_search_fts WHERE rowid IN ({ids})"),
-        format!(
-            "DELETE FROM symbols_search_fts WHERE rowid IN (
-                 SELECT y.id FROM symbols y WHERE y.file_id IN ({ids}))"
-        ),
-        // Last: `ids` may read this table.
-        format!("DELETE FROM search_current WHERE file_id IN ({ids})"),
-    ] {
-        tx.execute(&sql, args).map_err(backend)?;
-    }
-    Ok(())
-}
-
-/// Add full-text rows for the file ids selected by `ids`, none of which may
-/// have rows yet.
-fn add_search_rows(
-    tx: &Transaction<'_>,
-    ids: &str,
-    args: impl rusqlite::Params + Copy,
-) -> Result<(), StoreError> {
-    for sql in [
-        format!(
-            "INSERT INTO file_terms_fts (rowid, path, symbols, body)
-             SELECT t.file_id, t.path, t.symbols, t.body FROM file_terms t
-             WHERE t.file_id IN ({ids}) ORDER BY t.file_id"
-        ),
-        format!(
-            "INSERT INTO paths_search_fts (rowid, path)
-             SELECT f.id, f.path FROM files f WHERE f.id IN ({ids}) ORDER BY f.id"
-        ),
-        format!(
-            "INSERT INTO symbols_search_fts (rowid, name, qualified_name, signature)
-             SELECT y.id, y.name, y.qualified_name, y.signature FROM symbols y
-             WHERE y.file_id IN ({ids}) ORDER BY y.id"
-        ),
-        // Last: `ids` may read this table.
-        format!(
-            "INSERT INTO search_current (file_id, repository_id)
-             SELECT f.id, f.repository_id FROM files f WHERE f.id IN ({ids}) ORDER BY f.id"
-        ),
-    ] {
-        tx.execute(&sql, args).map_err(backend)?;
-    }
-    Ok(())
-}
-
 /// What migration 0021 stores in `file_imports.specifier_stem`: for a relative
 /// specifier, its last path segment up to the first dot (`.` when it ends in a
 /// dot); `None` otherwise. Keep in step with the migration's backfill.
@@ -273,138 +174,6 @@ pub(crate) fn specifier_stem(specifier: &str) -> Option<&str> {
     }
     let last = path.rsplit('/').next().unwrap_or_default();
     Some(last.split('.').next().unwrap_or_default())
-}
-
-fn insert_extraction(
-    tx: &Transaction<'_>,
-    snapshot: &NewSnapshot,
-    file_id: i64,
-    x: &Extraction,
-) -> Result<(), StoreError> {
-    let snapshot_id = snapshot.id.to_string();
-    let mut ids: HashMap<u32, i64> = HashMap::with_capacity(x.symbols.len());
-    {
-        let mut stmt = tx
-            .prepare_cached(
-                "INSERT INTO symbols (repository_id, file_id, snapshot_id, parent_symbol_id, name,
-                     qualified_name, kind, start_line, end_line, signature, content_hash,
-                     extraction_method, confidence, metadata_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-            )
-            .map_err(backend)?;
-        for s in &x.symbols {
-            let parent = match s.parent {
-                Some(p) => Some(*ids.get(&p).ok_or_else(|| {
-                    StoreError::Backend(format!("symbol `{}` references a later parent", s.name))
-                })?),
-                None => None,
-            };
-            let metadata = (!s.metadata.is_null()).then(|| s.metadata.to_string());
-            stmt.execute(params![
-                snapshot.repository_id.as_str(),
-                file_id,
-                snapshot_id,
-                parent,
-                s.name,
-                s.qualified_name,
-                s.kind.as_str(),
-                s.start_line,
-                s.end_line,
-                s.signature,
-                s.content_hash,
-                s.method.as_str(),
-                s.confidence,
-                metadata,
-            ])
-            .map_err(backend)?;
-            ids.insert(s.local_id, tx.last_insert_rowid());
-        }
-    }
-    {
-        let mut stmt = tx
-            .prepare_cached(
-                "INSERT INTO file_imports (file_id, specifier, kind, type_only, bindings_json, line,
-                     extraction_method, confidence, specifier_stem)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            )
-            .map_err(backend)?;
-        for i in &x.imports {
-            let bindings: Vec<serde_json::Value> = i
-                .bindings
-                .iter()
-                .map(|b| serde_json::json!([b.imported, b.local]))
-                .collect();
-            stmt.execute(params![
-                file_id,
-                i.specifier,
-                i.kind.as_str(),
-                i.type_only,
-                serde_json::Value::Array(bindings).to_string(),
-                i.line,
-                i.method.as_str(),
-                i.confidence,
-                specifier_stem(&i.specifier),
-            ])
-            .map_err(backend)?;
-        }
-    }
-    {
-        let mut stmt = tx
-            .prepare_cached(
-                "INSERT INTO symbol_calls (file_id, caller_symbol_id, callee, receiver, line)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-            )
-            .map_err(backend)?;
-        for c in &x.calls {
-            let caller = c.caller.and_then(|id| ids.get(&id).copied());
-            stmt.execute(params![file_id, caller, c.name, c.receiver, c.line])
-                .map_err(backend)?;
-        }
-    }
-    {
-        let mut stmt = tx
-            .prepare_cached(
-                "INSERT INTO file_api_calls (file_id, http_method, pattern, client, line,
-                     extraction_method, confidence)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            )
-            .map_err(backend)?;
-        for c in &x.api_calls {
-            stmt.execute(params![
-                file_id,
-                c.http_method,
-                c.pattern,
-                c.client,
-                c.line,
-                c.method.as_str(),
-                c.confidence,
-            ])
-            .map_err(backend)?;
-        }
-    }
-    {
-        let mut stmt = tx
-            .prepare_cached(
-                "INSERT INTO file_exports (file_id, name, local_name, kind, source, line,
-                     extraction_method, confidence)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            )
-            .map_err(backend)?;
-        for e in &x.exports {
-            stmt.execute(params![
-                file_id,
-                e.name,
-                e.local_name,
-                e.kind.as_str(),
-                e.source,
-                e.line,
-                e.method.as_str(),
-                e.confidence,
-            ])
-            .map_err(backend)?;
-        }
-    }
-    Ok(())
 }
 
 fn parse_enum<T>(value: &str, parse: fn(&str) -> Option<T>, what: &str) -> Result<T, StoreError> {
@@ -507,100 +276,6 @@ fn id_list(ids: &[i64]) -> String {
     serde_json::Value::from(ids.to_vec()).to_string()
 }
 
-/// Where the file list of a snapshot is (migration 0018).
-///
-/// A file list ("membership") is stored under the id of the snapshot that
-/// created it and belongs to the newest snapshot that shares it (the tip). A
-/// snapshot that is not the tip still has a file list when the tip is the
-/// refresh that started from it: the tip's list minus what that refresh added
-/// plus what it removed (`snapshot_changes`). One level only; older snapshots
-/// of a list have none, like a pruned snapshot.
-struct View {
-    repository: String,
-    membership: String,
-    /// The refresh to undo to get the snapshot's list.
-    undo: Option<String>,
-}
-
-/// Resolve `snapshot` to its file list. Call inside one read transaction
-/// with whatever reads the list, so a refresh in between cannot split them.
-fn resolve_view(conn: &Connection, snapshot: &str) -> Result<Option<View>, StoreError> {
-    let row: Option<(String, Option<String>, String)> = conn
-        .prepare_cached(
-            "SELECT repository_id, membership_id, status FROM index_snapshots WHERE id = ?1",
-        )
-        .map_err(backend)?
-        .query_row([snapshot], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .optional()
-        .map_err(backend)?;
-    let Some((repository, membership, status)) = row else {
-        return Ok(None);
-    };
-    let membership = membership.unwrap_or_else(|| snapshot.to_owned());
-    // A snapshot that never completed owns the rows it wrote itself.
-    if status != "complete" {
-        return Ok(Some(View {
-            repository,
-            membership,
-            undo: None,
-        }));
-    }
-    let tip: Option<(String, Option<String>)> = conn
-        .prepare_cached(
-            "SELECT id, refreshed_from FROM index_snapshots
-             WHERE membership_id = ?1 AND status = 'complete'
-             ORDER BY completed_at DESC, rowid DESC LIMIT 1",
-        )
-        .map_err(backend)?
-        .query_row([&membership], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()
-        .map_err(backend)?;
-    Ok(match tip {
-        Some((tip, _)) if tip == snapshot => Some(View {
-            repository,
-            membership,
-            undo: None,
-        }),
-        Some((tip, Some(from))) if from == snapshot => Some(View {
-            repository,
-            membership,
-            undo: Some(tip),
-        }),
-        _ => None,
-    })
-}
-
-impl View {
-    /// `(file_id, mtime_ns, size_bytes)` rows of the whole list, and the
-    /// parameters it takes (`?1`, plus `?2` when a refresh is undone).
-    fn members(&self) -> (&'static str, Vec<String>) {
-        match &self.undo {
-            None => (
-                "SELECT file_id, mtime_ns, size_bytes FROM snapshot_files WHERE snapshot_id = ?1",
-                vec![self.membership.clone()],
-            ),
-            Some(tip) => (
-                "SELECT sf.file_id, sf.mtime_ns, sf.size_bytes FROM snapshot_files sf
-                 WHERE sf.snapshot_id = ?1 AND NOT EXISTS (
-                     SELECT 1 FROM snapshot_changes c
-                     WHERE c.snapshot_id = ?2 AND c.file_id = sf.file_id AND c.op = 'added')
-                 UNION ALL
-                 SELECT c.file_id, c.mtime_ns, c.size_bytes FROM snapshot_changes c
-                 WHERE c.snapshot_id = ?2 AND c.op = 'removed'",
-                vec![self.membership.clone(), tip.clone()],
-            ),
-        }
-    }
-}
-
-/// A read transaction unless the connection is already inside one.
-fn read_tx(conn: &Connection) -> Result<Option<rusqlite::Transaction<'_>>, StoreError> {
-    conn.is_autocommit()
-        .then(|| conn.unchecked_transaction())
-        .transpose()
-        .map_err(backend)
-}
-
 fn require_running(tx: &Transaction<'_>, snapshot: &str, repo: &str) -> Result<(), StoreError> {
     let status: Option<String> = tx
         .query_row(
@@ -616,45 +291,6 @@ fn require_running(tx: &Transaction<'_>, snapshot: &str, repo: &str) -> Result<(
         )));
     }
     Ok(())
-}
-
-/// Mark the snapshot complete and make it current. Returns the snapshot that
-/// was current and whether the repository belongs in the full-text index.
-fn make_current(
-    tx: &Transaction<'_>,
-    s: &NewSnapshot,
-    counters: &IndexCounters,
-    file_count: i64,
-    symbol_count: i64,
-) -> Result<(Option<String>, bool), StoreError> {
-    let snapshot_id = s.id.to_string();
-    let repo = s.repository_id.as_str();
-    let now = Timestamp::now().to_rfc3339();
-    let (previous, status): (Option<String>, String) = tx
-        .query_row(
-            "SELECT current_snapshot_id, status FROM repositories WHERE id = ?1",
-            [repo],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .map_err(backend)?;
-    tx.execute(
-        "UPDATE index_snapshots SET status = 'complete', file_count = ?2, symbol_count = ?3,
-             completed_at = ?4
-         WHERE id = ?1",
-        params![snapshot_id, file_count, symbol_count, now],
-    )
-    .map_err(backend)?;
-    tx.execute(
-        "UPDATE repositories SET current_snapshot_id = ?2, indexed_commit = ?3, updated_at = ?4,
-             current_membership_id = (SELECT membership_id FROM index_snapshots WHERE id = ?2)
-         WHERE id = ?1",
-        params![repo, snapshot_id, s.commit_sha, now],
-    )
-    .map_err(backend)?;
-    finish_job(tx, s, "complete", None, counters, &now)?;
-    // A repository unregistered while it was being indexed stays out of
-    // the full-text index; registering it again brings the rows back.
-    Ok((previous, status != RepositoryStatus::Unregistered.as_str()))
 }
 
 /// File ids selected by `sql`.
@@ -673,39 +309,6 @@ const PATH_LOOKUPS: usize = 5_000;
 
 /// Finished snapshots kept per repository (with their jobs) for history.
 pub const SNAPSHOT_HISTORY: i64 = 20;
-
-/// Drop finished snapshots beyond the most recent [`SNAPSHOT_HISTORY`] that
-/// no stored file version or symbol names as its origin, and that own no
-/// file list: a list is stored under its first snapshot's id, and deleting
-/// that snapshot would cascade to the rows of a list later refreshes still
-/// use. Re-indexing after
-/// every edit would otherwise grow these tables without bound.
-fn prune_history(
-    tx: &Transaction<'_>,
-    repo: &str,
-    current: &str,
-    previous: Option<&str>,
-) -> Result<(), StoreError> {
-    let old = "SELECT s.id FROM index_snapshots s
-               WHERE s.repository_id = ?1 AND s.id <> ?2 AND s.id IS NOT ?3
-                 AND s.status <> 'running'
-                 AND s.id NOT IN (SELECT id FROM index_snapshots WHERE repository_id = ?1
-                                  ORDER BY started_at DESC, rowid DESC LIMIT ?4)
-                 AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)
-                 AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.snapshot_id = s.id)";
-    let args = params![repo, current, previous, SNAPSHOT_HISTORY];
-    tx.execute(
-        &format!("DELETE FROM index_jobs WHERE snapshot_id IN ({old})"),
-        args,
-    )
-    .map_err(backend)?;
-    tx.execute(
-        &format!("DELETE FROM index_snapshots WHERE id IN ({old})"),
-        args,
-    )
-    .map_err(backend)?;
-    Ok(())
-}
 
 /// Record a new running snapshot and job; any other `running` snapshot of
 /// the repository is marked `interrupted` (its process died). `shares` is the
