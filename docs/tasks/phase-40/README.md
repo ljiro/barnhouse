@@ -1,7 +1,6 @@
 # Phase 40 — Agent ergonomics, lean output, hot paths, structure: task briefs
 
-**Proposed 2026-12-14, not approved.** Do not start any task until the user
-approves Phase 40 (or the task) explicitly. Roadmap:
+**Approved 2026-12-14** (all tasks and the seven roadmap decisions). Roadmap:
 [ROADMAP.md § Phase 40](../../architecture/ROADMAP.md#phase-40--agent-ergonomics-lean-output-hot-paths-structure).
 
 Each brief is self-contained and written for a **Sonnet or Haiku** agent.

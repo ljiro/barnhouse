@@ -184,7 +184,7 @@ Claude Code's 50,000-character result limit (`docs/performance/mcp-result-limits
 39h done, no change adopted (`docs/performance/database-size-2026-12-12.md`).
 39k done (ADR index, generated configuration reference, upgrade guide, one
 diagnostics reader). 39b done (ADR 0060, migration 0020, schema version 20): deliveries are
-remembered per agent. 39e done (ADR 0061): the Git flag cache. 39f done (ADR 0062): full walks change the file list in place. 39c done (bounded reap, one status per index). 39d done in part (stored remote and default branch in hook mode). Not started: 39g; candidate 39l moved to Phase 40 (40m). Phase 40 (agent ergonomics, lean output, hot paths, structure) proposed 2026-12-14, not approved ([briefs](../tasks/phase-40/README.md)).
+remembered per agent. 39e done (ADR 0061): the Git flag cache. 39f done (ADR 0062): full walks change the file list in place. 39c done (bounded reap, one status per index). 39d done in part (stored remote and default branch in hook mode). Not started: 39g; candidate 39l moved to Phase 40 (40m). Phase 40 (agent ergonomics, lean output, hot paths, structure) approved 2026-12-14, in progress ([briefs](../tasks/phase-40/README.md)).
 
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with

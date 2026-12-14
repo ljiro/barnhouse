@@ -41,7 +41,7 @@ tests before claims.
 | 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a built opt-in, not confirmed (ADR 0051); 37b any-word search done, ranked packet memories rejected twice (ADRs 0054, 0057); 37c done (ADR 0052); 37d built opt-in, no signal (ADR 0056); 37e not built; 37f on hold; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–d) | Platform | M–L | 28, 34 | — (**done**, approved 2026-12-10: 38a ADR 0053; 38b measured, not adopted; 38c ADR 0055, migration 0018; 38d ADR 0058, migration 0019; [tasks](../tasks/phase-38/README.md)) |
 | 39 | Access, cost and docs (39a–l) | Platform | M–L | 38 | **Approved** 2026-12-12 (tasks; the four decisions below are still open); 39a–c, 39e, 39f, 39h–k done, 39d in part; 39g open; 39l moved to 40m ([tasks](../tasks/phase-39/README.md)) |
-| 40 | Agent ergonomics, lean output, hot paths, structure (40a–r) | Mixed | L | 39 | **Proposed 2026-12-14, not approved**; seven items need a decision ([tasks](../tasks/phase-40/README.md)) |
+| 40 | Agent ergonomics, lean output, hot paths, structure (40a–r) | Mixed | L | 39 | **Approved 2026-12-14** (all tasks and the seven decisions); 40a–r in progress ([tasks](../tasks/phase-40/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -972,7 +972,7 @@ hooks docs).
 
 ### Phase 40 — Agent ergonomics, lean output, hot paths, structure
 
-**Proposed 2026-12-14, not approved.** Drawn from four read-only surveys
+**Proposed and approved 2026-12-14** (the user: "all is approved": tasks 40a–r and the seven decisions below). Drawn from four read-only surveys
 (performance, architecture, tokens, agent use) of `c8fea25`; the main
 agent re-read the cited code for the claims it relies on. Every gain below
 is an **estimate from reading code**; nothing was built or measured. Each
@@ -1077,7 +1077,7 @@ the same files):
   shared helpers (`concurrency.rs` stays separate); `GitInspector` methods
   without silent defaults; `WorkspaceName` in `barnhouse-shared`.
 
-**Need a decision (not tasks):**
+**Decisions (approved 2026-12-14; built after the tasks they touch, each measured and recorded in an ADR):**
 
 1. **"When to use" instructions.** Rewrite server instructions and the four
    upfront tool descriptions as triggers ("who calls X → barnhouse_trace,
