@@ -6,9 +6,14 @@ mod check_commands;
 mod cli;
 mod commands;
 mod context_commands;
+mod db_commands;
 mod exit;
+mod index_commands;
+mod knowledge_commands;
 mod memory_commands;
 mod output;
+mod render;
+mod repo_commands;
 mod setup_commands;
 
 use std::process::ExitCode;
