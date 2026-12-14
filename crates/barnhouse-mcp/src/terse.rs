@@ -101,39 +101,103 @@ fn node(v: &Value) -> String {
     }
 }
 
+/// One trace edge with the lines it was seen at.
+struct Edge {
+    from: String,
+    to: String,
+    relationship: String,
+    depth: u64,
+    marks: String,
+    lines: Vec<String>,
+}
+
+impl Edge {
+    fn at(&self) -> String {
+        if self.lines.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", self.lines.join(", "))
+        }
+    }
+}
+
 /// Trace and impact: `from -> to RELATIONSHIP d1 L3, L5 (marks)`; steps that
-/// differ only by line share a line.
+/// differ only by line share a line, and consecutive edges that share an
+/// endpoint, relationship and depth are listed under it:
+/// `to <- RELATIONSHIP d1:` then one indented `from L3` per edge (or
+/// `from -> RELATIONSHIP d1:` and the targets, whichever endpoint has fewer
+/// distinct nodes).
 pub fn trace(v: &Value) -> String {
     let mut s = String::new();
     let steps = v.get("steps").and_then(Value::as_array);
-    // (edge, its lines) in first-seen order.
-    let mut edges: Vec<(String, String, Vec<String>)> = Vec::new();
+    // In first-seen order.
+    let mut edges: Vec<Edge> = Vec::new();
     for step in steps.into_iter().flatten() {
         let e = step.get("evidence").cloned().unwrap_or(Value::Null);
-        let edge = format!(
-            "{} -> {} {} d{}",
-            node(&step["from"]),
-            node(&step["to"]),
-            str_of(step, "relationship").unwrap_or_default(),
-            step.get("depth").and_then(Value::as_u64).unwrap_or(0),
-        );
+        let (from, to) = (node(&step["from"]), node(&step["to"]));
+        let relationship = str_of(step, "relationship").unwrap_or_default();
+        let depth = step.get("depth").and_then(Value::as_u64).unwrap_or(0);
         let mut m = marks(&e);
         if let Some(path) = str_of(step, "path_evidence").filter(|c| *c != "derived") {
             let _ = write!(m, " (path {path})");
         }
         let line = lines_of(&e);
-        match edges.iter_mut().find(|(ed, mk, _)| *ed == edge && *mk == m) {
-            Some((_, _, lines)) => lines.extend(line),
-            None => edges.push((edge, m, line.into_iter().collect())),
+        match edges.iter_mut().find(|x| {
+            x.from == from
+                && x.to == to
+                && x.relationship == relationship
+                && x.depth == depth
+                && x.marks == m
+        }) {
+            Some(x) => x.lines.extend(line),
+            None => edges.push(Edge {
+                from,
+                to,
+                relationship: relationship.to_owned(),
+                depth,
+                marks: m,
+                lines: line.into_iter().collect(),
+            }),
         }
     }
-    for (edge, m, lines) in edges {
-        let at = if lines.is_empty() {
-            String::new()
+    let distinct = |f: fn(&Edge) -> &str| {
+        edges
+            .iter()
+            .map(f)
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+    };
+    let by_to = distinct(|e| &e.to) <= distinct(|e| &e.from);
+    let pivot = |e: &Edge| -> (String, String, u64) {
+        let node = if by_to { &e.to } else { &e.from };
+        (node.clone(), e.relationship.clone(), e.depth)
+    };
+    let mut i = 0;
+    while i < edges.len() {
+        let key = pivot(&edges[i]);
+        let run = edges[i..].iter().take_while(|e| pivot(e) == key).count();
+        let group = &edges[i..i + run];
+        if run == 1 {
+            let e = &group[0];
+            let _ = writeln!(
+                s,
+                "{} -> {} {} d{}{}{}",
+                e.from,
+                e.to,
+                e.relationship,
+                e.depth,
+                e.at(),
+                e.marks
+            );
         } else {
-            format!(" {}", lines.join(", "))
-        };
-        let _ = writeln!(s, "{edge}{at}{m}");
+            let arrow = if by_to { "<-" } else { "->" };
+            let _ = writeln!(s, "{} {arrow} {} d{}:", key.0, key.1, key.2);
+            for e in group {
+                let other = if by_to { &e.from } else { &e.to };
+                let _ = writeln!(s, "  {other}{}{}", e.at(), e.marks);
+            }
+        }
+        i += run;
     }
     footer(&mut s, v, steps.map_or(0, Vec::len), "steps");
     for n in v
@@ -331,6 +395,29 @@ mod tests {
         assert_eq!(
             trace(&report),
             "r:a.ts -> r:b.ts#B.f CALLS d1 L4, L9 (inferred)\nsteps: 2\n"
+        );
+        // Edges into one node share a header, in either direction.
+        let into = |from: &str, line: u64| {
+            json!({
+                "from": { "kind": "file", "repository_id": "r", "path": from },
+                "to": { "kind": "file", "repository_id": "r", "path": "z.ts" },
+                "relationship": "IMPORTS", "depth": 1,
+                "evidence": { "lines": [line, line], "evidence": "inferred" }
+            })
+        };
+        assert_eq!(
+            trace(&json!({ "steps": [into("a.ts", 3), into("b.ts", 1)] })),
+            "r:z.ts <- IMPORTS d1:\n  r:a.ts L3 (inferred)\n  r:b.ts L1 (inferred)\nsteps: 2\n"
+        );
+        let out = |to: &str| {
+            let mut s = into("a.ts", 2);
+            s["from"]["path"] = json!("z.ts");
+            s["to"]["path"] = json!(to);
+            s
+        };
+        assert_eq!(
+            trace(&json!({ "steps": [out("a.ts"), out("b.ts")] })),
+            "r:z.ts -> IMPORTS d1:\n  r:a.ts L2 (inferred)\n  r:b.ts L2 (inferred)\nsteps: 2\n"
         );
         let mut weak = report["steps"][0].clone();
         weak["evidence"] = json!({ "evidence": "derived" });

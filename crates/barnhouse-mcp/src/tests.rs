@@ -829,7 +829,7 @@ fn max_tokens_trims_text_and_structured_content_alike() {
     );
     assert_eq!(r["result"]["isError"], true);
 
-    for (version, max) in [("2025-03-26", 500), ("2025-11-25", 90)] {
+    for (version, max) in [("2025-03-26", 500), ("2025-11-25", 40)] {
         initialize(&mut s, version);
         for direction in ["incoming", "impact"] {
             let args = json!({ "targets": ["app:a.ts#widget0"], "direction": direction });
