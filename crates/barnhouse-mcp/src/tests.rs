@@ -434,7 +434,10 @@ fn agents_propose_and_cannot_self_approve() {
         .unwrap()
         .to_owned();
     let text = r["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains(&format!("[{}]", &id[id.len() - 8..])), "{text}");
+    assert!(
+        text.contains(&format!("[{}]", &id[id.len() - 8..])),
+        "{text}"
+    );
     assert!(!text.contains(&id), "{text}");
     initialize(&mut s, "2025-03-26");
     let r = call(
@@ -813,7 +816,7 @@ fn max_tokens_trims_text_and_structured_content_alike() {
     }
 
     // The JSON text of older clients costs more per result.
-    for (version, max) in [("2025-03-26", 500), ("2025-11-25", 120)] {
+    for (version, max) in [("2025-03-26", 500), ("2025-11-25", 90)] {
         initialize(&mut s, version);
         let full = call(&mut s, "barnhouse_search", json!({ "query": "widget" }));
         let text = full["result"]["content"][0]["text"].as_str().unwrap();

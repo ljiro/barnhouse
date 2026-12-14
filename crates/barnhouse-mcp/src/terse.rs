@@ -65,6 +65,22 @@ fn footer(s: &mut String, v: &Value, count: usize, noun: &str) {
     }
 }
 
+/// A symbol summary is `kind qualified.name — signature` and its ref ends in
+/// `#qualified.name`: drop the name from the summary.
+fn without_repeated_name(at: &str, summary: &str) -> String {
+    if let Some((kind, rest)) = summary.split_once(' ') {
+        for (i, _) in at.match_indices('#') {
+            let name = &at[i + 1..];
+            if let Some(after) = rest.strip_prefix(name)
+                && (after.is_empty() || after.starts_with(' '))
+            {
+                return format!("{kind}{after}");
+            }
+        }
+    }
+    summary.to_owned()
+}
+
 /// Search and lookup pages: `ref L1-9 summary (marks)`.
 pub fn evidence_page(v: &Value) -> String {
     let mut s = String::new();
@@ -80,7 +96,9 @@ pub fn evidence_page(v: &Value) -> String {
         };
         let lines = lines_of(item).map(|l| format!(" {l}")).unwrap_or_default();
         let summary = str_of(item, "summary").unwrap_or_default();
-        let _ = writeln!(s, "{at}{lines} {summary}{}", marks(item));
+        let summary = without_repeated_name(&at, summary);
+        let sep = if summary.is_empty() { "" } else { " " };
+        let _ = writeln!(s, "{at}{lines}{sep}{summary}{}", marks(item));
     }
     footer(&mut s, v, items.map_or(0, Vec::len), "results");
     s
@@ -291,10 +309,7 @@ pub fn memory_list(v: &Value) -> Value {
 
 /// The last 8 characters of an id: memory lookups accept the last 6 or more.
 fn short_id(id: &str) -> &str {
-    id.char_indices()
-        .rev()
-        .nth(7)
-        .map_or(id, |(i, _)| &id[i..])
+    id.char_indices().rev().nth(7).map_or(id, |(i, _)| &id[i..])
 }
 
 /// `- title (type, status, verification) [id]: content · sources`.
@@ -382,9 +397,25 @@ mod tests {
         });
         assert_eq!(
             evidence_page(&page),
-            "r:a.ts#f L3-9 function f — f(x)\nr:b.ts file b.ts (inferred, stale)\n\
+            "r:a.ts#f L3-9 function — f(x)\nr:b.ts file b.ts (inferred, stale)\n\
              results: 2; more with cursor \"2\"\nwarning: slow backend\n"
         );
+    }
+
+    #[test]
+    fn symbol_name_is_not_repeated() {
+        let at = "r:a.ts#A.f";
+        assert_eq!(
+            without_repeated_name(at, "method A.f — f(x)"),
+            "method — f(x)"
+        );
+        assert_eq!(without_repeated_name(at, "method A.f"), "method");
+        // Another symbol sharing the prefix, or no name at all: unchanged.
+        assert_eq!(
+            without_repeated_name(at, "method A.fx — fx()"),
+            "method A.fx — fx()"
+        );
+        assert_eq!(without_repeated_name("r:a.ts", "ts file"), "ts file");
     }
 
     #[test]
