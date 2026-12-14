@@ -797,3 +797,49 @@ fn calls_symbols_and_import_bindings_of_the_current_snapshot() {
     assert_eq!(imports[0].specifier, "./b");
     assert!(imports[0].bindings.is_empty());
 }
+
+fn plan(store: &SqliteStore, sql: &str) -> Vec<String> {
+    store
+        .conn
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn calls_named_searches_by_callee_and_tolerates_no_names() {
+    let (_d, store) = store();
+    let entry = file(
+        "src/a.ts",
+        "h-named",
+        vec![sym(0, None, "run", "run", SymbolKind::Function)],
+        &[],
+    );
+    index(&store, "backend", vec![entry]);
+    let backend = RepositoryId::new("backend").unwrap();
+    let hit = store
+        .current_calls_named(&backend, &["helper".to_owned(), "other".to_owned()])
+        .unwrap();
+    assert_eq!(hit.len(), 1);
+    assert_eq!(hit[0].callee, "helper");
+    assert!(
+        store
+            .current_calls_named(&backend, &["other".to_owned()])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(store.current_calls_named(&backend, &[]).unwrap().is_empty());
+    // The hook's lookup must not scan every call site.
+    let steps = plan(
+        &store,
+        "SELECT c.id FROM symbol_calls c CROSS JOIN files f ON f.id = c.file_id
+         WHERE c.callee IN (SELECT value FROM json_each('[\"helper\"]'))",
+    );
+    assert!(
+        steps.iter().any(|s| s.contains("idx_symbol_calls_callee")),
+        "{steps:?}"
+    );
+}

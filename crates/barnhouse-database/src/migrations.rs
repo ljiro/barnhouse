@@ -126,6 +126,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "delivery_agents",
         sql: include_str!("../../../migrations/0020_delivery_agents.sql"),
     },
+    Migration {
+        version: 21,
+        name: "hook_query_indexes",
+        sql: include_str!("../../../migrations/0021_hook_query_indexes.sql"),
+    },
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS[MIGRATIONS.len() - 1].version;
@@ -287,7 +292,7 @@ mod tests {
         assert_eq!(
             migrate(&mut conn).unwrap(),
             vec![
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
             ]
         );
         assert!(migrate(&mut conn).unwrap().is_empty());

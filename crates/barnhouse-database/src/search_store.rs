@@ -488,6 +488,9 @@ impl SearchStore for SqliteStore {
         repository: &RepositoryId,
         names: &[String],
     ) -> Result<Vec<CallRow>, StoreError> {
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
         let sql = format!(
             "SELECT {CALL_COLUMNS}
              FROM symbol_calls c CROSS JOIN files f ON f.id = c.file_id {CURRENT}
