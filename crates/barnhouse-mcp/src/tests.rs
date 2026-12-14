@@ -776,6 +776,20 @@ fn max_tokens_trims_text_and_structured_content_alike() {
     );
     assert_eq!(r["result"]["isError"], true, "{r}");
 
+    // An absolute path, as read from disk, traces like `repo:path`.
+    let abs = repo.join("a.ts").display().to_string();
+    for version in ["2025-03-26", "2025-11-25"] {
+        initialize(&mut s, version);
+        let by_id = call(
+            &mut s,
+            "barnhouse_trace",
+            json!({ "targets": ["app:a.ts"] }),
+        );
+        let by_path = call(&mut s, "barnhouse_trace", json!({ "targets": [abs] }));
+        assert_eq!(by_path["result"]["isError"], false, "{version}: {by_path}");
+        assert_eq!(by_path["result"], by_id["result"], "{version}");
+    }
+
     // The JSON text of older clients costs more per result.
     for (version, max) in [("2025-03-26", 500), ("2025-11-25", 120)] {
         initialize(&mut s, version);

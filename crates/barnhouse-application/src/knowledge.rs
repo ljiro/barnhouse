@@ -145,7 +145,11 @@ pub(crate) fn repo_id(raw: &str) -> AppResult<RepositoryId> {
 /// - `repo:path/to/file.ts` — a file
 /// - `repo:path/to/file.ts#Qualified.Name` — a symbol in that file
 /// - `repo#Qualified.Name` — a symbol in a repository
-/// - `Qualified.Name` — a symbol in any repository (must be unambiguous)
+/// - `Qualified.Name` — a symbol in any repository (must be unambiguous);
+///   a bare last segment (`name`) is accepted when it is unambiguous
+/// - `path/to/file.ts` (a `/`, or a source extension, and no `:`) — a file
+///   in whichever repository has it; absolute paths are rewritten to
+///   `repo:path` before parsing (see [`absolute_target`])
 pub fn parse_target(raw: &str) -> AppResult<(Option<RepositoryId>, NodeTarget)> {
     let raw = raw.trim();
     if raw.is_empty() {
@@ -180,12 +184,75 @@ pub fn parse_target(raw: &str) -> AppResult<(Option<RepositoryId>, NodeTarget)> 
         Some(_) => Err(AppError::InvalidInput(format!(
             "`{raw}`: empty path after `:`"
         ))),
+        None if looks_like_path(head) => {
+            if head.starts_with('/') || head.contains(['\\', '\0']) {
+                return Err(AppError::InvalidInput(format!(
+                    "`{raw}`: the path must be repository-relative, without `..`"
+                )));
+            }
+            let path = head.strip_prefix("./").unwrap_or(head);
+            if path.split('/').any(|s| s == "..") {
+                return Err(AppError::InvalidInput(format!(
+                    "`{raw}`: the path must be repository-relative, without `..`"
+                )));
+            }
+            Ok((
+                None,
+                NodeTarget::InFile {
+                    path: path.to_owned(),
+                    symbol,
+                },
+            ))
+        }
         None => match symbol {
             Some(s) if !head.is_empty() => Ok((Some(repo_id(head)?), NodeTarget::Symbol(s))),
             Some(s) => Ok((None, NodeTarget::Symbol(s))),
             None => Ok((None, NodeTarget::Symbol(head.to_owned()))),
         },
     }
+}
+
+const SOURCE_EXTENSIONS: [&str; 8] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go"];
+
+/// A token without `:` that names a file rather than a symbol.
+fn looks_like_path(head: &str) -> bool {
+    head.contains('/') || SOURCE_EXTENSIONS.iter().any(|e| head.ends_with(e))
+}
+
+/// Rewrite an absolute path target (`/abs/repo/src/a.py`, optionally with
+/// `#Symbol`) to `repo:src/a.py`; other targets pass through unchanged.
+pub(crate) fn absolute_target(
+    layout: &WorkspaceLayout,
+    raw: &str,
+    cfg: &config::Config,
+) -> AppResult<String> {
+    let raw = raw.trim();
+    let (head, symbol) = match raw.split_once('#') {
+        Some((h, s)) => (h, Some(s)),
+        None => (raw, None),
+    };
+    if !std::path::Path::new(head).is_absolute() {
+        return Ok(raw.to_owned());
+    }
+    let roots = crate::agent::repository_roots(layout, cfg);
+    let Some((id, rel)) = crate::agent::locate(head, &roots) else {
+        let list: Vec<String> = roots
+            .iter()
+            .map(|(id, root)| format!("{id} ({})", root.display()))
+            .collect();
+        return Err(AppError::InvalidInput(format!(
+            "`{head}` is outside every registered repository; roots: {}",
+            if list.is_empty() {
+                "none registered".to_owned()
+            } else {
+                list.join(", ")
+            }
+        )));
+    };
+    Ok(match symbol {
+        Some(s) => format!("{id}:{rel}#{s}"),
+        None => format!("{id}:{rel}"),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -384,34 +451,34 @@ const MAX_RANKED: usize = 50;
 fn ambiguous(
     backend: &dyn KnowledgeBackend,
     name: &str,
-    places: BTreeSet<(RepositoryId, String)>,
+    places: BTreeSet<(RepositoryId, String, String)>,
     cancel: &CancelToken,
 ) -> AppError {
     let count = places.len();
     let mut places: Vec<_> = places.into_iter().collect();
-    places.sort_by_key(|(r, p)| (is_test_path(p), r.clone(), p.clone()));
+    places.sort_by_key(|(r, p, q)| (is_test_path(p), r.clone(), p.clone(), q.clone()));
     let mut ranked: Vec<_> = places
         .into_iter()
         .take(MAX_RANKED)
-        .map(|(repository_id, path)| {
+        .map(|(repository_id, path, qualified)| {
             let node = NodeRef::Symbol {
                 repository_id: repository_id.clone(),
-                qualified_name: name.to_owned(),
+                qualified_name: qualified.clone(),
                 path: Some(path.clone()),
             };
             let key = (
-                !is_exported(backend, &node, name, &path, cancel),
+                !is_exported(backend, &node, &qualified, &path, cancel),
                 is_test_path(&path),
                 Reverse(incoming(backend, node, cancel)),
             );
-            (key, repository_id, path)
+            (key, repository_id, path, qualified)
         })
         .collect();
     ranked.sort();
     let list: Vec<String> = ranked
         .iter()
         .take(MAX_CANDIDATES)
-        .map(|(_, r, p)| format!("{r}:{p}#{name}"))
+        .map(|(_, r, p, q)| format!("{r}:{p}#{q}"))
         .collect();
     let more = match count - list.len() {
         0 => String::new(),
@@ -494,27 +561,142 @@ pub(crate) fn resolve_node(
             let hits = lookup
                 .lookup_symbol(&name, repo.as_ref(), cancel)
                 .map_err(backend_error)?;
-            let places: BTreeSet<(RepositoryId, String)> = hits
+            let places: BTreeSet<(RepositoryId, String, String)> = hits
                 .iter()
-                .filter_map(|h| h.path.clone().map(|p| (h.repository_id.clone(), p)))
+                .filter_map(|h| {
+                    h.path
+                        .clone()
+                        .map(|p| (h.repository_id.clone(), p, name.clone()))
+                })
                 .collect();
+            let places = if places.is_empty() {
+                short_name_places(backend, &name, repo.as_ref(), cancel)?
+            } else {
+                places
+            };
             match places.len() {
-                0 => Err(AppError::NotFound(format!("symbol `{name}` not found"))),
+                0 => Err(AppError::NotFound(format!(
+                    "symbol `{name}` not found; try barnhouse_search without `exact`"
+                ))),
                 1 => {
-                    let Some((repository_id, path)) = places.into_iter().next() else {
+                    let Some((repository_id, path, qualified_name)) = places.into_iter().next()
+                    else {
                         unreachable!("one element")
                     };
                     Ok(NodeRef::Symbol {
                         repository_id,
-                        qualified_name: name,
+                        qualified_name,
                         path: Some(path),
                     })
                 }
                 _ => Err(ambiguous(backend, &name, places, cancel)),
             }
         }
-        (None, NodeTarget::InFile { .. }) => {
-            unreachable!("parse_target always sets repo for files")
+        (None, NodeTarget::InFile { path, symbol }) => {
+            let repository_id = repository_of_file(backend, &path, cancel)?;
+            Ok(match symbol {
+                None => NodeRef::File {
+                    repository_id,
+                    path,
+                },
+                Some(qualified_name) => NodeRef::Symbol {
+                    repository_id,
+                    qualified_name,
+                    path: Some(path),
+                },
+            })
+        }
+    }
+}
+
+/// Symbols whose last name segment is `name` (no qualified name matched).
+fn short_name_places(
+    backend: &dyn KnowledgeBackend,
+    name: &str,
+    repo: Option<&RepositoryId>,
+    cancel: &CancelToken,
+) -> AppResult<BTreeSet<(RepositoryId, String, String)>> {
+    let Some(search) = backend.symbol_search() else {
+        return Ok(BTreeSet::new());
+    };
+    let page = search
+        .search_symbols(
+            &SymbolQuery {
+                text: name.to_owned(),
+                kinds: Vec::new(),
+                scope: QueryScope {
+                    repositories: repo.cloned().into_iter().collect(),
+                    limit: MAX_PAGE_SIZE,
+                    ..QueryScope::default()
+                },
+            },
+            cancel,
+        )
+        .map_err(backend_error)?;
+    Ok(page
+        .items
+        .iter()
+        .filter_map(|i| {
+            let (_, path, qualified) =
+                barnhouse_domain::knowledge::parse_symbol_ref(i.native_ref.as_deref()?)?;
+            (qualified.rsplit('.').next() == Some(name)).then(|| {
+                (
+                    i.repository_id.clone(),
+                    path.to_owned(),
+                    qualified.to_owned(),
+                )
+            })
+        })
+        .collect())
+}
+
+/// The repository holding `path` in its current snapshot; several is an
+/// error listing `repo:path` ids.
+fn repository_of_file(
+    backend: &dyn KnowledgeBackend,
+    path: &str,
+    cancel: &CancelToken,
+) -> AppResult<RepositoryId> {
+    let not_found = || {
+        AppError::NotFound(format!(
+            "file `{path}` not found in any indexed repository; use `repo:path`"
+        ))
+    };
+    let Some(search) = backend.file_search() else {
+        return Err(not_found());
+    };
+    let page = search
+        .search_files(
+            &FileQuery {
+                text: path.to_owned(),
+                scope: QueryScope {
+                    limit: MAX_PAGE_SIZE,
+                    ..QueryScope::default()
+                },
+            },
+            cancel,
+        )
+        .map_err(backend_error)?;
+    let repos: BTreeSet<RepositoryId> = page
+        .items
+        .iter()
+        .filter(|i| i.path.as_deref() == Some(path))
+        .map(|i| i.repository_id.clone())
+        .collect();
+    let mut repos = repos.into_iter();
+    match (repos.next(), repos.next()) {
+        (None, _) => Err(not_found()),
+        (Some(only), None) => Ok(only),
+        (Some(first), Some(second)) => {
+            let ids: Vec<String> = [first, second]
+                .into_iter()
+                .chain(repos)
+                .map(|r| format!("{r}:{path}"))
+                .collect();
+            Err(AppError::InvalidInput(format!(
+                "file `{path}` is in several repositories; use one of: {}",
+                ids.join(", ")
+            )))
         }
     }
 }
@@ -535,6 +717,27 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         self.impact_with(layout, targets, depth, limit, false, cancel)
     }
 
+    /// Absolute path targets rewritten to `repo:path`; the config is read
+    /// only when one is present.
+    fn normalize_targets(
+        &self,
+        layout: &WorkspaceLayout,
+        targets: &[String],
+    ) -> AppResult<Vec<String>> {
+        let absolute = |t: &String| {
+            let head = t.trim().split('#').next().unwrap_or_default();
+            std::path::Path::new(head).is_absolute()
+        };
+        if !targets.iter().any(absolute) {
+            return Ok(targets.to_vec());
+        }
+        let cfg = config::load(&layout.config_path())?;
+        targets
+            .iter()
+            .map(|t| absolute_target(layout, t, &cfg))
+            .collect()
+    }
+
     fn impact_with(
         &self,
         layout: &WorkspaceLayout,
@@ -549,6 +752,8 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
                 "at least one target is required".into(),
             ));
         }
+        let targets = self.normalize_targets(layout, targets)?;
+        let targets = targets.as_slice();
         self.with_backends(layout, Some(&[]), |backends| {
             let backends = if label {
                 backends
@@ -733,6 +938,10 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         limit: u32,
         cancel: &CancelToken,
     ) -> AppResult<TraceReport> {
+        let target = self
+            .normalize_targets(layout, std::slice::from_ref(&target.to_owned()))?
+            .remove(0);
+        let target = target.as_str();
         // Only a repository the target names (`repo:…`, `repo#…`) is checked.
         let named: Vec<String> = target
             .split([':', '#'])

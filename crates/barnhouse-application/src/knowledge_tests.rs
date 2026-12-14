@@ -570,3 +570,99 @@ fn a_path_is_as_weak_as_its_weakest_hop() {
     mark_paths(&mut steps, Direction::Incoming);
     assert_eq!(steps[1].path_evidence, Some(Inferred));
 }
+
+#[test]
+fn parses_paths_without_a_repository() {
+    for (raw, path, symbol) in [
+        ("src/auth.py", "src/auth.py", None),
+        ("./src/auth.py", "src/auth.py", None),
+        ("auth.go", "auth.go", None),
+        ("src/auth.py#login", "src/auth.py", Some("login")),
+    ] {
+        let (r, t) = parse_target(raw).unwrap();
+        assert_eq!(r, None, "{raw}");
+        assert_eq!(
+            t,
+            NodeTarget::InFile {
+                path: path.into(),
+                symbol: symbol.map(str::to_owned)
+            },
+            "{raw}"
+        );
+    }
+    for bad in ["../x.py", "src/../../x.py", "/etc/passwd"] {
+        assert_eq!(
+            parse_target(bad).unwrap_err().kind(),
+            ErrorKind::InvalidInput,
+            "{bad}"
+        );
+    }
+}
+
+fn trace_target(f: &Fx, target: &str) -> AppResult<crate::knowledge::TraceReport> {
+    svc().trace(
+        &f.layout,
+        target,
+        Direction::Outgoing,
+        1,
+        10,
+        &CancelToken::new(),
+    )
+}
+
+#[test]
+fn a_bare_or_absolute_path_traces_like_repo_path() {
+    let f = fixture(true);
+    let want = trace_target(&f, "backend:src/users/service.ts").unwrap();
+    assert!(!want.steps.is_empty());
+    let abs = f.root.join("backend/src/users/service.ts");
+    for target in ["src/users/service.ts".to_owned(), abs.display().to_string()] {
+        let got = trace_target(&f, &target).unwrap();
+        assert_eq!(got.steps.len(), want.steps.len(), "{target}");
+    }
+    // An unknown path is not found and points at `repo:path`.
+    let err = trace_target(&f, "src/nothing.ts").unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::NotFound);
+    assert!(err.to_string().contains("repo:path"), "{err}");
+    let outside = trace_target(&f, "/definitely/not/registered/a.ts").unwrap_err();
+    assert_eq!(outside.kind(), ErrorKind::InvalidInput);
+    let m = outside.to_string();
+    assert!(m.contains("outside every registered repository"), "{m}");
+    assert!(m.contains("backend") && m.contains("frontend"), "{m}");
+}
+
+#[test]
+fn a_short_name_resolves_when_unambiguous() {
+    let f = fixture(true);
+    let by_short = trace_target(&f, "find").unwrap();
+    let by_full = trace_target(&f, "UserService.find").unwrap();
+    assert_eq!(by_short.steps.len(), by_full.steps.len());
+    assert!(trace_target(&f, "fetchUser").is_ok());
+    let missing = trace_target(&f, "nopeNothing").unwrap_err();
+    assert_eq!(missing.kind(), ErrorKind::NotFound);
+    assert!(missing.to_string().contains("without `exact`"), "{missing}");
+}
+
+#[test]
+fn a_short_name_in_two_places_lists_exact_ids() {
+    let fx = fixture(false);
+    let dir = fx.root.join("backend");
+    fs::write(
+        dir.join("src/a.ts"),
+        "export class A { run() {} }\nexport class B { run() {} }\n",
+    )
+    .unwrap();
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            &fx.layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+    let err = trace_target(&fx, "run").unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    let m = err.to_string();
+    assert!(m.contains("backend:src/a.ts#A.run"), "{m}");
+    assert!(m.contains("backend:src/a.ts#B.run"), "{m}");
+}

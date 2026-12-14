@@ -194,7 +194,7 @@ pub enum TraceDirection {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TraceToolArgs {
-    /// `repo:path`, `repo:path#Symbol`, `repo#Symbol` or an unambiguous `Symbol`; several only with `impact`.
+    /// `repo:path`, `repo:path#Symbol`, `repo#Symbol`, an unambiguous `Symbol` or short name, or a file path (absolute accepted); several only with `impact`.
     /// With `tests`, repository ids (empty: all).
     #[serde(default, deserialize_with = "one_or_many")]
     pub targets: Vec<String>,
