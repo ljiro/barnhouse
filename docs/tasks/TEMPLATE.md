@@ -1,7 +1,8 @@
 # Task brief template and working rules
 
 Every brief in `docs/tasks/phase-*/` follows this template, and every agent follows these rules. A brief is written for the model named in it
-and must be self-contained: the agent reads `CLAUDE.md`, this file and its brief, and nothing else is required.
+and must be self-contained: the agent reads `CLAUDE.md`, this file and its brief, and nothing else is required. `CLAUDE.md` is git-ignored (local),
+so it is **not** in a worktree: read it from the main checkout, `/Users/liammorales/Projects/barnhouse/CLAUDE.md`.
 
 ## Roles and models (set `model` explicitly on every subagent)
 
