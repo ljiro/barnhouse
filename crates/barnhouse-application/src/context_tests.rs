@@ -308,7 +308,8 @@ fn items_that_do_not_fit_are_kept_as_signatures() {
     assert!(outlined.iter().all(|i| i.snippet.is_none()));
     assert!(small.items.iter().any(|i| !i.outline), "full items remain");
     let md = render_markdown(&small);
-    assert!(md.contains("## Also relevant (signature only"), "{md}");
+    // Under their file's heading, or in "Also relevant" when it has none.
+    assert!(md.contains("(signature only"), "{md}");
     assert!(small.estimated_tokens <= 320, "{md}");
     let totals: Vec<f64> = small.items.iter().map(|i| i.score.total).collect();
     assert!(
@@ -346,6 +347,47 @@ fn not_included_heading_names_the_tool() {
             "{line}"
         );
     }
+}
+
+/// One repository is named once and paths lose its prefix; several keep it.
+/// A repository's staleness is said once, in the warning, not on every item.
+#[test]
+fn one_repository_is_named_once_and_freshness_once() {
+    let f = fixture();
+    let all = render_markdown(&compile(&f, ContextRequest::new(TASK)).unwrap());
+    assert!(all.contains("### backend:src/"), "{all}");
+
+    let mut req = ContextRequest::new(TASK);
+    req.repositories = vec!["backend".parse_repo()];
+    let md = render_markdown(&compile(&f, req.clone()).unwrap());
+    assert!(md.contains("\nRepository: backend\n"), "{md}");
+    assert!(md.contains("### src/users/"), "{md}");
+    // Reasons keep their own prefixed paths; headings and rows do not.
+    assert!(!md.contains("### backend:"), "{md}");
+
+    // Without a refresh before the query, an edit makes the items stale.
+    let path = f.layout.config_path();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("auto_refresh = true"), "{text}");
+    fs::write(
+        &path,
+        text.replace("auto_refresh = true", "auto_refresh = false"),
+    )
+    .unwrap();
+    fs::write(
+        f.root.join("backend/src/users/service.ts"),
+        "export class UserService { listUsers() { return []; } }\n",
+    )
+    .unwrap();
+    let p = compile(&f, req).unwrap();
+    let md = render_markdown(&p);
+    let warned = p
+        .warnings
+        .iter()
+        .any(|w| w.contains("`backend` (dirty)") || w.contains("`backend` (stale)"));
+    assert!(warned, "{:?}\n{md}", p.warnings);
+    let body = md.split("\n## Warnings").next().unwrap();
+    assert!(!body.contains("(dirty") && !body.contains("(stale"), "{md}");
 }
 
 /// The estimate covers the Markdown the agent reads, not just item text, and

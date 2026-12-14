@@ -10,7 +10,7 @@ pub mod terms;
 pub mod tokens;
 
 pub use recovery::render_recovery;
-pub use render::{render_item, render_markdown};
+pub use render::{render_item, render_markdown, title};
 pub use select::{
     Candidate, EARLY_STOP_MIN_ITEMS, EARLY_STOP_TOP_RATIO, Location, Selection, early_stop_len,
     select, select_one_pass,

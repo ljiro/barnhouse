@@ -1168,7 +1168,7 @@ impl<P: StoreProvider<Store: crate::stores::ContextStores> + Clone, G: GitInspec
         let w = weights(&cfg);
         // The packet's own lines (title, repositories, section headings,
         // footer) come out of the same budget.
-        let frame = estimate_text(&request.task) + FRAME_TOKENS;
+        let frame = estimate_text(&barnhouse_context::title(&request.task)) + FRAME_TOKENS;
         let full_budget = budget.saturating_sub(frame);
         // Code that does not fit in full is shown as one signature line
         // (ADR 0025). Up to a fifth of the budget is held back for those

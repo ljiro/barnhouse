@@ -23,27 +23,81 @@ fn fence_language(path: &str) -> &'static str {
     }
 }
 
-fn location(item: &ContextItem) -> String {
+/// What a packet's lines may leave out because the packet says it once.
+#[derive(Default)]
+struct Ctx {
+    /// Every item is from this repository, named once near the top: paths
+    /// are written without the `repo:` prefix.
+    single_repo: Option<String>,
+    /// `` `repo` (freshness) `` as the packet's staleness warning names it:
+    /// items with that freshness need no mark of their own.
+    warned: Vec<String>,
+}
+
+impl Ctx {
+    fn of(p: &ContextPacket) -> Self {
+        let mut repos = p
+            .items
+            .iter()
+            .filter_map(|i| i.evidence.as_ref())
+            .map(|e| e.repository_id.as_str());
+        let single_repo = repos
+            .next()
+            .filter(|first| repos.all(|r| r == *first))
+            .map(str::to_owned);
+        let warned = p
+            .items
+            .iter()
+            .filter_map(|i| i.evidence.as_ref())
+            .filter(|e| e.freshness.as_str() != "fresh")
+            .map(|e| format!("`{}` ({})", e.repository_id, e.freshness))
+            .filter(|w| p.warnings.iter().any(|x| x.contains(w.as_str())))
+            .collect();
+        Self {
+            single_repo,
+            warned,
+        }
+    }
+
+    /// `repo:` for paths, unless the packet names the repository once.
+    fn repo_prefix(&self, repo: &str) -> String {
+        if self.single_repo.is_some() {
+            String::new()
+        } else {
+            format!("{repo}:")
+        }
+    }
+}
+
+fn location(item: &ContextItem, ctx: &Ctx) -> String {
     match &item.evidence {
-        Some(e) => match (&e.path, e.lines) {
-            (Some(p), Some((a, b))) if a == b => format!("{}:{p}:{a}", e.repository_id),
-            (Some(p), Some((a, b))) => format!("{}:{p}:{a}-{b}", e.repository_id),
-            (Some(p), None) => format!("{}:{p}", e.repository_id),
-            (None, _) => e.repository_id.to_string(),
-        },
+        Some(e) => {
+            let r = ctx.repo_prefix(e.repository_id.as_str());
+            match (&e.path, e.lines) {
+                (Some(p), Some((a, b))) if a == b => format!("{r}{p}:{a}"),
+                (Some(p), Some((a, b))) => format!("{r}{p}:{a}-{b}"),
+                (Some(p), None) => format!("{r}{p}"),
+                (None, _) => e.repository_id.to_string(),
+            }
+        }
         None => item.key.clone(),
     }
 }
 
 /// What the agent should weigh beyond the reasons: only marks that change
 /// how far to trust an item (scores stay in the JSON and `explain`).
-fn marks(item: &ContextItem) -> String {
+fn marks(item: &ContextItem, ctx: &Ctx) -> String {
     let mut t = Vec::new();
     if let Some(e) = &item.evidence {
         if e.evidence.as_str() != "observed" {
             t.push(e.evidence.as_str());
         }
-        if e.freshness.as_str() != "fresh" {
+        // The packet's warning already says it once per repository.
+        if e.freshness.as_str() != "fresh"
+            && !ctx
+                .warned
+                .contains(&format!("`{}` ({})", e.repository_id, e.freshness))
+        {
             t.push(e.freshness.as_str());
         }
     }
@@ -58,10 +112,10 @@ fn marks(item: &ContextItem) -> String {
 }
 
 /// `repo:path` of a code item, the key of its file group.
-fn file_of(item: &ContextItem) -> String {
+fn file_of(item: &ContextItem, ctx: &Ctx) -> String {
     match &item.evidence {
         Some(e) => match &e.path {
-            Some(p) => format!("{}:{p}", e.repository_id),
+            Some(p) => format!("{}{p}", ctx.repo_prefix(e.repository_id.as_str())),
             None => e.repository_id.to_string(),
         },
         None => item.key.clone(),
@@ -142,6 +196,10 @@ pub fn compact_reasons(reasons: &[String]) -> String {
 /// and signature-only items as list lines. Item costs are estimated on this
 /// text, so the budget covers what the agent actually reads.
 pub fn render_item(item: &ContextItem) -> String {
+    render_item_in(item, &Ctx::default())
+}
+
+fn render_item_in(item: &ContextItem, ctx: &Ctx) -> String {
     let mut s = String::new();
     let summary = item
         .evidence
@@ -151,9 +209,9 @@ pub fn render_item(item: &ContextItem) -> String {
     if item.outline {
         // One line: where it is and what it is.
         let _ = if summary.is_empty() {
-            writeln!(s, "- {}", location(item))
+            writeln!(s, "- {}", location(item, ctx))
         } else {
-            writeln!(s, "- {} — {summary}", location(item))
+            writeln!(s, "- {} — {summary}", location(item, ctx))
         };
         return s;
     }
@@ -182,14 +240,20 @@ pub fn render_item(item: &ContextItem) -> String {
                 s,
                 "`memory:{}`{}{}",
                 short(&m.lineage_id.to_string()),
-                marks(item),
+                marks(item, ctx),
                 why(item)
             );
             let _ = writeln!(s, "\n{}", m.content.trim());
         }
-        ItemKind::Symbol => s.push_str(&code_row(item, &[])),
+        ItemKind::Symbol => s.push_str(&code_row(item, &[], ctx)),
         ItemKind::File => {
-            let _ = writeln!(s, "- {}{}{}", location(item), marks(item), why(item));
+            let _ = writeln!(
+                s,
+                "- {}{}{}",
+                location(item, ctx),
+                marks(item, ctx),
+                why(item)
+            );
         }
     }
     s
@@ -197,7 +261,7 @@ pub fn render_item(item: &ContextItem) -> String {
 
 /// A code item as a row under its file's heading, leaving out reasons the
 /// heading already gives.
-fn code_row(item: &ContextItem, given: &[String]) -> String {
+fn code_row(item: &ContextItem, given: &[String], ctx: &Ctx) -> String {
     let mut s = String::new();
     let summary = item
         .evidence
@@ -218,7 +282,7 @@ fn code_row(item: &ContextItem, given: &[String]) -> String {
                 s,
                 "- {}{what} `{code}`{}{}",
                 lines_label(item),
-                marks(item),
+                marks(item, ctx),
                 why_except(item, given)
             );
         }
@@ -232,7 +296,7 @@ fn code_row(item: &ContextItem, given: &[String]) -> String {
                 s,
                 "- {}{what}{}{}\n```{lang}\n{}\n```",
                 lines_label(item),
-                marks(item),
+                marks(item, ctx),
                 why_except(item, given),
                 snippet.trim_end()
             );
@@ -242,7 +306,7 @@ fn code_row(item: &ContextItem, given: &[String]) -> String {
                 s,
                 "- {}{summary}{}{}",
                 lines_label(item),
-                marks(item),
+                marks(item, ctx),
                 why_except(item, given)
             );
         }
@@ -250,25 +314,56 @@ fn code_row(item: &ContextItem, given: &[String]) -> String {
     s
 }
 
+/// A signature-only item under its file's heading: lines and summary only.
+fn outline_row(item: &ContextItem, ctx: &Ctx) -> String {
+    let summary = item
+        .evidence
+        .as_ref()
+        .map(|e| e.summary.as_str())
+        .unwrap_or_default();
+    format!(
+        "- {}{summary}{} (signature only)\n",
+        lines_label(item),
+        marks(item, ctx)
+    )
+}
+
+/// Longest task text echoed in the packet's title, in characters.
+const TITLE_CHARS: usize = 100;
+
+/// The packet's title text: the task, trimmed and cut at [`TITLE_CHARS`]
+/// characters (on a character boundary) with `…`. The agent sent the task
+/// and has it already.
+pub fn title(task: &str) -> String {
+    let task = task.trim();
+    match task.char_indices().nth(TITLE_CHARS) {
+        Some((at, _)) => format!("{}…", task[..at].trim_end()),
+        None => task.to_owned(),
+    }
+}
+
 /// Render a packet. Snippets are included when present. What varies
 /// between compiles of the same task on the same index (the packet id and
 /// the token count) comes last, so the text before it is stable.
 pub fn render_markdown(p: &ContextPacket) -> String {
+    let ctx = Ctx::of(p);
     let mut s = String::new();
-    let _ = writeln!(s, "# Context: {}", p.request.task.trim());
-    let _ = writeln!(
-        s,
-        "\nRepositories: {}",
-        if p.repositories.is_empty() {
-            "none".to_owned()
-        } else {
-            p.repositories
-                .iter()
-                .map(|r| r.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+    let _ = writeln!(s, "# Context: {}", title(&p.request.task));
+    let repos = p
+        .repositories
+        .iter()
+        .map(|r| r.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let _ = match &ctx.single_repo {
+        // Every item is from one repository: name it once, drop the prefix.
+        Some(only) if p.repositories.iter().all(|r| r.as_str() == only) => {
+            writeln!(s, "\nRepository: {only}")
         }
-    );
+        Some(only) => writeln!(s, "\nRepositories: {repos}; paths below are in {only}"),
+        None if p.repositories.is_empty() => writeln!(s, "\nRepositories: none"),
+        None => writeln!(s, "\nRepositories: {repos}"),
+    };
 
     let (indexed, full): (Vec<&ContextItem>, Vec<&ContextItem>) = p
         .items
@@ -278,12 +373,12 @@ pub fn render_markdown(p: &ContextPacket) -> String {
     if !full.is_empty() || !indexed.is_empty() {
         let _ = writeln!(s, "\n## Engineering memory");
         for item in full {
-            s.push_str(&render_item(item));
+            s.push_str(&render_item_in(item, &ctx));
         }
         if !indexed.is_empty() {
             let _ = writeln!(s, "\nIndex only; read one with `barnhouse_memory_get`:");
             for item in indexed {
-                s.push_str(&render_item(item));
+                s.push_str(&render_item_in(item, &ctx));
             }
         }
     }
@@ -295,15 +390,27 @@ pub fn render_markdown(p: &ContextPacket) -> String {
         .iter()
         .filter(|i| i.kind == ItemKind::Symbol && !i.outline)
     {
-        let file = file_of(item);
+        let file = file_of(item, &ctx);
         match groups.iter_mut().find(|(f, _)| *f == file) {
             Some((_, items)) => items.push(item),
             None => groups.push((file, vec![item])),
         }
     }
+    // Signature-only items of a file that has a heading go under it.
+    let mut outlined: Vec<&ContextItem> = Vec::new();
+    let mut under: Vec<Vec<&ContextItem>> = vec![Vec::new(); groups.len()];
+    for item in p.items.iter().filter(|i| i.outline) {
+        let file = file_of(item, &ctx);
+        match groups.iter().position(|(f, _)| *f == file) {
+            Some(at) if item.evidence.as_ref().is_some_and(|e| e.path.is_some()) => {
+                under[at].push(item);
+            }
+            _ => outlined.push(item),
+        }
+    }
     if !groups.is_empty() {
         let _ = writeln!(s, "\n## Code");
-        for (file, items) in groups {
+        for ((file, items), outs) in groups.into_iter().zip(under) {
             // Reasons every item of the file shares go on its heading.
             let shared: Vec<String> = shown_reasons(items[0])
                 .into_iter()
@@ -315,7 +422,10 @@ pub fn render_markdown(p: &ContextPacket) -> String {
                 let _ = writeln!(s, "\n### {file} — {}", compact_reasons(&shared));
             }
             for item in items {
-                s.push_str(&code_row(item, &shared));
+                s.push_str(&code_row(item, &shared, &ctx));
+            }
+            for item in outs {
+                s.push_str(&outline_row(item, &ctx));
             }
         }
     }
@@ -328,18 +438,17 @@ pub fn render_markdown(p: &ContextPacket) -> String {
     if !files.is_empty() {
         let _ = writeln!(s, "\n## Related files");
         for item in files {
-            s.push_str(&render_item(item));
+            s.push_str(&render_item_in(item, &ctx));
         }
     }
 
-    let outlined: Vec<&ContextItem> = p.items.iter().filter(|i| i.outline).collect();
     if !outlined.is_empty() {
         let _ = writeln!(
             s,
             "\n## Also relevant (signature only; read the file for more)"
         );
         for item in outlined {
-            s.push_str(&render_item(item));
+            s.push_str(&render_item_in(item, &ctx));
         }
     }
 
@@ -396,7 +505,17 @@ pub fn render_markdown(p: &ContextPacket) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::compact_reasons;
+    use super::{TITLE_CHARS, compact_reasons, title};
+
+    #[test]
+    fn long_titles_are_cut_on_a_character_boundary() {
+        assert_eq!(title("  fix the bug \n"), "fix the bug");
+        let long = "é".repeat(TITLE_CHARS + 50);
+        let t = title(&long);
+        assert_eq!(t.chars().count(), TITLE_CHARS + 1);
+        assert!(t.ends_with('…'));
+        assert_eq!(title(&"a".repeat(TITLE_CHARS)), "a".repeat(TITLE_CHARS));
+    }
 
     #[test]
     fn reasons_sharing_a_label_are_merged() {
