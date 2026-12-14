@@ -42,7 +42,7 @@ const UNREFERENCED: &str = "SELECT f.id FROM files f
 
 /// Snapshots nothing refers to: not current, not the one a current refresh
 /// started from (its list is rebuilt from the journal), not running, no
-/// linked or produced files or symbols, and no file list of their own.
+/// linked or produced files (symbols go with their files), and no file list of their own.
 const UNUSED_SNAPSHOTS: &str = "SELECT s.id FROM index_snapshots s
      WHERE s.status <> 'running'
        AND s.id NOT IN (SELECT current_snapshot_id FROM repositories
@@ -51,8 +51,7 @@ const UNUSED_SNAPSHOTS: &str = "SELECT s.id FROM index_snapshots s
                         JOIN repositories r ON r.current_snapshot_id = t.id
                         WHERE t.refreshed_from IS NOT NULL)
        AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.snapshot_id = s.id)
-       AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)
-       AND NOT EXISTS (SELECT 1 FROM symbols y WHERE y.snapshot_id = s.id)";
+       AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)";
 
 fn count(conn: &Connection, sql: &str) -> Result<u64, StoreError> {
     conn.query_row(&format!("SELECT COUNT(*) FROM ({sql})"), [], |r| {

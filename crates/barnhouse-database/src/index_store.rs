@@ -676,7 +676,6 @@ fn prune_history(
                  AND s.id NOT IN (SELECT id FROM index_snapshots WHERE repository_id = ?1
                                   ORDER BY started_at DESC, rowid DESC LIMIT ?4)
                  AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)
-                 AND NOT EXISTS (SELECT 1 FROM symbols y WHERE y.snapshot_id = s.id)
                  AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.snapshot_id = s.id)";
     let args = params![repo, current, previous, SNAPSHOT_HISTORY];
     tx.execute(
