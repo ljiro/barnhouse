@@ -1083,3 +1083,30 @@ fn never_indexed_repositories_are_flagged() {
         );
     }
 }
+
+#[test]
+fn default_status_lists_repository_ids_in_both_eras() {
+    let (_t, layout) = workspace();
+    let repo = layout.root().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("a.ts"), "export const a = 1;\n").unwrap();
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+    for version in ["2025-03-26", "2025-11-25"] {
+        initialize(&mut s, version);
+        let r = call(&mut s, "barnhouse_status", json!({}));
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        let data = r["result"]
+            .get("structuredContent")
+            .cloned()
+            .unwrap_or_else(|| serde_json::from_str(text).unwrap());
+        assert_eq!(data["repositories"][0]["id"], "app", "{version}: {data}");
+        assert!(
+            data["repositories"][0]["state"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("indexed ")),
+            "{version}: {data}"
+        );
+        assert_eq!(data["configured_repositories"], 1);
+    }
+}

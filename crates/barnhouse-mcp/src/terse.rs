@@ -272,6 +272,20 @@ pub fn overview(v: &Value) -> Value {
             schema["latest_version"].as_u64().unwrap_or(0)
         ),
     });
+    // Every `repo:path` target needs an id: list them with their index state.
+    if let Some(repos) = v["repositories"].as_array() {
+        out["repositories"] = repos
+            .iter()
+            .map(|r| {
+                let state = r["indexed_commit"]
+                    .as_str()
+                    .map_or_else(|| "never indexed".to_owned(), |c| {
+                        format!("indexed {}", c.get(..7).unwrap_or(c))
+                    });
+                json!({ "id": r["id"], "state": state })
+            })
+            .collect();
+    }
     if v["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
         out["warnings"] = v["warnings"].clone();
     }

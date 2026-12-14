@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use barnhouse_config::{self as config, Config};
 use barnhouse_domain::ports::{
-    OpenMode, SchemaStatus, StoreError, StoreHealth, StoreProvider, WorkspaceStore,
+    OpenMode, RepositoryStore, SchemaStatus, StoreError, StoreHealth, StoreProvider,
+    WorkspaceStore,
 };
 use barnhouse_domain::{Event, EventType, Workspace, WorkspaceId, WorkspaceName};
 use barnhouse_shared::{Slug, Timestamp};
@@ -45,9 +46,20 @@ pub struct WorkspaceOverview {
     pub config_path: PathBuf,
     pub database_path: PathBuf,
     pub configured_repositories: usize,
+    /// One entry per configured repository (no Git calls).
+    pub repositories: Vec<RepositoryBrief>,
     pub schema: SchemaStatus,
     pub event_count: u64,
     pub warnings: Vec<String>,
+}
+
+/// A configured repository and whether it has been indexed, from stored
+/// records only.
+#[derive(Debug, Clone, Serialize)]
+pub struct RepositoryBrief {
+    pub id: String,
+    /// Commit of the last complete index snapshot, if any.
+    pub indexed_commit: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -123,7 +135,7 @@ pub struct LocalWorkspaceService<P> {
     stores: P,
 }
 
-impl<P: StoreProvider<Store: WorkspaceStore>> LocalWorkspaceService<P> {
+impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> LocalWorkspaceService<P> {
     pub fn new(stores: P) -> Self {
         Self { stores }
     }
@@ -159,13 +171,13 @@ fn resolve_name(
         .map_err(|e| AppError::InvalidInput(format!("invalid workspace name: {e}")))
 }
 
-impl<P: StoreProvider<Store: WorkspaceStore>> LocalWorkspaceService<P> {
+impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> LocalWorkspaceService<P> {
     fn load_config(&self, layout: &WorkspaceLayout) -> AppResult<Config> {
         Ok(config::load(&layout.config_path())?)
     }
 }
 
-impl<P: StoreProvider<Store: WorkspaceStore>> WorkspaceService for LocalWorkspaceService<P> {
+impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService for LocalWorkspaceService<P> {
     #[tracing::instrument(name = "barnhouse.workspace.initialize", skip_all, fields(root = %request.root.display()))]
     fn initialize(&self, request: InitializeWorkspace) -> AppResult<InitializedWorkspace> {
         let layout = WorkspaceLayout::at(&request.root)?;
@@ -302,8 +314,21 @@ impl<P: StoreProvider<Store: WorkspaceStore>> WorkspaceService for LocalWorkspac
                 cfg.workspace.name, workspace.name
             ));
         }
+        let records = store.list_repositories(&id)?;
+        let repositories = cfg
+            .repositories
+            .iter()
+            .map(|r| RepositoryBrief {
+                id: r.id.clone(),
+                indexed_commit: records
+                    .iter()
+                    .find(|rec| rec.id.as_str() == r.id)
+                    .and_then(|rec| rec.indexed_commit.clone()),
+            })
+            .collect();
         Ok(WorkspaceOverview {
             configured_repositories: cfg.repositories.len(),
+            repositories,
             schema: store.schema_status()?,
             event_count: store.count_events(&id)?,
             config_path: layout.config_path(),
