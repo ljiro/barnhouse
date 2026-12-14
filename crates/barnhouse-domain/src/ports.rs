@@ -1057,43 +1057,23 @@ pub trait GitInspector {
 
     /// Tracked files under `root`: with `flagged`, those whose changes
     /// `git status` may hide (assume-unchanged, skip-worktree, unmerged),
-    /// otherwise all the others. Without an implementation callers check
-    /// every file themselves.
-    fn tracked_paths(&self, root: &Path, flagged: bool) -> Result<Vec<String>, GitError> {
-        let _ = (root, flagged);
-        Err(GitError::InvalidOutput(
-            "tracked files not available".into(),
-        ))
-    }
+    /// otherwise all the others.
+    fn tracked_paths(&self, root: &Path, flagged: bool) -> Result<Vec<String>, GitError>;
 
     /// Whether attributes of the repository, the user or the system let a
     /// content change stay out of `git status` (clean filters, `ident`,
     /// `working-tree-encoding`; line-ending conversion does not count).
     /// `reported` are the paths of [`working_state`](Self::working_state).
-    /// Without an implementation callers assume they can.
-    fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {
-        let _ = (root, reported);
-        Ok(true)
-    }
+    fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError>;
 
     /// Untracked, not ignored files under `root` (repository-relative, `/`
     /// separated), at most `limit + 1` so callers can tell the list was cut.
-    /// Implementations without this ability report none.
-    fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {
-        let _ = (root, limit);
-        Ok(Vec::new())
-    }
+    fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError>;
 
     /// Files that differ between the working tree and `base` (where the
     /// current branch forked from it), or HEAD without a base; untracked
     /// files count as added.
-    fn changed_since(&self, root: &Path, base: Option<&str>) -> Result<ChangeSet, GitError> {
-        let _ = (root, base);
-        Err(GitError::Failed {
-            command: "diff".into(),
-            message: "comparing revisions is not supported by this Git implementation".into(),
-        })
-    }
+    fn changed_since(&self, root: &Path, base: Option<&str>) -> Result<ChangeSet, GitError>;
 
     /// Up to `req.limit` non-merge commits reachable from `req.revision`,
     /// newest first, with the repository-relative paths each one touched.
@@ -1103,13 +1083,7 @@ pub trait GitInspector {
         &self,
         root: &Path,
         req: &CommitLogRequest,
-    ) -> Result<Vec<CommitRecord>, GitError> {
-        let _ = (root, req);
-        Err(GitError::Failed {
-            command: "log".into(),
-            message: "reading history is not supported by this Git implementation".into(),
-        })
-    }
+    ) -> Result<Vec<CommitRecord>, GitError>;
 }
 
 /// What [`GitInspector::recent_commits`] reads.

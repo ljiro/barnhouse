@@ -43,6 +43,37 @@ impl GitInspector for FakeGit {
             },
         })
     }
+    fn tracked_paths(&self, _root: &Path, _flagged: bool) -> Result<Vec<String>, GitError> {
+        Err(GitError::InvalidOutput(
+            "tracked files not available".into(),
+        ))
+    }
+    fn can_hide_changes(&self, _root: &Path, _reported: &[String]) -> Result<bool, GitError> {
+        Ok(true)
+    }
+    fn untracked_paths(&self, _root: &Path, _limit: usize) -> Result<Vec<String>, GitError> {
+        Ok(Vec::new())
+    }
+    fn changed_since(
+        &self,
+        _root: &Path,
+        _base: Option<&str>,
+    ) -> Result<barnhouse_domain::ports::ChangeSet, GitError> {
+        Err(GitError::Failed {
+            command: "diff".into(),
+            message: "comparing revisions is not supported by this Git implementation".into(),
+        })
+    }
+    fn recent_commits(
+        &self,
+        _root: &Path,
+        _req: &barnhouse_domain::ports::CommitLogRequest,
+    ) -> Result<Vec<barnhouse_domain::ports::CommitRecord>, GitError> {
+        Err(GitError::Failed {
+            command: "log".into(),
+            message: "reading history is not supported by this Git implementation".into(),
+        })
+    }
 }
 
 const FILES: &[(&str, &str)] = &[
