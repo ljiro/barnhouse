@@ -624,7 +624,9 @@ fn a_bare_or_absolute_path_traces_like_repo_path() {
     let err = trace_target(&f, "src/nothing.ts").unwrap_err();
     assert_eq!(err.kind(), ErrorKind::NotFound);
     assert!(err.to_string().contains("repo:path"), "{err}");
-    let outside = trace_target(&f, "/definitely/not/registered/a.ts").unwrap_err();
+    // Absolute on every platform (a bare `/x` has no drive letter on Windows).
+    let elsewhere = std::env::temp_dir().join("barnhouse-not-registered/a.ts");
+    let outside = trace_target(&f, &elsewhere.display().to_string()).unwrap_err();
     assert_eq!(outside.kind(), ErrorKind::InvalidInput);
     let m = outside.to_string();
     assert!(m.contains("outside every registered repository"), "{m}");
