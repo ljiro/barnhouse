@@ -84,6 +84,17 @@ pub(crate) fn check(cancel: &CancelToken) -> BackendResult<()> {
     }
 }
 
+/// Python rows whose names were all submodules are replaced by the `split`
+/// rows of those submodules.
+fn drop_replaced_rows(rows: &mut Vec<ImportRow>, split: &[ImportRow]) {
+    let split_at: HashSet<(&str, u32)> = split.iter().map(|s| (s.path.as_str(), s.line)).collect();
+    rows.retain(|r| {
+        !(is_python(&r.path)
+            && r.bindings.is_empty()
+            && split_at.contains(&(r.path.as_str(), r.line)))
+    });
+}
+
 /// Directed import graph of one repository's current snapshot.
 struct ImportGraph {
     snapshot: Option<SnapshotRef>,
@@ -382,6 +393,17 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
     }
 
     fn graph(&self, repository: &RepositoryId) -> BackendResult<std::rc::Rc<ImportGraph>> {
+        self.graph_reading(repository, &mut None)
+    }
+
+    /// [`graph`](Self::graph), keeping the repository's symbols in `symbols`
+    /// when building the graph had to read them (Go modules), so the caller
+    /// need not read them again.
+    fn graph_reading(
+        &self,
+        repository: &RepositoryId,
+        symbols: &mut Option<Vec<SymbolHit>>,
+    ) -> BackendResult<std::rc::Rc<ImportGraph>> {
         if let Some(g) = self.graph_cache.borrow().get(repository) {
             return Ok(std::rc::Rc::clone(g));
         }
@@ -389,7 +411,8 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         let snapshot = files.first().map(|f| f.snapshot.clone());
         let paths: BTreeSet<String> = files.into_iter().map(|f| f.path).collect();
         let rows = self.store.current_imports(repository).map_err(store_err)?;
-        let graph = std::rc::Rc::new(self.build_graph(repository, snapshot, &paths, rows)?);
+        let graph =
+            std::rc::Rc::new(self.build_graph(repository, snapshot, &paths, rows, symbols)?);
         self.graph_cache
             .borrow_mut()
             .insert(repository.clone(), std::rc::Rc::clone(&graph));
@@ -403,6 +426,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         snapshot: Option<SnapshotRef>,
         paths: &BTreeSet<String>,
         mut rows: Vec<ImportRow>,
+        symbols: &mut Option<Vec<SymbolHit>>,
     ) -> BackendResult<ImportGraph> {
         let mut graph = ImportGraph {
             snapshot,
@@ -443,11 +467,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             });
         }
         // Rows whose names were all submodules are replaced by them.
-        rows.retain(|r| {
-            !(is_python(&r.path)
-                && r.bindings.is_empty()
-                && split.iter().any(|s| s.path == r.path && s.line == r.line))
-        });
+        drop_replaced_rows(&mut rows, &split);
         rows.extend(split);
         // Go: module paths from `go.mod` and the files of each package.
         let mut go_packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -462,11 +482,14 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                     .or_default()
                     .push(p.clone());
             }
-            for s in self.store.current_symbols(repository).map_err(store_err)? {
+            if symbols.is_none() {
+                *symbols = Some(self.store.current_symbols(repository).map_err(store_err)?);
+            }
+            for s in symbols.iter().flatten() {
                 if s.kind == barnhouse_domain::SymbolKind::Module
                     && (s.path == "go.mod" || s.path.ends_with("/go.mod"))
                 {
-                    go_modules.push((dir_of(&s.path).to_owned(), s.qualified_name));
+                    go_modules.push((dir_of(&s.path).to_owned(), s.qualified_name.clone()));
                 }
             }
         }
@@ -531,8 +554,12 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         if let Some(i) = self.call_cache.borrow().get(repository) {
             return Ok(std::rc::Rc::clone(i));
         }
-        let graph = self.graph(repository)?;
-        let symbols = self.store.current_symbols(repository).map_err(store_err)?;
+        let mut read = None;
+        let graph = self.graph_reading(repository, &mut read)?;
+        let symbols = match read {
+            Some(symbols) => symbols,
+            None => self.store.current_symbols(repository).map_err(store_err)?,
+        };
         let calls = self.store.current_calls(repository).map_err(store_err)?;
         let index = std::rc::Rc::new(Self::build_calls(&graph, &symbols, calls));
         self.call_cache
@@ -729,7 +756,8 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             snapshot_id: snapshot.id,
             commit_sha: snapshot.commit_sha,
         };
-        self.build_graph(repository, Some(snapshot), &existing, rows)
+        // Never Go (see `narrow`), so no symbols are read.
+        self.build_graph(repository, Some(snapshot), &existing, rows, &mut None)
     }
 
     /// Read the import rows a depth-1 trace of `paths` can use, in both

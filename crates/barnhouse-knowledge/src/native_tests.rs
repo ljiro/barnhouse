@@ -1317,3 +1317,80 @@ fn unlabelled_impact_differs_only_in_freshness() {
     }
     assert_eq!(labelled, unlabelled);
 }
+
+fn import_row(path: &str, line: u32, bindings: usize) -> ImportRow {
+    ImportRow {
+        path: path.into(),
+        specifier: "pkg".into(),
+        kind: barnhouse_domain::ImportKind::Static,
+        type_only: false,
+        line,
+        bindings: (0..bindings)
+            .map(|i| barnhouse_domain::index::ImportBinding {
+                imported: format!("n{i}"),
+                local: format!("n{i}"),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn replaced_rows_match_the_quadratic_scan() {
+    let mut seed = 0x1234_5678_9abc_def1_u64;
+    let mut next = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let paths = ["a.py", "b.py", "c.ts", "d.go"];
+    for _ in 0..300 {
+        let rows: Vec<ImportRow> = (0..next(30))
+            .map(|_| import_row(paths[next(4) as usize], next(5) as u32, next(2) as usize))
+            .collect();
+        let split: Vec<ImportRow> = (0..next(8))
+            .map(|_| import_row(paths[next(4) as usize], next(5) as u32, 1))
+            .collect();
+        let mut old = rows.clone();
+        old.retain(|r| {
+            !(is_python(&r.path)
+                && r.bindings.is_empty()
+                && split.iter().any(|s| s.path == r.path && s.line == r.line))
+        });
+        let mut new = rows;
+        drop_replaced_rows(&mut new, &split);
+        assert_eq!(new, old);
+    }
+}
+
+/// The call index as built before symbols were shared with the graph build:
+/// graph first, then a separate symbol read.
+fn call_index_oracle(b: &NativeBackend<'_, SqliteStore, FakeGit>) -> CallIndex {
+    use barnhouse_domain::ports::SearchStore;
+    let graph = b.graph(&repo_id()).unwrap();
+    let symbols = b.store.current_symbols(&repo_id()).unwrap();
+    let calls = b.store.current_calls(&repo_id()).unwrap();
+    NativeBackend::<SqliteStore, FakeGit>::build_calls(&graph, &symbols, calls)
+}
+
+#[test]
+fn call_index_sharing_symbols_matches_a_separate_read() {
+    use barnhouse_domain::ports::SearchStore;
+    for files in [GO_FILES, PY_FILES, FILES] {
+        let f = fixture_files(files, true);
+        let b = backend(&f, &CLEAN);
+        let oracle = call_index_oracle(&b);
+        // A fresh backend: nothing cached, so the shared read is exercised.
+        let b = backend(&f, &CLEAN);
+        let index = b.call_index(&repo_id()).unwrap();
+        assert_eq!(index.calls, oracle.calls);
+        for s in b.store.current_symbols(&repo_id()).unwrap() {
+            let k = SymbolKey {
+                path: s.path.clone(),
+                qualified: s.qualified_name.clone(),
+            };
+            assert_eq!(index.outgoing(&k), oracle.outgoing(&k), "{k:?}");
+            assert_eq!(index.incoming(&k), oracle.incoming(&k), "{k:?}");
+        }
+    }
+}
