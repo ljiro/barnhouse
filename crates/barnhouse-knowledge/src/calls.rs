@@ -67,6 +67,8 @@ pub struct CallIndex {
     stars: BTreeMap<String, Vec<String>>,
     pub calls: Vec<CallRow>,
     by_callee: BTreeMap<String, Vec<usize>>,
+    /// path → indices into `calls` of the calls made in that file, in order
+    by_path: BTreeMap<String, Vec<usize>>,
 }
 
 impl CallIndex {
@@ -90,8 +92,10 @@ impl CallIndex {
             }
         }
         let mut by_callee: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut by_path: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for (i, c) in calls.iter().enumerate() {
             by_callee.entry(c.callee.clone()).or_default().push(i);
+            by_path.entry(c.path.clone()).or_default().push(i);
         }
         Self {
             defs,
@@ -100,6 +104,7 @@ impl CallIndex {
             stars,
             calls,
             by_callee,
+            by_path,
         }
     }
 
@@ -203,14 +208,15 @@ impl CallIndex {
     /// Calls made by `from` (and, for a class, by its members), resolved.
     pub fn outgoing(&self, from: &SymbolKey) -> Vec<(usize, SymbolKey, Strength)> {
         let member = format!("{}.", from.qualified);
-        self.calls
-            .iter()
-            .enumerate()
+        self.by_path
+            .get(&from.path)
+            .into_iter()
+            .flatten()
+            .map(|&i| (i, &self.calls[i]))
             .filter(|(_, c)| {
-                c.path == from.path
-                    && c.caller
-                        .as_deref()
-                        .is_some_and(|q| q == from.qualified || q.starts_with(&member))
+                c.caller
+                    .as_deref()
+                    .is_some_and(|q| q == from.qualified || q.starts_with(&member))
             })
             .filter_map(|(i, c)| self.resolve(c).map(|(k, s)| (i, k, s)))
             .filter(|(_, k, _)| k != from)
@@ -381,5 +387,97 @@ mod tests {
         // A class's outgoing calls include its methods' calls.
         assert_eq!(idx.outgoing(&key("svc.py", "UserService")).len(), 5);
         assert!(idx.defines("repo.py", "Repository.find_page"));
+    }
+
+    /// The previous implementation: scan every call.
+    fn outgoing_scan(idx: &CallIndex, from: &SymbolKey) -> Vec<(usize, SymbolKey, Strength)> {
+        let member = format!("{}.", from.qualified);
+        idx.calls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                c.path == from.path
+                    && c.caller
+                        .as_deref()
+                        .is_some_and(|q| q == from.qualified || q.starts_with(&member))
+            })
+            .filter_map(|(i, c)| idx.resolve(c).map(|(k, s)| (i, k, s)))
+            .filter(|(_, k, _)| k != from)
+            .collect()
+    }
+
+    #[test]
+    fn by_path_outgoing_matches_the_scan() {
+        let idx = index();
+        let mut keys = vec![key("missing.py", "x"), key("svc.py", "Nope")];
+        for (path, defs) in &idx.defs {
+            for q in defs.keys() {
+                keys.push(key(path, q));
+            }
+        }
+        for k in &keys {
+            let (new, old) = (idx.outgoing(k), outgoing_scan(&idx, k));
+            assert_eq!(new.len(), old.len(), "{k:?}");
+            for (a, b) in new.iter().zip(&old) {
+                assert_eq!((a.0, &a.1, a.2), (b.0, &b.1, b.2), "{k:?}");
+            }
+        }
+        // Generated: many calls across a few files, interleaved.
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let paths = ["svc.py", "repo.py", "util.py"];
+        let callers = [
+            None,
+            Some("UserService.list"),
+            Some("helper"),
+            Some("UserService"),
+        ];
+        let callees = ["helper", "connect", "slugify", "to_user", "dup", "print"];
+        let calls: Vec<CallRow> = (0..200)
+            .map(|_| {
+                call(
+                    paths[next(3) as usize],
+                    callers[next(4) as usize],
+                    callees[next(6) as usize],
+                    [None, Some("self"), Some("util")][next(3) as usize],
+                )
+            })
+            .collect();
+        let big = CallIndex::new(
+            &[
+                sym("svc.py", "UserService", SymbolKind::Class),
+                sym("svc.py", "UserService.list", SymbolKind::Method),
+                sym("svc.py", "UserService.to_user", SymbolKind::Method),
+                sym("svc.py", "helper", SymbolKind::Function),
+                sym("repo.py", "connect", SymbolKind::Function),
+                sym("util.py", "slugify", SymbolKind::Function),
+                sym("a.py", "dup", SymbolKind::Function),
+                sym("b.py", "dup", SymbolKind::Function),
+            ],
+            calls,
+            BTreeMap::new(),
+            BTreeMap::new(),
+        );
+        for p in paths {
+            for q in [
+                "UserService",
+                "UserService.list",
+                "helper",
+                "connect",
+                "slugify",
+            ] {
+                let k = key(p, q);
+                let (new, old) = (big.outgoing(&k), outgoing_scan(&big, &k));
+                assert_eq!(new.len(), old.len(), "{k:?}");
+                for (a, b) in new.iter().zip(&old) {
+                    assert_eq!((a.0, &a.1, a.2), (b.0, &b.1, b.2), "{k:?}");
+                }
+            }
+        }
     }
 }
