@@ -4,19 +4,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
 
 use std::fs;
-use std::path::Path;
 
-use assert_cmd::Command;
 use predicates::prelude::*;
 use serde_json::Value;
 
-fn barnhouse(cwd: &Path) -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
-    cmd.current_dir(cwd)
-        .env_remove("BARNHOUSE_WORKSPACE")
-        .env_remove("BARNHOUSE_LOG");
-    cmd
-}
+use crate::common::barnhouse;
 
 fn json_of(output: &[u8]) -> Value {
     serde_json::from_slice(output).unwrap_or_else(|e| {

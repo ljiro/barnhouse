@@ -8,36 +8,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command as StdCommand, Stdio};
 
-use assert_cmd::Command;
 use serde_json::{Value, json};
 
-fn barnhouse(cwd: &Path) -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
-    cmd.current_dir(cwd)
-        .env_remove("BARNHOUSE_WORKSPACE")
-        .env_remove("BARNHOUSE_LOG");
-    cmd
-}
-
-fn git(dir: &Path, args: &[&str]) {
-    let ok = StdCommand::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
-        .args([
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
+use crate::common::{barnhouse, git};
 
 fn workspace() -> (tempfile::TempDir, std::path::PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
