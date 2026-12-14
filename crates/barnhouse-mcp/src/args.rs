@@ -10,6 +10,24 @@ use serde_json::Value;
 
 pub(crate) const SCOPE_KINDS: [&str; 5] = ["workspace", "repository", "package", "task", "session"];
 
+/// Accepts `"a"` as well as `["a"]`; the published schema stays an array.
+fn one_or_many<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany<T> {
+        Many(Vec<T>),
+        One(T),
+    }
+    Ok(match OneOrMany::deserialize(d)? {
+        OneOrMany::Many(v) => v,
+        OneOrMany::One(x) => vec![x],
+    })
+}
+
 fn names<T>(all: &[T], f: fn(&T) -> &'static str) -> Vec<&'static str> {
     all.iter().map(f).collect()
 }
@@ -124,7 +142,7 @@ pub struct StatusArgs {
     #[serde(default)]
     pub repository: Option<String>,
     /// With `index`: these repository ids only.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub repositories: Vec<String>,
 }
 
@@ -139,13 +157,13 @@ pub struct SearchArgs {
     /// Exact, case-sensitive qualified-name lookup.
     #[serde(default)]
     pub exact: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub repositories: Vec<String>,
     /// Symbol kinds, e.g. `function`, `class`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub kinds: Vec<String>,
     /// Languages, e.g. `typescript`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub languages: Vec<String>,
     /// Repository-relative path prefix.
     #[serde(default)]
@@ -178,7 +196,7 @@ pub enum TraceDirection {
 pub struct TraceToolArgs {
     /// `repo:path`, `repo:path#Symbol`, `repo#Symbol` or an unambiguous `Symbol`; several only with `impact`.
     /// With `tests`, repository ids (empty: all).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub targets: Vec<String>,
     /// Instead of tracing: the tests affected by uncommitted changes, or "run everything".
     #[serde(default)]
@@ -225,19 +243,19 @@ pub struct MemorySearchArgs {
     #[serde(default)]
     pub query: Option<String>,
     /// Defaults to approved memories only.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     #[schemars(schema_with = "statuses")]
     pub statuses: Vec<MemoryStatus>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     #[schemars(schema_with = "memory_types")]
     pub types: Vec<MemoryType>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     #[schemars(schema_with = "categories")]
     pub categories: Vec<MemoryCategory>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     #[schemars(schema_with = "scopes")]
     pub scopes: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub repositories: Vec<String>,
     /// Page size (1-200).
     #[serde(default = "default_limit")]
@@ -279,7 +297,7 @@ pub struct MemoryProposeArgs {
     #[serde(default)]
     pub session: Option<String>,
     /// Evidence: `repo:path[:start[-end]]`, `repo:path#Symbol`, `repo@commit`, `https://…`, `memory:<id>`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub sources: Vec<String>,
     /// Free-text note recorded as a source.
     #[serde(default)]
@@ -323,13 +341,13 @@ pub struct ContextCompileArgs {
     /// What you are about to do, in natural language (at most 4000 characters).
     pub task: String,
     /// Restrict to these repository ids; empty means all indexed repositories.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub repositories: Vec<String>,
     /// Estimated-token budget (default: the workspace's `context.default_token_budget`).
     #[serde(default)]
     pub token_budget: Option<u32>,
     /// Known starting points: `repo:path`, `repo:path#Symbol`, `repo#Symbol`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub seeds: Vec<String>,
     #[serde(default = "yes")]
     pub include_code: bool,
@@ -382,7 +400,7 @@ pub struct ContextFeedbackArgs {
 #[serde(deny_unknown_fields)]
 pub struct TaskListArgs {
     /// Default: open, in_progress and blocked.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     #[schemars(schema_with = "task_statuses")]
     pub statuses: Vec<TaskStatus>,
     /// 1-200.
@@ -407,7 +425,7 @@ pub struct TaskCreateArgs {
     #[serde(default)]
     pub description: Option<String>,
     /// Repository ids; empty means the whole workspace.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub repositories: Vec<String>,
     /// Also mark it in progress and focus it.
     #[serde(default)]

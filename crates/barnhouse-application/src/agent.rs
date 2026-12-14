@@ -335,13 +335,29 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
                     [one] => *one,
                     [] => {
                         return Err(AppError::NotFound(format!(
-                            "no task matches `{r}` (use a full id or at least its last 6 characters)"
+                            "no task matches `{r}` (use a full id or at least its last 6 characters); barnhouse_task_list shows ids"
                         )));
                     }
                     many => {
                         return Err(AppError::InvalidInput(format!(
                             "`{r}` is ambiguous: {}",
-                            many.iter().map(Uid::to_string).collect::<Vec<_>>().join(", ")
+                            many.iter()
+                                .map(|id| {
+                                    let title = store
+                                        .get_task(id)
+                                        .ok()
+                                        .flatten()
+                                        .map(|t| {
+                                            let flat =
+                                                crate::edit_context::one_line(&t.title);
+                                            let cut: String = flat.chars().take(60).collect();
+                                            format!(" ({cut})")
+                                        })
+                                        .unwrap_or_default();
+                                    format!("{id}{title}")
+                                })
+                                .collect::<Vec<_>>()
+                                .join(", ")
                         )));
                     }
                 }
@@ -405,9 +421,13 @@ impl<P: StoreProvider<Store: crate::stores::AgentStores> + Clone, G: GitInspecto
         let mut out = Vec::new();
         for r in raw {
             if !cfg.repositories.iter().any(|e| e.id == *r) {
-                return Err(AppError::NotFound(format!(
-                    "repository `{r}` is not registered"
-                )));
+                return Err(AppError::NotFound(
+                    barnhouse_shared::hints::unknown_repository(
+                        r,
+                        "is not registered",
+                        cfg.repositories.iter().map(|e| e.id.as_str()),
+                    ),
+                ));
             }
             let id = RepositoryId::new(r)
                 .map_err(|e| AppError::InvalidInput(format!("invalid repository `{r}`: {e}")))?;

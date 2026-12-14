@@ -199,8 +199,13 @@ pub fn run_eval<
         {
             if !registered.contains_key(r) {
                 return Err(AppError::InvalidInput(format!(
-                    "case `{}`: repository `{r}` is not registered",
-                    c.id
+                    "case `{}`: {}",
+                    c.id,
+                    barnhouse_shared::hints::unknown_repository(
+                        r,
+                        "is not registered",
+                        registered.keys().copied()
+                    )
                 )));
             }
         }

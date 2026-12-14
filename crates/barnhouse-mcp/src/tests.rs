@@ -929,10 +929,21 @@ fn file_context_hint_names_the_mcp_tool_when_dependents_are_cut() {
 
 /// Register `repo` (made a Git repository) and index it.
 fn index(layout: &WorkspaceLayout, repo: &std::path::Path) {
-    use barnhouse_application::{
-        IndexRequest, IndexService, LocalIndexService, LocalRepositoryService, RegisterRepository,
-        RepositoryService,
-    };
+    use barnhouse_application::{IndexRequest, IndexService, LocalIndexService};
+    register(layout, repo);
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+}
+
+/// Register `repo` as `app` (made a Git repository) without indexing it.
+fn register(layout: &WorkspaceLayout, repo: &std::path::Path) {
+    use barnhouse_application::{LocalRepositoryService, RegisterRepository, RepositoryService};
     for args in [
         &["init", "-q"][..],
         &["add", "-A"],
@@ -970,12 +981,105 @@ fn index(layout: &WorkspaceLayout, repo: &std::path::Path) {
             },
         )
         .unwrap();
-    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
-        .index(
-            layout,
-            &IndexRequest::default(),
-            &CancelToken::new(),
-            &|_, _| {},
-        )
-        .unwrap();
+}
+
+#[test]
+fn single_strings_are_accepted_where_lists_are_expected() {
+    let (t, layout) = workspace();
+    let repo = t.path().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("a.ts"), "export function a() {}\n").unwrap();
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-06-18");
+    let r = call(
+        &mut s,
+        "barnhouse_search",
+        json!({ "query": "a", "repositories": "app", "kinds": "function" }),
+    );
+    assert_ne!(r["result"]["isError"], true, "{r}");
+    let r = call(
+        &mut s,
+        "barnhouse_trace",
+        json!({ "targets": "app:a.ts", "direction": "impact" }),
+    );
+    assert_ne!(r["result"]["isError"], true, "{r}");
+    // The published schema stays an array.
+    let r = request(&mut s, "tools/list", json!({}));
+    let tools = r["result"]["tools"].as_array().unwrap();
+    for (tool, field) in [
+        ("barnhouse_trace", "targets"),
+        ("barnhouse_search", "repositories"),
+        ("barnhouse_search", "kinds"),
+    ] {
+        let t = tools.iter().find(|t| t["name"] == tool).unwrap();
+        assert_eq!(
+            t["inputSchema"]["properties"][field]["type"], "array",
+            "{tool}.{field}"
+        );
+    }
+}
+
+#[test]
+fn unknown_values_name_the_valid_ones() {
+    let (t, layout) = workspace();
+    let repo = t.path().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("a.ts"), "export function a() {}\n").unwrap();
+    index(&layout, &repo);
+    let mut s = server(layout, None);
+    for version in ["2025-03-26", "2025-06-18"] {
+        initialize(&mut s, version);
+        let r = call(
+            &mut s,
+            "barnhouse_search",
+            json!({ "query": "a", "repositories": ["ap"] }),
+        );
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        let text = r.to_string();
+        assert!(text.contains("registered: app"), "{text}");
+        assert!(text.contains("did you mean `app`?"), "{text}");
+        let r = call(
+            &mut s,
+            "barnhouse_search",
+            json!({ "query": "a", "kinds": ["fn"] }),
+        );
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        assert!(r.to_string().contains("valid: file"), "{r}");
+        let r = call(
+            &mut s,
+            "barnhouse_task_get",
+            json!({ "task_id": "nothing" }),
+        );
+        assert!(r.to_string().contains("barnhouse_task_list"), "{r}");
+    }
+}
+
+#[test]
+fn never_indexed_repositories_are_flagged() {
+    let (t, layout) = workspace();
+    let repo = t.path().join("app");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("a.ts"), "export function a() {}\n").unwrap();
+    register(&layout, &repo);
+    let mut s = server(layout, None);
+    for version in ["2025-03-26", "2025-06-18"] {
+        initialize(&mut s, version);
+        let r = call(&mut s, "barnhouse_search", json!({ "query": "a" }));
+        assert!(
+            r.to_string()
+                .contains("repository `app` has never been indexed"),
+            "{version}: {r}"
+        );
+        let r = call(
+            &mut s,
+            "barnhouse_trace",
+            json!({ "targets": ["app:a.ts"] }),
+        );
+        assert!(
+            r.to_string()
+                .contains("repository `app` has never been indexed"),
+            "{version}: {r}"
+        );
+    }
 }

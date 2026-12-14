@@ -10,7 +10,7 @@ use barnhouse_domain::knowledge::{
     EvidenceFreshness, EvidenceItem, FileQuery, ImpactRequest, KnowledgeBackend, MAX_PAGE_SIZE,
     NodeRef, QueryScope, SymbolQuery, TraceRequest, TraceStep,
 };
-use barnhouse_domain::ports::{GitInspector, OpenMode, SearchStore, StoreProvider};
+use barnhouse_domain::ports::{GitInspector, IndexStore, OpenMode, SearchStore, StoreProvider};
 use barnhouse_domain::{Language, RepositoryId, SymbolKind};
 use barnhouse_shared::CancelToken;
 use barnhouse_workspace::WorkspaceLayout;
@@ -210,10 +210,19 @@ pub(crate) fn backend_error(e: BackendError) -> AppError {
     }
 }
 
-fn parse_list<T>(values: &[String], parse: fn(&str) -> Option<T>, what: &str) -> AppResult<Vec<T>> {
+fn parse_list<T>(
+    values: &[String],
+    parse: fn(&str) -> Option<T>,
+    what: &str,
+    valid: &[&str],
+) -> AppResult<Vec<T>> {
     values
         .iter()
-        .map(|v| parse(v).ok_or_else(|| AppError::InvalidInput(format!("unknown {what} `{v}`"))))
+        .map(|v| {
+            parse(v).ok_or_else(|| {
+                AppError::InvalidInput(format!("unknown {what} `{v}`; valid: {}", valid.join(", ")))
+            })
+        })
         .collect()
 }
 
@@ -235,6 +244,20 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         sync: Option<&[String]>,
         f: impl FnOnce(Backends<'_, P::Store, G>) -> AppResult<T>,
     ) -> AppResult<T> {
+        self.with_backends_warned(layout, sync, None, f)
+            .map(|(value, _)| value)
+    }
+
+    /// [`Self::with_backends`], also saying which of `warn` (repository ids;
+    /// empty means all registered; `None`: nobody) have never been indexed.
+    /// One current-snapshot lookup per repository.
+    fn with_backends_warned<T>(
+        &self,
+        layout: &WorkspaceLayout,
+        sync: Option<&[String]>,
+        warn: Option<&[String]>,
+        f: impl FnOnce(Backends<'_, P::Store, G>) -> AppResult<T>,
+    ) -> AppResult<(T, Vec<String>)> {
         let cfg = config::load(&layout.config_path())?;
         // The sync, its refresh and the freshness labels look at the working
         // tree one after the other: they may share one `git status`.
@@ -251,8 +274,28 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             .map_err(|e| {
                 AppError::store("cannot open workspace database (run `barnhouse doctor`)", e)
             })?;
+        let unindexed = match warn {
+            None => Vec::new(),
+            Some(ids) => {
+                let ids: Vec<&str> = if ids.is_empty() {
+                    cfg.repositories.iter().map(|r| r.id.as_str()).collect()
+                } else {
+                    ids.iter().map(String::as_str).collect()
+                };
+                ids.into_iter()
+                    .filter_map(|id| RepositoryId::new(id).ok())
+                    .filter(|id| matches!(store.current_snapshot(id), Ok(None)))
+                    .filter(|id| cfg.repositories.iter().any(|r| r.id == id.as_str()))
+                    .map(|id| {
+                        format!(
+                            "repository `{id}` has never been indexed; the user can run `barnhouse index`"
+                        )
+                    })
+                    .collect()
+            }
+        };
         let backends = Backends::assemble(&store, &git, &cfg, layout, None)?.verified(verified);
-        f(backends)
+        Ok((f(backends)?, unindexed))
     }
 }
 
@@ -561,8 +604,24 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             .iter()
             .map(|r| repo_id(r))
             .collect::<AppResult<Vec<_>>>()?;
-        let languages = parse_list(&request.languages, Language::parse, "language")?;
-        let kinds = parse_list(&request.kinds, SymbolKind::parse, "symbol kind")?;
+        let languages = parse_list(
+            &request.languages,
+            Language::parse,
+            "language",
+            &Language::ALL
+                .iter()
+                .map(Language::as_str)
+                .collect::<Vec<_>>(),
+        )?;
+        let kinds = parse_list(
+            &request.kinds,
+            SymbolKind::parse,
+            "symbol kind",
+            &SymbolKind::ALL
+                .iter()
+                .map(SymbolKind::as_str)
+                .collect::<Vec<_>>(),
+        )?;
         let scope = QueryScope {
             repositories,
             languages: languages.clone(),
@@ -571,8 +630,9 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             cursor: request.cursor.clone(),
         };
         let language = languages.first().copied();
-        self.with_backends(
+        let (mut page, unindexed) = self.with_backends_warned(
             layout,
+            Some(&request.repositories),
             Some(&request.repositories),
             |backends| match request.target {
                 SearchTarget::Symbols => {
@@ -620,7 +680,9 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
                     })
                 }
             },
-        )
+        )?;
+        page.warnings.extend(unindexed);
+        Ok(page)
     }
 
     fn lookup(
@@ -671,38 +733,54 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         limit: u32,
         cancel: &CancelToken,
     ) -> AppResult<TraceReport> {
-        self.with_backends(layout, Some(&[]), |backends| {
-            let list = backends.list();
-            let (backend, page) = first_answer(&list, Capability::DependencyTrace, None, |b| {
-                let start = match resolve_node(b, target, cancel) {
-                    Ok(n) => n,
-                    Err(e @ AppError::NotFound(_)) => return Ok(Attempt::Pass(e)),
-                    Err(e) => return Err(e),
-                };
-                attempt(
-                    b.dependency_trace()
-                        .ok_or(BackendError::Unsupported(Capability::DependencyTrace))
-                        .and_then(|t| {
-                            t.trace(
-                                &TraceRequest {
-                                    start,
-                                    direction,
-                                    depth,
-                                    relationships: Vec::new(),
-                                    limit,
-                                },
-                                cancel,
-                            )
-                        }),
-                )
-            })?;
-            Ok(report(
-                backend,
-                Capability::DependencyTrace,
-                direction,
-                page,
-            ))
-        })
+        // Only a repository the target names (`repo:…`, `repo#…`) is checked.
+        let named: Vec<String> = target
+            .split([':', '#'])
+            .next()
+            .filter(|r| r.len() < target.len() && RepositoryId::new(*r).is_ok())
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+        let (mut traced, unindexed) = self.with_backends_warned(
+            layout,
+            Some(&[]),
+            (!named.is_empty()).then_some(named.as_slice()),
+            |backends| {
+                let list = backends.list();
+                let (backend, page) =
+                    first_answer(&list, Capability::DependencyTrace, None, |b| {
+                        let start = match resolve_node(b, target, cancel) {
+                            Ok(n) => n,
+                            Err(e @ AppError::NotFound(_)) => return Ok(Attempt::Pass(e)),
+                            Err(e) => return Err(e),
+                        };
+                        attempt(
+                            b.dependency_trace()
+                                .ok_or(BackendError::Unsupported(Capability::DependencyTrace))
+                                .and_then(|t| {
+                                    t.trace(
+                                        &TraceRequest {
+                                            start,
+                                            direction,
+                                            depth,
+                                            relationships: Vec::new(),
+                                            limit,
+                                        },
+                                        cancel,
+                                    )
+                                }),
+                        )
+                    })?;
+                Ok(report(
+                    backend,
+                    Capability::DependencyTrace,
+                    direction,
+                    page,
+                ))
+            },
+        )?;
+        traced.warnings.extend(unindexed);
+        Ok(traced)
     }
 
     fn impact(
@@ -733,9 +811,13 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             .iter()
             .find(|r| !roots.iter().any(|(id, _)| id.as_str() == r.as_str()))
         {
-            return Err(AppError::InvalidInput(format!(
-                "repository `{unknown}` is not registered"
-            )));
+            return Err(AppError::InvalidInput(
+                barnhouse_shared::hints::unknown_repository(
+                    unknown,
+                    "is not registered",
+                    roots.iter().map(|(id, _)| id.as_str()),
+                ),
+            ));
         }
         let verified = if cfg.indexing.auto_refresh {
             sync_within(

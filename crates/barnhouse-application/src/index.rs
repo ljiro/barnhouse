@@ -270,7 +270,13 @@ fn select<'c>(cfg: &'c Config, ids: &[String]) -> AppResult<Vec<&'c RepositoryEn
             cfg.repositories
                 .iter()
                 .find(|r| &r.id == id)
-                .ok_or_else(|| AppError::NotFound(format!("repository `{id}` is not registered")))
+                .ok_or_else(|| {
+                    AppError::NotFound(barnhouse_shared::hints::unknown_repository(
+                        id,
+                        "is not registered",
+                        cfg.repositories.iter().map(|r| r.id.as_str()),
+                    ))
+                })
         })
         .collect()
 }

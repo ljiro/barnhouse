@@ -215,9 +215,13 @@ impl<P: StoreProvider<Store: crate::stores::MemoryStores>> LocalMemoryService<P>
         if cfg.repositories.iter().any(|r| r.id == id.as_str()) {
             Ok(())
         } else {
-            Err(AppError::InvalidInput(format!(
-                "repository `{id}` is not registered"
-            )))
+            Err(AppError::InvalidInput(
+                barnhouse_shared::hints::unknown_repository(
+                    id.as_str(),
+                    "is not registered",
+                    cfg.repositories.iter().map(|r| r.id.as_str()),
+                ),
+            ))
         }
     }
 

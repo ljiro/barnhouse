@@ -5,6 +5,7 @@
 
 pub mod cancel;
 pub mod diag;
+pub mod hints;
 pub mod id;
 pub mod paths;
 pub mod redact;

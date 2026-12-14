@@ -491,9 +491,21 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
             .iter()
             .find(|r| r.id == id)
             .cloned()
-            .ok_or_else(|| AppError::NotFound(format!("repository `{id}` is not registered")))?;
+            .ok_or_else(|| {
+                AppError::NotFound(barnhouse_shared::hints::unknown_repository(
+                    id,
+                    "is not registered",
+                    cfg.repositories.iter().map(|r| r.id.as_str()),
+                ))
+            })?;
         let (new_text, _) = config::edit::remove_repository(&original, &layout.config_path(), id)?
-            .ok_or_else(|| AppError::NotFound(format!("repository `{id}` is not registered")))?;
+            .ok_or_else(|| {
+                AppError::NotFound(barnhouse_shared::hints::unknown_repository(
+                    id,
+                    "is not registered",
+                    cfg.repositories.iter().map(|r| r.id.as_str()),
+                ))
+            })?;
 
         // Commit point first: config no longer lists the repository.
         layout.replace_config(&lock, &original, &new_text)?;
@@ -537,7 +549,13 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
             .repositories
             .iter()
             .find(|r| r.id == id)
-            .ok_or_else(|| AppError::NotFound(format!("repository `{id}` is not registered")))?;
+            .ok_or_else(|| {
+                AppError::NotFound(barnhouse_shared::hints::unknown_repository(
+                    id,
+                    "is not registered",
+                    cfg.repositories.iter().map(|r| r.id.as_str()),
+                ))
+            })?;
         let store = self.open(layout, &cfg, OpenMode::ExistingOnly)?;
         self.refresh_entry(layout, &store, &ws, entry)
     }

@@ -261,9 +261,13 @@ where
         let cfg = config::load(&layout.config_path())?;
         for r in &request.repositories {
             if !cfg.repositories.iter().any(|e| e.id == r.as_str()) {
-                return Err(AppError::InvalidInput(format!(
-                    "repository `{r}` is not registered"
-                )));
+                return Err(AppError::InvalidInput(
+                    barnhouse_shared::hints::unknown_repository(
+                        r.as_str(),
+                        "is not registered",
+                        cfg.repositories.iter().map(|e| e.id.as_str()),
+                    ),
+                ));
             }
         }
         let store = self

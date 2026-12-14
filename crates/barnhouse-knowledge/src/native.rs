@@ -244,7 +244,13 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         self.repositories
             .iter()
             .find(|r| &r.id == id)
-            .ok_or_else(|| BackendError::InvalidRequest(format!("unknown repository `{id}`")))
+            .ok_or_else(|| {
+                BackendError::InvalidRequest(barnhouse_shared::hints::unknown_repository(
+                    id.as_str(),
+                    "is unknown",
+                    self.repositories.iter().map(|r| r.id.as_str()),
+                ))
+            })
     }
 
     fn validate_scope(&self, scope: &QueryScope) -> BackendResult<()> {
