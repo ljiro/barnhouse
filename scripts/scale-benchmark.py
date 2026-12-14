@@ -3,7 +3,7 @@
 
 Usage: python3 -I scripts/scale-benchmark.py --barnhouse BINARY --out OUT_JSON
            [--sizes 10000,50000,100000,200000] [--repo PATH] [--work DIR]
-           [--samples 30] [--profile]
+           [--samples 30] [--profile] [--edit-ext .py] [--activity-rows N]
 
 For each size (a number of files) a deterministic TypeScript tree with imports
 between files is generated, committed and indexed in a fresh workspace. --repo
@@ -24,10 +24,26 @@ original is only read); pass --sizes "" to measure only that.
            rounds (`after_commit`).
   rss      Peak resident set size of one run of each command, from
            `/usr/bin/time -l` (macOS and BSD; `rss` is omitted elsewhere).
+  ext      --edit-ext EXT (e.g. `.py`, `.go`): the files that queries and hooks
+           sample, and that the after-edit hook edits, are only those ending in
+           EXT (default: every source file). Needed for real Python/Go
+           repositories, whose hook cost is the per-language import resolution
+           (`edit_extension`, `edit_candidates` in the result).
+  activity --activity-rows N (default 0): after the index and before any hook,
+           insert N rows into the `activity` table in the shape the hooks write
+           (recent timestamps, so only the per-workspace cap prunes them;
+           `activity_rows_seeded`, `activity_seed_s`, `activity_rows_after`).
+           Barnhouse's default cap is 50,000 rows, so N = 50000 means every
+           hook that records activity also prunes the excess.
   profile  With --profile and a binary built with the Phase 39a profiling
            patch (`BH_PROF=1` prints `PROF` lines on stderr), the per-step
            time of each hook: p50 over the samples of the summed time per
            label, and the mean number of calls (`hooks.*_profile`).
+
+Pinned real repositories for the Phase 40h baseline (clone with
+`--filter=blob:none`, then check out the commit):
+  Python  django/django        56b3b1bf02099ec86c6a4ef7ed17dd674689cedd (2,943 .py)
+  Go      hashicorp/terraform  ff79b3b490ca06ec4acc0003212f46a0e89c9008 (2,095 .go)
 
 Times are whole-process wall clock, including start-up. Each size gets its own
 directory under --work (default: the system temp directory), removed
@@ -41,6 +57,7 @@ import os
 import platform
 import random
 import shutil
+import sqlite3
 import statistics
 import subprocess
 import sys
@@ -66,6 +83,8 @@ def environment():
 
 ENV = environment()
 PROFILE = False
+EDIT_EXT = None
+ACTIVITY_ROWS = 0
 TIME = "/usr/bin/time" if platform.system() in ("Darwin", "FreeBSD") and os.path.exists("/usr/bin/time") else None
 
 
@@ -339,6 +358,9 @@ def measure(binary, ws, repo):
                      and os.path.isfile(os.path.join(repo, p)) and not os.path.islink(os.path.join(repo, p)))
     if not sources:
         raise SystemExit("no source files to edit")
+    candidates = [p for p in sources if p.endswith(EDIT_EXT)] if EDIT_EXT else sources
+    if not candidates:
+        raise SystemExit(f"no tracked {EDIT_EXT} files to edit")
 
     run(binary, ws, "init", "--id", "scale", "-q")
     run(binary, ws, "repo", "add", REPO_ID, "--id", REPO_ID, "-q")
@@ -350,8 +372,56 @@ def measure(binary, ws, repo):
     result = {"tracked_files": len([p for p in tracked if p]), "source_files": len(sources),
               "cold_index_s": round(cold, 2), "cold_index_rss_bytes": cold_rss, "noop_index_s": round(statistics.median(noop), 3),
               "database_bytes": size_of(db), "wal_bytes": size_of(db + "-wal")}
+    if EDIT_EXT:
+        result["edit_extension"] = EDIT_EXT
+        result["edit_candidates"] = len(candidates)
 
-    return result, sources
+    return result, sources, candidates
+
+
+def database(ws):
+    return os.path.join(ws, ".barnhouse", "state", "barnhouse.db")
+
+
+def activity_count(ws):
+    conn = sqlite3.connect(database(ws))
+    try:
+        return conn.execute("SELECT COUNT(*) FROM activity").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def seed_activity(ws, n):
+    """Insert `n` activity rows shaped like the hooks' (migration 0008).
+
+    Timestamps are the last `n` seconds, so retention (14 days) prunes nothing
+    and only the entry cap does. No session or task: both are optional.
+    """
+    t = time.perf_counter()
+    conn = sqlite3.connect(database(ws))
+    try:
+        rows = conn.execute("SELECT id FROM workspaces").fetchall()
+        if len(rows) != 1:
+            raise SystemExit(f"expected one workspace row, found {len(rows)}")
+        workspace = rows[0][0]
+        now = time.time()
+        kinds = [("hook", "file_read", "claude-code", "Read"), ("hook", "file_edit", "claude-code", "Edit"),
+                 ("mcp", "tool_call", "mcp", "search"), ("hook", "context_injected", "claude-code", None)]
+        batch = []
+        for i in range(n):
+            source, kind, actor, tool = kinds[i % len(kinds)]
+            when = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(now - (n - i)))
+            batch.append((workspace, when, source, kind, actor, tool, f"src/seed/file{i % 997}.ts",
+                          None, 1 if kind == "tool_call" else None, 5 if kind == "tool_call" else None))
+        with conn:
+            conn.executemany(
+                "INSERT INTO activity (workspace_id, occurred_at, source, kind, actor, tool, target,"
+                " summary, result_count, duration_ms) VALUES (?,?,?,?,?,?,?,?,?,?)", batch)
+        count = conn.execute("SELECT COUNT(*) FROM activity").fetchone()[0]
+    finally:
+        conn.close()
+    return {"activity_rows_seeded": n, "activity_seed_s": round(time.perf_counter() - t, 2),
+            "activity_rows_before": count}
 
 
 def scenario(binary, work, label, samples, populate, synthetic):
@@ -359,28 +429,32 @@ def scenario(binary, work, label, samples, populate, synthetic):
     try:
         repo = os.path.join(ws, REPO_ID)
         populate(repo)
-        result, sources = measure(binary, ws, repo)
-        picked = spread(sources, samples)
+        result, sources, candidates = measure(binary, ws, repo)
+        picked = spread(candidates, samples)
         # Synthetic modules define a known symbol; otherwise query by file stem.
         words = [symbol(int(os.path.basename(p)[1:7])) if synthetic else
                  os.path.basename(p).split(".")[0] or "main" for p in picked]
         editor = Editor(repo)
 
         result["clean"] = queries(binary, ws, words)
-        dirty = spread(sources, min(DIRTY_FILES, len(sources)))
+        dirty = spread(candidates, min(DIRTY_FILES, len(candidates)))
         for rel in dirty:
             editor.edit(rel)
         result["dirty"] = dict(queries(binary, ws, words, editor, dirty), dirty_files=len(dirty))
 
         editor.restore()
         run(binary, ws, "index", "-q")
+        if ACTIVITY_ROWS:
+            result.update(seed_activity(ws, ACTIVITY_ROWS))
         result["hooks"] = hooks(binary, ws, repo, picked, editor)
         result["rss_bytes"] = rss(binary, ws, repo, picked[0], words[0])
         # Commit the hook edits so the index is behind a real commit.
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "Hook edits")
         editor.edited.clear()
-        result["after_commit"] = after_commit(binary, ws, repo, sources, editor)
+        result["after_commit"] = after_commit(binary, ws, repo, candidates, editor)
+        if ACTIVITY_ROWS:
+            result["activity_rows_after"] = activity_count(ws)
         return result
     finally:
         shutil.rmtree(ws, ignore_errors=True)
@@ -412,9 +486,19 @@ def main():
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--profile", action="store_true",
                         help="binary has the 39a profiling patch: record per-step hook times")
+    parser.add_argument("--edit-ext", metavar="EXT",
+                        help="sample and edit only source files ending in EXT (e.g. .py, .go)")
+    parser.add_argument("--activity-rows", type=int, default=0, metavar="N",
+                        help="seed N rows into the activity table before the hooks run")
     args = parser.parse_args()
-    global PROFILE
+    global PROFILE, EDIT_EXT, ACTIVITY_ROWS
     PROFILE = args.profile
+    EDIT_EXT = args.edit_ext
+    ACTIVITY_ROWS = args.activity_rows
+    if ACTIVITY_ROWS < 0:
+        parser.error("--activity-rows must not be negative")
+    if EDIT_EXT and EDIT_EXT not in SOURCE_EXTENSIONS:
+        parser.error(f"--edit-ext must be one of {', '.join(SOURCE_EXTENSIONS)}")
     sizes = [int(s) for s in args.sizes.split(",") if s.strip()]
     if args.samples < 1 or any(s < 1 for s in sizes):
         parser.error("--samples and --sizes must be positive")
@@ -429,6 +513,10 @@ def main():
               "head": git(ROOT, "rev-parse", "HEAD").strip(),
               "platform": platform.platform(), "machine": platform.machine(),
               "cpus": os.cpu_count(), "samples": args.samples, "sizes": {}}
+    if EDIT_EXT:
+        result["edit_ext"] = EDIT_EXT
+    if ACTIVITY_ROWS:
+        result["activity_rows"] = ACTIVITY_ROWS
 
     def save():
         with open(args.out, "w") as f:
