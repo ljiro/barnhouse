@@ -27,7 +27,7 @@ cargo test --workspace
   migration — checksums are verified on open. Then generate a fixture of the
   new schema with `scripts/generate-db-fixture.sh <version>` so migrations are
   tested against real data.
-- Config schema changes: regenerate `schemas/config.v1.schema.json` with
+- Config schema changes: regenerate `schemas/config.v1.schema.json` and `config.v2.schema.json` (the reference `docs/guides/configuration.md` too) with
   `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config`.
 - Changing extraction output or bumping a Tree-sitter grammar requires bumping
   `PARSER_VERSION` in `crates/barnhouse-parsers/src/lib.rs` so stored files are re-parsed.

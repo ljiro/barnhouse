@@ -68,3 +68,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0062](0062-in-place-walks.md) | A full walk changes the current file list in place | implemented (default); no migration | 39 (39f) |
 | [0063](0063-remove-unadopted-features.md) | Remove measured, never-adopted opt-in features | implemented; keys accepted and ignored; no migration | 40 (decision 4) |
 | [0064](0064-foreign-key-child-indexes.md) | Foreign key child columns need indexes (migration 0022) | implemented; migration 0022 | 40 (40j correction) |
+| [0065](0065-config-version-2.md) | Configuration version 2 drops the ignored keys; explicit `config migrate` | implemented; version 1 files load as before; nothing migrates by itself | 40 (decision 5) |

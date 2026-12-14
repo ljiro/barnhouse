@@ -122,9 +122,21 @@ Configuration is never rewritten automatically.
 | `indexing.incremental = false` | Not supported | Warning: indexing is always incremental; use `barnhouse index --full` |
 
 Warnings appear in `barnhouse workspace status`, `barnhouse config show`
-(stderr) and as a `config.deprecations` doctor check. Config version 2 will
-come with an explicit `barnhouse config migrate` command that rewrites the file
-only on request, keeping a `.bak` copy.
+(stderr) and as a `config.deprecations` doctor check.
+
+**Configuration version 2 (ADR 0065).** `version = 2` drops every key in the
+table above that is marked deprecated, removed or unsupported: `[orchestration]`,
+`indexing.incremental`, `indexing.watch_files`, `context.include_provenance`,
+`context.similar_commits`, `context.similar_commits_gate`, `context.test_links`,
+`context.centred_snippets`, `context.ranking.agent_access` and
+`context.ranking.change_frequency`. A version 2 file that sets one is rejected
+with ``removed in config version 2; run `barnhouse config migrate` ``; version
+1 files load exactly as before. `barnhouse config migrate [--dry-run] [--yes]`
+is the only way a file changes version: it shows a diff, copies the old file to
+`.barnhouse/backups/config/<time>/config.toml` and replaces it atomically under
+the configuration lock; on version 2 it does nothing. New workspaces are
+written as version 2; a 0.1.0 binary refuses a version 2 file. Schemas:
+`schemas/config.v1.schema.json` (unchanged) and `config.v2.schema.json`.
 
 ## 3. Memory files (`.barnhouse-context/memories/`)
 
