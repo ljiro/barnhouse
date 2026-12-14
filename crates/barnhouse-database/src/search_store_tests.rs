@@ -843,3 +843,51 @@ fn calls_named_searches_by_callee_and_tolerates_no_names() {
         "{steps:?}"
     );
 }
+
+#[test]
+fn imports_matching_finds_relative_imports_by_last_segment_stem() {
+    let (_d, store) = store();
+    let entry = file(
+        "src/a.ts",
+        "h-stem",
+        vec![sym(0, None, "run", "run", SymbolKind::Function)],
+        &[
+            "./b",
+            "../lib/b.js",
+            "./b/",
+            "./v1.2/",
+            "./c",
+            "./about",
+            "..",
+            "pkg/b",
+        ],
+    );
+    index(&store, "backend", vec![entry]);
+    let backend = RepositoryId::new("backend").unwrap();
+    let specs = |needles: &[&str]| -> Vec<String> {
+        let needles: Vec<String> = needles.iter().map(|n| (*n).to_owned()).collect();
+        let mut got: Vec<String> = store
+            .current_imports_matching(&backend, &[], &needles)
+            .unwrap()
+            .into_iter()
+            .map(|i| i.specifier)
+            .collect();
+        got.sort();
+        got
+    };
+    // `..` always (its directory comes from the importer); never `./about`
+    // or a bare package for `b`.
+    assert_eq!(specs(&["b"]), ["..", "../lib/b.js", "./b", "./b/"]);
+    // A directory named with a dot is found by the needle's own name.
+    assert_eq!(specs(&["v1.2"]), ["..", "./v1.2/"]);
+    assert_eq!(specs(&[]), [".."]);
+    let steps = plan(
+        &store,
+        "SELECT i.id FROM json_each('[\"b\"]') n CROSS JOIN file_imports i
+             ON i.specifier_stem = substr(n.value, 1, instr(n.value || '.', '.') - 1)",
+    );
+    assert!(
+        steps.iter().any(|s| s.contains("idx_file_imports_stem")),
+        "{steps:?}"
+    );
+}

@@ -260,6 +260,21 @@ fn add_search_rows(
     Ok(())
 }
 
+/// What migration 0021 stores in `file_imports.specifier_stem`: for a relative
+/// specifier, its last path segment up to the first dot (`.` when it ends in a
+/// dot); `None` otherwise. Keep in step with the migration's backfill.
+pub(crate) fn specifier_stem(specifier: &str) -> Option<&str> {
+    if !(".".."/").contains(&specifier) {
+        return None;
+    }
+    let path = specifier.trim_end_matches('/');
+    if path.ends_with('.') {
+        return Some(".");
+    }
+    let last = path.rsplit('/').next().unwrap_or_default();
+    Some(last.split('.').next().unwrap_or_default())
+}
+
 fn insert_extraction(
     tx: &Transaction<'_>,
     snapshot: &NewSnapshot,
@@ -309,8 +324,8 @@ fn insert_extraction(
         let mut stmt = tx
             .prepare_cached(
                 "INSERT INTO file_imports (file_id, specifier, kind, type_only, bindings_json, line,
-                     extraction_method, confidence)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                     extraction_method, confidence, specifier_stem)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             )
             .map_err(backend)?;
         for i in &x.imports {
@@ -328,6 +343,7 @@ fn insert_extraction(
                 i.line,
                 i.method.as_str(),
                 i.confidence,
+                specifier_stem(&i.specifier),
             ])
             .map_err(backend)?;
         }

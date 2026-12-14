@@ -371,18 +371,22 @@ impl SearchStore for SqliteStore {
         importers: &[String],
         needles: &[String],
     ) -> Result<Vec<ImportRow>, StoreError> {
-        // Relative specifiers start with `.`: a range of the specifier index.
+        // A relative import can mean a needle's file only through its last path
+        // segment (`./stem`, `./stem.js`, `./stem/index`, or a directory named
+        // like the needle), whose part before the first dot is the stored
+        // `specifier_stem`; imports ending in `.`/`..` take their directory
+        // from the importer and are always kept (stem `.`).
         let sql = format!(
             "WITH wanted (id) AS (
                  SELECT i.id FROM json_each(?1) p
                  CROSS JOIN files f ON f.repository_id = ?3 AND f.path = p.value
                  CROSS JOIN file_imports i ON i.file_id = f.id
                  UNION
-                 SELECT i.id FROM file_imports i
-                 WHERE i.specifier >= '.' AND i.specifier < '/'
-                   AND (EXISTS (SELECT 1 FROM json_each(?2) n
-                                WHERE instr(i.specifier, n.value) > 0)
-                        OR rtrim(i.specifier, '/') LIKE '%.')
+                 SELECT i.id FROM json_each(?2) n
+                 CROSS JOIN file_imports i
+                     ON i.specifier_stem = substr(n.value, 1, instr(n.value || '.', '.') - 1)
+                 UNION
+                 SELECT i.id FROM file_imports i WHERE i.specifier_stem = '.'
              )
              SELECT {IMPORT_COLUMNS}
              FROM wanted w CROSS JOIN file_imports i ON i.id = w.id

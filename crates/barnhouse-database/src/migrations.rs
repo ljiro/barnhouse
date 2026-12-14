@@ -287,6 +287,74 @@ mod tests {
     }
 
     #[test]
+    fn migration_21_backfills_the_stem_the_indexer_stores() {
+        let specifiers = [
+            "./a",
+            "./a.js",
+            "./a/",
+            "./a//",
+            "../a/b.service.js",
+            "./a/b.d.ts",
+            "../../x/y",
+            ".",
+            "..",
+            "./",
+            "../",
+            "../..",
+            "./a/..",
+            "./a/.",
+            "./a/./",
+            "./a.",
+            "./a..",
+            "./.hidden",
+            "./.hidden.ts",
+            "./v1.2/index",
+            "./dir.d/",
+            "./Üml.ts",
+            ".a",
+            "..a",
+            "/abs/a",
+            "pkg",
+            "pkg/sub.js",
+            "@scope/pkg",
+            "~/x",
+            "-a",
+            ".-",
+            "./-",
+        ];
+        let conn = Connection::open_in_memory().unwrap();
+        // Rows without their files: only the stem is under test.
+        conn.pragma_update(None, "foreign_keys", false).unwrap();
+        for m in &MIGRATIONS[..20] {
+            conn.execute_batch(m.sql).unwrap();
+        }
+        for (i, spec) in specifiers.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO file_imports (file_id, specifier, kind, type_only, bindings_json,
+                     line, extraction_method, confidence)
+                 VALUES (?1, ?2, 'import', 0, '[]', 1, 'syntactic', 1.0)",
+                params![i as i64, spec],
+            )
+            .unwrap();
+        }
+        conn.execute_batch(MIGRATIONS[20].sql).unwrap();
+        for spec in specifiers {
+            let got: Option<String> = conn
+                .query_row(
+                    "SELECT specifier_stem FROM file_imports WHERE specifier = ?1",
+                    [spec],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                got.as_deref(),
+                crate::index_store::specifier_stem(spec),
+                "{spec}"
+            );
+        }
+    }
+
+    #[test]
     fn migrate_is_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
         assert_eq!(
