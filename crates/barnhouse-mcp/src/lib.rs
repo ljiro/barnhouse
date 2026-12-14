@@ -12,11 +12,13 @@
 
 mod args;
 pub mod jsonrpc;
+mod rules;
 mod server;
 mod slim;
 mod terse;
 mod tools;
 
+pub use rules::AGENT_RULES;
 pub use server::{
     INSTRUCTIONS, LEGACY_VERSIONS, MODERN_VERSIONS, Server, ServerOptions, agent_id, serve,
 };

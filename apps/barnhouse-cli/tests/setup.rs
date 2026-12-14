@@ -108,6 +108,56 @@ fn setup_shows_writes_and_removes() {
         .code(2);
 }
 
+#[test]
+fn setup_instructions_show_write_and_remove_only_the_block() {
+    let (_tmp, root, home) = workspace();
+    let mine = "# My rules\n\nkeep this\n";
+    fs::write(root.join("AGENTS.md"), mine).unwrap();
+
+    // Dry run: the exact diff, nothing written.
+    barnhouse(&root, &home)
+        .args(["setup", "codex", "--instructions", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "AGENTS.md (instructions, modified)",
+        ))
+        .stdout(predicate::str::contains("+ <!-- barnhouse:begin"))
+        .stdout(predicate::str::contains("barnhouse_trace"));
+    assert_eq!(fs::read_to_string(root.join("AGENTS.md")).unwrap(), mine);
+
+    // Without a terminal and without --yes nothing is written.
+    barnhouse(&root, &home)
+        .args(["setup", "codex", "--instructions"])
+        .write_stdin("y\n")
+        .assert()
+        .code(2);
+    assert_eq!(fs::read_to_string(root.join("AGENTS.md")).unwrap(), mine);
+
+    barnhouse(&root, &home)
+        .args(["setup", "codex", "--instructions", "--yes"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("backup:"));
+    let text = fs::read_to_string(root.join("AGENTS.md")).unwrap();
+    assert!(text.starts_with(mine) && text.contains("<!-- barnhouse:end -->"));
+
+    barnhouse(&root, &home)
+        .args(["setup", "codex", "--instructions", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("instructions already present"));
+
+    // Nothing outside the real home was touched.
+    assert!(!home.join(".codex").exists());
+
+    barnhouse(&root, &home)
+        .args(["setup", "codex", "--remove", "--yes"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(root.join("AGENTS.md")).unwrap(), mine);
+}
+
 /// Settings from before Phase 34b: one awaited `PostToolUse` group.
 #[test]
 fn older_claude_code_hooks_are_reported_updated_and_removed() {

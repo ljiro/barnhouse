@@ -86,6 +86,42 @@ always exits 0 and reports problems on stderr.
    `.claude/settings.local.json` (yours only). Claude Code holds hooks back
    until the folder is trusted.
 
+## Instructions block (optional)
+
+`barnhouse setup claude-code --instructions` also writes a short "when to use
+Barnhouse" block (about 900 characters: who-calls and impact questions go to
+`barnhouse_trace`, `barnhouse_file_context` before editing a file,
+`barnhouse_context_compile` for a new task, `barnhouse_search` for
+definitions) into `CLAUDE.md`. It is off unless you pass the flag, and it shows
+the diff and asks like the rest of setup (`--dry-run` shows it only). The text
+is the same as the MCP server's instructions
+(`crates/barnhouse-mcp/src/rules.rs`; a test keeps the tool names aligned).
+
+| Agent | Project scope (workspace root) | User scope |
+|---|---|---|
+| `claude-code` | `CLAUDE.md` (`--scope local`: `CLAUDE.local.md`) | `~/.claude/CLAUDE.md` |
+| `codex` | `AGENTS.md` | `~/.codex/AGENTS.md` |
+| `gemini` | `GEMINI.md` | `~/.gemini/GEMINI.md` |
+| `cursor` | `.cursor/rules/barnhouse.mdc` (front matter `alwaysApply: true`) | none: Cursor keeps user rules in its settings |
+
+The block sits between `<!-- barnhouse:begin … -->` and
+`<!-- barnhouse:end -->` lines. Setup never edits text outside them, replaces
+the block (after showing the diff) when its text changed, says "already
+present" when it is current, refuses files over 4 MiB or with unbalanced or
+repeated markers, and backs the file up to `.barnhouse/backups/setup/`.
+`setup <agent> --remove` removes the block (and the file, when it held only
+what setup wrote, such as the Cursor rule); without `--instructions` it
+silently skips a rules file it cannot read.
+
+Things to know: Claude Code reads a project's `AGENTS.md` only when no
+`CLAUDE.md` exists, so creating one hides it (setup notes this; `@AGENTS.md`
+inside the new file keeps both). Codex prefers `AGENTS.override.md` over
+`AGENTS.md` in a directory, and reads `CODEX_HOME` instead of `~/.codex` when
+set; setup writes to `~/.codex`. Codex project files are found from the Git
+root down, so run setup in a workspace that is the Git root, or move the
+file. Claude Code, Codex and Gemini treat the text as context, not as enforced
+configuration. Whether the block changes what agents do is not measured.
+
 To give the agent Barnhouse's MCP tools as well, add the server to the
 project's `.mcp.json` (see [MCP_TOOLS.md](../api/MCP_TOOLS.md)). Claude Code
 ignores `permissions.allow` in a project's `.claude/settings.json` until the

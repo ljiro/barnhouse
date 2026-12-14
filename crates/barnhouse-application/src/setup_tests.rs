@@ -54,7 +54,22 @@ fn request(f: &Fx, agent: Agent, scope: Scope, remove: bool) -> SetupRequest {
         home: f.home.clone(),
         remove,
         claude_hooks: hooks("/opt/bin/barnhouse", f.layout.root_str()),
+        instructions: None,
     }
+}
+
+const BODY: &str = "## Barnhouse\nUse `barnhouse_trace` for callers.\n";
+
+fn with_rules(mut r: SetupRequest) -> SetupRequest {
+    r.instructions = Some(BODY.to_owned());
+    r
+}
+
+/// Plan, apply and return the planned files' paths.
+fn run(f: &Fx, r: &SetupRequest) -> SetupPlan {
+    let p = plan(&f.layout, r).unwrap();
+    apply(&f.layout, &p).unwrap();
+    p
 }
 
 fn read(p: &std::path::Path) -> Value {
@@ -288,4 +303,258 @@ fn diffs_show_changes_with_context() {
     let d = line_diff("a\nb\nc\nd\ne\nf\ng\n", "a\nb\nc\nX\ne\nf\ng\n");
     assert_eq!(d, "  …\n  b\n  c\n- d\n+ X\n  e\n  f\n  …\n");
     assert_eq!(line_diff("", "{}\n"), "+ {}\n");
+}
+
+#[test]
+fn instructions_go_to_each_agents_rules_file() {
+    let f = fixture();
+    let cases = [
+        (Agent::ClaudeCode, Scope::Project, f.root.join("CLAUDE.md")),
+        (
+            Agent::ClaudeCode,
+            Scope::Local,
+            f.root.join("CLAUDE.local.md"),
+        ),
+        (
+            Agent::ClaudeCode,
+            Scope::User,
+            f.home.join(".claude/CLAUDE.md"),
+        ),
+        (Agent::Codex, Scope::Project, f.root.join("AGENTS.md")),
+        (Agent::Codex, Scope::User, f.home.join(".codex/AGENTS.md")),
+        (Agent::Gemini, Scope::Project, f.root.join("GEMINI.md")),
+        (Agent::Gemini, Scope::User, f.home.join(".gemini/GEMINI.md")),
+        (
+            Agent::Cursor,
+            Scope::Project,
+            f.root.join(".cursor/rules/barnhouse.mdc"),
+        ),
+    ];
+    for (agent, scope, path) in cases {
+        let r = with_rules(request(&f, agent, scope, false));
+        let p = plan(&f.layout, &r).unwrap();
+        let file = p
+            .files
+            .iter()
+            .find(|x| x.purpose == "instructions")
+            .unwrap_or_else(|| panic!("{agent:?} {scope:?}: {p:#?}"));
+        assert_eq!(file.path, path);
+        assert!(!path.exists(), "planning writes nothing");
+        apply(&f.layout, &p).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains(BODY) && text.contains(INSTRUCTIONS_END),
+            "{text}"
+        );
+        if agent == Agent::Cursor {
+            assert!(text.starts_with("---\n") && text.contains("alwaysApply: true"));
+        } else {
+            assert!(text.starts_with("<!-- barnhouse:begin"), "{text}");
+        }
+    }
+    // The block is not written without the opt-in.
+    let f2 = fixture();
+    plan(
+        &f2.layout,
+        &request(&f2, Agent::Codex, Scope::Project, false),
+    )
+    .unwrap();
+    let p = run(&f2, &request(&f2, Agent::Codex, Scope::Project, false));
+    assert!(p.files.iter().all(|x| x.purpose != "instructions"));
+    assert!(!f2.root.join("AGENTS.md").exists());
+}
+
+#[test]
+fn instructions_refuse_unsupported_scopes() {
+    let f = fixture();
+    for (agent, scope) in [
+        (Agent::Cursor, Scope::User),
+        (Agent::Codex, Scope::Local),
+        (Agent::Gemini, Scope::Local),
+    ] {
+        assert!(plan(&f.layout, &with_rules(request(&f, agent, scope, false))).is_err());
+    }
+    // Removing without the opt-in still works for Cursor's user scope.
+    plan(&f.layout, &request(&f, Agent::Cursor, Scope::User, true)).unwrap();
+}
+
+#[test]
+fn instructions_keep_text_outside_the_markers_byte_for_byte() {
+    let f = fixture();
+    let path = f.root.join("AGENTS.md");
+    // CRLF, no trailing newline, text before and after a stale block.
+    let before = "# Mine\r\n\r\nrules \u{e9}\r\n";
+    let after = "\r\n## After\r\nlast line, no newline";
+    fs::write(&path, before).unwrap();
+    let add = with_rules(request(&f, Agent::Codex, Scope::Project, false));
+
+    run(&f, &add);
+    let once = fs::read_to_string(&path).unwrap();
+    assert!(once.starts_with(before), "{once:?}");
+    assert!(
+        once.contains(&format!("{INSTRUCTIONS_END}\r\n")),
+        "CRLF kept"
+    );
+
+    // Idempotent: the second run has nothing to write and says so.
+    let again = plan(&f.layout, &add).unwrap();
+    assert!(again.files.iter().all(|x| x.purpose != "instructions"));
+    assert!(again.notes.iter().any(|n| n.contains("already present")));
+
+    // A changed block (and text around it) is replaced, the rest is kept.
+    let stale = once.replace(BODY.lines().nth(1).unwrap(), "old text");
+    fs::write(&path, format!("{stale}{after}")).unwrap();
+    let p = run(&f, &add);
+    assert!(
+        p.files.iter().any(|x| x.diff.contains("- old text")),
+        "{p:#?}"
+    );
+    let replaced = fs::read_to_string(&path).unwrap();
+    assert_eq!(replaced, format!("{once}{after}"));
+
+    // Removing leaves exactly what was there, minus the block.
+    run(&f, &request(&f, Agent::Codex, Scope::Project, true));
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        format!("{before}{after}")
+    );
+}
+
+#[test]
+fn instructions_add_then_remove_restores_the_file_and_deletes_what_setup_created() {
+    let f = fixture();
+    let path = f.root.join("CLAUDE.md");
+    let original = "# Rules\n\nbe nice\n";
+    fs::write(&path, original).unwrap();
+    let add = with_rules(request(&f, Agent::ClaudeCode, Scope::Project, false));
+    let p = run(&f, &add);
+    let applied = p
+        .files
+        .iter()
+        .find(|x| x.purpose == "instructions")
+        .unwrap();
+    assert!(applied.exists && !applied.delete);
+    // Backed up under .barnhouse/backups/setup/.
+    let backups = f.layout.state_dir().join("backups/setup");
+    let backed: Vec<String> = walk(&backups)
+        .into_iter()
+        .filter_map(|p| fs::read_to_string(p).ok())
+        .collect();
+    assert!(backed.iter().any(|t| t == original));
+
+    // Plain --remove (no --instructions) also strips the block.
+    run(&f, &request(&f, Agent::ClaudeCode, Scope::Project, true));
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+
+    // A file setup created holds only the block: removal deletes it.
+    let mdc = f.root.join(".cursor/rules/barnhouse.mdc");
+    run(
+        &f,
+        &with_rules(request(&f, Agent::Cursor, Scope::Project, false)),
+    );
+    assert!(mdc.is_file());
+    let rm = plan(&f.layout, &request(&f, Agent::Cursor, Scope::Project, true)).unwrap();
+    assert!(
+        rm.files
+            .iter()
+            .any(|x| x.purpose == "instructions" && x.delete)
+    );
+    apply(&f.layout, &rm).unwrap();
+    assert!(!mdc.exists());
+
+    // Nothing to remove: a note with --instructions, silence without.
+    let rm = request(&f, Agent::Gemini, Scope::Project, true);
+    assert!(plan(&f.layout, &rm).unwrap().notes.is_empty());
+    let rm = plan(&f.layout, &with_rules(rm)).unwrap();
+    assert!(rm.files.is_empty());
+    assert!(
+        rm.notes
+            .iter()
+            .any(|n| n.contains("no Barnhouse instructions block"))
+    );
+}
+
+fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.extend(walk(&p));
+        } else {
+            out.push(p);
+        }
+    }
+    out
+}
+
+#[test]
+fn instructions_refuse_large_files_and_broken_markers() {
+    let f = fixture();
+    let path = f.root.join("GEMINI.md");
+    fs::write(&path, vec![b'a'; (MAX_CONFIG_BYTES + 1) as usize]).unwrap();
+    let add = with_rules(request(&f, Agent::Gemini, Scope::Project, false));
+    let err = plan(&f.layout, &add).unwrap_err().to_string();
+    assert!(err.contains("larger than"), "{err}");
+    // --remove alone never fails on a rules file it cannot read.
+    plan(&f.layout, &request(&f, Agent::Gemini, Scope::Project, true)).unwrap();
+
+    for broken in [
+        format!("{INSTRUCTIONS_BEGIN} -->\ntext\n"),
+        format!("{INSTRUCTIONS_END}\n{INSTRUCTIONS_BEGIN} -->\n"),
+        format!(
+            "{INSTRUCTIONS_BEGIN} -->\n{INSTRUCTIONS_END}\n{INSTRUCTIONS_BEGIN} -->\n{INSTRUCTIONS_END}\n"
+        ),
+    ] {
+        fs::write(&path, &broken).unwrap();
+        let err = plan(&f.layout, &add).unwrap_err().to_string();
+        assert!(err.contains("marker"), "{err}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+        // Plain removal leaves a file it cannot parse alone.
+        assert!(
+            plan(&f.layout, &request(&f, Agent::Gemini, Scope::Project, true))
+                .unwrap()
+                .files
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn instructions_notes_warn_about_claude_agents_md_and_codex_override() {
+    let f = fixture();
+    fs::write(f.root.join("AGENTS.md"), "x\n").unwrap();
+    let p = plan(
+        &f.layout,
+        &with_rules(request(&f, Agent::ClaudeCode, Scope::Project, false)),
+    )
+    .unwrap();
+    assert!(
+        p.notes.iter().any(|n| n.contains("stops it reading")),
+        "{p:#?}"
+    );
+    fs::write(f.root.join("AGENTS.override.md"), "x\n").unwrap();
+    let p = plan(
+        &f.layout,
+        &with_rules(request(&f, Agent::Codex, Scope::Project, false)),
+    )
+    .unwrap();
+    assert!(p.notes.iter().any(|n| n.contains("AGENTS.override.md")));
+}
+
+#[test]
+fn instructions_refuse_a_symlinked_directory_that_leaves_the_workspace() {
+    #[cfg(unix)]
+    {
+        let f = fixture();
+        let outside = f.home.join("elsewhere");
+        fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, f.root.join(".cursor")).unwrap();
+        let err = plan(
+            &f.layout,
+            &with_rules(request(&f, Agent::Cursor, Scope::Project, false)),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("outside the workspace"), "{err}");
+    }
 }

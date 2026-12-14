@@ -93,7 +93,11 @@ fn render(plan: &SetupPlan) -> String {
             "\n{} ({}, {})",
             f.path.display(),
             f.purpose,
-            if f.exists { "modified" } else { "new file" }
+            match (f.exists, f.delete) {
+                (_, true) => "deleted",
+                (true, _) => "modified",
+                _ => "new file",
+            }
         );
         for line in f.diff.lines() {
             let _ = writeln!(s, "  {line}");
@@ -151,6 +155,9 @@ pub fn run(args: &SetupArgs, layout: &WorkspaceLayout, out: &Output) -> AppResul
             program,
             home: home()?,
             remove: args.remove,
+            instructions: args
+                .instructions
+                .then(|| barnhouse_mcp::AGENT_RULES.to_owned()),
         },
     )?;
     let write = if plan.files.is_empty() || args.dry_run {

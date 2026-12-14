@@ -139,6 +139,7 @@ the agent's files, writes only after you confirm, keeps a backup in
 barnhouse setup claude-code --dry-run     # see the change
 barnhouse setup claude-code               # asks before writing
 barnhouse setup cursor --scope user       # also codex, gemini
+barnhouse setup codex --instructions      # also a short "when to use" block in AGENTS.md
 barnhouse doctor                          # checks the integrations it finds
 ```
 

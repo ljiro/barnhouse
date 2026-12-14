@@ -343,9 +343,15 @@ pub struct SetupArgs {
     /// Write without asking.
     #[arg(long)]
     pub yes: bool,
-    /// Remove Barnhouse's entries instead (everything else is kept).
+    /// Remove Barnhouse's entries instead (everything else is kept; also strips
+    /// the instructions block when the rules file has one).
     #[arg(long)]
     pub remove: bool,
+    /// Also write a short "when to use Barnhouse" block between marker comments
+    /// into the agent's rules file (CLAUDE.md, AGENTS.md, GEMINI.md or
+    /// .cursor/rules/barnhouse.mdc). With --remove, requires the block.
+    #[arg(long)]
+    pub instructions: bool,
     /// Barnhouse executable agents should run (default: this one).
     #[arg(long, value_name = "PATH")]
     pub program: Option<PathBuf>,

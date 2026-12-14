@@ -6,6 +6,10 @@
 //! written is first copied to `.barnhouse/backups/setup/`. Only Barnhouse's
 //! own entries are added or removed; everything else in the file is kept
 //! (JSON key order is preserved). Files that do not parse are refused.
+//!
+//! With `instructions`, setup also writes a short "when to use Barnhouse"
+//! block into the agent's rules file between marker comments
+//! ([`setup_instructions`]); `remove` deletes only that block.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -22,6 +26,10 @@ use crate::error::{AppError, AppResult};
 pub const SERVER_NAME: &str = "barnhouse";
 /// Agent configuration files larger than this are not edited.
 const MAX_CONFIG_BYTES: u64 = 4 * 1024 * 1024;
+
+#[path = "setup_instructions.rs"]
+mod setup_instructions;
+pub use setup_instructions::{BEGIN_PREFIX as INSTRUCTIONS_BEGIN, END as INSTRUCTIONS_END};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -103,6 +111,11 @@ pub struct SetupRequest {
     /// Claude Code: the `hooks` object to install (from the hooks adapter's
     /// settings generator).
     pub claude_hooks: Value,
+    /// The text of the "when to use Barnhouse" block. With `Some`, setup
+    /// adds it to (or, with `remove`, strips it from) the agent's rules file;
+    /// with `None` it is left alone, except that `remove` still strips a
+    /// block that is there.
+    pub instructions: Option<String>,
 }
 
 /// One file to change.
@@ -116,6 +129,9 @@ pub struct PlannedFile {
     pub before: String,
     #[serde(skip)]
     pub after: String,
+    /// The file is deleted instead of written (a rules file that held only
+    /// Barnhouse's block).
+    pub delete: bool,
     /// Unified-style line diff.
     pub diff: String,
 }
@@ -411,6 +427,44 @@ enum TargetKind {
     McpJson(Vec<(&'static str, Value)>),
     ClaudeHooks,
     CodexToml,
+    /// The instructions block; `front` is written first into a new file.
+    Instructions {
+        front: Option<&'static str>,
+    },
+}
+
+/// The rules file the instructions block goes into, and the front matter
+/// a new file starts with.
+fn instructions_file(
+    request: &SetupRequest,
+    root: &Path,
+    home: &Path,
+) -> AppResult<(PathBuf, Option<&'static str>)> {
+    let user = request.scope == Scope::User;
+    Ok(match request.agent {
+        Agent::ClaudeCode => (
+            match request.scope {
+                Scope::Project => root.join("CLAUDE.md"),
+                Scope::Local => root.join("CLAUDE.local.md"),
+                Scope::User => home.join(".claude/CLAUDE.md"),
+            },
+            None,
+        ),
+        Agent::Codex if user => (home.join(".codex/AGENTS.md"), None),
+        Agent::Codex => (root.join("AGENTS.md"), None),
+        Agent::Gemini if user => (home.join(".gemini/GEMINI.md"), None),
+        Agent::Gemini => (root.join("GEMINI.md"), None),
+        Agent::Cursor if user => {
+            return Err(AppError::InvalidInput(
+                "cursor keeps user rules in its settings, not in a file; use --scope project"
+                    .into(),
+            ));
+        }
+        Agent::Cursor => (
+            root.join(".cursor/rules/barnhouse.mdc"),
+            Some(setup_instructions::CURSOR_FRONT_MATTER),
+        ),
+    })
 }
 
 /// Compute the changes for `request` without writing anything.
@@ -501,6 +555,19 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             }
         }
     }
+    if request.instructions.is_some() || request.remove {
+        match instructions_file(request, root, home) {
+            Ok((path, front)) if request.instructions.is_some() || path.is_file() => {
+                targets.push(Target {
+                    path,
+                    purpose: "instructions".into(),
+                    kind: TargetKind::Instructions { front },
+                });
+            }
+            Err(e) if request.instructions.is_some() => return Err(e),
+            _ => {}
+        }
+    }
     if request.scope != Scope::User && !request.remove {
         notes.push(format!(
             "Start {} from {} so it finds these files.",
@@ -511,8 +578,21 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
 
     let mut files = Vec::new();
     for t in targets {
-        let path = resolve_target(layout, request.scope, t.path)?;
-        let existing = read_existing(&path)?;
+        let explicit = request.instructions.is_some();
+        let optional = matches!(t.kind, TargetKind::Instructions { .. }) && !explicit;
+        let path = match resolve_target(layout, request.scope, t.path) {
+            Ok(p) => p,
+            Err(_) if optional => continue,
+            Err(e) => return Err(e),
+        };
+        let existing = match read_existing(&path) {
+            Ok(e) => e,
+            // `--remove` without `--instructions` only cleans up a block it
+            // can read; it never fails on a rules file.
+            Err(_) if optional => continue,
+            Err(e) => return Err(e),
+        };
+        let mut delete = false;
         let before = existing.clone().unwrap_or_default();
         let after = match &t.kind {
             TargetKind::McpJson(extra) => {
@@ -545,6 +625,49 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             TargetKind::CodexToml => {
                 edit_codex_toml(&path, &before, &program, &ws, request.remove)?
             }
+            TargetKind::Instructions { front } => {
+                let body = if request.remove {
+                    None
+                } else {
+                    request.instructions.as_deref()
+                };
+                let edited = match setup_instructions::edit(&path, &before, body, *front) {
+                    Ok(e) => e,
+                    Err(_) if optional => continue,
+                    Err(e) => return Err(e),
+                };
+                delete = edited.delete;
+                if explicit && edited.after == before {
+                    notes.push(if request.remove {
+                        format!("no Barnhouse instructions block in {}", path.display())
+                    } else {
+                        format!("instructions already present in {}", path.display())
+                    });
+                }
+                if !request.remove
+                    && existing.is_none()
+                    && request.agent == Agent::ClaudeCode
+                    && path.parent().is_some_and(|d| d.join("AGENTS.md").is_file())
+                {
+                    notes.push(format!(
+                        "Claude Code reads AGENTS.md only when no CLAUDE.md exists above the working directory; creating {} stops it reading {}. Add `@AGENTS.md` to it to keep both.",
+                        path.display(),
+                        path.with_file_name("AGENTS.md").display()
+                    ));
+                }
+                if !request.remove
+                    && request.agent == Agent::Codex
+                    && path
+                        .parent()
+                        .is_some_and(|d| d.join("AGENTS.override.md").is_file())
+                {
+                    notes.push(format!(
+                        "{} has an AGENTS.override.md, which Codex reads instead of AGENTS.md.",
+                        path.parent().unwrap_or(Path::new(".")).display()
+                    ));
+                }
+                edited.after
+            }
         };
         // Removing from a file that does not exist changes nothing.
         if after == before || (existing.is_none() && request.remove) {
@@ -557,6 +680,7 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             exists: existing.is_some(),
             before,
             after,
+            delete,
         });
     }
     Ok(SetupPlan {
@@ -605,6 +729,14 @@ pub fn apply(layout: &WorkspaceLayout, plan: &SetupPlan) -> AppResult<Vec<Applie
         } else {
             None
         };
+        if f.delete {
+            fs::remove_file(&f.path).map_err(|e| io_error(&f.path, e))?;
+            applied.push(AppliedFile {
+                path: f.path.clone(),
+                backup,
+            });
+            continue;
+        }
         let dir = f.path.parent().unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
         let tmp = dir.join(format!(
