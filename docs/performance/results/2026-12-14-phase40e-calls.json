@@ -1,0 +1,15 @@
+[
+  {"name": "barnhouse_trace", "arguments": {"targets": ["hono:src/router.ts"], "direction": "incoming"}},
+  {"name": "barnhouse_trace", "arguments": {"targets": ["hono:src/hono-base.ts"], "direction": "outgoing"}},
+  {"name": "barnhouse_trace", "arguments": {"targets": ["hono:src/router.ts"], "direction": "impact"}},
+  {"name": "barnhouse_trace", "arguments": {"targets": ["hono:src/utils/url.ts"], "direction": "impact", "limit": 10}},
+  {"name": "barnhouse_trace", "arguments": {"targets": ["hono:src/router.ts"], "direction": "incoming", "max_tokens": 300}},
+  {"name": "barnhouse_search", "arguments": {"query": "router"}},
+  {"name": "barnhouse_search", "arguments": {"query": "Context", "limit": 10}},
+  {"name": "barnhouse_search", "arguments": {"query": "router", "files": true}},
+  {"name": "barnhouse_search", "arguments": {"query": "Hono.router", "exact": true}},
+  {"name": "barnhouse_memory_search", "arguments": {"statuses": ["approved", "proposed"]}},
+  {"name": "barnhouse_task_get", "arguments": {}},
+  {"name": "barnhouse_task_list", "arguments": {}},
+  {"name": "barnhouse_status", "arguments": {}}
+]

@@ -1,0 +1,3182 @@
+{
+ "2025-11-25": [
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/router.ts"
+     ],
+     "direction": "incoming"
+    }
+   },
+   "isError": false,
+   "text": "hono:benchmarks/routers-deno/src/hono.mts -> hono:src/router.ts IMPORTS d1 L4\nhono:benchmarks/routers/src/hono.mts -> hono:src/router.ts IMPORTS d1 L4\nhono:src/client/types.ts -> hono:src/router.ts IMPORTS d1 L3\nhono:src/compose.test.ts -> hono:src/router.ts IMPORTS d1 L3\nhono:src/context.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/helper/ssg/utils.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/hono-base.ts -> hono:src/router.ts IMPORTS d1 L11, L12\nhono:src/middleware/combine/index.ts -> hono:src/router.ts IMPORTS d1 L8\nhono:src/middleware/method-not-allowed/index.ts -> hono:src/router.ts IMPORTS d1 L9\nhono:src/request.ts -> hono:src/router.ts IMPORTS d1 L4\nhono:src/router/common.case.test.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/router/linear-router/router.test.ts -> hono:src/router.ts IMPORTS d1 L1\nhono:src/router/linear-router/router.ts -> hono:src/router.ts IMPORTS d1 L1, L2\nhono:src/router/pattern-router/router.test.ts -> hono:src/router.ts IMPORTS d1 L1\nhono:src/router/pattern-router/router.ts -> hono:src/router.ts IMPORTS d1 L1, L2\nhono:src/router/reg-exp-router/matcher.ts -> hono:src/router.ts IMPORTS d1 L1, L2\nsteps: 20\nlimit reached (20 steps at depth 2): pass a higher `limit` (up to 200), a lower `depth`, or a narrower target\n",
+   "structured": {
+    "backend": "native",
+    "steps": [
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/routers-deno/src/hono.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/routers-deno/src/hono.mts imports `../../../src/router.ts` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/routers/src/hono.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/routers/src/hono.mts imports `../../../src/router.ts` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/client/types.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/client/types.ts imports `../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/compose.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/compose.test.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/context.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/helper/ssg/utils.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/helper/ssg/utils.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        11,
+        11
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        12,
+        12
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/combine/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/combine/index.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        8,
+        8
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/method-not-allowed/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/method-not-allowed/index.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        9,
+        9
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/request.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/request.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/common.case.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/common.case.test.ts imports `../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.test.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.ts imports `../../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/pattern-router/router.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/pattern-router/router.test.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/pattern-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/pattern-router/router.ts imports `../../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/pattern-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/pattern-router/router.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/reg-exp-router/matcher.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/reg-exp-router/matcher.ts imports `../../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/reg-exp-router/matcher.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/reg-exp-router/matcher.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     }
+    ],
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/hono-base.ts"
+     ],
+     "direction": "outgoing"
+    }
+   },
+   "isError": false,
+   "text": "hono:src/hono-base.ts -> hono:src/compose.ts IMPORTS d1 L7\nhono:src/hono-base.ts -> hono:src/context.ts IMPORTS d1 L8, L9\nhono:src/hono-base.ts -> hono:src/helper/route/index.ts IMPORTS d1 L10\nhono:src/hono-base.ts -> hono:src/router.ts IMPORTS d1 L11, L12\nhono:src/hono-base.ts -> hono:src/types.ts IMPORTS d1 L13\nhono:src/hono-base.ts -> hono:src/utils/constants.ts IMPORTS d1 L29\nhono:src/hono-base.ts -> hono:src/utils/mount.ts IMPORTS d1 L30\nhono:src/hono-base.ts -> hono:src/utils/url.ts IMPORTS d1 L31\nhono:src/compose.ts -> hono:src/context.ts IMPORTS d2 L1\nhono:src/compose.ts -> hono:src/types.ts IMPORTS d2 L2\nhono:src/context.ts -> hono:src/request.ts IMPORTS d2 L1\nhono:src/context.ts -> hono:src/router.ts IMPORTS d2 L2\nhono:src/context.ts -> hono:src/types.ts IMPORTS d2 L3\nhono:src/context.ts -> hono:src/utils/headers.ts IMPORTS d2 L12\nhono:src/context.ts -> hono:src/utils/html.ts IMPORTS d2 L13\nhono:src/context.ts -> hono:src/utils/http-status.ts IMPORTS d2 L14\nhono:src/context.ts -> hono:src/utils/mime.ts IMPORTS d2 L15\nhono:src/context.ts -> hono:src/utils/types.ts IMPORTS d2 L16\nsteps: 20\nlimit reached (20 steps at depth 2): pass a higher `limit` (up to 200), a lower `depth`, or a narrower target\n",
+   "structured": {
+    "backend": "native",
+    "steps": [
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/compose.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./compose` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        7,
+        7
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./context` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        8,
+        8
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./context` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        9,
+        9
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/helper/route/index.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./helper/route` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        10,
+        10
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        11,
+        11
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        12,
+        12
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/types.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./types` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        13,
+        13
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/constants.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./utils/constants` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        29,
+        29
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/mount.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./utils/mount` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        30,
+        30
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        31,
+        31
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/compose.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/compose.ts imports `./context` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/compose.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/types.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/compose.ts imports `./types` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/request.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./request` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/types.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./types` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/headers.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./utils/headers` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        12,
+        12
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/html.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./utils/html` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        13,
+        13
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/http-status.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./utils/http-status` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        14,
+        14
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/mime.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./utils/mime` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        15,
+        15
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/types.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 2,
+      "evidence": {
+       "summary": "src/context.ts imports `./utils/types` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        16,
+        16
+       ]
+      }
+     }
+    ],
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/router.ts"
+     ],
+     "direction": "impact"
+    }
+   },
+   "isError": false,
+   "text": "hono:benchmarks/routers-deno/src/hono.mts -> hono:src/router.ts IMPORTS d1 L4\nhono:benchmarks/routers/src/hono.mts -> hono:src/router.ts IMPORTS d1 L4\nhono:src/client/types.ts -> hono:src/router.ts IMPORTS d1 L3\nhono:src/compose.test.ts -> hono:src/router.ts IMPORTS d1 L3\nhono:src/context.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/helper/ssg/utils.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/hono-base.ts -> hono:src/router.ts IMPORTS d1 L11, L12\nhono:src/middleware/combine/index.ts -> hono:src/router.ts IMPORTS d1 L8\nhono:src/middleware/method-not-allowed/index.ts -> hono:src/router.ts IMPORTS d1 L9\nhono:src/request.ts -> hono:src/router.ts IMPORTS d1 L4\nhono:src/router/common.case.test.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/router/linear-router/router.test.ts -> hono:src/router.ts IMPORTS d1 L1\nhono:src/router/linear-router/router.ts -> hono:src/router.ts IMPORTS d1 L1, L2\nhono:src/router/pattern-router/router.test.ts -> hono:src/router.ts IMPORTS d1 L1\nhono:src/router/pattern-router/router.ts -> hono:src/router.ts IMPORTS d1 L1, L2\nhono:src/router/reg-exp-router/matcher.ts -> hono:src/router.ts IMPORTS d1 L1, L2\nsteps: 20\nlimit reached (20 steps at depth 2): pass a higher `limit` (up to 200), a lower `depth`, or a narrower target\n",
+   "structured": {
+    "backend": "native",
+    "steps": [
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/routers-deno/src/hono.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/routers-deno/src/hono.mts imports `../../../src/router.ts` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/routers/src/hono.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/routers/src/hono.mts imports `../../../src/router.ts` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/client/types.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/client/types.ts imports `../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/compose.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/compose.test.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/context.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/helper/ssg/utils.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/helper/ssg/utils.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        11,
+        11
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        12,
+        12
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/combine/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/combine/index.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        8,
+        8
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/method-not-allowed/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/method-not-allowed/index.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        9,
+        9
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/request.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/request.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/common.case.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/common.case.test.ts imports `../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.test.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.ts imports `../../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/pattern-router/router.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/pattern-router/router.test.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/pattern-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/pattern-router/router.ts imports `../../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/pattern-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/pattern-router/router.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/reg-exp-router/matcher.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/reg-exp-router/matcher.ts imports `../../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/reg-exp-router/matcher.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/reg-exp-router/matcher.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     }
+    ],
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/utils/url.ts"
+     ],
+     "direction": "impact",
+     "limit": 10
+    }
+   },
+   "isError": false,
+   "text": "hono:benchmarks/query-param/src/bench.mts -> hono:src/utils/url.ts IMPORTS d1 L2\nhono:benchmarks/query-param/src/hono.mts -> hono:src/utils/url.ts IMPORTS d1 L1\nhono:src/helper/route/index.ts -> hono:src/utils/url.ts IMPORTS d1 L4\nhono:src/hono-base.ts -> hono:src/utils/url.ts IMPORTS d1 L31\nhono:src/hono.test.ts -> hono:src/utils/url.ts IMPORTS d1 L15\nhono:src/middleware/mount/index.test.ts -> hono:src/utils/url.ts IMPORTS d1 L5\nhono:src/middleware/serve-static/index.ts -> hono:src/utils/url.ts IMPORTS d1 L11\nhono:src/request.ts -> hono:src/utils/url.ts IMPORTS d1 L18\nhono:src/router/linear-router/router.ts -> hono:src/utils/url.ts IMPORTS d1 L3\nhono:src/router/reg-exp-router/router.ts -> hono:src/utils/url.ts IMPORTS d1 L7\nsteps: 10\nlimit reached (10 steps at depth 2): pass a higher `limit` (up to 200), a lower `depth`, or a narrower target\n",
+   "structured": {
+    "backend": "native",
+    "steps": [
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/query-param/src/bench.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/query-param/src/bench.mts imports `../../../src/utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/query-param/src/hono.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/query-param/src/hono.mts imports `../../../src/utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/helper/route/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/helper/route/index.ts imports `../../utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        31,
+        31
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono.test.ts imports `./utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        15,
+        15
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/mount/index.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/mount/index.test.ts imports `../../utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        5,
+        5
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/serve-static/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/serve-static/index.ts imports `../../utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        11,
+        11
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/request.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/request.ts imports `./utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        18,
+        18
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.ts imports `../../utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/reg-exp-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/utils/url.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/reg-exp-router/router.ts imports `../../utils/url` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        7,
+        7
+       ]
+      }
+     }
+    ],
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/router.ts"
+     ],
+     "direction": "incoming",
+     "max_tokens": 300
+    }
+   },
+   "isError": false,
+   "text": "hono:benchmarks/routers-deno/src/hono.mts -> hono:src/router.ts IMPORTS d1 L4\nhono:benchmarks/routers/src/hono.mts -> hono:src/router.ts IMPORTS d1 L4\nhono:src/client/types.ts -> hono:src/router.ts IMPORTS d1 L3\nhono:src/compose.test.ts -> hono:src/router.ts IMPORTS d1 L3\nhono:src/context.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/helper/ssg/utils.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/hono-base.ts -> hono:src/router.ts IMPORTS d1 L11, L12\nhono:src/middleware/combine/index.ts -> hono:src/router.ts IMPORTS d1 L8\nhono:src/middleware/method-not-allowed/index.ts -> hono:src/router.ts IMPORTS d1 L9\nhono:src/request.ts -> hono:src/router.ts IMPORTS d1 L4\nhono:src/router/common.case.test.ts -> hono:src/router.ts IMPORTS d1 L2\nhono:src/router/linear-router/router.test.ts -> hono:src/router.ts IMPORTS d1 L1\nhono:src/router/linear-router/router.ts -> hono:src/router.ts IMPORTS d1 L1, L2\nsteps: 15 (at least; total unknown)\nlimit reached (20 steps at depth 2): pass a higher `limit` (up to 200), a lower `depth`, or a narrower target\n",
+   "structured": {
+    "backend": "native",
+    "steps": [
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/routers-deno/src/hono.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/routers-deno/src/hono.mts imports `../../../src/router.ts` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "benchmarks/routers/src/hono.mts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "benchmarks/routers/src/hono.mts imports `../../../src/router.ts` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/client/types.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/client/types.ts imports `../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/compose.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/compose.test.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        3,
+        3
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/context.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/context.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/helper/ssg/utils.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/helper/ssg/utils.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        11,
+        11
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/hono-base.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/hono-base.ts imports `./router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        12,
+        12
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/combine/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/combine/index.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        8,
+        8
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/middleware/method-not-allowed/index.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/middleware/method-not-allowed/index.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        9,
+        9
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/request.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/request.ts imports `./router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        4,
+        4
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/common.case.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/common.case.test.ts imports `../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.test.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.test.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.ts imports `../../router` (static) (type-only)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "from": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router/linear-router/router.ts"
+      },
+      "to": {
+       "kind": "file",
+       "repository_id": "hono",
+       "path": "src/router.ts"
+      },
+      "relationship": "IMPORTS",
+      "depth": 1,
+      "evidence": {
+       "summary": "src/router/linear-router/router.ts imports `../../router` (static)",
+       "method": "relative-import-resolution",
+       "evidence": "derived",
+       "lines": [
+        2,
+        2
+       ]
+      }
+     }
+    ],
+    "budget": {
+     "shown": 15,
+     "total": null
+    },
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "router"
+    }
+   },
+   "isError": false,
+   "text": "hono:src/hono-base.ts#Hono.router L136 property Hono.router \u2014 router!: Router<[H, RouterRoute]>\nhono:benchmarks/routers-deno/src/find-my-way.mts#router L7 constant router \u2014 const router\nhono:benchmarks/routers-deno/src/koa-router.mts#router L6 constant router \u2014 const router\nhono:benchmarks/routers-deno/src/koa-tree-router.mts#router L6 constant router \u2014 const router\nhono:benchmarks/routers-deno/src/medley-router.mts#router L6 constant router \u2014 const router\nhono:benchmarks/routers-deno/src/trek-router.mts#router L7 constant router \u2014 const router\nhono:benchmarks/routers/src/express.mts#router L5 constant router \u2014 const router\nhono:benchmarks/routers/src/find-my-way.mts#router L7 constant router \u2014 const router\nhono:benchmarks/routers/src/koa-router.mts#router L6 constant router \u2014 const router\nhono:benchmarks/routers/src/koa-tree-router.mts#router L6 constant router \u2014 const router\nresults: 10; more with cursor \"10\"\n",
+   "structured": {
+    "backend": "native",
+    "items": [
+     {
+      "summary": "property Hono.router \u2014 router!: Router<[H, RouterRoute]>",
+      "method": "syntactic",
+      "native_ref": "hono:src/hono-base.ts#Hono.router",
+      "repository_id": "hono",
+      "path": "src/hono-base.ts",
+      "lines": [
+       136,
+       136
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers-deno/src/find-my-way.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers-deno/src/find-my-way.mts",
+      "lines": [
+       7,
+       7
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers-deno/src/koa-router.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers-deno/src/koa-router.mts",
+      "lines": [
+       6,
+       6
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers-deno/src/koa-tree-router.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers-deno/src/koa-tree-router.mts",
+      "lines": [
+       6,
+       6
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers-deno/src/medley-router.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers-deno/src/medley-router.mts",
+      "lines": [
+       6,
+       6
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers-deno/src/trek-router.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers-deno/src/trek-router.mts",
+      "lines": [
+       7,
+       7
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers/src/express.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers/src/express.mts",
+      "lines": [
+       5,
+       5
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers/src/find-my-way.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers/src/find-my-way.mts",
+      "lines": [
+       7,
+       7
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers/src/koa-router.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers/src/koa-router.mts",
+      "lines": [
+       6,
+       6
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant router \u2014 const router",
+      "method": "syntactic",
+      "native_ref": "hono:benchmarks/routers/src/koa-tree-router.mts#router",
+      "repository_id": "hono",
+      "path": "benchmarks/routers/src/koa-tree-router.mts",
+      "lines": [
+       6,
+       6
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     }
+    ],
+    "next_cursor": "10",
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "Context",
+     "limit": 10
+    }
+   },
+   "isError": false,
+   "text": "hono:src/jsx/dom/render.ts#Context L91-104 type Context\nhono:src/router/reg-exp-router/node.ts#Context L10-12 interface Context\nhono:src/middleware/cache/index.test.ts#Context L39-48 class Context \u2014 class Context implements ExecutionContext\nhono:src/jsx/context.ts#Context L8-11 interface Context \u2014 interface Context<T> extends FC<PropsWithChildren<{ value: T }>>\nhono:src/context.ts#Context L293-798 class Context \u2014 class Context< // eslint-disable-next-line @typescript-eslint/no-explicit-any E extends Env = any, // eslint-disable-next-line @typescript-eslint/no-explicit-any P extends string = any, I extends Inpu\u2026\nhono:src/router/reg-exp-router/trie.ts#Trie.#context L8 property Trie.#context \u2014 #context: Context\nhono:src/jsx/context.ts#useContext L285-287 function useContext \u2014 const useContext = <T>(context: Context<T>): T =>\nhono:src/helper/ssg/middleware.ts#SSG_CONTEXT L5 constant SSG_CONTEXT \u2014 const SSG_CONTEXT\nhono:src/context.test.ts#'./context' L609-613 module './context'\nhono:src/hono.test.ts#'./context' L3043-3047 module './context'\nresults: 10; more with cursor \"10\"\n",
+   "structured": {
+    "backend": "native",
+    "items": [
+     {
+      "summary": "type Context",
+      "method": "syntactic",
+      "native_ref": "hono:src/jsx/dom/render.ts#Context",
+      "repository_id": "hono",
+      "path": "src/jsx/dom/render.ts",
+      "lines": [
+       91,
+       104
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "interface Context",
+      "method": "syntactic",
+      "native_ref": "hono:src/router/reg-exp-router/node.ts#Context",
+      "repository_id": "hono",
+      "path": "src/router/reg-exp-router/node.ts",
+      "lines": [
+       10,
+       12
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "class Context \u2014 class Context implements ExecutionContext",
+      "method": "syntactic",
+      "native_ref": "hono:src/middleware/cache/index.test.ts#Context",
+      "repository_id": "hono",
+      "path": "src/middleware/cache/index.test.ts",
+      "lines": [
+       39,
+       48
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "interface Context \u2014 interface Context<T> extends FC<PropsWithChildren<{ value: T }>>",
+      "method": "syntactic",
+      "native_ref": "hono:src/jsx/context.ts#Context",
+      "repository_id": "hono",
+      "path": "src/jsx/context.ts",
+      "lines": [
+       8,
+       11
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "class Context \u2014 class Context< // eslint-disable-next-line @typescript-eslint/no-explicit-any E extends Env = any, // eslint-disable-next-line @typescript-eslint/no-explicit-any P extends string = any, I extends Inpu\u2026",
+      "method": "syntactic",
+      "native_ref": "hono:src/context.ts#Context",
+      "repository_id": "hono",
+      "path": "src/context.ts",
+      "lines": [
+       293,
+       798
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "property Trie.#context \u2014 #context: Context",
+      "method": "syntactic",
+      "native_ref": "hono:src/router/reg-exp-router/trie.ts#Trie.#context",
+      "repository_id": "hono",
+      "path": "src/router/reg-exp-router/trie.ts",
+      "lines": [
+       8,
+       8
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "function useContext \u2014 const useContext = <T>(context: Context<T>): T =>",
+      "method": "syntactic",
+      "native_ref": "hono:src/jsx/context.ts#useContext",
+      "repository_id": "hono",
+      "path": "src/jsx/context.ts",
+      "lines": [
+       285,
+       287
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "constant SSG_CONTEXT \u2014 const SSG_CONTEXT",
+      "method": "syntactic",
+      "native_ref": "hono:src/helper/ssg/middleware.ts#SSG_CONTEXT",
+      "repository_id": "hono",
+      "path": "src/helper/ssg/middleware.ts",
+      "lines": [
+       5,
+       5
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "module './context'",
+      "method": "syntactic",
+      "native_ref": "hono:src/context.test.ts#'./context'",
+      "repository_id": "hono",
+      "path": "src/context.test.ts",
+      "lines": [
+       609,
+       613
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     },
+     {
+      "summary": "module './context'",
+      "method": "syntactic",
+      "native_ref": "hono:src/hono.test.ts#'./context'",
+      "repository_id": "hono",
+      "path": "src/hono.test.ts",
+      "lines": [
+       3043,
+       3047
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     }
+    ],
+    "next_cursor": "10",
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "router",
+     "files": true
+    }
+   },
+   "isError": false,
+   "text": "hono:src/router/trie-router/router.ts typescript file (parsed)\nhono:src/router/smart-router/router.ts typescript file (parsed)\nhono:src/router/linear-router/router.ts typescript file (parsed)\nhono:src/router/pattern-router/router.ts typescript file (parsed)\nhono:src/router/reg-exp-router/router.ts typescript file (parsed)\nhono:src/router/trie-router/router.test.ts typescript file (parsed)\nhono:src/router/smart-router/router.test.ts typescript file (parsed)\nhono:src/router/linear-router/router.test.ts typescript file (parsed)\nhono:src/router/pattern-router/router.test.ts typescript file (parsed)\nhono:src/router/reg-exp-router/router.test.ts typescript file (parsed)\nresults: 10; more with cursor \"10\"\n",
+   "structured": {
+    "backend": "native",
+    "items": [
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/trie-router/router.ts",
+      "repository_id": "hono",
+      "path": "src/router/trie-router/router.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/smart-router/router.ts",
+      "repository_id": "hono",
+      "path": "src/router/smart-router/router.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/linear-router/router.ts",
+      "repository_id": "hono",
+      "path": "src/router/linear-router/router.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/pattern-router/router.ts",
+      "repository_id": "hono",
+      "path": "src/router/pattern-router/router.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/reg-exp-router/router.ts",
+      "repository_id": "hono",
+      "path": "src/router/reg-exp-router/router.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/trie-router/router.test.ts",
+      "repository_id": "hono",
+      "path": "src/router/trie-router/router.test.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/smart-router/router.test.ts",
+      "repository_id": "hono",
+      "path": "src/router/smart-router/router.test.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/linear-router/router.test.ts",
+      "repository_id": "hono",
+      "path": "src/router/linear-router/router.test.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/pattern-router/router.test.ts",
+      "repository_id": "hono",
+      "path": "src/router/pattern-router/router.test.ts",
+      "evidence": "observed"
+     },
+     {
+      "summary": "typescript file (parsed)",
+      "method": "discovery",
+      "native_ref": "hono:src/router/reg-exp-router/router.test.ts",
+      "repository_id": "hono",
+      "path": "src/router/reg-exp-router/router.test.ts",
+      "evidence": "observed"
+     }
+    ],
+    "next_cursor": "10",
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "Hono.router",
+     "exact": true
+    }
+   },
+   "isError": false,
+   "text": "hono:src/hono-base.ts#Hono.router L136 property Hono.router \u2014 router!: Router<[H, RouterRoute]>\nresults: 1\n",
+   "structured": {
+    "backend": "native",
+    "items": [
+     {
+      "summary": "property Hono.router \u2014 router!: Router<[H, RouterRoute]>",
+      "method": "syntactic",
+      "native_ref": "hono:src/hono-base.ts#Hono.router",
+      "repository_id": "hono",
+      "path": "src/hono-base.ts",
+      "lines": [
+       136,
+       136
+      ],
+      "confidence": 1.0,
+      "evidence": "observed"
+     }
+    ],
+    "total": 1,
+    "provenance": {
+     "hono": {
+      "backend": "native",
+      "backend_version": "0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+      "source_state": {
+       "kind": "snapshot",
+       "snapshot_id": "01a272f2-9b34-7708-aea7-396df40a9fd7",
+       "commit_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f"
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_memory_search",
+    "arguments": {
+     "statuses": [
+      "approved",
+      "proposed"
+     ]
+    }
+   },
+   "isError": false,
+   "text": "- Proposed: tests live beside sources (repository convention, proposed, unverified) [01a272f2-9a60-72fd-a2d8-538af0241b0a]: Unit tests sit next to the module they cover as *.test.ts.\n- Trailing slash handling differs per router (known bug, approved) [01a272f2-9a56-7769-a00c-1a9a01b52fdd]: RegExpRouter and TrieRouter disagree on /a/ versus /a; see the router tests before changing either. \u00b7 sources: hono:src/router.ts:1-20, note: found while reading tests\n- Routers share one matcher interface (architecture decision, approved) [01a272f2-9a4d-70cf-b6a7-0861dbb978cd]: Every router implements match() and add(); hono-base never reaches into router internals. \u00b7 sources: hono:src/router.ts\nmemories: 3\n",
+   "structured": {
+    "items": [
+     {
+      "id": "01a272f2-9a60-72fd-a2d8-538af0241b0a",
+      "type": "repository_convention",
+      "status": "proposed",
+      "title": "Proposed: tests live beside sources",
+      "content": "Unit tests sit next to the module they cover as *.test.ts.",
+      "verification": "unverified"
+     },
+     {
+      "id": "01a272f2-9a56-7769-a00c-1a9a01b52fdd",
+      "type": "known_bug",
+      "status": "approved",
+      "title": "Trailing slash handling differs per router",
+      "content": "RegExpRouter and TrieRouter disagree on /a/ versus /a; see the router tests before changing either.",
+      "sources": [
+       "hono:src/router.ts:1-20",
+       "note: found while reading tests"
+      ]
+     },
+     {
+      "id": "01a272f2-9a4d-70cf-b6a7-0861dbb978cd",
+      "type": "architecture_decision",
+      "status": "approved",
+      "title": "Routers share one matcher interface",
+      "content": "Every router implements match() and add(); hono-base never reaches into router internals.",
+      "sources": [
+       "hono:src/router.ts"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_task_get",
+    "arguments": {}
+   },
+   "isError": false,
+   "text": "{\"task\":{\"id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"workspace_id\":\"sizes\",\"title\":\"Speed up router matching\",\"description\":\"Profile the routers and remove allocations on the hot path.\",\"status\":\"in_progress\",\"outcome\":null,\"repositories\":[\"hono\"],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.590Z\",\"updated_at\":\"2026-12-14T05:07:11.590Z\",\"completed_at\":null},\"focused\":true,\"checkpoints\":[{\"id\":\"01a272f2-9a9d-7225-b8c9-4593ed1a6a05\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"session_id\":null,\"summary\":\"Segment cache prototype passes the router tests.\",\"next_steps\":[\"Measure with the benchmark suite\",\"Write the changelog entry\"],\"repositories\":[{\"repository_id\":\"hono\",\"branch\":null,\"head_commit\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\",\"changes\":{\"staged\":0,\"unstaged\":0,\"untracked\":0,\"conflicted\":0},\"error\":null}],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.645Z\"},{\"id\":\"01a272f2-9a80-760b-836d-47eaaafddd32\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"session_id\":null,\"summary\":\"Profiled the three routers; the trie allocates per segment.\",\"next_steps\":[\"Prototype a segment cache\",\"Re-run the router benchmarks\"],\"repositories\":[{\"repository_id\":\"hono\",\"branch\":null,\"head_commit\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\",\"changes\":{\"staged\":0,\"unstaged\":0,\"untracked\":0,\"conflicted\":0},\"error\":null}],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.616Z\"}],\"checkpoint_count\":2,\"sessions\":[{\"id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"workspace_id\":\"sizes\",\"client\":{\"kind\":\"claude-code\",\"version\":null},\"external_id\":\"s2\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"status\":\"active\",\"start_source\":null,\"end_reason\":null,\"started_at\":\"2026-12-14T05:07:11.000Z\",\"last_seen_at\":\"2026-12-14T05:07:11.000Z\",\"ended_at\":null},{\"id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"workspace_id\":\"sizes\",\"client\":{\"kind\":\"claude-code\",\"version\":null},\"external_id\":\"s1\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"status\":\"active\",\"start_source\":null,\"end_reason\":null,\"started_at\":\"2026-12-14T05:07:11.000Z\",\"last_seen_at\":\"2026-12-14T05:07:11.000Z\",\"ended_at\":null}],\"file_changes\":[{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/types.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/compose.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/node.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/types.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/compose.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/node.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"}]}",
+   "structured": {
+    "task": {
+     "id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+     "workspace_id": "sizes",
+     "title": "Speed up router matching",
+     "description": "Profile the routers and remove allocations on the hot path.",
+     "status": "in_progress",
+     "outcome": null,
+     "repositories": [
+      "hono"
+     ],
+     "created_by": {
+      "kind": "human",
+      "id": "local-user",
+      "session": null
+     },
+     "created_at": "2026-12-14T05:07:11.590Z",
+     "updated_at": "2026-12-14T05:07:11.590Z",
+     "completed_at": null
+    },
+    "focused": true,
+    "checkpoints": [
+     {
+      "id": "01a272f2-9a9d-7225-b8c9-4593ed1a6a05",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "session_id": null,
+      "summary": "Segment cache prototype passes the router tests.",
+      "next_steps": [
+       "Measure with the benchmark suite",
+       "Write the changelog entry"
+      ],
+      "repositories": [
+       {
+        "repository_id": "hono",
+        "branch": null,
+        "head_commit": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+        "changes": {
+         "staged": 0,
+         "unstaged": 0,
+         "untracked": 0,
+         "conflicted": 0
+        },
+        "error": null
+       }
+      ],
+      "created_by": {
+       "kind": "human",
+       "id": "local-user",
+       "session": null
+      },
+      "created_at": "2026-12-14T05:07:11.645Z"
+     },
+     {
+      "id": "01a272f2-9a80-760b-836d-47eaaafddd32",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "session_id": null,
+      "summary": "Profiled the three routers; the trie allocates per segment.",
+      "next_steps": [
+       "Prototype a segment cache",
+       "Re-run the router benchmarks"
+      ],
+      "repositories": [
+       {
+        "repository_id": "hono",
+        "branch": null,
+        "head_commit": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+        "changes": {
+         "staged": 0,
+         "unstaged": 0,
+         "untracked": 0,
+         "conflicted": 0
+        },
+        "error": null
+       }
+      ],
+      "created_by": {
+       "kind": "human",
+       "id": "local-user",
+       "session": null
+      },
+      "created_at": "2026-12-14T05:07:11.616Z"
+     }
+    ],
+    "checkpoint_count": 2,
+    "sessions": [
+     {
+      "id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "workspace_id": "sizes",
+      "client": {
+       "kind": "claude-code",
+       "version": null
+      },
+      "external_id": "s2",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "status": "active",
+      "start_source": null,
+      "end_reason": null,
+      "started_at": "2026-12-14T05:07:11.000Z",
+      "last_seen_at": "2026-12-14T05:07:11.000Z",
+      "ended_at": null
+     },
+     {
+      "id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "workspace_id": "sizes",
+      "client": {
+       "kind": "claude-code",
+       "version": null
+      },
+      "external_id": "s1",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "status": "active",
+      "start_source": null,
+      "end_reason": null,
+      "started_at": "2026-12-14T05:07:11.000Z",
+      "last_seen_at": "2026-12-14T05:07:11.000Z",
+      "ended_at": null
+     }
+    ],
+    "file_changes": [
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/utils/url.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/types.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/request.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/compose.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/context.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router/reg-exp-router/router.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router/trie-router/router.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router/trie-router/node.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/hono-base.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9af4-7135-b117-f9fd1d487806",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/utils/url.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/types.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/request.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/compose.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/context.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router/reg-exp-router/router.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router/trie-router/router.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router/trie-router/node.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/hono-base.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     },
+     {
+      "session_id": "01a272f2-9ab0-7552-a01e-398f594b1fb7",
+      "task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "repository_id": "hono",
+      "path": "src/router.ts",
+      "tool": "Edit",
+      "count": 1,
+      "first_at": "2026-12-14T05:07:11.000Z",
+      "last_at": "2026-12-14T05:07:11.000Z"
+     }
+    ]
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_task_list",
+    "arguments": {}
+   },
+   "isError": false,
+   "text": "{\"items\":[{\"id\":\"01a272f2-9aa3-73b7-954d-9e781d4fe757\",\"workspace_id\":\"sizes\",\"title\":\"Document the router API\",\"description\":null,\"status\":\"open\",\"outcome\":null,\"repositories\":[],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.651Z\",\"updated_at\":\"2026-12-14T05:07:11.651Z\",\"completed_at\":null},{\"id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"workspace_id\":\"sizes\",\"title\":\"Speed up router matching\",\"description\":\"Profile the routers and remove allocations on the hot path.\",\"status\":\"in_progress\",\"outcome\":null,\"repositories\":[\"hono\"],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.590Z\",\"updated_at\":\"2026-12-14T05:07:11.590Z\",\"completed_at\":null}],\"focused_task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\"}",
+   "structured": {
+    "items": [
+     {
+      "id": "01a272f2-9aa3-73b7-954d-9e781d4fe757",
+      "workspace_id": "sizes",
+      "title": "Document the router API",
+      "description": null,
+      "status": "open",
+      "outcome": null,
+      "repositories": [],
+      "created_by": {
+       "kind": "human",
+       "id": "local-user",
+       "session": null
+      },
+      "created_at": "2026-12-14T05:07:11.651Z",
+      "updated_at": "2026-12-14T05:07:11.651Z",
+      "completed_at": null
+     },
+     {
+      "id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7",
+      "workspace_id": "sizes",
+      "title": "Speed up router matching",
+      "description": "Profile the routers and remove allocations on the hot path.",
+      "status": "in_progress",
+      "outcome": null,
+      "repositories": [
+       "hono"
+      ],
+      "created_by": {
+       "kind": "human",
+       "id": "local-user",
+       "session": null
+      },
+      "created_at": "2026-12-14T05:07:11.590Z",
+      "updated_at": "2026-12-14T05:07:11.590Z",
+      "completed_at": null
+     }
+    ],
+    "focused_task_id": "01a272f2-9a66-74a9-9dd8-cf86c44d64a7"
+   }
+  },
+  {
+   "call": {
+    "name": "barnhouse_status",
+    "arguments": {}
+   },
+   "isError": false,
+   "text": "{\"workspace\":{\"id\":\"sizes\",\"name\":\"ws-40e\"},\"configured_repositories\":1,\"schema\":\"20/20\",\"repositories\":[{\"id\":\"hono\",\"state\":\"indexed 717dc17\"}]}",
+   "structured": {
+    "workspace": {
+     "id": "sizes",
+     "name": "ws-40e"
+    },
+    "configured_repositories": 1,
+    "schema": "20/20",
+    "repositories": [
+     {
+      "id": "hono",
+      "state": "indexed 717dc17"
+     }
+    ]
+   }
+  }
+ ],
+ "2025-03-26": [
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/router.ts"
+     ],
+     "direction": "incoming"
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"steps\":[{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/hono.mts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"benchmarks/routers-deno/src/hono.mts imports `../../../src/router.ts` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers/src/hono.mts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"benchmarks/routers/src/hono.mts imports `../../../src/router.ts` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/client/types.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/client/types.ts imports `../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[3,3]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/compose.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/compose.test.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[3,3]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/context.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/helper/ssg/utils.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/helper/ssg/utils.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[11,11]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[12,12]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/middleware/combine/index.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/middleware/combine/index.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[8,8]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/middleware/method-not-allowed/index.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/middleware/method-not-allowed/index.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[9,9]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/request.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/common.case.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/common.case.test.ts imports `../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/linear-router/router.test.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/linear-router/router.ts imports `../../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/linear-router/router.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/pattern-router/router.test.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/pattern-router/router.ts imports `../../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/pattern-router/router.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/matcher.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/reg-exp-router/matcher.ts imports `../../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/matcher.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/reg-exp-router/matcher.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}}],\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/hono-base.ts"
+     ],
+     "direction": "outgoing"
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"steps\":[{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/compose.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./compose` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[7,7]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./context` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[8,8]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./context` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[9,9]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/helper/route/index.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./helper/route` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[10,10]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[11,11]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[12,12]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/types.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./types` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[13,13]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/constants.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./utils/constants` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[29,29]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/mount.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./utils/mount` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[30,30]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[31,31]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/compose.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/compose.ts imports `./context` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/compose.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/types.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/compose.ts imports `./types` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./request` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/types.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./types` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[3,3]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/headers.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./utils/headers` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[12,12]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/html.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./utils/html` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[13,13]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/http-status.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./utils/http-status` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[14,14]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/mime.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./utils/mime` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[15,15]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/types.ts\"},\"relationship\":\"IMPORTS\",\"depth\":2,\"evidence\":{\"summary\":\"src/context.ts imports `./utils/types` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[16,16]}}],\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/router.ts"
+     ],
+     "direction": "impact"
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"steps\":[{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/hono.mts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"benchmarks/routers-deno/src/hono.mts imports `../../../src/router.ts` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers/src/hono.mts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"benchmarks/routers/src/hono.mts imports `../../../src/router.ts` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/client/types.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/client/types.ts imports `../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[3,3]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/compose.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/compose.test.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[3,3]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/context.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/helper/ssg/utils.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/helper/ssg/utils.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[11,11]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[12,12]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/middleware/combine/index.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/middleware/combine/index.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[8,8]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/middleware/method-not-allowed/index.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/middleware/method-not-allowed/index.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[9,9]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/request.ts imports `./router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/common.case.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/common.case.test.ts imports `../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/linear-router/router.test.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/linear-router/router.ts imports `../../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/linear-router/router.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/pattern-router/router.test.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/pattern-router/router.ts imports `../../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/pattern-router/router.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/matcher.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/reg-exp-router/matcher.ts imports `../../router` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/matcher.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/reg-exp-router/matcher.ts imports `../../router` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}}],\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/utils/url.ts"
+     ],
+     "direction": "impact",
+     "limit": 10
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"steps\":[{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"benchmarks/query-param/src/bench.mts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"benchmarks/query-param/src/bench.mts imports `../../../src/utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[2,2]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"benchmarks/query-param/src/hono.mts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"benchmarks/query-param/src/hono.mts imports `../../../src/utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[1,1]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/helper/route/index.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/helper/route/index.ts imports `../../utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono-base.ts imports `./utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[31,31]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/hono.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/hono.test.ts imports `./utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[15,15]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/middleware/mount/index.test.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/middleware/mount/index.test.ts imports `../../utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[5,5]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/middleware/serve-static/index.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/middleware/serve-static/index.ts imports `../../utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[11,11]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/request.ts imports `./utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[18,18]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/linear-router/router.ts imports `../../utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[3,3]}},{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/router.ts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"src/router/reg-exp-router/router.ts imports `../../utils/url` (static)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[7,7]}}],\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_trace",
+    "arguments": {
+     "targets": [
+      "hono:src/router.ts"
+     ],
+     "direction": "incoming",
+     "max_tokens": 300
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"steps\":[{\"from\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/hono.mts\"},\"to\":{\"kind\":\"file\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\"},\"relationship\":\"IMPORTS\",\"depth\":1,\"evidence\":{\"summary\":\"benchmarks/routers-deno/src/hono.mts imports `../../../src/router.ts` (static) (type-only)\",\"method\":\"relative-import-resolution\",\"evidence\":\"derived\",\"lines\":[4,4]}}],\"budget\":{\"shown\":1,\"total\":null},\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "router"
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"items\":[{\"summary\":\"property Hono.router \u2014 router!: Router<[H, RouterRoute]>\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/hono-base.ts#Hono.router\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\",\"lines\":[136,136],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers-deno/src/find-my-way.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/find-my-way.mts\",\"lines\":[7,7],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers-deno/src/koa-router.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/koa-router.mts\",\"lines\":[6,6],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers-deno/src/koa-tree-router.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/koa-tree-router.mts\",\"lines\":[6,6],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers-deno/src/medley-router.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/medley-router.mts\",\"lines\":[6,6],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers-deno/src/trek-router.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers-deno/src/trek-router.mts\",\"lines\":[7,7],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers/src/express.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers/src/express.mts\",\"lines\":[5,5],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers/src/find-my-way.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers/src/find-my-way.mts\",\"lines\":[7,7],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers/src/koa-router.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers/src/koa-router.mts\",\"lines\":[6,6],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant router \u2014 const router\",\"method\":\"syntactic\",\"native_ref\":\"hono:benchmarks/routers/src/koa-tree-router.mts#router\",\"repository_id\":\"hono\",\"path\":\"benchmarks/routers/src/koa-tree-router.mts\",\"lines\":[6,6],\"confidence\":1.0,\"evidence\":\"observed\"}],\"next_cursor\":\"10\",\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "Context",
+     "limit": 10
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"items\":[{\"summary\":\"type Context\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/jsx/dom/render.ts#Context\",\"repository_id\":\"hono\",\"path\":\"src/jsx/dom/render.ts\",\"lines\":[91,104],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"interface Context\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/router/reg-exp-router/node.ts#Context\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/node.ts\",\"lines\":[10,12],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"class Context \u2014 class Context implements ExecutionContext\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/middleware/cache/index.test.ts#Context\",\"repository_id\":\"hono\",\"path\":\"src/middleware/cache/index.test.ts\",\"lines\":[39,48],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"interface Context \u2014 interface Context<T> extends FC<PropsWithChildren<{ value: T }>>\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/jsx/context.ts#Context\",\"repository_id\":\"hono\",\"path\":\"src/jsx/context.ts\",\"lines\":[8,11],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"class Context \u2014 class Context< // eslint-disable-next-line @typescript-eslint/no-explicit-any E extends Env = any, // eslint-disable-next-line @typescript-eslint/no-explicit-any P extends string = any, I extends Inpu\u2026\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/context.ts#Context\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\",\"lines\":[293,798],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"property Trie.#context \u2014 #context: Context\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/router/reg-exp-router/trie.ts#Trie.#context\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/trie.ts\",\"lines\":[8,8],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"function useContext \u2014 const useContext = <T>(context: Context<T>): T =>\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/jsx/context.ts#useContext\",\"repository_id\":\"hono\",\"path\":\"src/jsx/context.ts\",\"lines\":[285,287],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"constant SSG_CONTEXT \u2014 const SSG_CONTEXT\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/helper/ssg/middleware.ts#SSG_CONTEXT\",\"repository_id\":\"hono\",\"path\":\"src/helper/ssg/middleware.ts\",\"lines\":[5,5],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"module './context'\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/context.test.ts#'./context'\",\"repository_id\":\"hono\",\"path\":\"src/context.test.ts\",\"lines\":[609,613],\"confidence\":1.0,\"evidence\":\"observed\"},{\"summary\":\"module './context'\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/hono.test.ts#'./context'\",\"repository_id\":\"hono\",\"path\":\"src/hono.test.ts\",\"lines\":[3043,3047],\"confidence\":1.0,\"evidence\":\"observed\"}],\"next_cursor\":\"10\",\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "router",
+     "files": true
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"items\":[{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/trie-router/router.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/router.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/smart-router/router.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/smart-router/router.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/linear-router/router.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/pattern-router/router.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/reg-exp-router/router.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/router.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/trie-router/router.test.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/router.test.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/smart-router/router.test.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/smart-router/router.test.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/linear-router/router.test.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/linear-router/router.test.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/pattern-router/router.test.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/pattern-router/router.test.ts\",\"evidence\":\"observed\"},{\"summary\":\"typescript file (parsed)\",\"method\":\"discovery\",\"native_ref\":\"hono:src/router/reg-exp-router/router.test.ts\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/router.test.ts\",\"evidence\":\"observed\"}],\"next_cursor\":\"10\",\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_search",
+    "arguments": {
+     "query": "Hono.router",
+     "exact": true
+    }
+   },
+   "isError": false,
+   "text": "{\"backend\":\"native\",\"items\":[{\"summary\":\"property Hono.router \u2014 router!: Router<[H, RouterRoute]>\",\"method\":\"syntactic\",\"native_ref\":\"hono:src/hono-base.ts#Hono.router\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\",\"lines\":[136,136],\"confidence\":1.0,\"evidence\":\"observed\"}],\"total\":1,\"provenance\":{\"hono\":{\"backend\":\"native\",\"backend_version\":\"0.2.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)\",\"source_state\":{\"kind\":\"snapshot\",\"snapshot_id\":\"01a272f2-9b34-7708-aea7-396df40a9fd7\",\"commit_sha\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\"}}}}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_memory_search",
+    "arguments": {
+     "statuses": [
+      "approved",
+      "proposed"
+     ]
+    }
+   },
+   "isError": false,
+   "text": "{\"items\":[{\"id\":\"01a272f2-9a60-72fd-a2d8-538af0241b0a\",\"type\":\"repository_convention\",\"status\":\"proposed\",\"title\":\"Proposed: tests live beside sources\",\"content\":\"Unit tests sit next to the module they cover as *.test.ts.\",\"verification\":\"unverified\"},{\"id\":\"01a272f2-9a56-7769-a00c-1a9a01b52fdd\",\"type\":\"known_bug\",\"status\":\"approved\",\"title\":\"Trailing slash handling differs per router\",\"content\":\"RegExpRouter and TrieRouter disagree on /a/ versus /a; see the router tests before changing either.\",\"sources\":[\"hono:src/router.ts:1-20\",\"note: found while reading tests\"]},{\"id\":\"01a272f2-9a4d-70cf-b6a7-0861dbb978cd\",\"type\":\"architecture_decision\",\"status\":\"approved\",\"title\":\"Routers share one matcher interface\",\"content\":\"Every router implements match() and add(); hono-base never reaches into router internals.\",\"sources\":[\"hono:src/router.ts\"]}]}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_task_get",
+    "arguments": {}
+   },
+   "isError": false,
+   "text": "{\"task\":{\"id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"workspace_id\":\"sizes\",\"title\":\"Speed up router matching\",\"description\":\"Profile the routers and remove allocations on the hot path.\",\"status\":\"in_progress\",\"outcome\":null,\"repositories\":[\"hono\"],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.590Z\",\"updated_at\":\"2026-12-14T05:07:11.590Z\",\"completed_at\":null},\"focused\":true,\"checkpoints\":[{\"id\":\"01a272f2-9a9d-7225-b8c9-4593ed1a6a05\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"session_id\":null,\"summary\":\"Segment cache prototype passes the router tests.\",\"next_steps\":[\"Measure with the benchmark suite\",\"Write the changelog entry\"],\"repositories\":[{\"repository_id\":\"hono\",\"branch\":null,\"head_commit\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\",\"changes\":{\"staged\":0,\"unstaged\":0,\"untracked\":0,\"conflicted\":0},\"error\":null}],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.645Z\"},{\"id\":\"01a272f2-9a80-760b-836d-47eaaafddd32\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"session_id\":null,\"summary\":\"Profiled the three routers; the trie allocates per segment.\",\"next_steps\":[\"Prototype a segment cache\",\"Re-run the router benchmarks\"],\"repositories\":[{\"repository_id\":\"hono\",\"branch\":null,\"head_commit\":\"717dc17cb80bff270ddc557614fe3c3e1b916a1f\",\"changes\":{\"staged\":0,\"unstaged\":0,\"untracked\":0,\"conflicted\":0},\"error\":null}],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.616Z\"}],\"checkpoint_count\":2,\"sessions\":[{\"id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"workspace_id\":\"sizes\",\"client\":{\"kind\":\"claude-code\",\"version\":null},\"external_id\":\"s2\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"status\":\"active\",\"start_source\":null,\"end_reason\":null,\"started_at\":\"2026-12-14T05:07:11.000Z\",\"last_seen_at\":\"2026-12-14T05:07:11.000Z\",\"ended_at\":null},{\"id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"workspace_id\":\"sizes\",\"client\":{\"kind\":\"claude-code\",\"version\":null},\"external_id\":\"s1\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"status\":\"active\",\"start_source\":null,\"end_reason\":null,\"started_at\":\"2026-12-14T05:07:11.000Z\",\"last_seen_at\":\"2026-12-14T05:07:11.000Z\",\"ended_at\":null}],\"file_changes\":[{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/types.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/compose.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/node.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9af4-7135-b117-f9fd1d487806\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/utils/url.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/types.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/request.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/compose.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/context.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/reg-exp-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router/trie-router/node.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/hono-base.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"},{\"session_id\":\"01a272f2-9ab0-7552-a01e-398f594b1fb7\",\"task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"repository_id\":\"hono\",\"path\":\"src/router.ts\",\"tool\":\"Edit\",\"count\":1,\"first_at\":\"2026-12-14T05:07:11.000Z\",\"last_at\":\"2026-12-14T05:07:11.000Z\"}]}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_task_list",
+    "arguments": {}
+   },
+   "isError": false,
+   "text": "{\"items\":[{\"id\":\"01a272f2-9aa3-73b7-954d-9e781d4fe757\",\"workspace_id\":\"sizes\",\"title\":\"Document the router API\",\"description\":null,\"status\":\"open\",\"outcome\":null,\"repositories\":[],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.651Z\",\"updated_at\":\"2026-12-14T05:07:11.651Z\",\"completed_at\":null},{\"id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\",\"workspace_id\":\"sizes\",\"title\":\"Speed up router matching\",\"description\":\"Profile the routers and remove allocations on the hot path.\",\"status\":\"in_progress\",\"outcome\":null,\"repositories\":[\"hono\"],\"created_by\":{\"kind\":\"human\",\"id\":\"local-user\",\"session\":null},\"created_at\":\"2026-12-14T05:07:11.590Z\",\"updated_at\":\"2026-12-14T05:07:11.590Z\",\"completed_at\":null}],\"focused_task_id\":\"01a272f2-9a66-74a9-9dd8-cf86c44d64a7\"}",
+   "structured": null
+  },
+  {
+   "call": {
+    "name": "barnhouse_status",
+    "arguments": {}
+   },
+   "isError": false,
+   "text": "{\"workspace\":{\"id\":\"sizes\",\"name\":\"ws-40e\"},\"configured_repositories\":1,\"schema\":\"20/20\",\"repositories\":[{\"id\":\"hono\",\"state\":\"indexed 717dc17\"}]}",
+   "structured": null
+  }
+ ]
+}
