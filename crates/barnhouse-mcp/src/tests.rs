@@ -427,6 +427,28 @@ fn agents_propose_and_cannot_self_approve() {
             .len(),
         1
     );
+    // The terse text names a memory by the last 8 characters of its id; the
+    // structured content and the JSON text of older clients keep all of it.
+    let id = r["result"]["structuredContent"]["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains(&format!("[{}]", &id[id.len() - 8..])), "{text}");
+    assert!(!text.contains(&id), "{text}");
+    initialize(&mut s, "2025-03-26");
+    let r = call(
+        &mut s,
+        "barnhouse_memory_search",
+        json!({ "statuses": ["proposed"] }),
+    );
+    assert!(
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains(&id)
+    );
+    initialize(&mut s, "2025-11-25");
     // Credentials are refused by the service.
     let key = format!("AKIA{}", "Q".repeat(16));
     let r = call(

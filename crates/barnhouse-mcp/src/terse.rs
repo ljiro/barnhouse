@@ -289,6 +289,14 @@ pub fn memory_list(v: &Value) -> Value {
     out
 }
 
+/// The last 8 characters of an id: memory lookups accept the last 6 or more.
+fn short_id(id: &str) -> &str {
+    id.char_indices()
+        .rev()
+        .nth(7)
+        .map_or(id, |(i, _)| &id[i..])
+}
+
 /// `- title (type, status, verification) [id]: content · sources`.
 pub fn memories(v: &Value) -> String {
     let mut s = String::new();
@@ -313,7 +321,7 @@ pub fn memories(v: &Value) -> String {
             "- {} ({}) [{}]: {}{sources}",
             str_of(m, "title").unwrap_or_default(),
             tags.join(", "),
-            str_of(m, "id").unwrap_or_default(),
+            short_id(str_of(m, "id").unwrap_or_default()),
             str_of(m, "content").unwrap_or_default().trim()
         );
     }
@@ -454,5 +462,8 @@ mod tests {
             memories(&slim),
             "- T (known bug, approved, stale) [m1]: C · sources: r:a.ts#f, r:b.ts:2-5\nmemories: 1\n"
         );
+        let mut long = slim.clone();
+        long["items"][0]["id"] = json!("0192f3a4-7b1c-7d2e-8f30-123456789abc");
+        assert!(memories(&long).contains("[56789abc]"));
     }
 }
