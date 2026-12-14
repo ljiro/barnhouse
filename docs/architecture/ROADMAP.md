@@ -40,8 +40,9 @@ tests before claims.
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 | 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a built opt-in, not confirmed (ADR 0051); 37b any-word search done, ranked packet memories rejected twice (ADRs 0054, 0057); 37c done (ADR 0052); 37d built opt-in, no signal (ADR 0056); 37e not built; 37f on hold; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–d) | Platform | M–L | 28, 34 | — (**done**, approved 2026-12-10: 38a ADR 0053; 38b measured, not adopted; 38c ADR 0055, migration 0018; 38d ADR 0058, migration 0019; [tasks](../tasks/phase-38/README.md)) |
-| 39 | Access, cost and docs (39a–l) | Platform | M–L | 38 | **Approved** 2026-12-12 (tasks; the four decisions below are still open); 39a–c, 39e, 39f, 39h–k done, 39d in part; 39g open; 39l moved to 40m ([tasks](../tasks/phase-39/README.md)) |
-| 40 | Agent ergonomics, lean output, hot paths, structure (40a–r) | Mixed | L | 39 | **Approved 2026-12-14** (all tasks and the seven decisions); 40a–r in progress ([tasks](../tasks/phase-40/README.md)) |
+| 39 | Access, cost and docs (39a–l) | Platform | M–L | 38 | **Approved** 2026-12-12 (tasks; the four decisions below are still open); 39a–c, 39e, 39f, 39h–k done, 39d in part; 39g built (`phase-39g`), untimed → 41c; 39l moved to 40m ([tasks](../tasks/phase-39/README.md)) |
+| 40 | Agent ergonomics, lean output, hot paths, structure (40a–r) | Mixed | L | 39 | **Approved 2026-12-14; done except 40m and decision 6** (both unfinished, moved to 41a/41b): ADRs 0063–0065, migrations 0021–0022, [report](../performance/phase40-results-2026-12-14.md) ([tasks](../tasks/phase-40/README.md)) |
+| 41 | Finish, verify, narrow (41a–k) | Mixed | M–L | 40 | **Proposed 2026-12-14, not approved** ([tasks](../tasks/phase-41/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -1105,3 +1106,58 @@ the same files):
 
 Not proposed: a status line, a web viewer, and any change to
 `synchronous = FULL`.
+
+**Outcome (2026-12-14):** 40a–l, 40n–r and decisions 1–5 and 7 are done and pushed; measured results in
+[phase40-results-2026-12-14.md](../performance/phase40-results-2026-12-14.md) (Django after-edit hook 3,587 → 434 ms; synthetic 100,000 files
+after-edit -17%, `context compile` -21%; cold index +15–24% and database +2.3% as the standing cost). 40j's drop of `idx_symbols_snapshot`
+was wrong (it backs a foreign key; dirty search +7%) and was reverted by migration 0022 (ADR 0064). 40m and decision 6 were stopped
+uncommitted and continue as 41b and 41a; 39g's candidate is timed in 41c.
+
+### Phase 41 — Finish, verify, narrow
+
+**Proposed 2026-12-14, not approved.** From re-verifying Phase 40 (every headline number in the report re-computed from the raw JSON: 14 of 14
+match; the full gate re-run on `main` (714 tests), on the uncommitted 40m edits (720) and on decision 6's (721), all passing with the concurrency test 5 of 5; CI green on `02cd6c8`) and from what the measurements exposed. Gains are estimates
+unless they cite a measurement. Briefs for Sonnet/Haiku agents: [docs/tasks/phase-41](../tasks/phase-41/README.md).
+
+**Carry-overs (finish what was stopped):**
+
+- **41a — Attribute-limited freshness (decision 6).** Uncommitted candidate in `wt-dec6`: Git lists the tracked files that carry `filter`,
+  `ident` or `working-tree-encoding` (`ls-files` attribute pathspec, cached in the flag cache); only those are compared with the working tree
+  instead of every file in any repository with such an attribute (every Git LFS repository). Review checklist: pathspec semantics, every attribute
+  source in the cache key, a real-Git content-hiding test; anything unprovable falls back to checking every file. ADR 0066.
+- **41b — Discovery (40m).** Uncommitted Part 2 in `wt-40m` (requested paths checked by ancestors; one request at 100,000 files 53 → 0.46 ms in a
+  single sample); Part 1 (parallel full walk) not started.
+- **41c — Time the candidates.** 39g (32 MiB page cache on index connections, `6ac2af1`), 41a, 41b part 2 and part 1, each against `main` with
+  written decision rules; adopt or drop.
+
+**Hot paths found by the Phase 40 measurements:**
+
+- **41d — Narrow import graphs for Python and Go.** After-edit p50 is 434 ms on Django (2,943 `.py` files) and 178 ms on Terraform (2,095 `.go`)
+  against 47 ms on a 10,000-file TypeScript tree, because `import_needles` returns `None` for Python and Go and every such edit builds the whole
+  graph. Measure the share first; needles with a written superset argument; narrow == whole-graph results.
+- **41e — Real-repository `search`.** 242 ms on Django and 194 ms on Terraform against 34 ms on the 10,000-file synthetic tree; neither repository
+  has content-hiding attributes. Cause unknown: profile, then propose.
+- **41f — Cold-index cost of migration 0021.** +15–24% cold index; the bisect puts ~3 s at 100,000 files on the callee index, which bought only
+  ~-4% on the after-edit hook (the stem index pays for itself). Measure deferred index creation on a first index, dropping or narrowing the
+  callee index.
+- **41g — `index_jobs.snapshot_id`.** The one allowlisted unindexed foreign key whose parent is deleted while pruning; measure, index only if it pays.
+
+**Tokens and evidence:**
+
+- **41h — Estimates that know the grouping.** 40g's leaner rendering saved only 0.3–0.6% because selection costs each item without the grouping;
+  make the estimate grouping-aware behind `[context] grouped_estimate` (off), pooled eval, frozen sets only if it helps.
+- **41i — Frozen sets for Phase 40.** Not run in Phase 40; one run on the final build against `c8fea25`.
+
+**Hygiene:**
+
+- **41j — Docs debt.** Summary rows 15–20 and 39–40, IMPLEMENTATION_STATUS, ADR 0067 for decisions 1, 2, 3 and 7, the performance README,
+  three `CLAUDE.md` practice lines.
+- **41k — Cleanup** (ask first): ~25 branches whose work was cherry-picked (not shown by `--merged`), ~20 worktrees, a 98 GB scratchpad.
+
+**Need a decision (not tasks):**
+
+1. Accept the cold-index cost (+15–24%) if 41f finds no option within noise on the hot paths.
+2. Verify `setup --instructions`' Cursor `.mdc` output against a real Cursor install (the docs page read was partly rebranded).
+3. Still open from Phase 39: after-edit hook without the repository-wide sync (ADR 0041), Codex hooks, Claude Code plugin packaging, 37e via
+   `updatedToolOutput`. Live A/B (Phases 27, 36) stays blocked without an API key; it is the only way to learn whether decisions 1–3 change
+   how often agents use Barnhouse.
