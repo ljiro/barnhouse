@@ -25,7 +25,7 @@ needs its own go, unless marked `approved`.
 | Task | Title | Model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
 | 41a | Attribute-limited freshness (decision 6) | Sonnet, Opus review | committed | `phase-dec6` `035175a` (code), docs commit on top | — | `barnhouse-repositories`, `application/src/index.rs`, `ports.rs` | Orchestrator: review, add the ADR 0066 row to `docs/decisions/README.md`; 41c times it |
-| 41b | Restricted discovery (40m Part 2), then parallel walk (Part 1) | Sonnet | committed (WIP, Part 2 only) | `phase-40m` `7f2fc96` | — | `barnhouse-indexer/src/discovery*` | Split into clean commits; eval fresh == incremental; build Part 1 |
+| 41b | Restricted discovery (40m Part 2), then parallel walk (Part 1) | Sonnet | committed | `main` `ce4abaf` + fix (`phase-41b-fix`) | — | `barnhouse-indexer/src/discovery*` | Split into clean commits; eval fresh == incremental; build Part 1 |
 | 41c | Time 39g, 41a, 41b | Haiku | proposed | — | 41a, 41b committed | none | Timing lane only: run the plan in the brief |
 | 41l | Is 0.2.0 better than 0.1.0? | Haiku, Sonnet, Opus | proposed | — | 41c decided | none (results and report only) | Decision rule is in the brief; replaces 41i |
 
