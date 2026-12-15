@@ -108,7 +108,133 @@ pub fn discover(
     {
         return stats;
     }
+    if options.only.is_none() {
+        return walk_parallel(root, options, cancel, on_file);
+    }
     walk(root, options, cancel, on_file)
+}
+
+/// The full walk on `ignore`'s parallel walker, with the rules of [`walk`].
+///
+/// Worker threads classify entries and send candidates to a channel; after
+/// the walk the candidates are sorted into the serial walk's order (see below) and handed to
+/// `on_file` on the calling thread, so callers see the same sorted stream
+/// and need no thread safety. Cancellation makes every worker quit; the
+/// candidates found so far are still delivered, in order.
+fn walk_parallel(
+    root: &Path,
+    options: &DiscoveryOptions,
+    cancel: &CancelToken,
+    mut on_file: impl FnMut(Candidate),
+) -> DiscoveryStats {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    #[derive(Default)]
+    struct Counters {
+        excluded_secrets: AtomicU64,
+        skipped_symlinks: AtomicU64,
+        skipped_non_utf8: AtomicU64,
+        nested_repositories: AtomicU64,
+        errors: AtomicU64,
+    }
+    let counters = Counters::default();
+    let (tx, rx) = std::sync::mpsc::channel::<Candidate>();
+    let ignore_names = &options.ignore_names;
+    let counters_ref = &counters;
+
+    WalkBuilder::new(root)
+        .hidden(false)
+        .parents(false)
+        .ignore(true)
+        .git_ignore(true)
+        .git_exclude(true)
+        .git_global(true)
+        .require_git(false)
+        .follow_links(false)
+        .build_parallel()
+        .run(|| {
+            let tx = tx.clone();
+            Box::new(move |result| {
+                use ignore::WalkState::{Continue, Quit, Skip};
+                if cancel.is_cancelled() {
+                    return Quit;
+                }
+                let entry = match result {
+                    Ok(e) => e,
+                    Err(e) => {
+                        tracing::debug!(error = %e, "discovery error");
+                        counters_ref.errors.fetch_add(1, Relaxed);
+                        return Continue;
+                    }
+                };
+                let name = entry.file_name().to_string_lossy();
+                if name == ".git" || ignore_names.iter().any(|n| n.as_str() == name) {
+                    return Skip;
+                }
+                let file_type = entry.file_type();
+                let is_dir = file_type.is_some_and(|t| t.is_dir());
+                if is_dir && entry.depth() > 0 && entry.path().join(".git").exists() {
+                    counters_ref.nested_repositories.fetch_add(1, Relaxed);
+                    return Skip;
+                }
+                let Some(file_type) = file_type else {
+                    return Continue;
+                };
+                if file_type.is_symlink() {
+                    counters_ref.skipped_symlinks.fetch_add(1, Relaxed);
+                    return Continue;
+                }
+                if !file_type.is_file() {
+                    return Continue;
+                }
+                if is_secret_file(&name) {
+                    counters_ref.excluded_secrets.fetch_add(1, Relaxed);
+                    return Continue;
+                }
+                let Some(path) = relative(root, entry.path()) else {
+                    if entry.path().strip_prefix(root).is_ok() {
+                        counters_ref.skipped_non_utf8.fetch_add(1, Relaxed);
+                    }
+                    return Continue;
+                };
+                let meta = match entry.metadata() {
+                    Ok(m) => m,
+                    Err(_) => {
+                        counters_ref.errors.fetch_add(1, Relaxed);
+                        return Continue;
+                    }
+                };
+                let _ = tx.send(Candidate {
+                    path,
+                    abs_path: entry.path().to_path_buf(),
+                    size_bytes: meta.len(),
+                    mtime_ns: mtime_ns(&meta),
+                });
+                Continue
+            })
+        });
+    drop(tx);
+
+    let mut candidates: Vec<Candidate> = rx.into_iter().collect();
+    // The serial walk yields a directory's entries sorted by file name and
+    // finishes a directory before the next sibling, which is the order of
+    // the paths split at `/`, compared component by component.
+    candidates.sort_by(|a, b| a.path.split('/').cmp(b.path.split('/')));
+    let mut stats = DiscoveryStats {
+        excluded_secrets: counters.excluded_secrets.load(Relaxed),
+        skipped_symlinks: counters.skipped_symlinks.load(Relaxed),
+        skipped_non_utf8: counters.skipped_non_utf8.load(Relaxed),
+        nested_repositories: counters.nested_repositories.load(Relaxed),
+        errors: counters.errors.load(Relaxed),
+        files: 0,
+    };
+    for candidate in candidates {
+        if cancel.is_cancelled() {
+            break;
+        }
+        stats.files += 1;
+        on_file(candidate);
+    }
+    stats
 }
 
 /// The filtered walk: a full walk, or a restricted one where the ancestor
@@ -367,6 +493,56 @@ mod tests {
         let stats = discover(r, &opts, &CancelToken::new(), |c| found.push(c.path));
         assert_eq!(found, vec!["src/a.ts", "src/deep/c.ts"]);
         assert_eq!(stats.excluded_secrets, 1);
+    }
+
+    /// The parallel full walk returns the serial walk's files, in its
+    /// order, with the same counters, on the fixture (with and without a
+    /// `.git` directory).
+    #[test]
+    fn parallel_full_walk_matches_the_serial_walk() {
+        for git in [true, false] {
+            let tmp = tempfile::tempdir().unwrap();
+            let r = tmp.path();
+            fixture(r, git);
+            for names in [&["node_modules"][..], &[][..], &["src", "vendor"][..]] {
+                let opts = DiscoveryOptions {
+                    ignore_names: names.iter().map(|s| s.to_string()).collect(),
+                    only: None,
+                };
+                let mut old = Vec::new();
+                let old_stats = walk(r, &opts, &CancelToken::new(), |c| old.push(c));
+                let mut new = Vec::new();
+                let new_stats = walk_parallel(r, &opts, &CancelToken::new(), |c| new.push(c));
+                assert_eq!(new, old, "git={git} names={names:?}");
+                assert_eq!(new_stats, old_stats, "git={git} names={names:?}");
+                assert!(new.len() > 15);
+            }
+        }
+    }
+
+    #[test]
+    fn parallel_full_walk_stops_when_cancelled() {
+        let tmp = tempfile::tempdir().unwrap();
+        for d in 0..8 {
+            for i in 0..20 {
+                write(tmp.path(), &format!("d{d}/f{i:02}.ts"), "x");
+            }
+        }
+        let cancel = CancelToken::new();
+        let mut n = 0;
+        walk_parallel(tmp.path(), &DiscoveryOptions::default(), &cancel, |_| {
+            n += 1;
+            if n == 3 {
+                cancel.cancel();
+            }
+        });
+        assert_eq!(n, 3);
+        // Cancelled before the walk starts: nothing is delivered.
+        let mut m = 0;
+        walk_parallel(tmp.path(), &DiscoveryOptions::default(), &cancel, |_| {
+            m += 1
+        });
+        assert_eq!(m, 0);
     }
 
     // --- Differential tests: `discover` (restricted by ancestors) against
