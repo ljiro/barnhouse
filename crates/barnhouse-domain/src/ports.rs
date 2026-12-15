@@ -1044,6 +1044,23 @@ pub trait GitInspector {
     /// `reported` are the paths of [`working_state`](Self::working_state).
     fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError>;
 
+    /// Which files such attributes can hide a change in. The default knows
+    /// only [`can_hide_changes`](Self::can_hide_changes): all or none.
+    /// Implementations that can ask Git which tracked files carry the
+    /// attributes return [`AttributeReach::Files`]; anything they cannot
+    /// vouch for is [`AttributeReach::Everything`].
+    fn attribute_reach(
+        &self,
+        root: &Path,
+        reported: &[String],
+    ) -> Result<AttributeReach, GitError> {
+        Ok(if self.can_hide_changes(root, reported)? {
+            AttributeReach::Everything
+        } else {
+            AttributeReach::Nothing
+        })
+    }
+
     /// Untracked, not ignored files under `root` (repository-relative, `/`
     /// separated), at most `limit + 1` so callers can tell the list was cut.
     fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError>;
@@ -1052,6 +1069,19 @@ pub trait GitInspector {
     /// current branch forked from it), or HEAD without a base; untracked
     /// files count as added.
     fn changed_since(&self, root: &Path, base: Option<&str>) -> Result<ChangeSet, GitError>;
+}
+
+/// The files whose changes `git status` may miss because of conversion
+/// attributes (see [`GitInspector::attribute_reach`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttributeReach {
+    /// No attribute can hide a change.
+    Nothing,
+    /// Only these tracked files (repository-relative, `/` separated) carry
+    /// an attribute that can hide a change; Git vouches for the others.
+    Files(Vec<String>),
+    /// Not known: every file must be compared with the working tree.
+    Everything,
 }
 
 /// How a file changed relative to a base revision.

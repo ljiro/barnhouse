@@ -4,6 +4,7 @@
 Usage: python3 -I scripts/scale-benchmark.py --barnhouse BINARY --out OUT_JSON
            [--sizes 10000,50000,100000,200000] [--repo PATH] [--work DIR]
            [--samples 30] [--profile] [--edit-ext .py] [--activity-rows N]
+           [--gitattributes-filter]
 
 For each size (a number of files) a deterministic TypeScript tree with imports
 between files is generated, committed and indexed in a fresh workspace. --repo
@@ -35,6 +36,12 @@ original is only read); pass --sizes "" to measure only that.
            `activity_rows_seeded`, `activity_seed_s`, `activity_rows_after`).
            Barnhouse's default cap is 50,000 rows, so N = 50000 means every
            hook that records activity also prunes the excess.
+  attributes  --gitattributes-filter (default off): the synthetic trees also
+           get a committed `.gitattributes` with `*.dat filter=lfs diff=lfs
+           merge=lfs -text` and size/100 tracked `.dat` files, as in a Git LFS
+           repository. Before ADR 0066 every file of such a tree was
+           compared with the working tree on each query and hook
+           (`gitattributes_filter`, `dat_files` in the result).
   profile  With --profile and a binary built with the Phase 39a profiling
            patch (`BH_PROF=1` prints `PROF` lines on stderr), the per-step
            time of each hook: p50 over the samples of the summed time per
@@ -85,6 +92,8 @@ ENV = environment()
 PROFILE = False
 EDIT_EXT = None
 ACTIVITY_ROWS = 0
+GITATTRIBUTES_FILTER = False
+DAT_FILES = {}
 TIME = "/usr/bin/time" if platform.system() in ("Darwin", "FreeBSD") and os.path.exists("/usr/bin/time") else None
 
 
@@ -460,10 +469,24 @@ def scenario(binary, work, label, samples, populate, synthetic):
         shutil.rmtree(ws, ignore_errors=True)
 
 
+def generate_lfs_like(repo, size):
+    """`.gitattributes` with an LFS filter line and size/100 `.dat` files."""
+    with open(os.path.join(repo, ".gitattributes"), "w", newline="\n") as f:
+        f.write("*.dat filter=lfs diff=lfs merge=lfs -text\n")
+    count = max(1, size // 100)
+    os.makedirs(os.path.join(repo, "data"), exist_ok=True)
+    for i in range(count):
+        with open(os.path.join(repo, "data", f"blob{i:06d}.dat"), "w", newline="\n") as f:
+            f.write(f"data {i}\n")
+    return count
+
+
 def synthetic_repo(size):
     def populate(repo):
         os.makedirs(repo)
         generate(repo, size)
+        if GITATTRIBUTES_FILTER:
+            DAT_FILES[size] = generate_lfs_like(repo, size)
         git(repo, "init", "-q")
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "Generate modules")
@@ -488,10 +511,13 @@ def main():
                         help="binary has the 39a profiling patch: record per-step hook times")
     parser.add_argument("--edit-ext", metavar="EXT",
                         help="sample and edit only source files ending in EXT (e.g. .py, .go)")
+    parser.add_argument("--gitattributes-filter", action="store_true",
+                        help="add `*.dat filter=lfs` and tracked .dat files to the synthetic trees")
     parser.add_argument("--activity-rows", type=int, default=0, metavar="N",
                         help="seed N rows into the activity table before the hooks run")
     args = parser.parse_args()
-    global PROFILE, EDIT_EXT, ACTIVITY_ROWS
+    global PROFILE, EDIT_EXT, ACTIVITY_ROWS, GITATTRIBUTES_FILTER
+    GITATTRIBUTES_FILTER = args.gitattributes_filter
     PROFILE = args.profile
     EDIT_EXT = args.edit_ext
     ACTIVITY_ROWS = args.activity_rows
@@ -517,6 +543,8 @@ def main():
         result["edit_ext"] = EDIT_EXT
     if ACTIVITY_ROWS:
         result["activity_rows"] = ACTIVITY_ROWS
+    if GITATTRIBUTES_FILTER:
+        result["gitattributes_filter"] = True
 
     def save():
         with open(args.out, "w") as f:
@@ -527,6 +555,8 @@ def main():
         print(f"== {size} files", file=sys.stderr, flush=True)
         result["sizes"][str(size)] = scenario(binary, work, str(size), args.samples,
                                               synthetic_repo(size), synthetic=True)
+        if GITATTRIBUTES_FILTER:
+            result["sizes"][str(size)]["dat_files"] = DAT_FILES[size]
         save()
     if args.repo:
         source = os.path.abspath(args.repo)

@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use barnhouse_config::{self as config, Config, RepositoryEntry};
-use barnhouse_domain::ports::{GitInspector, IndexStore, OpenMode, StoreProvider};
+use barnhouse_domain::ports::{AttributeReach, GitInspector, IndexStore, OpenMode, StoreProvider};
 use barnhouse_domain::{
     IndexCounters, LanguageCoverage, NewSnapshot, RepositoryId, RepositoryStatus, SnapshotSummary,
 };
@@ -876,9 +876,14 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
 
         // Only files Git cannot vouch for: those it reports or hides, and
         // those indexed while it could not vouch for them.
-        // Where attributes can hide a change, every file is checked.
-        let hidden = match git.can_hide_changes(&root, &state.paths) {
-            Ok(false) => git.tracked_paths(&root, true).ok(),
+        // Where attributes can hide a change, the files they reach are
+        // checked too; where that is unknown, every file (ADR 0066).
+        let hidden = match git.attribute_reach(&root, &state.paths) {
+            Ok(AttributeReach::Nothing) => git.tracked_paths(&root, true).ok(),
+            Ok(AttributeReach::Files(reached)) => git
+                .tracked_paths(&root, true)
+                .ok()
+                .map(|flagged| flagged.into_iter().chain(reached).collect()),
             _ => None,
         };
         let versions = match hidden {
@@ -1000,13 +1005,19 @@ fn verifiable<G: GitInspector + ?Sized>(
         .ok()
         .and_then(|d| i64::try_from(d.as_nanos()).ok())?;
     let state = git.working_state(root).ok()?;
-    if state.head_commit.as_deref() != head || git.can_hide_changes(root, &state.paths).ok()? {
+    if state.head_commit.as_deref() != head {
         return None;
     }
+    // Files a conversion attribute reaches are not verified (ADR 0066).
+    let reached = match git.attribute_reach(root, &state.paths).ok()? {
+        AttributeReach::Nothing => Vec::new(),
+        AttributeReach::Files(reached) => reached,
+        AttributeReach::Everything => return None,
+    };
     let mut paths: std::collections::HashSet<String> =
         git.tracked_paths(root, false).ok()?.into_iter().collect();
-    for reported in &state.paths {
-        paths.remove(reported);
+    for hidden in state.paths.iter().chain(&reached) {
+        paths.remove(hidden);
     }
     Some(std::sync::Arc::new(Verifiable { paths, taken_ns }))
 }

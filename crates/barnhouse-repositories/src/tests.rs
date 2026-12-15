@@ -678,3 +678,372 @@ fn a_basic_inspection_leaves_out_the_remotes_and_the_default_branch() {
         (&full.head_commit, &full.branch, &full.changes, &full.root)
     );
 }
+
+// --- Attribute reach (ADR 0066): which files a conversion attribute covers.
+
+fn reach_files(git: &GitCli, repo: &Path) -> Vec<String> {
+    match git.attribute_reach(repo, &[]).unwrap() {
+        AttributeReach::Files(mut files) => {
+            files.sort();
+            files
+        }
+        other => panic!("expected files, got {other:?}"),
+    }
+}
+
+/// What Git itself says: tracked files with any of the three attributes
+/// not unspecified (set, unset or valued), through `git check-attr`.
+fn check_attr_files(repo: &Path) -> Vec<String> {
+    use std::io::Write;
+    let listed = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["ls-files", "-z"])
+        .output()
+        .unwrap()
+        .stdout;
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args([
+            "check-attr",
+            "-z",
+            "--stdin",
+            "filter",
+            "ident",
+            "working-tree-encoding",
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(&listed).unwrap();
+    let out = child.wait_with_output().unwrap().stdout;
+    let fields: Vec<&[u8]> = out.split(|b| *b == 0).collect();
+    let mut files: Vec<String> = fields
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|c| c[2] != b"unspecified")
+        .map(|c| String::from_utf8_lossy(c[0]).into_owned())
+        .collect();
+    files.sort();
+    files.dedup();
+    files
+}
+
+fn write_all(repo: &Path, files: &[(&str, &str)]) {
+    for (path, text) in files {
+        let path = repo.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+}
+
+#[test]
+fn attribute_reach_is_the_files_a_conversion_attribute_covers() {
+    let (_tmp, repo, _dir, git) = flag_cache_fixture();
+    // `rot` stands in for LFS: any clean/smudge pair will do.
+    git_in(&repo, &["config", "filter.rot.clean", "cat"]);
+    git_in(&repo, &["config", "filter.rot.smudge", "cat"]);
+    write_all(
+        &repo,
+        &[
+            (
+                ".gitattributes",
+                "*.bin filter=rot diff=lfs merge=lfs -text\n*.set filter\n*.unset -filter\n\
+                 *.empty filter=\n*.id ident\n*.enc working-tree-encoding=ISO-8859-1\n\
+                 *.mac stripped\n[attr]stripped filter=rot\n*.nope !filter\n*.eol text eol=lf\n",
+            ),
+            ("sub/.gitattributes", "*.nested filter=rot\n*.bin -filter\n"),
+        ],
+    );
+    for stem in [
+        "bin", "set", "unset", "empty", "id", "enc", "mac", "nope", "eol", "nested", "plain",
+    ] {
+        write_all(
+            &repo,
+            &[
+                (&format!("f.{stem}"), "x\n"),
+                (&format!("sub/g.{stem}"), "x\n"),
+            ],
+        );
+    }
+    git_in(&repo, &["add", "-A"]);
+    git_in(&repo, &["commit", "-q", "-m", "files"]);
+    let reached = reach_files(&git, &repo);
+    // Exactly what `git check-attr` says, as a superset of what can convert.
+    assert_eq!(reached, check_attr_files(&repo));
+    for hit in [
+        "f.bin",
+        "f.set",
+        "f.empty",
+        "f.id",
+        "f.enc",
+        "f.mac",
+        "sub/g.nested",
+        "sub/g.mac",
+        "f.unset",
+    ] {
+        assert!(reached.iter().any(|p| p == hit), "{hit} in {reached:?}");
+    }
+    // Nested `-filter` overrides the parent's `*.bin` for that directory
+    // (unset is still listed: a superset is allowed, never a subset).
+    for miss in [
+        "f.plain",
+        "f.nested",
+        "f.nope",
+        "f.eol",
+        "sub/g.plain",
+        "sub/g.nope",
+        "sub/g.eol",
+        "a.txt",
+        ".gitattributes",
+        "sub/.gitattributes",
+    ] {
+        assert!(!reached.iter().any(|p| p == miss), "{miss} in {reached:?}");
+    }
+}
+
+#[test]
+fn attribute_reach_sees_private_and_global_attribute_files() {
+    let (tmp, repo, _dir, git) = flag_cache_fixture();
+    write_all(&repo, &[("one.dat", "x\n"), ("two.txt", "x\n")]);
+    git_in(&repo, &["add", "-A"]);
+    assert_eq!(
+        git.attribute_reach(&repo, &[]).unwrap(),
+        AttributeReach::Nothing
+    );
+    // Repository-private.
+    write_all(&repo, &[(".git/info/attributes", "*.dat filter=rot\n")]);
+    assert_eq!(reach_files(&git, &repo), ["one.dat"]);
+    // A file named by `core.attributesFile`.
+    fs::remove_file(repo.join(".git/info/attributes")).unwrap();
+    let global = tmp.path().join("global-attributes");
+    fs::write(&global, "*.txt ident\n").unwrap();
+    git_in(
+        &repo,
+        &["config", "core.attributesFile", global.to_str().unwrap()],
+    );
+    assert_eq!(reach_files(&git, &repo), ["a.txt", "two.txt"]);
+}
+
+#[test]
+fn attribute_reach_is_nothing_without_conversions_and_for_line_endings() {
+    let (_tmp, repo, _dir, git) = flag_cache_fixture();
+    assert_eq!(
+        git.attribute_reach(&repo, &[]).unwrap(),
+        AttributeReach::Nothing
+    );
+    write_all(
+        &repo,
+        &[(".gitattributes", "* text=auto eol=lf\n*.png binary\n")],
+    );
+    assert_eq!(
+        git.attribute_reach(&repo, &[]).unwrap(),
+        AttributeReach::Nothing
+    );
+    assert!(!git.can_hide_changes(&repo, &[]).unwrap());
+}
+
+#[test]
+fn attribute_reach_is_everything_when_the_attributes_cannot_be_vouched_for() {
+    let (_tmp, repo, _dir, git) = flag_cache_fixture();
+    write_all(&repo, &[(".gitattributes", "*.txt filter=rot\n")]);
+    git_in(&repo, &["add", ".gitattributes"]);
+    assert_eq!(reach_files(&git, &repo), ["a.txt"]);
+    // A tracked attributes file missing from the working tree: Git falls
+    // back to the committed one, which these checks do not read.
+    fs::remove_file(repo.join(".gitattributes")).unwrap();
+    assert_eq!(
+        git.attribute_reach(&repo, &[]).unwrap(),
+        AttributeReach::Everything
+    );
+    // An attributes file that cannot be read.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        write_all(&repo, &[(".gitattributes", "*.txt filter=rot\n")]);
+        let mode = fs::Permissions::from_mode(0o000);
+        fs::set_permissions(repo.join(".gitattributes"), mode).unwrap();
+        let readable = fs::read(repo.join(".gitattributes")).is_ok();
+        let reach = git.attribute_reach(&repo, &[]).unwrap();
+        if !readable {
+            assert_eq!(reach, AttributeReach::Everything);
+        }
+    }
+}
+
+/// A `git` that records every attribute-pathspec call and, if `fail`
+/// exists, fails them. Returns its path and the log's.
+#[cfg(unix)]
+fn recording_git(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let (script, log, fail) = (
+        dir.join("git-record"),
+        dir.join("attr-calls"),
+        dir.join("fail"),
+    );
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in *attr:*) echo call >> '{}'; \
+             if [ -e '{}' ]; then echo unsupported >&2; exit 128; fi;; esac; done\nexec git \"$@\"\n",
+            log.display(),
+            fail.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    (script, log, fail)
+}
+
+#[cfg(unix)]
+#[test]
+fn attribute_reach_is_asked_once_per_index_and_attributes_state() {
+    let (tmp, repo, dir, _git) = flag_cache_fixture();
+    let (script, log, fail) = recording_git(tmp.path());
+    let git = GitCli::with_program(&script).caching_flags(dir);
+    let calls = || fs::read_to_string(&log).map_or(0, |t| t.lines().count());
+    write_all(
+        &repo,
+        &[(".gitattributes", "*.txt filter=rot\n"), ("b.txt", "b\n")],
+    );
+    git_in(&repo, &["add", "-A"]);
+    assert_eq!(reach_files(&git, &repo), ["a.txt", "b.txt"]);
+    assert_eq!(reach_files(&git, &repo), ["a.txt", "b.txt"]);
+    assert_eq!(calls(), 1, "second look comes from the cache");
+    // The index changes: asked again.
+    write_all(&repo, &[("c.txt", "c\n")]);
+    git_in(&repo, &["add", "c.txt"]);
+    assert_eq!(reach_files(&git, &repo), ["a.txt", "b.txt", "c.txt"]);
+    assert_eq!(calls(), 2);
+    // An attributes file changes without the index changing: asked again.
+    write_all(
+        &repo,
+        &[(".gitattributes", "*.txt filter=rot\n*.log ident\n")],
+    );
+    assert_eq!(reach_files(&git, &repo).len(), 3);
+    assert_eq!(calls(), 3);
+    write_all(&repo, &[(".gitattributes", "b.txt filter=rot\n")]);
+    assert_eq!(reach_files(&git, &repo), ["b.txt"]);
+    assert_eq!(calls(), 4);
+    // A cached answer is never used for other attributes: back to the first
+    // bytes gives a hit only because the index stayed the same too.
+    assert_eq!(reach_files(&git, &repo), ["b.txt"]);
+    assert_eq!(calls(), 4);
+    // The fallback: Git cannot answer, so the caller must check everything.
+    fs::write(&fail, "").unwrap();
+    write_all(&repo, &[(".gitattributes", "c.txt filter=rot\n")]);
+    assert!(git.attribute_reach(&repo, &[]).is_err());
+    // …and nothing wrong was stored for the next call.
+    fs::remove_file(&fail).unwrap();
+    assert_eq!(reach_files(&git, &repo), ["c.txt"]);
+}
+
+#[test]
+fn attribute_reach_ignores_a_damaged_cache_file() {
+    let (_tmp, repo, dir, git) = flag_cache_fixture();
+    write_all(&repo, &[(".gitattributes", "*.txt filter=rot\n")]);
+    assert_eq!(reach_files(&git, &repo), ["a.txt"]);
+    let file = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+    fs::write(&file, b"{\"index\":\"x\",\"reach\":3}").unwrap();
+    assert_eq!(reach_files(&git, &repo), ["a.txt"]);
+}
+
+#[test]
+fn attribute_reach_cache_follows_every_attributes_source() {
+    let (tmp, repo, dir, git) = flag_cache_fixture();
+    write_all(
+        &repo,
+        &[
+            (".gitattributes", "*.nope filter=rot\n"),
+            ("sub/one.dat", "x\n"),
+            ("sub/two.log", "x\n"),
+            ("top.log", "x\n"),
+        ],
+    );
+    git_in(&repo, &["add", "-A"]);
+    // A cache hit would repeat the first answer; each step must change it.
+    assert_eq!(reach_files(&git, &repo), Vec::<String>::new());
+    // A tracked nested file edited without the index changing.
+    write_all(&repo, &[("sub/.gitattributes", "*.dat filter=rot\n")]);
+    git_in(&repo, &["add", "sub/.gitattributes"]);
+    assert_eq!(reach_files(&git, &repo), ["sub/one.dat"]);
+    write_all(&repo, &[("sub/.gitattributes", "*.log filter=rot\n")]);
+    assert_eq!(reach_files(&git, &repo), ["sub/two.log"]);
+    // A nested file Git reported but the index does not know yet.
+    write_all(&repo, &[("sub/.gitattributes", "*.dat filter=rot\n")]);
+    git_in(&repo, &["add", "sub/.gitattributes"]);
+    assert_eq!(reach_files(&git, &repo), ["sub/one.dat"]);
+    write_all(&repo, &[("deep/.gitattributes", "*.log ident\n")]);
+    let reported = ["deep/.gitattributes".to_owned()];
+    assert_eq!(
+        git.attribute_reach(&repo, &reported).unwrap(),
+        AttributeReach::Files(vec!["sub/one.dat".to_owned()]),
+        "no tracked file under deep/ yet"
+    );
+    fs::remove_file(repo.join("deep/.gitattributes")).unwrap();
+    // `.git/info/attributes`.
+    write_all(&repo, &[(".git/info/attributes", "top.log filter=rot\n")]);
+    assert_eq!(reach_files(&git, &repo), ["sub/one.dat", "top.log"]);
+    fs::remove_file(repo.join(".git/info/attributes")).unwrap();
+    // `core.attributesFile`.
+    let global = tmp.path().join("global-attributes");
+    fs::write(&global, "top.log ident\n").unwrap();
+    git_in(
+        &repo,
+        &["config", "core.attributesFile", global.to_str().unwrap()],
+    );
+    assert_eq!(reach_files(&git, &repo), ["sub/one.dat", "top.log"]);
+    fs::write(&global, "sub/two.log ident\n").unwrap();
+    assert_eq!(reach_files(&git, &repo), ["sub/one.dat", "sub/two.log"]);
+    git_in(&repo, &["config", "--unset", "core.attributesFile"]);
+    assert_eq!(reach_files(&git, &repo), ["sub/one.dat"]);
+    // A macro defined in one file and used in another.
+    write_all(
+        &repo,
+        &[
+            (".gitattributes", "[attr]strip filter=rot\n"),
+            ("sub/.gitattributes", "*.log strip\n"),
+        ],
+    );
+    assert_eq!(reach_files(&git, &repo), ["sub/two.log"]);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "one cache file");
+    // Attributes read from a tree are not these files: not vouched for.
+    git_in(&repo, &["config", "attr.tree", "HEAD"]);
+    assert_eq!(
+        git.attribute_reach(&repo, &[]).unwrap(),
+        AttributeReach::Everything
+    );
+    assert!(git.can_hide_changes(&repo, &[]).unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn attribute_reach_sees_the_xdg_attributes_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let (tmp, repo, dir, _git) = flag_cache_fixture();
+    let xdg = tmp.path().join("xdg");
+    write_all(&repo, &[("one.dat", "x\n")]);
+    git_in(&repo, &["add", "-A"]);
+    let script = tmp.path().join("git-xdg");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nexport XDG_CONFIG_HOME='{}'\nexec git \"$@\"\n",
+            xdg.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let git = GitCli::with_program(&script).caching_flags(dir);
+    assert_eq!(
+        git.attribute_reach(&repo, &[]).unwrap(),
+        AttributeReach::Nothing
+    );
+    write_all(&xdg, &[("git/attributes", "*.dat filter=rot\n")]);
+    assert_eq!(reach_files(&git, &repo), ["one.dat"]);
+    write_all(&xdg, &[("git/attributes", "*.txt filter=rot\n")]);
+    assert_eq!(reach_files(&git, &repo), ["a.txt"]);
+}

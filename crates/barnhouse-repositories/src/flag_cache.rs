@@ -5,7 +5,9 @@
 //! stays valid while the index's bytes do. The key is a hash of the whole
 //! file (not its mtime, which can repeat within a timestamp granule). Nothing
 //! that depends on configuration or on the working tree is kept here: `git
-//! var -l` and the attributes files themselves are read on every call.
+//! var -l` and the attributes files themselves are read on every call (the
+//! files carrying a conversion attribute are kept too, but only together with
+//! a hash of those files' bytes, ADR 0066).
 //!
 //! Safety: the cache lives in the workspace, never in the repository; a
 //! missing, unreadable or malformed file is a miss; writes go through a
@@ -32,6 +34,19 @@ pub(crate) struct Entry {
     pub flagged: Option<Vec<String>>,
     /// Tracked `.gitattributes` paths; absent if some path is not UTF-8.
     pub attributes: Option<Vec<String>>,
+    /// Tracked files with a conversion attribute, for one set of attributes
+    /// files (ADR 0066).
+    #[serde(default)]
+    pub reach: Option<Reach>,
+}
+
+/// Files that carry `filter`, `ident` or `working-tree-encoding`, and the
+/// hash of the attributes files' paths and bytes they were computed from
+/// (those files change without the index changing).
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct Reach {
+    pub attributes: String,
+    pub paths: Vec<String>,
 }
 
 /// Keys already computed, by root, with the time they were made.

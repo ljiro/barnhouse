@@ -717,7 +717,7 @@ fn rewrite_and_add(dir: &Path, path: &str, content: &str) {
 }
 
 #[test]
-fn sync_checks_every_file_when_attributes_can_hide_a_change() {
+fn sync_checks_the_files_attributes_can_hide_a_change_in() {
     // `ident` collapses `$Id: anything $`; a filter drops what it likes.
     // Added before indexing (committed) or afterwards (repository-private).
     let ident = "*.ts ident\n";
@@ -750,12 +750,45 @@ fn sync_checks_every_file_when_attributes_can_hide_a_change() {
         };
         rewrite_and_add(&dir, "src/index.ts", changed);
         let (checked, found) = checked_and_changed(&f);
-        assert_eq!(
-            (checked, found),
-            (2 + u64::from(committed), 1),
-            "{attributes}"
-        );
+        // Only the `*.ts` file carries the attribute: `README.md` and the
+        // committed `.gitattributes` are left to Git (ADR 0066).
+        assert_eq!((checked, found), (1, 1), "{attributes}");
     }
+}
+
+/// A `git` that fails when asked about attribute pathspecs.
+#[cfg(unix)]
+fn git_without_attribute_pathspecs(dir: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("git-no-attr");
+    fs::write(
+        &script,
+        "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in *attr:*) echo unsupported >&2; exit 128;; esac; done\nexec git \"$@\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+#[cfg(unix)]
+#[test]
+fn sync_checks_every_file_when_git_cannot_say_which_files_attributes_reach() {
+    let f = fixture(&["api"]);
+    let dir = f.root.join("api");
+    fs::write(dir.join(".gitattributes"), "*.ts filter=strip\n").unwrap();
+    commit_all(&dir, "attributes");
+    age(&dir);
+    run(&f, &[]);
+    let script = git_without_attribute_pathspecs(&f.root);
+    let svc = LocalIndexService::new(SqliteStoreProvider, GitCli::with_program(script));
+    let r = &svc
+        .sync(&f.layout, &[], Duration::from_secs(5), &CancelToken::new())
+        .unwrap()[0];
+    assert!(r.verified, "{r:?}");
+    // `src/index.ts`, `README.md` and `.gitattributes`.
+    assert_eq!((r.checked, r.changed), (3, 0));
+    // The same repository with a working Git checks the one file.
+    assert_eq!(checked_and_changed(&f), (1, 0));
 }
 
 #[test]

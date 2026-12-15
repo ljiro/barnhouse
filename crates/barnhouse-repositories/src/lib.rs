@@ -29,7 +29,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use barnhouse_domain::ports::{ChangeSet, ChangedPath, FileStatus, GitError, GitInspector};
+use barnhouse_domain::ports::{
+    AttributeReach, ChangeSet, ChangedPath, FileStatus, GitError, GitInspector,
+};
 use barnhouse_domain::{GitRemote, GitSnapshot};
 use barnhouse_shared::redact::redact_url;
 use wait_timeout::ChildExt;
@@ -370,8 +372,9 @@ fn canonical(path: &Path) -> Result<PathBuf, GitError> {
 
 impl GitCli {
     /// Attributes files outside the working tree: the repository's
-    /// `info/attributes`, the user's and the system's.
-    fn private_attributes(&self, root: &Path) -> Result<Vec<PathBuf>, GitError> {
+    /// `info/attributes`, the user's and the system's. `None` where Git reads
+    /// attributes from a tree as well (not vouched for).
+    fn private_attributes(&self, root: &Path) -> Result<Option<Vec<PathBuf>>, GitError> {
         let line = |out: Vec<u8>| String::from_utf8_lossy(&out).trim().to_owned();
         let info = if root.join(".git").is_dir() {
             root.join(".git/info/attributes")
@@ -382,6 +385,14 @@ impl GitCli {
         let mut files = vec![info];
         // Git 2.42 and later name the user's and system files themselves.
         let vars = line(self.run_ok(Some(root), ["var", "-l"])?);
+        // Attributes read from a tree (`attr.tree`, `GIT_ATTR_SOURCE`) are
+        // not these files: not vouched for.
+        let from_tree = vars
+            .lines()
+            .any(|l| l.to_ascii_lowercase().starts_with("attr.tree="));
+        if from_tree || std::env::var_os("GIT_ATTR_SOURCE").is_some() {
+            return Ok(None);
+        }
         let named: Vec<PathBuf> = vars
             .lines()
             .filter_map(|l| l.split_once('='))
@@ -390,7 +401,7 @@ impl GitCli {
             .collect();
         if !named.is_empty() {
             files.extend(named);
-            return Ok(files);
+            return Ok(Some(files));
         }
         files.push(PathBuf::from("/etc/gitattributes"));
         let configured = vars
@@ -410,7 +421,50 @@ impl GitCli {
                 .map(|c| c.join("git/attributes")),
         };
         files.extend(user);
-        Ok(files)
+        Ok(Some(files))
+    }
+}
+
+impl GitCli {
+    /// The text of every attributes file that can apply to `root`, with its
+    /// path; `None` where something cannot be vouched for (a tracked file
+    /// missing or unreadable, a path that is not UTF-8): callers then
+    /// assume attributes can hide changes anywhere.
+    #[allow(clippy::type_complexity)]
+    fn attribute_texts(
+        &self,
+        root: &Path,
+        reported: &[String],
+    ) -> Result<Option<Vec<(PathBuf, Vec<u8>)>>, GitError> {
+        let Some(tracked) = self.tracked_attribute_files(root)? else {
+            return Ok(None);
+        };
+        let mut files = std::collections::BTreeSet::new();
+        for path in tracked {
+            // Git falls back to the committed file when it is missing here.
+            if !root.join(&path).is_file() {
+                return Ok(None);
+            }
+            files.insert(root.join(path));
+        }
+        let new = reported
+            .iter()
+            .filter(|p| *p == ".gitattributes" || p.ends_with("/.gitattributes"));
+        files.extend(new.map(|p| root.join(p)));
+        files.insert(root.join(".gitattributes"));
+        let Some(private) = self.private_attributes(root)? else {
+            return Ok(None);
+        };
+        files.extend(private);
+        let mut texts = Vec::new();
+        for file in files {
+            match std::fs::read(&file) {
+                Ok(text) => texts.push((file, text)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Ok(None),
+            }
+        }
+        Ok(Some(texts))
     }
 }
 
@@ -542,32 +596,78 @@ impl GitInspector for GitCli {
 
     fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {
         let root = canonical(root)?;
-        let Some(tracked) = self.tracked_attribute_files(&root)? else {
-            return Ok(true);
+        Ok(match self.attribute_texts(&root, reported)? {
+            Some(texts) => texts.iter().any(|(_, t)| attributes::hides_content(t)),
+            None => true,
+        })
+    }
+
+    fn attribute_reach(
+        &self,
+        root: &Path,
+        reported: &[String],
+    ) -> Result<AttributeReach, GitError> {
+        let root = canonical(root)?;
+        let Some(texts) = self.attribute_texts(&root, reported)? else {
+            return Ok(AttributeReach::Everything);
         };
-        let mut files = std::collections::BTreeSet::new();
-        for path in tracked {
-            // Git falls back to the committed file when it is missing here.
-            if !root.join(&path).is_file() {
-                return Ok(true);
-            }
-            files.insert(root.join(path));
+        if !texts.iter().any(|(_, t)| attributes::hides_content(t)) {
+            return Ok(AttributeReach::Nothing);
         }
-        let new = reported
+        // Some line assigns a conversion: ask Git which files it reaches.
+        // The answer is a function of the index and of these files' bytes.
+        let digest = {
+            let mut h = blake3::Hasher::new();
+            for (path, text) in &texts {
+                h.update(path.as_os_str().as_encoded_bytes());
+                h.update(&[0]);
+                h.update(&(text.len() as u64).to_le_bytes());
+                h.update(text);
+            }
+            h.finalize().to_hex().to_string()
+        };
+        let key = flag_cache::Key::new(self, &root);
+        if let Some(cached) = key.as_ref().and_then(flag_cache::Key::load)
+            && let Some(hit) = cached.reach
+            && hit.attributes == digest
+        {
+            return Ok(AttributeReach::Files(hit.paths));
+        }
+        // Everything with a conversion attribute set, set to a value or
+        // unset (a superset: `-filter` cannot convert and is still listed).
+        // Macros, nested files and private files are Git's to evaluate. A Git
+        // without attribute pathspecs fails here, and then everything is
+        // checked.
+        let out = self.run_ok(
+            Some(&root),
+            [
+                "ls-files",
+                "-z",
+                "--",
+                ".",
+                ":(exclude,attr:!filter !ident !working-tree-encoding)",
+            ],
+        )?;
+        let mut paths = Vec::new();
+        for path in out.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+            let Ok(path) = std::str::from_utf8(path) else {
+                return Ok(AttributeReach::Everything);
+            };
+            paths.push(path.to_owned());
+        }
+        // Stored only if no attributes file changed while Git ran.
+        let unchanged = texts
             .iter()
-            .filter(|p| *p == ".gitattributes" || p.ends_with("/.gitattributes"));
-        files.extend(new.map(|p| root.join(p)));
-        files.insert(root.join(".gitattributes"));
-        files.extend(self.private_attributes(&root)?);
-        for file in files {
-            match std::fs::read(&file) {
-                Ok(text) if attributes::hides_content(&text) => return Ok(true),
-                Ok(_) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return Ok(true),
-            }
+            .all(|(file, text)| std::fs::read(file).is_ok_and(|now| now == *text));
+        if let (Some(key), true) = (key, unchanged) {
+            key.store(|e| {
+                e.reach = Some(flag_cache::Reach {
+                    attributes: digest,
+                    paths: paths.clone(),
+                });
+            });
         }
-        Ok(false)
+        Ok(AttributeReach::Files(paths))
     }
 
     fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {
