@@ -119,8 +119,9 @@ pub fn discover(
 /// Worker threads classify entries and send candidates to a channel; after
 /// the walk the candidates are sorted into the serial walk's order (see below) and handed to
 /// `on_file` on the calling thread, so callers see the same sorted stream
-/// and need no thread safety. Cancellation makes every worker quit; the
-/// candidates found so far are still delivered, in order.
+/// and need no thread safety. Cancellation makes every worker quit; once
+/// the token is set no further candidate is delivered (those already
+/// handed to `on_file` stay delivered).
 fn walk_parallel(
     root: &Path,
     options: &DiscoveryOptions,
@@ -133,12 +134,11 @@ fn walk_parallel(
         excluded_secrets: AtomicU64,
         skipped_symlinks: AtomicU64,
         skipped_non_utf8: AtomicU64,
-        nested_repositories: AtomicU64,
         errors: AtomicU64,
     }
     let counters = Counters::default();
     let (tx, rx) = std::sync::mpsc::channel::<Candidate>();
-    let ignore_names = &options.ignore_names;
+    let nested = std::sync::Arc::new(AtomicU64::new(0));
     let counters_ref = &counters;
 
     WalkBuilder::new(root)
@@ -150,11 +150,20 @@ fn walk_parallel(
         .git_global(true)
         .require_git(false)
         .follow_links(false)
+        // The same filter as the serial walk. The parallel walker applies it
+        // when it queues an entry (so skipped directories are never read)
+        // and never to the root, as the serial walker does.
+        .filter_entry(discovery_filter(
+            root,
+            &options.ignore_names,
+            None,
+            std::sync::Arc::clone(&nested),
+        ))
         .build_parallel()
         .run(|| {
             let tx = tx.clone();
             Box::new(move |result| {
-                use ignore::WalkState::{Continue, Quit, Skip};
+                use ignore::WalkState::{Continue, Quit};
                 if cancel.is_cancelled() {
                     return Quit;
                 }
@@ -167,16 +176,7 @@ fn walk_parallel(
                     }
                 };
                 let name = entry.file_name().to_string_lossy();
-                if name == ".git" || ignore_names.iter().any(|n| n.as_str() == name) {
-                    return Skip;
-                }
-                let file_type = entry.file_type();
-                let is_dir = file_type.is_some_and(|t| t.is_dir());
-                if is_dir && entry.depth() > 0 && entry.path().join(".git").exists() {
-                    counters_ref.nested_repositories.fetch_add(1, Relaxed);
-                    return Skip;
-                }
-                let Some(file_type) = file_type else {
+                let Some(file_type) = entry.file_type() else {
                     return Continue;
                 };
                 if file_type.is_symlink() {
@@ -221,9 +221,12 @@ fn walk_parallel(
     candidates.sort_by(|a, b| a.path.split('/').cmp(b.path.split('/')));
     let mut stats = DiscoveryStats {
         excluded_secrets: counters.excluded_secrets.load(Relaxed),
-        skipped_symlinks: counters.skipped_symlinks.load(Relaxed),
+        // The serial walk reports a symlinked root as a skipped symlink (and
+        // still walks it); the parallel walker hands the visitor the target.
+        skipped_symlinks: counters.skipped_symlinks.load(Relaxed)
+            + u64::from(std::fs::symlink_metadata(root).is_ok_and(|m| m.file_type().is_symlink())),
         skipped_non_utf8: counters.skipped_non_utf8.load(Relaxed),
-        nested_repositories: counters.nested_repositories.load(Relaxed),
+        nested_repositories: nested.load(Relaxed),
         errors: counters.errors.load(Relaxed),
         files: 0,
     };
@@ -237,6 +240,40 @@ fn walk_parallel(
     stats
 }
 
+/// The rules both walks share, as a `filter_entry` predicate: skip `.git`
+/// and the configured names, apply the restriction (if any) and skip nested
+/// repositories, counting them in `nested`. `ignore` applies it after its
+/// own ignore rules and not to the root, so a repository checked out in a
+/// directory with an ignored name (`build`, `target`) is still walked.
+fn discovery_filter(
+    root: &Path,
+    ignore_names: &[String],
+    restriction: Option<Restriction>,
+    nested: std::sync::Arc<std::sync::atomic::AtomicU64>,
+) -> impl Fn(&ignore::DirEntry) -> bool + Send + Sync + 'static {
+    let ignore_names = ignore_names.to_vec();
+    let root = root.to_path_buf();
+    move |entry| {
+        let name = entry.file_name().to_string_lossy();
+        if name == ".git" || ignore_names.iter().any(|n| n.as_str() == name) {
+            return false;
+        }
+        let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
+        if let Some(r) = &restriction
+            && entry.path() != root
+            && !relative(&root, entry.path()).is_some_and(|rel| r.allows(&rel, is_dir))
+        {
+            return false;
+        }
+        // Nested repositories are separate registrations, not part of this one.
+        if is_dir && entry.path() != root && entry.path().join(".git").exists() {
+            nested.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return false;
+        }
+        true
+    }
+}
+
 /// The filtered walk: a full walk, or a restricted one where the ancestor
 /// check in [`restricted`] does not apply (it declines for a worktree
 /// root, whose `.git` is a file).
@@ -247,13 +284,9 @@ fn walk(
     mut on_file: impl FnMut(Candidate),
 ) -> DiscoveryStats {
     let mut stats = DiscoveryStats::default();
-    let ignore_names = options.ignore_names.clone();
     let root_buf = root.to_path_buf();
-    let nested_root = root_buf.clone();
     let nested = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let nested_counter = std::sync::Arc::clone(&nested);
     let restriction = options.only.as_deref().map(Restriction::new);
-    let filter_root = root_buf.clone();
 
     let walker = WalkBuilder::new(root)
         .hidden(false)
@@ -265,25 +298,12 @@ fn walk(
         .require_git(false)
         .follow_links(false)
         .sort_by_file_name(|a, b| a.cmp(b))
-        .filter_entry(move |entry| {
-            let name = entry.file_name().to_string_lossy();
-            if name == ".git" || ignore_names.iter().any(|n| n.as_str() == name) {
-                return false;
-            }
-            // Nested repositories are separate registrations, not part of this one.
-            let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
-            if let Some(r) = &restriction
-                && entry.path() != filter_root
-                && !relative(&filter_root, entry.path()).is_some_and(|rel| r.allows(&rel, is_dir))
-            {
-                return false;
-            }
-            if is_dir && entry.path() != nested_root && entry.path().join(".git").exists() {
-                nested_counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return false;
-            }
-            true
-        })
+        .filter_entry(discovery_filter(
+            root,
+            &options.ignore_names,
+            restriction,
+            std::sync::Arc::clone(&nested),
+        ))
         .build();
 
     for result in walker {
@@ -495,54 +515,165 @@ mod tests {
         assert_eq!(stats.excluded_secrets, 1);
     }
 
+    /// The parallel and the serial full walk on `root`: the same files in
+    /// the same order with the same counters.
+    fn assert_parallel_matches_serial(root: &Path, names: &[&str], what: &str) -> usize {
+        let opts = DiscoveryOptions {
+            ignore_names: names.iter().map(|s| s.to_string()).collect(),
+            only: None,
+        };
+        let mut old = Vec::new();
+        let old_stats = walk(root, &opts, &CancelToken::new(), |c| old.push(c));
+        let mut new = Vec::new();
+        let new_stats = walk_parallel(root, &opts, &CancelToken::new(), |c| new.push(c));
+        assert_eq!(new, old, "{what} names={names:?}");
+        assert_eq!(new_stats, old_stats, "{what} names={names:?}");
+        new.len()
+    }
+
     /// The parallel full walk returns the serial walk's files, in its
     /// order, with the same counters, on the fixture (with and without a
-    /// `.git` directory).
+    /// `.git` directory). Repeated, because the parallel walk's thread
+    /// interleaving varies.
     #[test]
     fn parallel_full_walk_matches_the_serial_walk() {
         for git in [true, false] {
             let tmp = tempfile::tempdir().unwrap();
             let r = tmp.path();
             fixture(r, git);
-            for names in [&["node_modules"][..], &[][..], &["src", "vendor"][..]] {
+            for iteration in 0..25 {
+                for names in [&["node_modules"][..], &[][..], &["src", "vendor"][..]] {
+                    let n = assert_parallel_matches_serial(
+                        r,
+                        names,
+                        &format!("git={git} iteration={iteration}"),
+                    );
+                    assert!(n > 15);
+                }
+            }
+        }
+    }
+
+    /// A repository checked out in a directory whose name is a configured
+    /// ignore name (`build`, `target`, ...) must still be walked: `ignore`
+    /// never filters the root.
+    #[test]
+    fn parallel_full_walk_does_not_filter_the_root_directory() {
+        for root_name in ["build", "target", "vendor", "dist", "coverage"] {
+            for git in [true, false] {
+                let tmp = tempfile::tempdir().unwrap();
+                let r = tmp.path().join(root_name);
+                fixture(&r, git);
+                let names = [
+                    "build",
+                    "target",
+                    "vendor",
+                    "dist",
+                    "coverage",
+                    "node_modules",
+                ];
+                for iteration in 0..5 {
+                    let n = assert_parallel_matches_serial(
+                        &r,
+                        &names,
+                        &format!("root={root_name} git={git} iteration={iteration}"),
+                    );
+                    assert!(n > 10, "root {root_name} indexed {n} files");
+                }
                 let opts = DiscoveryOptions {
                     ignore_names: names.iter().map(|s| s.to_string()).collect(),
                     only: None,
                 };
-                let mut old = Vec::new();
-                let old_stats = walk(r, &opts, &CancelToken::new(), |c| old.push(c));
-                let mut new = Vec::new();
-                let new_stats = walk_parallel(r, &opts, &CancelToken::new(), |c| new.push(c));
-                assert_eq!(new, old, "git={git} names={names:?}");
-                assert_eq!(new_stats, old_stats, "git={git} names={names:?}");
-                assert!(new.len() > 15);
+                let mut found = Vec::new();
+                let stats = discover(&r, &opts, &CancelToken::new(), |c| found.push(c.path));
+                assert!(found.contains(&"a.ts".to_owned()), "{root_name}: {found:?}");
+                assert!(stats.files > 10);
             }
+        }
+    }
+
+    /// The root given as a symlink to the repository is walked like the
+    /// repository itself (and is not counted as a skipped symlink).
+    #[cfg(unix)]
+    #[test]
+    fn parallel_full_walk_follows_a_symlinked_root_like_the_serial_walk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real");
+        fixture(&real, true);
+        let link = tmp.path().join("build");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        for _ in 0..10 {
+            let n =
+                assert_parallel_matches_serial(&link, &["node_modules", "build"], "symlinked root");
+            assert!(n > 15);
+        }
+        let n_real = assert_parallel_matches_serial(&real, &["node_modules"], "real root");
+        let n_link = assert_parallel_matches_serial(&link, &["node_modules"], "symlinked root");
+        assert_eq!(n_real, n_link);
+    }
+
+    /// Skipped directories are not read: a directory that cannot be listed
+    /// but is filtered out causes no error in either walk.
+    #[cfg(unix)]
+    #[test]
+    fn parallel_full_walk_does_not_read_skipped_directories() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let r = tmp.path();
+        write(r, "a.ts", "a");
+        write(r, "node_modules/p/i.js", "n");
+        let locked = r.join("node_modules");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        // Root can read anything; the assertion only holds for other users.
+        let unreadable = fs::read_dir(&locked).is_err();
+        let opts = DiscoveryOptions {
+            ignore_names: vec!["node_modules".into()],
+            only: None,
+        };
+        let mut found = Vec::new();
+        let stats = walk_parallel(r, &opts, &CancelToken::new(), |c| found.push(c.path));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(found, vec!["a.ts"]);
+        if unreadable {
+            assert_eq!(stats.errors, 0);
         }
     }
 
     #[test]
     fn parallel_full_walk_stops_when_cancelled() {
         let tmp = tempfile::tempdir().unwrap();
-        for d in 0..8 {
-            for i in 0..20 {
-                write(tmp.path(), &format!("d{d}/f{i:02}.ts"), "x");
+        for d in 0..50 {
+            for i in 0..100 {
+                write(tmp.path(), &format!("d{d:02}/f{i:03}.ts"), "x");
             }
         }
+        let opts = DiscoveryOptions::default();
+        // Cancelled during delivery: nothing more is delivered.
         let cancel = CancelToken::new();
         let mut n = 0;
-        walk_parallel(tmp.path(), &DiscoveryOptions::default(), &cancel, |_| {
+        walk_parallel(tmp.path(), &opts, &cancel, |_| {
             n += 1;
             if n == 3 {
                 cancel.cancel();
             }
         });
         assert_eq!(n, 3);
-        // Cancelled before the walk starts: nothing is delivered.
+        // Cancelled before the walk starts: nothing is delivered and the
+        // 5,000 files are not even stat-ed into candidates.
         let mut m = 0;
-        walk_parallel(tmp.path(), &DiscoveryOptions::default(), &cancel, |_| {
-            m += 1
-        });
+        let stats = walk_parallel(tmp.path(), &opts, &cancel, |_| m += 1);
         assert_eq!(m, 0);
+        assert_eq!(stats.files, 0);
+        // Cancelled from another thread while the walk runs: it returns,
+        // and what was delivered is what was counted.
+        let cancel = CancelToken::new();
+        let remote = cancel.clone();
+        let thread = std::thread::spawn(move || remote.cancel());
+        let mut k = 0u64;
+        let stats = walk_parallel(tmp.path(), &opts, &cancel, |_| k += 1);
+        thread.join().unwrap();
+        assert_eq!(stats.files, k);
+        assert!(k <= 5000);
     }
 
     // --- Differential tests: `discover` (restricted by ancestors) against
@@ -877,9 +1008,11 @@ mod tests {
         let excludes = cfg.path().join("global-ignore");
         fs::write(&excludes, "*.globally\n/g/d.ts\n").unwrap();
         let config = cfg.path().join("gitconfig");
+        // Forward slashes parse on Windows too; raw backslashes are escapes.
+        let excludes_path = excludes.display().to_string().replace('\\', "/");
         fs::write(
             &config,
-            format!("[core]\n\texcludesFile = {}\n", excludes.display()),
+            format!("[core]\n\texcludesFile = {excludes_path}\n"),
         )
         .unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
