@@ -66,3 +66,6 @@ the matched file is checked and found, not `README.md` or `.gitattributes`.
   attribute can hide a change; otherwise the cost is reading the attributes
   files, as before.
 - `attr.tree` repositories keep checking everything.
+- Known limits (review, 2026-12-15): an attributes file that is ignored, untracked and not reported by
+  `git status` is not in the digest, although Git reads it (this predates 41a); and the index hash is memoized per
+  status window, so a `git add` of a new matching file inside that window can be missed, as with `git status` itself.
