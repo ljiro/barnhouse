@@ -1,0 +1,183 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "6adba424923b3cffe14b65b08329c75f8d17fea7",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {
+    "10000": {
+      "tracked_files": 10101,
+      "source_files": 10000,
+      "cold_index_s": 1.3,
+      "cold_index_rss_bytes": 26427392,
+      "noop_index_s": 0.068,
+      "database_bytes": 59080704,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 49.3,
+          "p95_ms": 50.3,
+          "max_ms": 53.8
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 75.2,
+          "p95_ms": 76.4,
+          "max_ms": 76.8
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 65.7,
+          "p95_ms": 74.3,
+          "max_ms": 74.9
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 91.7,
+          "p95_ms": 97.8,
+          "max_ms": 97.9
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 6.1,
+          "p95_ms": 6.6,
+          "max_ms": 6.7,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 61.1,
+          "p95_ms": 67.4,
+          "max_ms": 68.7,
+          "with_output": 25
+        },
+        "first_after_edit_ms": 68.7,
+        "read": {
+          "runs": 30,
+          "p50_ms": 5.9,
+          "p95_ms": 6.4,
+          "max_ms": 6.4
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      },
+      "rss_bytes": {
+        "noop_index": 20332544,
+        "search": 18481152,
+        "context_compile": 21938176,
+        "pre_edit_hook": 12025856,
+        "read_hook": 13598720,
+        "version": 7864320
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 73.4,
+          "p95_ms": 74.1,
+          "max_ms": 74.1
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 47.3,
+          "p95_ms": 47.5,
+          "max_ms": 47.5
+        }
+      },
+      "dat_files": 100
+    },
+    "100000": {
+      "tracked_files": 101001,
+      "source_files": 100000,
+      "cold_index_s": 23.55,
+      "cold_index_rss_bytes": 30867456,
+      "noop_index_s": 0.428,
+      "database_bytes": 590639104,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 285.3,
+          "p95_ms": 288.1,
+          "max_ms": 299.2
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 431.4,
+          "p95_ms": 435.7,
+          "max_ms": 436.2
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 352.8,
+          "p95_ms": 362.7,
+          "max_ms": 367.7
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 503.8,
+          "p95_ms": 512.2,
+          "max_ms": 513.9
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 6.3,
+          "p95_ms": 6.6,
+          "max_ms": 6.6,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 347.4,
+          "p95_ms": 361.9,
+          "max_ms": 366.4,
+          "with_output": 21
+        },
+        "first_after_edit_ms": 366.4,
+        "read": {
+          "runs": 30,
+          "p50_ms": 5.9,
+          "p95_ms": 6.3,
+          "max_ms": 6.6
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      },
+      "rss_bytes": {
+        "noop_index": 52019200,
+        "search": 53837824,
+        "context_compile": 57475072,
+        "pre_edit_hook": 12288000,
+        "read_hook": 13582336,
+        "version": 7864320
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 433.8,
+          "p95_ms": 435.5,
+          "max_ms": 435.5
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 292.0,
+          "p95_ms": 293.6,
+          "max_ms": 293.6
+        }
+      },
+      "dat_files": 1000
+    }
+  },
+  "gitattributes_filter": true
+}
