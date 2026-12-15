@@ -1,0 +1,2 @@
+2000 /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/68d60d84-b2f1-4ce7-8b68-dde06178b293/scratchpad/bin/barnhouse-v0.1.0: real mean 1850 max 2055 | estimate mean 1980 | over budget 1/20
+8000 /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/68d60d84-b2f1-4ce7-8b68-dde06178b293/scratchpad/bin/barnhouse-v0.1.0: real mean 3257 max 4573 | estimate mean 3485 | over budget 0/20

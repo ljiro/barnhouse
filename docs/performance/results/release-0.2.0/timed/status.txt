@@ -1,0 +1,13 @@
+EXIT synth before1 0
+EXIT synth after1 0
+EXIT synth after2 0
+EXIT synth before2 0
+EXIT django before1 0
+EXIT django after1 0
+EXIT django after2 0
+EXIT django before2 0
+EXIT terraform before1 0
+EXIT terraform after1 0
+EXIT terraform after2 0
+EXIT terraform before2 0
+DONE

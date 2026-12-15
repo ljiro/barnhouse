@@ -1,0 +1,17 @@
+keys ts dict_keys(['co_change', 'hooks']) | py dict_keys(['co_change'])
+metric                                   v0.1.0         main
+ts tasks                                     49           49
+ts recall                                 0.152        0.152
+ts tasks_with_hit                            10           10
+ts after_edit_chars_median                  258          245
+ts after_edit_chars_max                     771          758
+ts context_file_median_ms                  56.4         40.1
+ts post_tool_use_on_median_ms              98.5         62.5
+ts post_tool_use_off_median_ms             32.9         24.1
+ts pre_tool_use_on_median_ms                4.9          5.6
+py tasks                                     39           39
+py recall                                  0.37         0.37
+py tasks_with_hit                            17           17
+py after_edit_chars_median                  312          293
+py after_edit_chars_max                    1501         1410
+py context_file_median_ms                  55.7         45.6

@@ -1,0 +1,99 @@
+{
+  "barnhouse": "barnhouse 0.1.0",
+  "head": "ead5e990197552b24a8dd1639644ee6fea7261dc",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {},
+  "edit_ext": ".go",
+  "repository": {
+    "name": "terraform",
+    "head": "ff79b3b490ca06ec4acc0003212f46a0e89c9008",
+    "tracked_files": 5687,
+    "source_files": 2095,
+    "cold_index_s": 1.43,
+    "cold_index_rss_bytes": 58474496,
+    "noop_index_s": 0.229,
+    "database_bytes": 67473408,
+    "wal_bytes": 0,
+    "edit_extension": ".go",
+    "edit_candidates": 2095,
+    "clean": {
+      "search": {
+        "runs": 30,
+        "p50_ms": 181.5,
+        "p95_ms": 244.1,
+        "max_ms": 246.7
+      },
+      "context_compile": {
+        "runs": 30,
+        "p50_ms": 423.3,
+        "p95_ms": 458.7,
+        "max_ms": 474.0
+      }
+    },
+    "dirty": {
+      "search": {
+        "runs": 30,
+        "p50_ms": 400.6,
+        "p95_ms": 609.0,
+        "max_ms": 1023.9
+      },
+      "context_compile": {
+        "runs": 30,
+        "p50_ms": 653.5,
+        "p95_ms": 803.5,
+        "max_ms": 824.7
+      },
+      "dirty_files": 10
+    },
+    "hooks": {
+      "pre_edit": {
+        "runs": 30,
+        "p50_ms": 6.2,
+        "p95_ms": 6.8,
+        "max_ms": 8.4,
+        "with_output": 0
+      },
+      "after_edit": {
+        "runs": 30,
+        "p50_ms": 387.4,
+        "p95_ms": 966.6,
+        "max_ms": 1037.5,
+        "with_output": 17
+      },
+      "first_after_edit_ms": 966.6,
+      "read": {
+        "runs": 30,
+        "p50_ms": 6.7,
+        "p95_ms": 7.3,
+        "max_ms": 7.3
+      },
+      "stderr_count": 0,
+      "stderr_examples": []
+    },
+    "rss_bytes": {
+      "noop_index": 21348352,
+      "search": 19562496,
+      "context_compile": 147374080,
+      "pre_edit_hook": 14106624,
+      "read_hook": 13287424,
+      "version": 7766016
+    },
+    "after_commit": {
+      "first_search": {
+        "runs": 5,
+        "p50_ms": 319.7,
+        "p95_ms": 436.9,
+        "max_ms": 436.9
+      },
+      "second_search": {
+        "runs": 5,
+        "p50_ms": 73.4,
+        "p95_ms": 134.9,
+        "max_ms": 134.9
+      }
+    }
+  }
+}

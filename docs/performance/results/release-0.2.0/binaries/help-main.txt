@@ -1,0 +1,43 @@
+Barnhouse command-line interface
+
+Usage: barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc [OPTIONS] <COMMAND>
+
+Commands:
+  init       Initialize a new workspace (never overwrites an existing one)
+  workspace  Workspace commands
+  repo       Repository registration and status
+  index      Index repositories (incremental). `barnhouse index status` shows index state
+  watch      Keep the index current in the foreground: every interval, compare indexed files with the working tree and re-index what changed (polling, not file-system events). Stop with Ctrl-C
+  search     Search symbols (default) or file paths across repositories
+  symbol     Look up a symbol by exact qualified name
+  trace      Trace dependencies of a file or symbol
+  impact     Find what depends on files or symbols (reverse dependencies)
+  graph      Show a file's or symbol's neighbourhood (what it uses and what uses it), or the repository graph without a target. Text, JSON or Graphviz DOT
+  check      Report what a change touches: approved memories citing changed files and their consumers in other repositories. Report-only unless --fail-on is given
+  changes    What changed between each repository's previous and current index: files and symbols (compared by definition hash), and optionally what depends on them
+  setup      Add Barnhouse's MCP server (and Claude Code hooks) to an agent's configuration. Shows the exact change and writes only after you confirm; backups are kept
+  memory     Engineering memory: decisions, constraints, conventions, learnings
+  context    Compile, explain and expand task-specific context packets
+  eval       Evaluate retrieval quality on a labeled dataset (versus a grep-style baseline)
+  backends   List knowledge backends: health, version, capabilities and the repositories each has indexed
+  map        Repositories and the links between them (package imports, HTTP calls; inferred)
+  activity   Agent activity: MCP tool calls, what agents read and edited, context they were given
+  ui         Full-screen dashboard: overview, repository map, explorer, memory approvals, tasks, context, live agent activity, dependency graph
+  shell      Interactive prompt with slash commands (/help); reads commands from stdin when piped
+  mcp        Model Context Protocol server for coding agents
+  task       Tasks, checkpoints and recovery briefs for resuming agent work
+  session    Agent sessions reported by hooks or `events ingest`
+  events     Agent-agnostic event intake
+  hooks      Agent hook adapters (optional; independent of MCP)
+  config     Configuration commands
+  doctor     Check workspace, configuration and database health (read-only)
+  db         Database backup and restore
+  help       Print this message or the help of the given subcommand(s)
+
+Options:
+  -w, --workspace <PATH>  Workspace root. Defaults to the nearest workspace at or above the current directory [env: BARNHOUSE_WORKSPACE=]
+      --json              Emit machine-readable JSON on stdout
+  -q, --quiet             Only print errors
+  -v, --verbose...        Increase log verbosity (-v info, -vv debug, -vvv trace). Logs go to stderr
+  -h, --help              Print help
+  -V, --version           Print version

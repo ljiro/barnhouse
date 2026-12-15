@@ -1,0 +1,17 @@
+run 0: /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/68d60d84-b2f1-4ce7-8b68-dde06178b293/scratchpad/41l/frozen/frozen-ts.barnhouse-v0.1.0.2000.json: barnhouse 0.1.0 sha256 a602b8e66031, dataset public-ts-frozen.json, budget 2000, 60 tasks
+run 1: /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/68d60d84-b2f1-4ce7-8b68-dde06178b293/scratchpad/41l/frozen/frozen-ts.barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc.2000.json: barnhouse 0.2.0 sha256 df158ae504e4, dataset public-ts-frozen.json, budget 2000, 60 tasks
+seeded per metric; 10000 resamples; verdict needs p < 0.05 and an interval excluding 0
+
+all: 60 paired tasks, system barnhouse
+recall_at_10     0.697 [0.589, 0.800]  |  0.739 [0.636, 0.833]
+                 run 1 - run 0: +0.042 [+0.008, +0.083] up 4 down 0 p=0.125 no change
+reciprocal_rank  0.528 [0.423, 0.633]  |  0.647 [0.540, 0.753]
+                 run 1 - run 0: +0.119 [+0.048, +0.195] up 17 down 9 p=0.002 better
+precision_at_5   0.167 [0.133, 0.200]  |  0.187 [0.150, 0.223]
+                 run 1 - run 0: +0.020 [+0.007, +0.037] up 6 down 0 p=0.028 better
+snippet_hit      0.300 [0.183, 0.417]  |  0.283 [0.167, 0.400]
+                 run 1 - run 0: -0.017 [-0.050, +0.000] up 0 down 1 p=1.000 no change
+shown_coverage   0.201 [0.116, 0.295]  |  0.199 [0.113, 0.293]
+                 run 1 - run 0: -0.002 [-0.006, +0.000] up 0 down 1 p=1.000 no change
+estimated_tokens 1953.367 [1903.782, 1980.817]  |  1931.100 [1864.833, 1972.501]
+                 run 1 - run 0: -22.267 [-41.883, -6.300] up 25 down 33 p=0.013 fewer tokens
