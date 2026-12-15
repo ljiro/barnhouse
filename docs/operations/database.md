@@ -15,7 +15,7 @@ A database created by a newer Barnhouse is refused rather than modified.
 `barnhouse doctor` opens the database read-only and reports pending migrations.
 Every migration is listed in the [migration plan](../architecture/MIGRATION_PLAN.md#current-schema-version-20).
 
-Upgrading from 0.1.0 (schema 15) applies 0016–0020:
+Upgrading from 0.1.0 (schema 15) applies 0016–0022:
 
 | Migration | Cost | Afterwards |
 |---|---|---|
@@ -24,10 +24,12 @@ Upgrading from 0.1.0 (schema 15) applies 0016–0020:
 | 0018 snapshot_membership | About 10 ms at 100,000 files; rewrites no file rows | — |
 | 0019 lookup_indexes | Two indexes (0.09 s at 300,000 history file rows) | — |
 | 0020 delivery_agents | Rebuilds `context_deliveries` (one row per item given to a session; negligible) | Existing deliveries count as the main agent's |
+| 0021 hook_query_indexes | An index on `symbol_calls.callee`, and a stored `file_imports.specifier_stem` column with its index (backfilled) | Cold index 15–24% slower, database about 2.3% larger (Phase 40) |
+| 0022 restore_symbols_snapshot_index | Recreates `idx_symbols_snapshot` where 0021 dropped it ([ADR 0064](../decisions/0064-foreign-key-child-indexes.md)) | — |
 
 The pre-migration backup usually costs more than the migrations: a
-`VACUUM INTO` copy the size of the database (about 3 s for a 571 MB,
-100,000-file database). The first `git status` in a freshly copied
+`VACUUM INTO` copy about 2.4% smaller than the database (about 3 s for a 571 MB,
+100,000-file database). In all, the upgraded 100,000-file synthetic database is 10.2% larger than 0.1.0's (530.9 MB to 585.0 MB; the 0.2.0 [upgrade test](../performance/results/release-0.2.0/upgrade/SUMMARY.md)); Phase 40's +2.3% is migration 0021 alone. The first `git status` in a freshly copied
 workspace can take several seconds while Git refreshes its own index; that
 is Git, not the migration ([ADR 0058](../decisions/0058-lookup-indexes-and-first-open.md)).
 
