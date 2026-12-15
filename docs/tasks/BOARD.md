@@ -24,9 +24,9 @@ needs its own go, unless marked `approved`.
 
 | Task | Title | Model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
-| 41a | Attribute-limited freshness (decision 6) | Sonnet, Opus review | committed | `phase-dec6` `035175a` (code), docs commit on top | — | `barnhouse-repositories`, `application/src/index.rs`, `ports.rs` | Orchestrator: review, add the ADR 0066 row to `docs/decisions/README.md`; 41c times it |
-| 41b | Restricted discovery (40m Part 2), then parallel walk (Part 1) | Sonnet | committed | `main` `ce4abaf` + fix (`phase-41b-fix`) | — | `barnhouse-indexer/src/discovery*` | Split into clean commits; eval fresh == incremental; build Part 1 |
-| 41c | Time 39g, 41a, 41b | Haiku | proposed | — | 41a, 41b committed | none | Timing lane only: run the plan in the brief |
+| 41a | Attribute-limited freshness (decision 6) | Sonnet, Opus review | done | `main` `7464e3c`, `980173b`, `ba7c58f`, `6d6e3cb` | — | `barnhouse-repositories`, `application/src/index.rs`, `ports.rs` | Timed in 41c: filter workload search −24..−50%, after-edit −25..−41%; costs on that workload: noop index +8..13%, first search +9..12%, cold RSS +27% at 100k. Kept (the control clause failed only on small improvements) |
+| 41b | Restricted discovery (40m Part 2); parallel walk (Part 1) | Sonnet | done (Part 2); Part 1 dropped | `main` `cbc1854`; Part 1 reverted `7434f67`, `c3c4eed` | — | `barnhouse-indexer/src/discovery*` | Part 2 kept: synthetic after-edit −13..−28%, django flat. Part 1 dropped by its rule: cold index at 100k +2.4%, cold RSS +93% (gains: noop index −23%, first search −22%) |
+| 41c | Time 39g, 41a, 41b | Haiku | measured | `main` `d467f3a` (raw JSON in `docs/performance/results/phase-41-timed/`) | 41a, 41b committed | none | Decisions: 39g dropped, 41a kept, 41b Part 2 kept, 41b Part 1 dropped (see 41a, 41b rows) |
 | 41l | Is 0.2.0 better than 0.1.0? | Haiku, Sonnet, Opus | proposed | — | 41c decided | none (results and report only) | Decision rule is in the brief; replaces 41i |
 
 ## Next
@@ -34,14 +34,14 @@ needs its own go, unless marked `approved`.
 | Task | Title | Model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
 | rel-0.2.0 | Release 0.2.0 | Opus | proposed | — | 41l verdict, user's OK | `CHANGELOG.md`, tag | Fold `changelog.d/`, release notes |
-| 41d | Narrow graphs for Python and Go edits | Sonnet | proposed | — | — | `knowledge/src/native/{graph,traverse}.rs`, `resolve.rs` | Measure `build_graph`'s share first |
+| 41d | Narrow graphs for Python and Go edits | Sonnet | proposed (brief needs rewrite) | — | — | `knowledge/src/native/{graph,traverse}.rs`, `resolve.rs` | Premise false (2026-12-15): `specifier_stem` is NULL for Python absolute and all Go imports, so no store query selects importers; needs new `SearchStore` methods in `ports.rs` and `search_store.rs` and a design note. User decides |
 | 41e | Profile real-repository `search` | Sonnet | proposed | — | — | none until a cause is known | Profile Django and Terraform |
 
 ## Later
 
 | Task | Title | Model | Status | Branch / commit | Depends on | Next action |
 |---|---|---|---|---|---|---|
-| 39g | 32 MiB page cache on index connections | Sonnet (built), Haiku (timing) | committed | `phase-39g` `6ac2af1` | — | Timed in 41c |
+| 39g | 32 MiB page cache on index connections | Sonnet (built), Haiku (timing) | dropped | `phase-39g` `6ac2af1` | — | Timed in 41c: cold index −16..−19% but noop-index RSS +13..65%, cold RSS +168..188% |
 | 41f | Cold-index cost of migration 0021 | Sonnet | proposed | — | 41c | Measure the options in the brief |
 | 41g | `index_jobs.snapshot_id` foreign key | Haiku | proposed | — | — | Measure pruning at 1,000 rows |
 | 41h | Grouping-aware packet estimates (opt-in) | Sonnet | proposed | — | — | Pooled eval, flag off vs on |
