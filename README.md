@@ -89,6 +89,27 @@ New here? Follow [Getting started](docs/guides/getting-started.md).
 Every command supports `--json` (machine-readable output on stdout),
 `--quiet`, `-v/-vv/-vvv`, and `--workspace <PATH>` (or `BARNHOUSE_WORKSPACE`).
 
+## Performance (0.2.0 development build against 0.1.0)
+
+Measured on one Apple-silicon machine, two runs per arm, p50; full tables, spreads and what was **not** measured are in the
+[comparison report](docs/performance/release-0.2.0-vs-0.1.0-2026-12-15.md). These are offline measurements: they say nothing about whether
+agents use Barnhouse or finish tasks faster.
+
+| 100,000-file tree | 0.1.0 | main |
+|---|---|---|
+| After-edit hook | 2,880 ms | 145 ms |
+| `search`, clean / with uncommitted changes | 414 / 1,200 ms | 140 / 149 ms |
+| `context compile`, clean | 1,819 ms | 285 ms |
+| First search after a commit | 1,378 ms | 446 ms |
+| No-op index | 0.95 s | 0.44 s |
+| Cold index | 19.3 s | 23.4 s (+21%) |
+| Database | 553 MB | 585 MB (+5.7%) |
+
+On the frozen retrieval sets, no metric is significantly worse; reciprocal rank improves significantly on TypeScript (+0.12) and Python (+0.06),
+and Go is unchanged. Known costs: a slower cold index (+15–21%), a larger database (+6–13%), about 28% more peak memory on a cold index of
+100,000 files, and a small slowdown of one Terraform search metric. Upgrading a 100,000-file 0.1.0 workspace takes about 4 s of migrations plus
+the first index; see the [upgrade guide](docs/guides/upgrading.md).
+
 ## Documentation
 
 - [Getting started](docs/guides/getting-started.md) — from an empty directory to an agent-connected workspace

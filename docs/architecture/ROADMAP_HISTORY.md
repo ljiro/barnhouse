@@ -1163,3 +1163,21 @@ unless they cite a measurement. Briefs for Sonnet/Haiku agents: [docs/tasks/phas
 3. Still open from Phase 39: after-edit hook without the repository-wide sync (ADR 0041), Codex hooks, Claude Code plugin packaging, 37e via
    `updatedToolOutput`. Live A/B (Phases 27, 36) stays blocked without an API key; it is the only way to learn whether decisions 1–3 change
    how often agents use Barnhouse.
+
+**Outcome, 2026-12-15 (approved by the user; run with the Opus/Sonnet/Haiku agents in `.opencode/agents`, local):**
+
+- **41a** kept (ADR 0066; `7464e3c`): on a workload with a content-changing attribute, `search` is 24–50% faster and the after-edit hook 25–41%;
+  the no-op index is 8–13% and the first search after a commit 9–12% slower there, cold-index memory +27% at 100,000 files. The review found no
+  stale-hit path; `attr.tree` and `GIT_ATTR_SOURCE` fall back to checking everything.
+- **41b** Part 2 kept (`cbc1854`): synthetic after-edit hook −13% (10,000 files) and −28% (100,000); Django unchanged. **Part 1 (parallel walk)
+  dropped** by its rule: cold index at 100,000 files +2.4% (spread 0.06 and 0.18 s) and cold-index memory +93%, against a no-op index −23% and first
+  search −22%. A review had found a blocker in it (a repository checked out in a directory named `build` or `target` indexed zero files), fixed
+  before timing; the commits are reverted (`7434f67`, `c3c4eed`).
+- **39g** dropped: cold index −16–19% but no-op-index memory +13–65% and cold-index memory +168–188%.
+- **41c** applied the rules mechanically; for 41a and Part 2 the failed clause was a small improvement in the control and an unrelated memory flag
+  on Django, and both were kept on that reading (two runs per arm). Raw: `docs/performance/results/phase-41-timed/`.
+- **41d** stopped at its premise check: `specifier_stem` is NULL for Python absolute and all Go imports, so no store query selects importers.
+- **41l**: [the report](../performance/release-0.2.0-vs-0.1.0-2026-12-15.md). Verdict by the written rule: **not better as written**. Retrieval
+  (frozen sets) has no significantly worse metric and improves on TypeScript and Python; hot paths are 2–25× faster; the upgrade path works. The
+  cost list was wrong: database +6–13% (not +2.3%), cold-index memory +28% (unexplained), and one Terraform search metric +4.4%, borderline
+  after a rerun. The user decides whether to release on the corrected list.

@@ -1,5 +1,15 @@
 # 41d — Narrow import graphs for Python and Go edits
 
+> **Premise false (2026-12-15), do not start.** `specifier_stem` (migration 0021) is NULL for every absolute Python specifier and every Go
+> import path, so no store query can fetch the importers of a Python or Go file by specifier; `resolve_go` also needs `go.mod` module paths that
+> `current_symbols_named` cannot find without already knowing them, and both resolvers need the whole path set. A rewrite needs a design note and
+> new read-only `SearchStore` methods (`barnhouse-domain/src/ports.rs`, `barnhouse-database/src/search_store.rs`): importer files by specifier or
+> binding, and `go.mod` module symbols. Design points from the agent's report: select importer files, then read all their rows
+> (`drop_replaced_rows` keys on `(path, line)`); the Python needle is the last segment of `python_module(F)`; `from . import c` never creates an
+> edge to `c.py` and the narrow path must reproduce that; narrow only when every path is in one language family. Whether `build_graph` is worth
+> narrowing at all is unmeasured (41e-style profile first).
+
+
 Agent: **Sonnet**. Size M. No migration. Read [README](README.md) first.
 
 ## Why (measured 2026-12-14)

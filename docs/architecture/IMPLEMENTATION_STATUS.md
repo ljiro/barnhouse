@@ -12,7 +12,7 @@ Last updated: 2026-12-13 (Phase 39: 39a, 39b, 39e, 39f, 39h–k; schema version 
 |---|---|---|
 | Workspace init, layout, discovery, validated versioned config | Implemented | `init`, `workspace status`, `config show`, `config schema` |
 | Repository registration, Git inspection (read-only), path safety, credential redaction | Implemented | `repo add/list/status/remove` |
-| File discovery: gitignore, configured ignores, no symlinks, no nested repos, secret exclusion | Implemented | `index` |
+| File discovery: gitignore, configured ignores, no symlinks, no nested repos, secret exclusion; a request for named paths checks their ancestor directories instead of walking (41b, `discovery/restricted.rs`; falls back to the walk when `.git` is a file) | Implemented | `index` |
 | BLAKE3 hashing; incremental, cancellable, resumable snapshots; atomic switch | Implemented | `index [--full]`, Ctrl-C |
 | TS/TSX/JS/JSX symbols, imports, exports; heuristic endpoints | Implemented | `index` |
 | Class/interface heritage, HTTP client calls | Extracted and stored (heritage in symbol metadata; calls in `file_api_calls`) | `index` |

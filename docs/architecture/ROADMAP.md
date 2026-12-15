@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. Kept short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (what was proposed, decided and measured) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-14.
+Last revised 2026-12-15.
 
 ## Direction
 
@@ -30,29 +30,31 @@ without an API key. Since then the work has optimised what could be measured off
 
 ## Now
 
-| Task | What | Model | Brief |
-|---|---|---|---|
-| 41a | Finish attribute-limited freshness (decision 6): review checklist, commit, ADR 0066 | Sonnet, then Opus review | [41a](../tasks/phase-41/41a-attribute-limited-freshness.md) |
-| 41b | Finish restricted discovery (40m Part 2); Part 1 (parallel walk) after | Sonnet | [41b](../tasks/phase-41/41b-discovery.md) |
-| 41c | Time 39g, 41a, 41b against `main`; adopt or drop | Haiku | [41c](../tasks/phase-41/41c-time-candidates.md) |
-| 41l | Is 0.2.0 better than 0.1.0? Measured comparison and verdict | Haiku runs, Sonnet upgrade test, Opus judges | [41l](../tasks/phase-41/41l-release-comparison.md) |
+Nothing is running. Phase 41's Now tasks are finished (2026-12-15); what remains is the user's decision on the release.
+
+| Task | What | Status |
+|---|---|---|
+| 41a | Attribute-limited freshness | done, kept (ADR 0066) |
+| 41b | Restricted discovery | Part 2 done and kept; Part 1 (parallel walk) dropped by its rule |
+| 41c | Time 39g, 41a, 41b | measured: 39g dropped |
+| 41l | Is 0.2.0 better than 0.1.0? | measured: **"not better as written"**: retrieval, hot paths and upgrade hold; the cost list was wrong ([report](../performance/release-0.2.0-vs-0.1.0-2026-12-15.md)) |
 
 ## Next
 
 | Task | What | Model | Brief |
 |---|---|---|---|
-| Release 0.2.0 | Only if 41l's verdict is "better" (or "better with listed costs" and the user accepts them): fold `changelog.d/`, release notes, tag after the user's OK | Opus | — |
-| 41d | Narrow import graphs for Python and Go edits | Sonnet | [41d](../tasks/phase-41/41d-narrow-python-go.md) |
+| Release 0.2.0 | The user accepts the corrected costs (cold index +15–21%, database +6–13%, cold-index memory +28% at 100,000 files, one borderline Terraform search metric), or asks for 41f and a look at the memory first. Then: fold `changelog.d/`, release notes, tag after the user's OK | Opus | — |
+| 41f | Cold-index cost of migration 0021, and the cold-index memory increase | Sonnet | [41f](../tasks/phase-41/41f-cold-index-cost.md) |
 | 41e | Profile `search` on real repositories (measure first) | Sonnet | [41e](../tasks/phase-41/41e-profile-real-search.md) |
+| 41d | Narrow import graphs for Python and Go edits: **the brief is false** (the stored index cannot select Python or Go importers); needs a design note and new `SearchStore` methods first | Opus, then Sonnet | [41d](../tasks/phase-41/41d-narrow-python-go.md) |
 
 ## Later
 
-- 41f, the cold-index cost of migration 0021. Sonnet.
 - 41g, the `index_jobs.snapshot_id` foreign key. Haiku.
 - 41h, grouping-aware packet estimates, opt-in. Sonnet.
 - 41j, docs debt. Haiku.
-- 41k, cleanup. Haiku: done for disk space on 2026-12-14; only branch pruning is left.
-- Evidence of use: a `barnhouse usage` report, then the live A/B (needs the user's budget decision).
+- 41k, cleanup. Haiku: only branch pruning is left (`phase-39g`, `phase-40m`, `phase-41b-fix`, `phase-dec6` are merged or dropped).
+- Evidence of use: a `barnhouse usage` report, then the live A/B (on hold by the user's choice; needs a budget decision).
 - From the history, not scheduled: background watcher, SCIP backend, contracts as records, local embeddings, more languages
   ([Phase 32](ROADMAP_HISTORY.md#phase-32--later)).
 

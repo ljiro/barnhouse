@@ -51,6 +51,10 @@ Published measurements:
   (36/36 passed, no Barnhouse tool calls), so no result on agent success yet;
   edit-time context did reach the model.
 
+- [0.2.0 against 0.1.0, Phase 41l](release-0.2.0-vs-0.1.0-2026-12-15.md): frozen retrieval sets, hot paths on four workloads, the upgrade
+  path, known costs and the verdict by the rule written beforehand (raw files in `results/release-0.2.0/`; candidate timings in
+  `results/phase-41-timed/`).
+
 - [Phase 40 results](phase40-results-2026-12-14.md): agent ergonomics, lean output and hot paths, before
   (`c8fea25`) and after on synthetic 10,000/100,000-file trees, Django and Terraform; the 40j bisect that
   found a dropped foreign-key index (fixed by migration 0022); cold index +15–24% as the standing cost.

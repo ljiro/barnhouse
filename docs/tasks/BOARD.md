@@ -27,13 +27,13 @@ needs its own go, unless marked `approved`.
 | 41a | Attribute-limited freshness (decision 6) | Sonnet, Opus review | done | `main` `7464e3c`, `980173b`, `ba7c58f`, `6d6e3cb` | — | `barnhouse-repositories`, `application/src/index.rs`, `ports.rs` | Timed in 41c: filter workload search −24..−50%, after-edit −25..−41%; costs on that workload: noop index +8..13%, first search +9..12%, cold RSS +27% at 100k. Kept (the control clause failed only on small improvements) |
 | 41b | Restricted discovery (40m Part 2); parallel walk (Part 1) | Sonnet | done (Part 2); Part 1 dropped | `main` `cbc1854`; Part 1 reverted `7434f67`, `c3c4eed` | — | `barnhouse-indexer/src/discovery*` | Part 2 kept: synthetic after-edit −13..−28%, django flat. Part 1 dropped by its rule: cold index at 100k +2.4%, cold RSS +93% (gains: noop index −23%, first search −22%) |
 | 41c | Time 39g, 41a, 41b | Haiku | measured | `main` `d467f3a` (raw JSON in `docs/performance/results/phase-41-timed/`) | 41a, 41b committed | none | Decisions: 39g dropped, 41a kept, 41b Part 2 kept, 41b Part 1 dropped (see 41a, 41b rows) |
-| 41l | Is 0.2.0 better than 0.1.0? | Haiku, Sonnet, Opus | proposed | — | 41c decided | none (results and report only) | Decision rule is in the brief; replaces 41i |
+| 41l | Is 0.2.0 better than 0.1.0? | Haiku, Sonnet, Opus | measured | `main` (report `release-0.2.0-vs-0.1.0-2026-12-15.md`; raw in `results/release-0.2.0/`) | 41c decided | none | Verdict by the rule: **not better as written** (unlisted costs: database +6–13%, cold-index memory +28%, unexplained). Rules 1–3 hold. User decides |
 
 ## Next
 
 | Task | Title | Model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
-| rel-0.2.0 | Release 0.2.0 | Opus | proposed | — | 41l verdict, user's OK | `CHANGELOG.md`, tag | Fold `changelog.d/`, release notes |
+| rel-0.2.0 | Release 0.2.0 | Opus | proposed | — | The user accepts the corrected costs in the 41l report | `CHANGELOG.md`, tag | Fold `changelog.d/`, release notes; the user's OK before the tag |
 | 41d | Narrow graphs for Python and Go edits | Sonnet | proposed (brief needs rewrite) | — | — | `knowledge/src/native/{graph,traverse}.rs`, `resolve.rs` | Premise false (2026-12-15): `specifier_stem` is NULL for Python absolute and all Go imports, so no store query selects importers; needs new `SearchStore` methods in `ports.rs` and `search_store.rs` and a design note. User decides |
 | 41e | Profile real-repository `search` | Sonnet | proposed | — | — | none until a cause is known | Profile Django and Terraform |
 
@@ -51,6 +51,9 @@ needs its own go, unless marked `approved`.
 | usage | `barnhouse usage` report | Opus design, Sonnet | on hold | — | user | On hold by the user's choice (2026-12-14) |
 
 ## Recently done
+
+- **Phase 41 so far** (2026-12-15): 41a and 41b Part 2 kept, 39g and 41b Part 1 dropped by their written rules (41c); the 0.2.0 vs 0.1.0
+  comparison and upgrade test done (41l); upgrade-guide errors fixed. 41d needs a rewritten brief; 41e–41h and 41j are untouched.
 
 - **Phase 40** (2026-12-14): 40a–l, 40n–r, and decisions 1–5 and 7. See [the report](../performance/phase40-results-2026-12-14.md) and
   ADRs 0063–0065. The 40j foreign-key index mistake was fixed by migration 0022 (ADR 0064).
