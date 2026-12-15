@@ -12,6 +12,8 @@ use barnhouse_shared::CancelToken;
 use barnhouse_shared::paths::is_secret_file;
 use ignore::WalkBuilder;
 
+mod restricted;
+
 /// Options controlling which files are discovered.
 #[derive(Debug, Clone, Default)]
 pub struct DiscoveryOptions {
@@ -94,6 +96,25 @@ fn mtime_ns(meta: &std::fs::Metadata) -> Option<i64> {
 /// Walk `root`, calling `on_file` for every indexable file in a stable
 /// (sorted) order. Stops early when `cancel` is set.
 pub fn discover(
+    root: &Path,
+    options: &DiscoveryOptions,
+    cancel: &CancelToken,
+    mut on_file: impl FnMut(Candidate),
+) -> DiscoveryStats {
+    if let Some(only) = &options.only
+        && let Some(stats) = restricted::discover(root, &options.ignore_names, only, cancel, |c| {
+            on_file(c);
+        })
+    {
+        return stats;
+    }
+    walk(root, options, cancel, on_file)
+}
+
+/// The filtered walk: a full walk, or a restricted one where the ancestor
+/// check in [`restricted`] does not apply (it declines for a worktree
+/// root, whose `.git` is a file).
+fn walk(
     root: &Path,
     options: &DiscoveryOptions,
     cancel: &CancelToken,
@@ -346,5 +367,440 @@ mod tests {
         let stats = discover(r, &opts, &CancelToken::new(), |c| found.push(c.path));
         assert_eq!(found, vec!["src/a.ts", "src/deep/c.ts"]);
         assert_eq!(stats.excluded_secrets, 1);
+    }
+
+    // --- Differential tests: `discover` (restricted by ancestors) against
+    // `walk` (the filtered walk, the oracle) on the same inputs. ---
+
+    /// Fixture with nested ignore files, negations, ignored directories,
+    /// `.ignore`, `.git/info/exclude`, symlinks, a nested repository and
+    /// secrets. `git` adds a `.git` directory at the root.
+    fn fixture(r: &Path, git: bool) {
+        if git {
+            write(r, ".git/HEAD", "ref");
+            write(
+                r,
+                ".git/info/exclude",
+                "excluded-*\n/only-root-excluded.ts\n",
+            );
+        }
+        write(
+            r,
+            ".gitignore",
+            "/generated/\n*.log\n!important.log\n/build/\nlocal-*\n\
+             /docs/*.md\n!/docs/readme.md\nsrc/inner/skipme.ts\n",
+        );
+        write(r, ".ignore", "*.ignored\n/scratch/\n");
+        write(
+            r,
+            "src/.gitignore",
+            "*.gen.ts\n!keep.gen.ts\n/inner/\n!/inner/keep.ts\n",
+        );
+        write(r, "src/deep/.gitignore", "!x.log\n*.ts.bak\n");
+        write(r, "src/deep/.ignore", "c2.ts\n");
+        write(r, "pkg/.gitignore", "*\n!*.ts\n!*/\n");
+        write(r, "neg/.gitignore", "sub/*\n!sub/kept.ts\n");
+        write(r, "a.ts", "a");
+        write(r, "src/a.ts", "a");
+        write(r, "src/b.ts", "bb");
+        write(r, "src/x.gen.ts", "g");
+        write(r, "src/keep.gen.ts", "g");
+        write(r, "src/inner/i.ts", "i");
+        write(r, "src/inner/keep.ts", "i");
+        write(r, "src/inner/skipme.ts", "i");
+        write(r, "src/deep/c.ts", "c");
+        write(r, "src/deep/c2.ts", "c");
+        write(r, "src/deep/x.log", "x");
+        write(r, "src/deep/y.log", "y");
+        write(r, "src/deep/d.ts.bak", "d");
+        write(r, "src/deep/er/e.ts", "e");
+        write(r, "important.log", "l");
+        write(r, "other.log", "l");
+        write(r, "excluded-1.ts", "e");
+        write(r, "only-root-excluded.ts", "e");
+        write(r, "src/only-root-excluded.ts", "e");
+        write(r, "t.ignored", "i");
+        write(r, "scratch/s.ts", "s");
+        write(r, "src/scratch/s.ts", "s");
+        write(r, "generated/g.ts", "g");
+        write(r, "src/generated/g.ts", "g");
+        write(r, "build/b.ts", "b");
+        write(r, "local-x/l.ts", "l");
+        write(r, "docs/readme.md", "r");
+        write(r, "docs/other.md", "o");
+        write(r, "docs/sub/z.md", "z");
+        write(r, "node_modules/p/i.js", "n");
+        write(r, "packages/app/node_modules/y.js", "y");
+        write(r, "pkg/m.ts", "m");
+        write(r, "pkg/m.js", "m");
+        write(r, "pkg/dir/n.ts", "n");
+        write(r, "pkg/dir/n.txt", "n");
+        write(r, "neg/sub/kept.ts", "k");
+        write(r, "neg/sub/other.ts", "k");
+        write(r, "config/.env", "S=1");
+        write(r, "config/.env.example", "S=");
+        write(r, "config/server.pem", "k");
+        write(r, "id_rsa", "k");
+        write(r, "vendor/lib/.git/HEAD", "ref");
+        write(r, "vendor/lib/v.ts", "v");
+        write(r, "vendor/plain/p.ts", "p");
+        write(r, ".hidden/h.ts", "h");
+        write(r, "Mixed/Case.ts", "m");
+        write(r, "UPPER.ts", "u");
+        write(r, "café/ü.ts", "u");
+        #[cfg(unix)]
+        {
+            let outside = r.parent().unwrap().join(format!(
+                "outside-{}",
+                r.file_name().unwrap().to_string_lossy()
+            ));
+            fs::create_dir_all(&outside).unwrap();
+            fs::write(outside.join("secret.ts"), "s").unwrap();
+            std::os::unix::fs::symlink(&outside, r.join("link-dir")).unwrap();
+            std::os::unix::fs::symlink(r.join("src/a.ts"), r.join("alias.ts")).unwrap();
+            std::os::unix::fs::symlink(r.join("src/a.ts"), r.join("src/deep/linkfile.ts")).unwrap();
+            std::os::unix::fs::symlink("nowhere", r.join("dangling.ts")).unwrap();
+        }
+    }
+
+    /// Every path under `r` (files, directories, symlinks), repository-relative.
+    fn everything(r: &Path) -> Vec<String> {
+        fn go(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+            let mut names: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap()).collect();
+            names.sort_by_key(|e| e.file_name());
+            for e in names {
+                let rel = format!("{prefix}{}", e.file_name().to_string_lossy());
+                out.push(rel.clone());
+                if e.file_type().unwrap().is_dir() {
+                    go(&e.path(), &format!("{rel}/"), out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        go(r, "", &mut out);
+        out
+    }
+
+    /// Requests that exist, do not exist, are directories, are malformed or
+    /// differ only in case.
+    fn pool(r: &Path) -> Vec<String> {
+        let mut pool = everything(r);
+        for extra in [
+            "missing.ts",
+            "src/missing.ts",
+            "missing/dir/f.ts",
+            "src/deep/missing/f.ts",
+            "../a.ts",
+            "src/../a.ts",
+            "/abs/a.ts",
+            "./a.ts",
+            "src//a.ts",
+            "src/",
+            "",
+            ".",
+            "SRC/a.ts",
+            "src/A.ts",
+            "mixed/case.ts",
+            "MIXED/CASE.TS",
+            "upper.ts",
+            "cafe\u{301}/u\u{308}.ts",
+            "link-dir/secret.ts",
+            "alias.ts/x",
+            "a.ts/b",
+            ".git/HEAD",
+            ".git/info/exclude",
+            "vendor/lib/.git/HEAD",
+            "vendor/lib/v.ts",
+            "node_modules/p/i.js",
+            "back\\slash.ts",
+        ] {
+            pool.push(extra.to_owned());
+        }
+        pool.sort();
+        pool.dedup();
+        pool
+    }
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self, n: usize) -> usize {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((self.0 >> 33) as usize) % n
+        }
+    }
+
+    fn run(
+        f: impl Fn(&Path, &DiscoveryOptions, &CancelToken, &mut dyn FnMut(Candidate)) -> DiscoveryStats,
+        r: &Path,
+        names: &[&str],
+        only: &[String],
+    ) -> (Vec<Candidate>, DiscoveryStats) {
+        let opts = DiscoveryOptions {
+            ignore_names: names.iter().map(|s| s.to_string()).collect(),
+            only: Some(only.to_vec()),
+        };
+        let mut out = Vec::new();
+        let stats = f(r, &opts, &CancelToken::new(), &mut |c| out.push(c));
+        (out, stats)
+    }
+
+    fn oracle(r: &Path, names: &[&str], only: &[String]) -> (Vec<Candidate>, DiscoveryStats) {
+        run(|r, o, c, f| walk(r, o, c, f), r, names, only)
+    }
+
+    fn candidate_run(
+        r: &Path,
+        names: &[&str],
+        only: &[String],
+    ) -> (Vec<Candidate>, DiscoveryStats) {
+        run(|r, o, c, f| discover(r, o, c, f), r, names, only)
+    }
+
+    fn check_equivalent(r: &Path, names: &[&str], only: &[String]) {
+        let old = oracle(r, names, only);
+        let new = candidate_run(r, names, only);
+        assert_eq!(new.0, old.0, "files differ for {only:?}");
+        assert_eq!(new.1, old.1, "stats differ for {only:?}");
+    }
+
+    fn differential(git: bool) {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = tmp.path();
+        fixture(r, git);
+        let pool = pool(r);
+        let names = ["node_modules"];
+        // The whole pool, every request alone, and many random sets.
+        check_equivalent(r, &names, &pool);
+        for p in &pool {
+            check_equivalent(r, &names, std::slice::from_ref(p));
+        }
+        let mut rng = Lcg(0x5eed);
+        for _ in 0..400 {
+            let n = 1 + rng.next(10);
+            let only: Vec<String> = (0..n).map(|_| pool[rng.next(pool.len())].clone()).collect();
+            check_equivalent(r, &names, &only);
+        }
+        // No configured names, and an empty request.
+        check_equivalent(r, &[], &pool);
+        check_equivalent(r, &["src", "vendor"], &pool);
+        check_equivalent(r, &names, &[]);
+        // Something was reported and something was excluded, so the
+        // comparison is not vacuous.
+        let (found, stats) = candidate_run(r, &names, &pool);
+        assert!(found.len() > 15, "{found:?}");
+        assert!(stats.excluded_secrets > 0 && stats.nested_repositories > 0);
+        #[cfg(unix)]
+        assert!(stats.skipped_symlinks > 0);
+        // The ancestor check applies (no fallback) on this fixture.
+        let called = restricted::discover(r, &[], &pool, &CancelToken::new(), |_| {});
+        assert!(called.is_some());
+    }
+
+    #[test]
+    fn restricted_discovery_matches_the_walk_in_a_git_repository() {
+        differential(true);
+    }
+
+    #[test]
+    fn restricted_discovery_matches_the_walk_without_a_git_directory() {
+        differential(false);
+    }
+
+    #[test]
+    fn restricted_discovery_reports_files_in_the_walks_order() {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = tmp.path();
+        write(r, "a/x.ts", "x");
+        write(r, "a-b/x.ts", "x");
+        write(r, "a.ts", "x");
+        write(r, "b/c.ts", "x");
+        let only: Vec<String> = ["b/c.ts", "a-b/x.ts", "a.ts", "a/x.ts"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let (found, _) = candidate_run(r, &[], &only);
+        let paths: Vec<_> = found.iter().map(|c| c.path.as_str()).collect();
+        assert_eq!(paths, ["a/x.ts", "a-b/x.ts", "a.ts", "b/c.ts"]);
+        check_equivalent(r, &[], &only);
+    }
+
+    #[test]
+    fn restricted_discovery_falls_back_for_a_worktree_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = tmp.path();
+        write(r, ".git", "gitdir: /nowhere\n");
+        write(r, "src/a.ts", "a");
+        let only = vec!["src/a.ts".to_owned()];
+        assert!(restricted::discover(r, &[], &only, &CancelToken::new(), |_| {}).is_none());
+        check_equivalent(r, &[], &only);
+        assert_eq!(candidate_run(r, &[], &only).0.len(), 1);
+    }
+
+    #[test]
+    fn restricted_discovery_stops_when_cancelled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = tmp.path();
+        let only: Vec<String> = (0..20)
+            .map(|i| {
+                write(r, &format!("f{i:02}.ts"), "x");
+                format!("f{i:02}.ts")
+            })
+            .collect();
+        let cancel = CancelToken::new();
+        let mut n = 0;
+        let opts = DiscoveryOptions {
+            only: Some(only),
+            ..DiscoveryOptions::default()
+        };
+        discover(r, &opts, &cancel, |_| {
+            n += 1;
+            if n == 3 {
+                cancel.cancel();
+            }
+        });
+        assert_eq!(n, 3);
+    }
+
+    /// The global excludes file is read from the process environment, so
+    /// the comparison runs in a child process with its own
+    /// `GIT_CONFIG_GLOBAL` (this crate forbids `unsafe`, which setting
+    /// environment variables needs).
+    #[test]
+    fn restricted_discovery_matches_the_walk_with_a_global_excludes_file() {
+        const CHILD: &str = "BARNHOUSE_DISCOVERY_GLOBAL_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let tmp = tempfile::tempdir().unwrap();
+            let r = tmp.path();
+            fixture(r, true);
+            write(r, "g/a.globally", "x");
+            write(r, "g/b.ts", "x");
+            write(r, "src/c.globally", "x");
+            write(r, "src/deep/keepme.globally", "x");
+            write(r, "src/deep/.gitignore", "!keepme.globally\n*.ts.bak\n");
+            write(r, "g/d.ts", "x");
+            write(r, "nested/.gitignore", "!d.globally\n");
+            write(r, "nested/d.globally", "x");
+            let mut pool = pool(r);
+            pool.sort();
+            check_equivalent(r, &["node_modules"], &pool);
+            for p in &pool {
+                check_equivalent(r, &["node_modules"], std::slice::from_ref(p));
+            }
+            let (found, _) = candidate_run(r, &["node_modules"], &pool);
+            let names: Vec<_> = found.iter().map(|c| c.path.as_str()).collect();
+            assert!(!names.contains(&"g/a.globally"), "{names:?}");
+            assert!(names.contains(&"g/b.ts"));
+            assert!(names.contains(&"src/deep/keepme.globally"), "{names:?}");
+            assert!(names.contains(&"nested/d.globally"), "{names:?}");
+            return;
+        }
+        let cfg = tempfile::tempdir().unwrap();
+        let excludes = cfg.path().join("global-ignore");
+        fs::write(&excludes, "*.globally\n/g/d.ts\n").unwrap();
+        let config = cfg.path().join("gitconfig");
+        fs::write(
+            &config,
+            format!("[core]\n\texcludesFile = {}\n", excludes.display()),
+        )
+        .unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "discovery::tests::restricted_discovery_matches_the_walk_with_a_global_excludes_file",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("GIT_CONFIG_GLOBAL", &config)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// Directory entries the two strategies touch for one requested path.
+    /// Both read the listing of each ancestor directory; the walk then
+    /// matches, sorts and filters every entry of it, the ancestor check
+    /// looks up only the requested name. Run with `--ignored --nocapture`;
+    /// `BARNHOUSE_DISCOVERY_TREE` names a repository to measure too.
+    #[test]
+    #[ignore = "reports counts; builds a 100,000-file tree"]
+    fn report_entries_visited_for_one_requested_path() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        fn report(label: &str, root: &Path, request: &str) {
+            let only = vec![request.to_owned()];
+            // Entries read from the ancestors' listings.
+            let mut read = 0u64;
+            let mut dir = root.to_path_buf();
+            let parts: Vec<&str> = request.split('/').collect();
+            read += fs::read_dir(&dir).unwrap().count() as u64;
+            for part in &parts[..parts.len() - 1] {
+                dir.push(part);
+                read += fs::read_dir(&dir).unwrap().count() as u64;
+            }
+            // Entries the walk's filter sees (those the ignore rules kept).
+            let seen = std::sync::Arc::new(AtomicU64::new(0));
+            let counter = std::sync::Arc::clone(&seen);
+            let (root_owned, request_owned) = (root.to_path_buf(), request.to_owned());
+            let walker = WalkBuilder::new(root)
+                .hidden(false)
+                .parents(false)
+                .git_global(true)
+                .require_git(false)
+                .follow_links(false)
+                .sort_by_file_name(|a, b| a.cmp(b))
+                .filter_entry(move |e| {
+                    counter.fetch_add(1, Ordering::Relaxed);
+                    let rel = relative(&root_owned, e.path()).unwrap_or_default();
+                    rel.is_empty()
+                        || request_owned == rel
+                        || request_owned.starts_with(&format!("{rel}/"))
+                })
+                .build();
+            let start = std::time::Instant::now();
+            let n = walker.count();
+            let walk_ms = start.elapsed().as_secs_f64() * 1e3;
+            let start = std::time::Instant::now();
+            let (found, _) = candidate_run(root, &[], &only);
+            let new_ms = start.elapsed().as_secs_f64() * 1e3;
+            let start = std::time::Instant::now();
+            let (old_found, _) = oracle(root, &[], &only);
+            let old_ms = start.elapsed().as_secs_f64() * 1e3;
+            assert_eq!(found, old_found);
+            println!(
+                "{label}: request {request}: entries in ancestor listings {read}; \
+                 walk filter calls {}; ancestor check lookups {}; yielded {n}; \
+                 walk {old_ms:.2} ms vs ancestors {new_ms:.2} ms (bare walk {walk_ms:.2} ms)",
+                seen.load(Ordering::Relaxed),
+                parts.len(),
+            );
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        for d in 0..1000 {
+            let dir = tmp.path().join(format!("src/d{d:04}"));
+            fs::create_dir_all(&dir).unwrap();
+            for f in 0..100 {
+                fs::write(dir.join(format!("m{:06}.ts", d * 100 + f)), "x").unwrap();
+            }
+        }
+        report(
+            "synthetic 100,000 files",
+            tmp.path(),
+            "src/d0500/m050042.ts",
+        );
+        if let Some(tree) = std::env::var_os("BARNHOUSE_DISCOVERY_TREE") {
+            let tree = PathBuf::from(tree);
+            let request = std::env::var("BARNHOUSE_DISCOVERY_PATH")
+                .unwrap_or_else(|_| "django/db/models/query.py".into());
+            report("repository", &tree, &request);
+        }
     }
 }
