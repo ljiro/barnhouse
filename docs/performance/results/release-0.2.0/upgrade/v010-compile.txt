@@ -1,0 +1,236 @@
+# Context: change how loadUser5 works
+
+Repositories: app
+
+## Code
+
+### app:src/d0005/m000560.ts
+- L10-14 class LoadUser560Service
+```ts
+export class LoadUser560Service {
+  run(options: LoadUser560Options): number {
+    return loadUser560(options.limit);
+  }
+}
+```
+
+### app:src/d0050/m005040.ts
+- L12-16 class LoadUser5040Service
+```ts
+export class LoadUser5040Service {
+  run(options: LoadUser5040Options): number {
+    return loadUser5040(options.limit);
+  }
+}
+```
+
+### app:src/d0000/m000000.ts
+- L9-13 class LoadUser0Service
+```ts
+export class LoadUser0Service {
+  run(options: LoadUser0Options): number {
+    return loadUser0(options.limit);
+  }
+}
+```
+- L2 interface LoadUser0Options `export interface LoadUser0Options { limit: number; label: string }`
+- L5-7 function loadUser0
+```ts
+export function loadUser0(input: number): number {
+  return input;
+}
+```
+
+### app:src/d0000/m000005.ts
+- L10-14 class MergeUser5Service
+```ts
+export class MergeUser5Service {
+  run(options: MergeUser5Options): number {
+    return mergeUser5(options.limit);
+  }
+}
+```
+- L3 interface MergeUser5Options `export interface MergeUser5Options { limit: number; label: string }`
+- L6-8 function mergeUser5
+```ts
+export function mergeUser5(input: number): number {
+  return input + validateUser4(input);
+}
+```
+
+### app:src/d0000/m000080.ts
+- L12-16 class LoadUser80Service
+```ts
+export class LoadUser80Service {
+  run(options: LoadUser80Options): number {
+    return loadUser80(options.limit);
+  }
+}
+```
+
+### app:src/d0005/m000561.ts
+- L10-14 class SaveUser561Service
+```ts
+export class SaveUser561Service {
+  run(options: SaveUser561Options): number {
+    return saveUser561(options.limit);
+  }
+}
+```
+
+### app:src/d0051/m005120.ts
+- L11-15 class LoadUser5120Service
+```ts
+export class LoadUser5120Service {
+  run(options: LoadUser5120Options): number {
+    return loadUser5120(options.limit);
+  }
+}
+```
+
+### app:src/d0052/m005200.ts
+- L10-14 class LoadUser5200Service
+```ts
+export class LoadUser5200Service {
+  run(options: LoadUser5200Options): number {
+    return loadUser5200(options.limit);
+  }
+}
+```
+
+### app:src/d0000/m000016.ts
+- L10-14 class LoadOrder16Service
+```ts
+export class LoadOrder16Service {
+  run(options: LoadOrder16Options): number {
+    return loadOrder16(options.limit);
+  }
+}
+```
+
+### app:src/d0052/m005280.ts
+- L10-14 class LoadUser5280Service
+```ts
+export class LoadUser5280Service {
+  run(options: LoadUser5280Options): number {
+    return loadUser5280(options.limit);
+  }
+}
+```
+
+### app:src/d0000/m000032.ts
+- L12-16 class LoadRoute32Service
+```ts
+export class LoadRoute32Service {
+  run(options: LoadRoute32Options): number {
+    return loadRoute32(options.limit);
+  }
+}
+```
+
+### app:src/d0005/m000562.ts
+- L11-15 class ParseUser562Service
+```ts
+export class ParseUser562Service {
+  run(options: ParseUser562Options): number {
+    return parseUser562(options.limit);
+  }
+}
+```
+
+### app:src/d0053/m005360.ts
+- L10-14 class LoadUser5360Service
+```ts
+export class LoadUser5360Service {
+  run(options: LoadUser5360Options): number {
+    return loadUser5360(options.limit);
+  }
+}
+```
+
+### app:src/d0000/m000048.ts
+- L10-14 class LoadToken48Service
+```ts
+export class LoadToken48Service {
+  run(options: LoadToken48Options): number {
+    return loadToken48(options.limit);
+  }
+}
+```
+
+### app:src/d0005/m000565.ts
+- L11-15 class MergeUser565Service
+```ts
+export class MergeUser565Service {
+  run(options: MergeUser565Options): number {
+    return mergeUser565(options.limit);
+  }
+}
+```
+
+### app:src/d0054/m005440.ts
+- L10-14 class LoadUser5440Service
+```ts
+export class LoadUser5440Service {
+  run(options: LoadUser5440Options): number {
+    return loadUser5440(options.limit);
+  }
+}
+```
+
+### app:src/d0000/m000064.ts
+- L10-14 class LoadCache64Service
+```ts
+export class LoadCache64Service {
+  run(options: LoadCache64Options): number {
+    return loadCache64(options.limit);
+  }
+}
+```
+
+### app:src/d0055/m005520.ts
+- L12-16 class LoadUser5520Service
+```ts
+export class LoadUser5520Service {
+  run(options: LoadUser5520Options): number {
+    return loadUser5520(options.limit);
+  }
+}
+```
+
+## Related files
+- app:src/d0259/m025920.ts — content matches the task
+- app:src/d0068/m006800.ts — content matches the task
+- app:src/d0108/m010880.ts — content matches the task
+- app:src/d0324/m032400.ts — content matches the task
+- app:src/d0419/m041920.ts — content matches the task
+- app:src/d0585/m058560.ts — content matches the task
+- app:src/d0203/m020320.ts — content matches the task
+- app:src/d0020/m002000.ts — content matches the task
+- app:src/d0005/m000522.ts (derived) — imported by app:src/d0005/m000560.ts
+- app:src/d0005/m000571.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0005/m000575.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0006/m000610.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0013/m001302.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0036/m003669.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0094/m009490.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0256/m025618.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0633/m063351.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0860/m086072.ts (derived) — imports app:src/d0005/m000560.ts
+- app:src/d0026/m002636.ts (derived) — imported by app:src/d0050/m005040.ts
+- app:src/d0033/m003322.ts (derived) — imported by app:src/d0050/m005040.ts
+- app:src/d0050/m005024.ts (derived) — imported by app:src/d0050/m005040.ts
+- app:src/d0050/m005041.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0050/m005068.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0088/m008862.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0119/m011901.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0299/m029938.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0524/m052442.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0620/m062058.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0908/m090835.ts (derived) — imports app:src/d0050/m005040.ts
+- app:src/d0000/m000001.ts (derived) — imports app:src/d0000/m000000.ts
+
+## Not included (61)
+- `barnhouse context explain` (or `expand`) with the packet id below lists all of them
+
+Packet `ca4df29a` · ~1797 of 8000 tokens

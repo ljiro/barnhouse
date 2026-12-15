@@ -1,0 +1,3 @@
+LOG=${LOG:-/dev/null}
+# L cmd... : append command + full output + wall time to $LOG; print at most $LMAX (default 30) lines
+L() { local o=$(mktemp $U/.out.XXXXXX); echo "\$ $*" >> $LOG; local t0=$(python3 -c 'import time;print(time.time())'); "$@" > $o 2>&1; local rc=$?; local t1=$(python3 -c 'import time;print(time.time())'); cat $o >> $LOG; local w=$(python3 -c "print('[exit $rc, wall %.2f s]' % ($t1-$t0))"); echo "$w" >> $LOG; echo >> $LOG; echo "\$ $*" | cut -c1-300; head -n ${LMAX:-30} $o | cut -c1-300; [ $(wc -l < $o) -gt ${LMAX:-30} ] && echo "... ($(wc -l < $o) lines, full in log)"; echo "$w"; rm -f $o; }

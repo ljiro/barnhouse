@@ -1,0 +1,664 @@
+# Step 5: docs/guides/upgrading.md followed literally on a fresh copy of the 0.1.0 workspace
+$ cp -cR ws-v010-pristine ws-v010-base
+[exit 0, wall 19.64 s]
+
+## Preparation (0.1.0 workspace as a real user would have it): memories, project-scope Claude Code setup
+$ <scratchpad>/bin/barnhouse-v0.1.0 memory propose --type package_convention --title Handlers in src/d0005 return numbers --content Modules under src/d0005 return numbers. --repo app --package-path src/d0005 --approve
+approved memory e6fa0bf8
+Handlers in src/d0005 return numbers
+  id           01a2795d-f621-7652-a10e-aa1ae6fa0bf8  (short e6fa0bf8, lineage 01a2795d-f621-7652-a10e-aa1ae6fa0bf8)
+  version      1  approved
+  type         package_convention  (learned)
+  scope        package app
+  verification unverified
+  author       human:local-user
+  decided      2026-12-15T11:02:10.724Z by human:local-user
+
+  Modules under src/d0005 return numbers.
+[exit 0, wall 0.04 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 memory propose --type repository_convention --title Use loadUser prefix for loaders --content Loaders are named loadUserN. --repo app --approve
+approved memory e265d747
+Use loadUser prefix for loaders
+  id           01a2795d-f65e-70e4-88fb-e6c7e265d747  (short e265d747, lineage 01a2795d-f65e-70e4-88fb-e6c7e265d747)
+  version      1  approved
+  type         repository_convention  (learned)
+  scope        repository app
+  verification unverified
+  author       human:local-user
+  decided      2026-12-15T11:02:10.784Z by human:local-user
+
+  Loaders are named loadUserN.
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 setup claude-code --scope project --yes
+Set up claude-code (project scope):
+
+<scratchpad>/41l/upgrade/ws-v010-base/.claude/settings.json (hooks, new file)
+  + {
+  +   "hooks": {
+  +     "SessionStart": [
+  +       {
+  +         "hooks": [
+  +           {
+  +             "type": "command",
+  +             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "args": [
+  +               "hooks",
+  +               "claude-code",
+  +               "run",
+  +               "--workspace",
+  +               "<scratchpad>/41l/upgrade/ws-v010-base"
+  +             ],
+  +             "timeout": 15
+  +           }
+  +         ]
+  +       }
+  +     ],
+  +     "PreToolUse": [
+  +       {
+  +         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+  +         "hooks": [
+  +           {
+  +             "type": "command",
+  +             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "args": [
+  +               "hooks",
+  +               "claude-code",
+  +               "run",
+  +               "--workspace",
+  +               "<scratchpad>/41l/upgrade/ws-v010-base"
+  +             ],
+  +             "timeout": 10
+  +           }
+  +         ]
+  +       }
+  +     ],
+  +     "PostToolUse": [
+  +       {
+  +         "matcher": "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash",
+  +         "hooks": [
+  +           {
+  +             "type": "command",
+  +             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "args": [
+  +               "hooks",
+  +               "claude-code",
+  +               "run",
+  +               "--workspace",
+  +               "<scratchpad>/41l/upgrade/ws-v010-base"
+  +             ],
+  +             "timeout": 10
+  +           }
+  +         ]
+  +       }
+  +     ],
+  +     "SessionEnd": [
+  +       {
+  +         "hooks": [
+  +           {
+  +             "type": "command",
+  +             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "args": [
+  +               "hooks",
+  +               "claude-code",
+  +               "run",
+  +               "--workspace",
+  +               "<scratchpad>/41l/upgrade/ws-v010-base"
+  +             ],
+  +             "timeout": 5
+  +           }
+  +         ]
+  +       }
+  +     ],
+  +     "PreCompact": [
+  +       {
+  +         "hooks": [
+  +           {
+  +             "type": "command",
+  +             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "args": [
+  +               "hooks",
+  +               "claude-code",
+  +               "run",
+  +               "--workspace",
+  +               "<scratchpad>/41l/upgrade/ws-v010-base"
+  +             ],
+  +             "timeout": 10
+  +           }
+  +         ]
+  +       }
+  +     ]
+  +   }
+  + }
+
+<scratchpad>/41l/upgrade/ws-v010-base/.mcp.json (MCP server, new file)
+  + {
+  +   "mcpServers": {
+  +     "barnhouse": {
+  +       "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +       "args": [
+  +         "mcp",
+  +         "serve",
+  +         "--workspace",
+  +         "<scratchpad>/41l/upgrade/ws-v010-base"
+  +       ]
+  +     }
+  +   }
+  + }
+
+note: Claude Code asks once before using a project's .mcp.json server; approve `barnhouse` when prompted.
+note: Start claude-code from <scratchpad>/41l/upgrade/ws-v010-base so it finds these files.
+wrote <scratchpad>/41l/upgrade/ws-v010-base/.claude/settings.json
+wrote <scratchpad>/41l/upgrade/ws-v010-base/.mcp.json
+[exit 0, wall 0.03 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 doctor
+Barnhouse doctor: <scratchpad>/41l/upgrade/ws-v010-base
+  [ok  ] config.valid           <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml
+  [ok  ] config.deprecations    no deprecated or unused settings
+  [ok  ] layout.directories     all workspace directories present
+  [ok  ] layout.contained       state directory is inside the workspace
+  [ok  ] database.open          <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/barnhouse.db
+  [ok  ] database.schema        schema version 15
+  [ok  ] database.integrity     integrity check ok
+  [ok  ] database.foreign_keys  no foreign key violations
+  [ok  ] database.fts5          full-text search available
+  [ok  ] workspace.record       workspace `scale` recorded
+  [ok  ] git.available          git version 2.56.1
+  [ok  ] repositories.overlap   no overlapping repositories
+  [ok  ] repositories.paths     1 repositories reachable
+  [ok  ] repositories.records   database records match config.toml
+  [ok  ] integrations.agents    agent configurations that mention Barnhouse are current
+  [ok  ] database.size          530.9 MB (0.8 MB free, 0 unreferenced file versions, 0 snapshots of removed repositories)
+Healthy.
+[exit 0, wall 4.15 s]
+
+$ find . -maxdepth 2 -not -path ./app/* -not -path ./.barnhouse/state* -newer <scratchpad>/41l/upgrade/config-v1.toml
+.
+./.barnhouse-context
+./.barnhouse-context/tasks
+./.barnhouse-context/contracts
+./.barnhouse-context/decisions
+./.barnhouse-context/architecture
+./app
+./.mcp.json
+./.claude
+./.claude/settings.json
+./.barnhouse
+./.barnhouse/locks
+./.barnhouse/cache
+./.barnhouse/logs
+[exit 0, wall 0.02 s]
+
+## Guide: Before you start
+$ df -h .
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   926Gi    77Gi   825Gi     9%    1.3M  8.7G    0%   /System/Volumes/Data
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 memory export
+2 approved memories exported to <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse-context/memories
+  created    01a2795d-f65e-70e4-88fb-e6c7e265d747.md
+  created    01a2795d-f621-7652-a10e-aa1ae6fa0bf8.md
+[exit 0, wall 0.03 s]
+
+$ find .barnhouse-context -type f
+.barnhouse-context/memories/01a2795d-f621-7652-a10e-aa1ae6fa0bf8.md
+.barnhouse-context/memories/01a2795d-f65e-70e4-88fb-e6c7e265d747.md
+[exit 0, wall 0.02 s]
+
+## Guide step 1: install the new binary and run barnhouse index once
+db before: 530874368
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc index
+app                  completed  100000 files, 600000 symbols (0 parsed, 100000 reused, 0 deleted, 0 metadata-only) in 7.3s
+[exit 0, wall 9.21 s]
+
+total 1011472
+drwxr-xr-x@ 3 liammorales  wheel         96 Dec 15 19:02 .
+drwxr-xr-x@ 4 liammorales  wheel        128 Dec 15 19:02 ..
+-rw-r--r--@ 1 liammorales  wheel  517873664 Dec 15 19:02 pre-migration-v15-to-v22-20261215T110222735Z.db
+db after: 584966144
+$ sqlite3 .barnhouse/state/barnhouse.db select version,name,applied_at from schema_migrations where version>15 order by 1
+16|prune_indexes|2026-12-15T11:02:23.641Z
+17|unverified_files|2026-12-15T11:02:23.699Z
+18|snapshot_membership|2026-12-15T11:02:23.705Z
+19|lookup_indexes|2026-12-15T11:02:23.705Z
+20|delivery_agents|2026-12-15T11:02:23.706Z
+21|hook_query_indexes|2026-12-15T11:02:24.285Z
+22|restore_symbols_snapshot_index|2026-12-15T11:02:24.634Z
+[exit 0, wall 0.02 s]
+
+## Guide step 2: setup claude-code again (same scope)
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc doctor
+Barnhouse doctor: <scratchpad>/41l/upgrade/ws-v010-base
+  [ok  ] config.valid           <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml
+  [ok  ] config.deprecations    no deprecated or unused settings
+  [ok  ] layout.directories     all workspace directories present
+  [ok  ] layout.contained       state directory is inside the workspace
+  [ok  ] database.open          <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/barnhouse.db
+  [ok  ] database.schema        schema version 22
+  [ok  ] database.integrity     integrity check ok
+  [ok  ] database.foreign_keys  no foreign key violations
+  [ok  ] database.fts5          full-text search available
+  [ok  ] workspace.record       workspace `scale` recorded
+  [ok  ] git.available          git version 2.56.1
+  [ok  ] repositories.overlap   no overlapping repositories
+  [ok  ] repositories.paths     1 repositories reachable
+  [ok  ] repositories.records   database records match config.toml
+  [ok  ] index.coverage         every repository has an index snapshot
+  [warn] integrations.agents    <scratchpad>/41l/upgrade/ws-v010-base/.claude/settings.json: Barnhouse hooks are out of date; run `barnhouse setup claude-code` again
+  [ok  ] mcp.handshake          initialize and tools/list work; 19 tools
+  [ok  ] database.size          585.0 MB (4.4 MB free, 0 unreferenced file versions, 0 snapshots of removed repositories)
+Healthy.
+[exit 0, wall 2.27 s]
+
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc setup claude-code --scope project --yes
+Set up claude-code (project scope):
+
+<scratchpad>/41l/upgrade/ws-v010-base/.claude/settings.json (hooks, modified)
+    …
+              {
+                "type": "command",
+  -             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "command": "<scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc",
+                "args": [
+                  "hooks",
+    …
+              {
+                "type": "command",
+  -             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "command": "<scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc",
+                "args": [
+                  "hooks",
+    …
+        "PostToolUse": [
+          {
+  -         "matcher": "Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash",
+  +         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+            "hooks": [
+              {
+                "type": "command",
+  -             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "command": "<scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc",
+                "args": [
+                  "hooks",
+    …
+              }
+            ]
+  +       },
+  +       {
+  +         "matcher": "Read|Grep|Glob|Bash",
+  +         "hooks": [
+  +           {
+  +             "type": "command",
+  +             "command": "<scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc",
+  +             "args": [
+  +               "hooks",
+  +               "claude-code",
+  +               "run",
+  +               "--workspace",
+  +               "<scratchpad>/41l/upgrade/ws-v010-base"
+  +             ],
+  +             "timeout": 10,
+  +             "async": true
+  +           }
+  +         ]
+          }
+        ],
+    …
+              {
+                "type": "command",
+  -             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "command": "<scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc",
+                "args": [
+                  "hooks",
+    …
+              {
+                "type": "command",
+  -             "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +             "command": "<scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc",
+                "args": [
+                  "hooks",
+    …
+
+<scratchpad>/41l/upgrade/ws-v010-base/.mcp.json (MCP server, modified)
+    …
+      "mcpServers": {
+        "barnhouse": {
+  -       "command": "<scratchpad>/bin/barnhouse-v0.1.0",
+  +       "command": "<scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc",
+          "args": [
+            "mcp",
+    …
+
+note: Claude Code asks once before using a project's .mcp.json server; approve `barnhouse` when prompted.
+note: Start claude-code from <scratchpad>/41l/upgrade/ws-v010-base so it finds these files.
+wrote <scratchpad>/41l/upgrade/ws-v010-base/.claude/settings.json (backup: <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/backups/setup/2026-12-15T11-02-34-332Z/0-settings.json)
+wrote <scratchpad>/41l/upgrade/ws-v010-base/.mcp.json (backup: <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/backups/setup/2026-12-15T11-02-34-332Z/1-.mcp.json)
+[exit 0, wall 0.03 s]
+
+$ grep -c "async": true .claude/settings.json
+1
+[exit 0, wall 0.02 s]
+
+$ grep -n -B3 -A3 async .claude/settings.json
+69-              "<scratchpad>/41l/upgrade/ws-v010-base"
+70-            ],
+71-            "timeout": 10,
+72:            "async": true
+73-          }
+74-        ]
+75-      }
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc doctor
+Barnhouse doctor: <scratchpad>/41l/upgrade/ws-v010-base
+  [ok  ] config.valid           <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml
+  [ok  ] config.deprecations    no deprecated or unused settings
+  [ok  ] layout.directories     all workspace directories present
+  [ok  ] layout.contained       state directory is inside the workspace
+  [ok  ] database.open          <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/barnhouse.db
+  [ok  ] database.schema        schema version 22
+  [ok  ] database.integrity     integrity check ok
+  [ok  ] database.foreign_keys  no foreign key violations
+  [ok  ] database.fts5          full-text search available
+  [ok  ] workspace.record       workspace `scale` recorded
+  [ok  ] git.available          git version 2.56.1
+  [ok  ] repositories.overlap   no overlapping repositories
+  [ok  ] repositories.paths     1 repositories reachable
+  [ok  ] repositories.records   database records match config.toml
+  [ok  ] index.coverage         every repository has an index snapshot
+  [ok  ] integrations.agents    agent configurations that mention Barnhouse are current
+  [ok  ] mcp.handshake          initialize and tools/list work; 19 tools
+  [ok  ] database.size          585.0 MB (4.4 MB free, 0 unreferenced file versions, 0 snapshots of removed repositories)
+Healthy.
+[exit 0, wall 2.25 s]
+
+== barnhouse-v0.1.0
+barnhouse_workspace_overview     ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_repository_list        ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_repository_status      ok isError=True "invalid_arguments: missing field `repository`"
+barnhouse_index_status           ok isError=True "storage: cannot open workspace database: database schema version 16 i
+barnhouse_backend_status         ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_search_symbols         ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_search_files           ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_lookup_symbol          ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_dependency_trace       ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_impact_analysis        ok isError=True "invalid_arguments: unknown field `target`, expected one of `targets`,
+barnhouse_task_start             ok isError=True "invalid_arguments: unknown field `title`, expected `task_id`"
+barnhouse_status                 ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_search                 ok isError=True "storage: cannot open workspace database (run `barnhouse doctor`): dat
+barnhouse_trace                  ok isError=True "invalid_arguments: unknown field `target`, expected one of `targets`,
+== barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc
+barnhouse_workspace_overview     ERROR -32602 unknown tool `barnhouse_workspace_overview`
+barnhouse_repository_list        ERROR -32602 unknown tool `barnhouse_repository_list`
+barnhouse_repository_status      ERROR -32602 unknown tool `barnhouse_repository_status`
+barnhouse_index_status           ERROR -32602 unknown tool `barnhouse_index_status`
+barnhouse_backend_status         ERROR -32602 unknown tool `barnhouse_backend_status`
+barnhouse_search_symbols         ERROR -32602 unknown tool `barnhouse_search_symbols`
+barnhouse_search_files           ERROR -32602 unknown tool `barnhouse_search_files`
+barnhouse_lookup_symbol          ERROR -32602 unknown tool `barnhouse_lookup_symbol`
+barnhouse_dependency_trace       ERROR -32602 unknown tool `barnhouse_dependency_trace`
+barnhouse_impact_analysis        ERROR -32602 unknown tool `barnhouse_impact_analysis`
+barnhouse_task_start             ERROR -32602 unknown tool `barnhouse_task_start`
+barnhouse_status                 ok isError=False "{\"workspace\":{\"id\":\"scale\",\"name\":\"ws-v010-base\"},\"configu
+barnhouse_search                 ok isError=False "app:src/d0005/m000560.ts#loadUser560 L6-8 function \u2014 function lo
+barnhouse_trace                  ok isError=True "invalid_arguments: unknown field `target`, expected one of `targets`,
+## Guide step 3: MCP tool renames (see calls above: 11 old names -> -32602 unknown tool on main; new names answer)
+## Guide step 4: package-scoped memories
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc memory search --scope package
+e6fa0bf8  v1  approved   package_convention      unverified Handlers in src/d0005 return numbers
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc memory search --scope package --json
+{
+  "schema_version": 1,
+  "ok": true,
+  "data": {
+    "items": [
+      {
+        "id": "01a2795d-f621-7652-a10e-aa1ae6fa0bf8",
+        "lineage_id": "01a2795d-f621-7652-a10e-aa1ae6fa0bf8",
+        "version": 1,
+        "scope": {
+          "kind": "package",
+          "repository_id": "app",
+          "path": "src/d0005"
+        },
+        "memory_type": "package_convention",
+        "category": "learned",
+        "title": "Handlers in src/d0005 return numbers",
+        "content": "Modules under src/d0005 return numbers.",
+        "confidence": null,
+        "status": "approved",
+        "verification": "unverified",
+        "verified_at": null,
+        "base_version_id": null,
+        "supersedes_lineage_id": null,
+        "superseded_by_id": null,
+        "author": {
+          "kind": "human",
+          "id": "local-user",
+          "session": null
+        },
+        "decision": {
+          "by": {
+            "kind": "human",
+            "id": "local-user",
+            "session": null
+          },
+          "at": "2026-12-15T11:02:10.724Z",
+          "reason": null
+        },
+        "sources": [],
+        "created_at": "2026-12-15T11:02:10.721Z",
+        "updated_at": "2026-12-15T11:02:10.724Z"
+      }
+    ],
+    "next_cursor": null
+  }
+}
+[exit 0, wall 0.02 s]
+
+## Guide step 5: config migrate
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc config migrate --dry-run
+Migrate <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml from version 1 to version 2:
+  Removes: indexing.incremental, indexing.watch_files
+
+    …
+    # Paths are relative to the workspace root.
+    
+  - version = 1
+  + version = 2
+    
+    [workspace]
+    …
+    
+    [indexing]
+  - incremental = true
+  - watch_files = false
+    max_parallel_parsers = 4
+    max_file_size_bytes = 2000000
+    …
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc config migrate --yes
+Migrate <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml from version 1 to version 2:
+  Removes: indexing.incremental, indexing.watch_files
+
+    …
+    # Paths are relative to the workspace root.
+    
+  - version = 1
+  + version = 2
+    
+    [workspace]
+    …
+    
+    [indexing]
+  - incremental = true
+  - watch_files = false
+    max_parallel_parsers = 4
+    max_file_size_bytes = 2000000
+    …
+wrote <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml (backup: <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/backups/config/2026-12-15T11-03-06-334Z/config.toml)
+[exit 0, wall 0.03 s]
+
+$ find .barnhouse/backups -type f
+.barnhouse/backups/config/2026-12-15T11-03-06-334Z/ORIGINAL_PATH
+.barnhouse/backups/config/2026-12-15T11-03-06-334Z/config.toml
+.barnhouse/backups/setup/2026-12-15T11-02-34-332Z/1-.mcp.json
+.barnhouse/backups/setup/2026-12-15T11-02-34-332Z/1-ORIGINAL_PATH
+.barnhouse/backups/setup/2026-12-15T11-02-34-332Z/0-settings.json
+.barnhouse/backups/setup/2026-12-15T11-02-34-332Z/0-ORIGINAL_PATH
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc doctor
+Barnhouse doctor: <scratchpad>/41l/upgrade/ws-v010-base
+  [ok  ] config.valid           <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml
+  [ok  ] config.deprecations    no deprecated or unused settings
+  [ok  ] layout.directories     all workspace directories present
+  [ok  ] layout.contained       state directory is inside the workspace
+  [ok  ] database.open          <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/barnhouse.db
+  [ok  ] database.schema        schema version 22
+  [ok  ] database.integrity     integrity check ok
+  [ok  ] database.foreign_keys  no foreign key violations
+  [ok  ] database.fts5          full-text search available
+  [ok  ] workspace.record       workspace `scale` recorded
+  [ok  ] git.available          git version 2.56.1
+  [ok  ] repositories.overlap   no overlapping repositories
+  [ok  ] repositories.paths     1 repositories reachable
+  [ok  ] repositories.records   database records match config.toml
+  [ok  ] index.coverage         every repository has an index snapshot
+  [ok  ] integrations.agents    agent configurations that mention Barnhouse are current
+  [ok  ] mcp.handshake          initialize and tools/list work; 19 tools
+  [ok  ] database.size          585.0 MB (4.4 MB free, 0 unreferenced file versions, 0 snapshots of removed repositories)
+Healthy.
+[exit 0, wall 2.24 s]
+
+## Guide: Rolling back
+$ <scratchpad>/bin/barnhouse-v0.1.0 search loadUser560
+error: configuration <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml has version 2, but this build supports version 1; upgrade Barnhouse to read this workspace
+[exit 3, wall 0.02 s]
+
+$ cp .barnhouse/backups/config/2026-12-15T11-03-06-334Z/config.toml .barnhouse/config.toml
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 search loadUser560
+[33m WARN[0m index sync before query failed [3merror[0m[2m=[0mcannot open workspace database (run `barnhouse doctor`): database schema version 16 is newer than this build supports (15); upgrade Barnhouse
+error: cannot open workspace database (run `barnhouse doctor`): database schema version 16 is newer than this build supports (15); upgrade Barnhouse
+[exit 6, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 db restore --help
+Replace the workspace database with a backup of the same workspace. The current database is backed up first
+
+Usage: barnhouse-v0.1.0 db restore [OPTIONS] <SOURCE>
+
+Arguments:
+  <SOURCE>  Backup file to restore
+
+Options:
+  -w, --workspace <PATH>  Workspace root. Defaults to the nearest workspace at or above the current directory [env: BARNHOUSE_WORKSPACE=]
+      --yes               Confirm replacing the current database
+      --json              Emit machine-readable JSON on stdout
+  -q, --quiet             Only print errors
+  -v, --verbose...        Increase log verbosity (-v info, -vv debug, -vvv trace). Logs go to stderr
+  -h, --help              Print help
+  -V, --version           Print version
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 db restore .barnhouse/state/backups/pre-migration-v15-to-v20-20261215T110222735Z.db --yes
+error: <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/backups/pre-migration-v15-to-v20-20261215T110222735Z.db is not a usable backup: database not found at <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/backups/pre-migration-v15-to-v20-20261215T110222735Z.db
+[exit 6, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 db restore .barnhouse/state/backups/pre-migration-v15-to-v22-20261215T110222735Z.db --yes
+Restored <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/barnhouse.db from <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/backups/pre-migration-v15-to-v22-20261215T110222735Z.db (schema v15)
+Previous database saved to <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/backups/pre-restore-20261215T110320059Z.db
+[exit 0, wall 5.21 s]
+
+$ ls -la .barnhouse/state .barnhouse/state/backups
+.barnhouse/state:
+total 1011472
+drwxr-xr-x@  4 liammorales  wheel        128 Dec 15 19:03 .
+drwxr-xr-x@ 10 liammorales  wheel        320 Dec 15 19:03 ..
+drwxr-xr-x@  4 liammorales  wheel        128 Dec 15 19:03 backups
+-rw-r--r--@  1 liammorales  wheel  517873664 Dec 15 19:03 barnhouse.db
+
+.barnhouse/state/backups:
+total 2116376
+drwxr-xr-x@ 4 liammorales  wheel        128 Dec 15 19:03 .
+drwxr-xr-x@ 4 liammorales  wheel        128 Dec 15 19:03 ..
+-rw-r--r--@ 1 liammorales  wheel  517873664 Dec 15 19:02 pre-migration-v15-to-v22-20261215T110222735Z.db
+-rw-r--r--@ 1 liammorales  wheel  565710848 Dec 15 19:03 pre-restore-20261215T110320059Z.db
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 doctor
+Barnhouse doctor: <scratchpad>/41l/upgrade/ws-v010-base
+  [ok  ] config.valid           <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/config.toml
+  [ok  ] config.deprecations    no deprecated or unused settings
+  [ok  ] layout.directories     all workspace directories present
+  [ok  ] layout.contained       state directory is inside the workspace
+  [ok  ] database.open          <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/barnhouse.db
+  [ok  ] database.schema        schema version 15
+  [ok  ] database.integrity     integrity check ok
+  [ok  ] database.foreign_keys  no foreign key violations
+  [ok  ] database.fts5          full-text search available
+  [ok  ] workspace.record       workspace `scale` recorded
+  [ok  ] git.available          git version 2.56.1
+  [ok  ] repositories.overlap   no overlapping repositories
+  [ok  ] repositories.paths     1 repositories reachable
+  [ok  ] repositories.records   database records match config.toml
+  [warn] integrations.agents    <scratchpad>/41l/upgrade/ws-v010-base/.claude/settings.json: Barnhouse hooks are out of date; run `barnhouse setup claude-code` again
+  [ok  ] database.size          517.9 MB (0.0 MB free, 0 unreferenced file versions, 0 snapshots of removed repositories)
+Healthy.
+[exit 0, wall 1.85 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 memory search --all
+e265d747  v1  approved   repository_convention   unverified Use loadUser prefix for loaders
+e6fa0bf8  v1  approved   package_convention      unverified Handlers in src/d0005 return numbers
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-v0.1.0 memory import --help
+Read memory files as proposals (never approved automatically)
+
+Usage: barnhouse-v0.1.0 memory import [OPTIONS]
+
+Options:
+      --dir <DIR>         Source directory (default: .barnhouse-context/memories)
+  -w, --workspace <PATH>  Workspace root. Defaults to the nearest workspace at or above the current directory [env: BARNHOUSE_WORKSPACE=]
+      --dry-run           Report what would be proposed without storing anything
+      --json              Emit machine-readable JSON on stdout
+  -q, --quiet             Only print errors
+  -v, --verbose...        Increase log verbosity (-v info, -vv debug, -vvv trace). Logs go to stderr
+  -h, --help              Print help
+  -V, --version           Print version
+[exit 0, wall 0.02 s]
+
+## Guide rollback: memory import (0.1.0), then 'restoring with 0.2.0 would migrate the copy again' check
+$ <scratchpad>/bin/barnhouse-v0.1.0 memory import --dry-run
+  unchanged  e6fa0bf8  01a2795d-f621-7652-a10e-aa1ae6fa0bf8.md
+  unchanged  e265d747  01a2795d-f65e-70e4-88fb-e6c7e265d747.md
+0 would be proposed from 2 files in <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse-context/memories
+[exit 0, wall 0.02 s]
+
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc db restore .barnhouse/state/backups/pre-migration-v15-to-v22-20261215T110222735Z.db --yes
+Restored <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/barnhouse.db from <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/backups/pre-migration-v15-to-v22-20261215T110222735Z.db (schema v15)
+Previous database saved to <scratchpad>/41l/upgrade/ws-v010-base/.barnhouse/state/backups/pre-restore-20261215T110343690Z.db
+[exit 0, wall 6.58 s]
+
+$ sqlite3 .barnhouse/state/barnhouse.db pragma user_version; select count(*) from schema_migrations
+22
+22
+[exit 0, wall 0.02 s]
+
+$ ls -la .barnhouse/state/backups
+total 4139320
+drwxr-xr-x@ 6 liammorales  wheel        192 Dec 15 19:03 .
+drwxr-xr-x@ 6 liammorales  wheel        192 Dec 15 19:03 ..
+-rw-r--r--@ 1 liammorales  wheel  517873664 Dec 15 19:02 pre-migration-v15-to-v22-20261215T110222735Z.db
+-rw-r--r--@ 1 liammorales  wheel  517873664 Dec 15 19:03 pre-migration-v15-to-v22-20261215T110345271Z.db
+-rw-r--r--@ 1 liammorales  wheel  565710848 Dec 15 19:03 pre-restore-20261215T110320059Z.db
+-rw-r--r--@ 1 liammorales  wheel  517873664 Dec 15 19:03 pre-restore-20261215T110343690Z.db
+[exit 0, wall 0.02 s]
+

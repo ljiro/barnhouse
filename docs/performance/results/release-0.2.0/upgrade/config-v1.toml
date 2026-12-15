@@ -1,0 +1,35 @@
+# Barnhouse workspace configuration.
+# Schema: schemas/config.v1.schema.json in the Barnhouse repository.
+# Paths are relative to the workspace root.
+
+version = 1
+
+[workspace]
+id = "scale"
+name = "ws-v010-base"
+
+[storage]
+mode = "local"
+database = ".barnhouse/state/barnhouse.db"
+cache = ".barnhouse/cache"
+
+[indexing]
+incremental = true
+watch_files = false
+max_parallel_parsers = 4
+max_file_size_bytes = 2000000
+ignore = [
+    "node_modules",
+    "vendor",
+    "dist",
+    "build",
+    "coverage",
+    ".git",
+    ".next",
+    "target",
+]
+auto_refresh = true
+
+[[repositories]]
+id = "app"
+path = "./app"

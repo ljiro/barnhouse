@@ -1,0 +1,432 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "data": {
+    "backend": "native",
+    "items": [
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0005/m000560.ts#LoadUser560Service",
+        "repository_id": "app",
+        "path": "src/d0005/m000560.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser560Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0050/m005040.ts#LoadUser5040Service",
+        "repository_id": "app",
+        "path": "src/d0050/m005040.ts",
+        "lines": [
+          12,
+          16
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5040Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0051/m005120.ts#LoadUser5120Service",
+        "repository_id": "app",
+        "path": "src/d0051/m005120.ts",
+        "lines": [
+          11,
+          15
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5120Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0052/m005200.ts#LoadUser5200Service",
+        "repository_id": "app",
+        "path": "src/d0052/m005200.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5200Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0052/m005280.ts#LoadUser5280Service",
+        "repository_id": "app",
+        "path": "src/d0052/m005280.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5280Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0053/m005360.ts#LoadUser5360Service",
+        "repository_id": "app",
+        "path": "src/d0053/m005360.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5360Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0054/m005440.ts#LoadUser5440Service",
+        "repository_id": "app",
+        "path": "src/d0054/m005440.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5440Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0055/m005520.ts#LoadUser5520Service",
+        "repository_id": "app",
+        "path": "src/d0055/m005520.ts",
+        "lines": [
+          12,
+          16
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5520Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0056/m005600.ts#LoadUser5600Service",
+        "repository_id": "app",
+        "path": "src/d0056/m005600.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5600Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0056/m005680.ts#LoadUser5680Service",
+        "repository_id": "app",
+        "path": "src/d0056/m005680.ts",
+        "lines": [
+          12,
+          16
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5680Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0057/m005760.ts#LoadUser5760Service",
+        "repository_id": "app",
+        "path": "src/d0057/m005760.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5760Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0058/m005840.ts#LoadUser5840Service",
+        "repository_id": "app",
+        "path": "src/d0058/m005840.ts",
+        "lines": [
+          11,
+          15
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5840Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0059/m005920.ts#LoadUser5920Service",
+        "repository_id": "app",
+        "path": "src/d0059/m005920.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser5920Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0005/m000560.ts#LoadUser560Options",
+        "repository_id": "app",
+        "path": "src/d0005/m000560.ts",
+        "lines": [
+          3,
+          3
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "interface LoadUser560Options"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0005/m000560.ts#loadUser560",
+        "repository_id": "app",
+        "path": "src/d0005/m000560.ts",
+        "lines": [
+          6,
+          8
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "function loadUser560 — function loadUser560(input: number): number"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0500/m050000.ts#LoadUser50000Service",
+        "repository_id": "app",
+        "path": "src/d0500/m050000.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser50000Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0500/m050080.ts#LoadUser50080Service",
+        "repository_id": "app",
+        "path": "src/d0500/m050080.ts",
+        "lines": [
+          11,
+          15
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser50080Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0501/m050160.ts#LoadUser50160Service",
+        "repository_id": "app",
+        "path": "src/d0501/m050160.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser50160Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0502/m050240.ts#LoadUser50240Service",
+        "repository_id": "app",
+        "path": "src/d0502/m050240.ts",
+        "lines": [
+          11,
+          15
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser50240Service"
+      },
+      {
+        "backend": "native",
+        "backend_version": "0.1.0 (ecma-7+py-1+go-1+ts-0.23.2+js-0.25.0+python-0.25.0+go-0.25.0)",
+        "native_ref": "app:src/d0503/m050320.ts#LoadUser50320Service",
+        "repository_id": "app",
+        "path": "src/d0503/m050320.ts",
+        "lines": [
+          10,
+          14
+        ],
+        "source_state": {
+          "kind": "snapshot",
+          "snapshot_id": "01a2795a-593c-710c-9041-ab16ae3b7cbe",
+          "commit_sha": "2dfea0e74c3d9ba40e3d9433f811a9f678ffb0d5"
+        },
+        "evidence": "observed",
+        "method": "syntactic",
+        "confidence": 1.0,
+        "freshness": "fresh",
+        "summary": "class LoadUser50320Service"
+      }
+    ],
+    "next_cursor": "20",
+    "total": null,
+    "warnings": []
+  }
+}

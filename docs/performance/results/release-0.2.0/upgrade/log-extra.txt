@@ -1,0 +1,75 @@
+# Extra A: migration alone (repo status app opens the database but does not index), 3 fresh copies of the 0.1.0 workspace
+$ /usr/bin/time -p <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc repo status app
+Repository  app (active)
+Path        <scratchpad>/41l/upgrade/ws-v010-base/app
+Configured  ./app
+Branch      main
+Head        2dfea0e74c3d
+Changes     clean
+Indexed     2dfea0e74c3d
+real 9.15
+user 1.00
+sys 3.68
+[exit 0, wall 9.17 s]
+
+schema 22 db bytes 584966144 snapshots 1
+applied_at 16/22: ['2026-12-15T11:05:47.532Z', '2026-12-15T11:05:48.547Z'] backup: [('pre-migration-v15-to-v22-20261215T110544572Z.db', 517873664)]
+$ /usr/bin/time -p <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc repo status app
+Repository  app (active)
+Path        <scratchpad>/41l/upgrade/ws-v010-base/app
+Configured  ./app
+Branch      main
+Head        2dfea0e74c3d
+Changes     clean
+Indexed     2dfea0e74c3d
+real 9.12
+user 1.00
+sys 3.67
+[exit 0, wall 9.14 s]
+
+schema 22 db bytes 584966144 snapshots 1
+applied_at 16/22: ['2026-12-15T11:06:22.864Z', '2026-12-15T11:06:23.875Z'] backup: [('pre-migration-v15-to-v22-20261215T110619928Z.db', 517873664)]
+$ /usr/bin/time -p <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc repo status app
+Repository  app (active)
+Path        <scratchpad>/41l/upgrade/ws-v010-base/app
+Configured  ./app
+Branch      main
+Head        2dfea0e74c3d
+Changes     clean
+Indexed     2dfea0e74c3d
+real 9.32
+user 0.99
+sys 3.68
+[exit 0, wall 9.34 s]
+
+schema 22 db bytes 584966144 snapshots 1
+applied_at 16/22: ['2026-12-15T11:06:58.290Z', '2026-12-15T11:06:59.290Z'] backup: [('pre-migration-v15-to-v22-20261215T110655164Z.db', 517873664)]
+# Extra B: a fresh cold index of the same repository with main (database size comparison)
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc init --id scale
+Initialized workspace `scale` (ws-main-fresh) at <scratchpad>/41l/upgrade/ws-main-fresh
+  config:   <scratchpad>/41l/upgrade/ws-main-fresh/.barnhouse/config.toml
+  database: <scratchpad>/41l/upgrade/ws-main-fresh/.barnhouse/state/barnhouse.db
+Next: barnhouse repo add <path>
+[exit 0, wall 0.06 s]
+
+$ <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc repo add app --id app
+Registered `app`
+Repository  app (active)
+Path        <scratchpad>/41l/upgrade/ws-main-fresh/app
+Configured  ./app
+Branch      main
+Head        2dfea0e74c3d
+Changes     clean
+Indexed     -
+[exit 0, wall 30.21 s]
+
+$ /usr/bin/time -p <scratchpad>/bin/barnhouse-main-ead5e990197552b24a8dd1639644ee6fea7261dc index
+app                  completed  100000 files, 600000 symbols (100000 parsed, 0 reused, 0 deleted, 0 metadata-only) in 25.7s
+real 539.70
+user 13.34
+sys 14.97
+[exit 0, wall 539.72 s]
+
+fresh main db: 584790016 ; v0.1.0 db: 530874368 ; upgraded: 584966144
+ok
+22
