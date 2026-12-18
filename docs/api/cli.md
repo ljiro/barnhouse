@@ -186,6 +186,9 @@ With `indexing.auto_refresh = true` (the default):
   every file stays in the comparison until the next `barnhouse index` run.
   Evidence from a repository verified this way is `fresh` even with
   uncommitted changes. `map` and `backends` never write.
+  `search` is the exception for new files ([ADR 0069](../decisions/0069-search-skips-the-untracked-scan.md)): it brings tracked edits up
+  to date but does not scan for untracked files, so a file Git does not track yet is found after `barnhouse index`, `watch`, a hook refresh or one of
+  the other queries above.
 
 Set `auto_refresh = false` to keep queries read-only and re-index only with
 `barnhouse index`, `index refresh` or `watch`.
