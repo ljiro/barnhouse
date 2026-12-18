@@ -329,9 +329,21 @@ fn lookup_and_impact_still_find_new_untracked_files() {
     add_untracked(&g);
     let target = format!("backend:{NEW_FILE}");
     let started = std::time::Instant::now();
-    let mut impact = svc().impact(&g.layout, &[target.clone()], 2, 20, &CancelToken::new());
+    let mut impact = svc().impact(
+        &g.layout,
+        std::slice::from_ref(&target),
+        2,
+        20,
+        &CancelToken::new(),
+    );
     while impact.is_err() && started.elapsed() < std::time::Duration::from_secs(60) {
-        impact = svc().impact(&g.layout, &[target.clone()], 2, 20, &CancelToken::new());
+        impact = svc().impact(
+            &g.layout,
+            std::slice::from_ref(&target),
+            2,
+            20,
+            &CancelToken::new(),
+        );
     }
     impact.expect("impact resolves a new untracked file");
 }
