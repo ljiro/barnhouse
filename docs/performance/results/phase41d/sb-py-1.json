@@ -1,0 +1,99 @@
+{
+ "barnhouse": "barnhouse 0.2.0",
+ "head": "3998711e222396f5eb2dc39b2dcb0392773fef6c",
+ "platform": "macOS-27.2.1-arm64-arm-64bit",
+ "machine": "arm64",
+ "cpus": 10,
+ "samples": 30,
+ "sizes": {},
+ "edit_ext": ".py",
+ "repository": {
+  "name": "django",
+  "head": "56b3b1bf02099ec86c6a4ef7ed17dd674689cedd",
+  "tracked_files": 7109,
+  "source_files": 3054,
+  "cold_index_s": 1.72,
+  "cold_index_rss_bytes": 53477376,
+  "noop_index_s": 0.254,
+  "database_bytes": 82624512,
+  "wal_bytes": 0,
+  "edit_extension": ".py",
+  "edit_candidates": 2943,
+  "clean": {
+   "search": {
+    "runs": 30,
+    "p50_ms": 163.3,
+    "p95_ms": 173.2,
+    "max_ms": 177.1
+   },
+   "context_compile": {
+    "runs": 30,
+    "p50_ms": 201.7,
+    "p95_ms": 222.7,
+    "max_ms": 225.7
+   }
+  },
+  "dirty": {
+   "search": {
+    "runs": 30,
+    "p50_ms": 177.1,
+    "p95_ms": 194.5,
+    "max_ms": 207.8
+   },
+   "context_compile": {
+    "runs": 30,
+    "p50_ms": 213.8,
+    "p95_ms": 240.6,
+    "max_ms": 244.3
+   },
+   "dirty_files": 10
+  },
+  "hooks": {
+   "pre_edit": {
+    "runs": 30,
+    "p50_ms": 6.0,
+    "p95_ms": 6.4,
+    "max_ms": 6.6,
+    "with_output": 0
+   },
+   "after_edit": {
+    "runs": 30,
+    "p50_ms": 296.9,
+    "p95_ms": 312.8,
+    "max_ms": 354.2,
+    "with_output": 9
+   },
+   "first_after_edit_ms": 310.5,
+   "read": {
+    "runs": 30,
+    "p50_ms": 5.5,
+    "p95_ms": 6.0,
+    "max_ms": 6.3
+   },
+   "stderr_count": 0,
+   "stderr_examples": []
+  },
+  "rss_bytes": {
+   "noop_index": 20283392,
+   "search": 16318464,
+   "context_compile": 34127872,
+   "pre_edit_hook": 12025856,
+   "read_hook": 13500416,
+   "version": 7749632
+  },
+  "after_commit": {
+   "first_search": {
+    "runs": 5,
+    "p50_ms": 180.8,
+    "p95_ms": 183.5,
+    "max_ms": 183.5
+   },
+   "second_search": {
+    "runs": 5,
+    "p50_ms": 89.0,
+    "p95_ms": 89.9,
+    "max_ms": 89.9
+   }
+  }
+ }
+}

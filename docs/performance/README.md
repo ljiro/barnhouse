@@ -64,6 +64,10 @@ Published measurements:
   against 32 ms on a 10,000-file synthetic tree: one `git status` (stale index stat data, untracked scan of thousands of directories);
   breakdown, Git's untracked cache measured (33 / 27 ms), two candidate tasks (raw files in `results/phase41e/`).
 
+- [Phase 41d step 1: share of `build_graph` in the Python/Go after-edit hook](phase41d-build-graph-share-2026-12-18.md): 4.5% on Django
+  (13 of 285 ms), 40% on Terraform (70 of 173 ms); under the 0.5 rule written first, so 41d is dropped (raw files and the temporary timing patch in
+  `results/phase41d/`).
+
 - [Phase 40 results](phase40-results-2026-12-14.md): agent ergonomics, lean output and hot paths, before
   (`c8fea25`) and after on synthetic 10,000/100,000-file trees, Django and Terraform; the 40j bisect that
   found a dropped foreign-key index (fixed by migration 0022); cold index +15–24% as the standing cost.

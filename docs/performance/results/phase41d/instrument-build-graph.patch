@@ -1,0 +1,26 @@
+diff --git a/crates/barnhouse-knowledge/src/native/graph.rs b/crates/barnhouse-knowledge/src/native/graph.rs
+index 808f022..d1ac89d 100644
+--- a/crates/barnhouse-knowledge/src/native/graph.rs
++++ b/crates/barnhouse-knowledge/src/native/graph.rs
+@@ -82,12 +82,21 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+         if let Some(g) = self.graph_cache.borrow().get(repository) {
+             return Ok(std::rc::Rc::clone(g));
+         }
++        let t_all = std::time::Instant::now();
+         let files = self.store.current_files(repository).map_err(store_err)?;
+         let snapshot = files.first().map(|f| f.snapshot.clone());
+         let paths: BTreeSet<String> = files.into_iter().map(|f| f.path).collect();
+         let rows = self.store.current_imports(repository).map_err(store_err)?;
++        let t_build = std::time::Instant::now();
+         let graph =
+             std::rc::Rc::new(self.build_graph(repository, snapshot, &paths, rows, symbols)?);
++        if std::env::var_os("BH_BGRAPH").is_some() {
++            eprintln!(
++                "BGRAPH build_ms={:.3} reading_ms={:.3}",
++                t_build.elapsed().as_secs_f64() * 1000.0,
++                t_all.elapsed().as_secs_f64() * 1000.0
++            );
++        }
+         self.graph_cache
+             .borrow_mut()
+             .insert(repository.clone(), std::rc::Rc::clone(&graph));

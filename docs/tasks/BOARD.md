@@ -34,7 +34,7 @@ needs its own go, unless marked `approved`.
 | Task | Title | Model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
 | rel-0.2.0 | Release 0.2.0 | Opus | proposed | — | The user accepts the corrected costs in the 41l report | `CHANGELOG.md`, tag | Fold `changelog.d/`, release notes; the user's OK before the tag |
-| 41d | Narrow graphs for Python and Go edits | Sonnet | proposed (brief needs rewrite) | — | — | `knowledge/src/native/{graph,traverse}.rs`, `resolve.rs` | Premise false (2026-12-15): `specifier_stem` is NULL for Python absolute and all Go imports, so no store query selects importers; needs new `SearchStore` methods in `ports.rs` and `search_store.rs` and a design note. User decides |
+| 41d | Narrow graphs for Python and Go edits | Sonnet | measured; **dropped** by its rule | `phase-41d-measure` (report `phase41d-build-graph-share-2026-12-18.md`) | — | none | `build_graph` is 4.5% of the Django after-edit hook (13 of 285 ms) and 40% of Terraform's (70 of 173 ms), both under the 0.5 rule; premise wrong, nothing implemented. Go alone has a ceiling of ~70 ms; the user decides whether that is worth a design |
 | 41e | Profile real-repository `search` | Sonnet | measured | `phase-41e` (report `phase41e-real-search-2026-12-18.md`) | — | none | Cause: `git status` (stale index stat data + untracked scan of many directories), 90% of Django's 154 ms; no code change. Two candidates (C1 doctor/docs hint, C2 `-uno` sync, needs design note) await the user. Orchestrator merges |
 
 ## Later

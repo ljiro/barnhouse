@@ -1,0 +1,99 @@
+{
+ "barnhouse": "barnhouse 0.2.0",
+ "head": "3998711e222396f5eb2dc39b2dcb0392773fef6c",
+ "platform": "macOS-27.2.1-arm64-arm-64bit",
+ "machine": "arm64",
+ "cpus": 10,
+ "samples": 30,
+ "sizes": {},
+ "edit_ext": ".go",
+ "repository": {
+  "name": "terraform",
+  "head": "ff79b3b490ca06ec4acc0003212f46a0e89c9008",
+  "tracked_files": 5687,
+  "source_files": 2095,
+  "cold_index_s": 1.48,
+  "cold_index_rss_bytes": 60129280,
+  "noop_index_s": 0.233,
+  "database_bytes": 74444800,
+  "wal_bytes": 0,
+  "edit_extension": ".go",
+  "edit_candidates": 2095,
+  "clean": {
+   "search": {
+    "runs": 30,
+    "p50_ms": 80.3,
+    "p95_ms": 88.7,
+    "max_ms": 92.6
+   },
+   "context_compile": {
+    "runs": 30,
+    "p50_ms": 203.9,
+    "p95_ms": 217.0,
+    "max_ms": 221.8
+   }
+  },
+  "dirty": {
+   "search": {
+    "runs": 30,
+    "p50_ms": 92.4,
+    "p95_ms": 100.6,
+    "max_ms": 120.5
+   },
+   "context_compile": {
+    "runs": 30,
+    "p50_ms": 214.6,
+    "p95_ms": 232.0,
+    "max_ms": 234.0
+   },
+   "dirty_files": 10
+  },
+  "hooks": {
+   "pre_edit": {
+    "runs": 30,
+    "p50_ms": 6.1,
+    "p95_ms": 6.4,
+    "max_ms": 6.7,
+    "with_output": 0
+   },
+   "after_edit": {
+    "runs": 30,
+    "p50_ms": 174.9,
+    "p95_ms": 189.2,
+    "max_ms": 210.8,
+    "with_output": 17
+   },
+   "first_after_edit_ms": 189.2,
+   "read": {
+    "runs": 30,
+    "p50_ms": 5.5,
+    "p95_ms": 6.0,
+    "max_ms": 6.4
+   },
+   "stderr_count": 0,
+   "stderr_examples": []
+  },
+  "rss_bytes": {
+   "noop_index": 20185088,
+   "search": 14368768,
+   "context_compile": 145915904,
+   "pre_edit_hook": 12025856,
+   "read_hook": 13549568,
+   "version": 7749632
+  },
+  "after_commit": {
+   "first_search": {
+    "runs": 5,
+    "p50_ms": 155.9,
+    "p95_ms": 167.4,
+    "max_ms": 167.4
+   },
+   "second_search": {
+    "runs": 5,
+    "p50_ms": 74.6,
+    "p95_ms": 80.6,
+    "max_ms": 80.6
+   }
+  }
+ }
+}
