@@ -15,25 +15,76 @@ pub struct PathSet {
     ends: Vec<u32>,
 }
 
+/// Collects paths one at a time, without a `String` per path.
+///
+/// Git lists paths in byte order, so normally they are appended as they
+/// come; a path out of order (or repeated) makes [`finish`](Self::finish)
+/// sort and de-duplicate once, so the result never depends on the order.
+#[derive(Debug, Default)]
+pub struct PathSetBuilder {
+    set: PathSet,
+    in_order: bool,
+    overflow: bool,
+}
+
+impl PathSetBuilder {
+    pub fn new() -> Self {
+        Self {
+            set: PathSet::default(),
+            in_order: true,
+            overflow: false,
+        }
+    }
+
+    pub fn push(&mut self, path: &str) {
+        let set = &mut self.set;
+        if self.overflow || u32::try_from(set.text.len() + path.len()).is_err() {
+            self.overflow = true;
+            return;
+        }
+        if self.in_order && set.ends.last().is_some() {
+            let last = set.get(set.ends.len() - 1);
+            self.in_order = last < path;
+        }
+        set.text.push_str(path);
+        set.ends.push(set.text.len() as u32);
+    }
+
+    /// `None` when the paths did not fit 32-bit offsets (4 GiB of path
+    /// text); a caller verifies nothing then, the safe side.
+    pub fn finish(self) -> Option<PathSet> {
+        if self.overflow {
+            return None;
+        }
+        let mut set = self.set;
+        if !self.in_order {
+            let mut paths: Vec<&str> = (0..set.ends.len()).map(|i| set.get(i)).collect();
+            paths.sort_unstable();
+            paths.dedup();
+            let mut sorted = PathSet {
+                text: String::with_capacity(set.text.len()),
+                ends: Vec::with_capacity(paths.len()),
+            };
+            for p in paths {
+                sorted.text.push_str(p);
+                sorted.ends.push(sorted.text.len() as u32);
+            }
+            set = sorted;
+        }
+        set.text.shrink_to_fit();
+        set.ends.shrink_to_fit();
+        Some(set)
+    }
+}
+
 impl PathSet {
     /// The set of `paths` without those `excluded` returns true for.
-    ///
-    /// `None` when the paths do not fit 32-bit offsets (4 GiB of path text);
-    /// a caller verifies nothing then, the safe side.
-    pub fn build(mut paths: Vec<String>, excluded: impl Fn(&str) -> bool) -> Option<Self> {
-        paths.sort_unstable();
-        paths.dedup();
-        let kept = |p: &String| !excluded(p);
-        let total: usize = paths.iter().filter(|p| kept(p)).map(String::len).sum();
-        u32::try_from(total).ok()?;
-        let mut text = String::with_capacity(total);
-        let mut ends = Vec::new();
-        for p in paths.into_iter().filter(kept) {
-            text.push_str(&p);
-            ends.push(u32::try_from(text.len()).ok()?);
+    pub fn build(paths: Vec<String>, excluded: impl Fn(&str) -> bool) -> Option<Self> {
+        let mut builder = PathSetBuilder::new();
+        for p in paths.iter().filter(|p| !excluded(p)) {
+            builder.push(p);
         }
-        ends.shrink_to_fit();
-        Some(Self { text, ends })
+        builder.finish()
     }
 
     fn get(&self, i: usize) -> &str {
@@ -63,17 +114,17 @@ impl PathSet {
     }
 }
 
+/// Tests build a set from an iterator of paths.
+#[cfg(test)]
 impl FromIterator<String> for PathSet {
-    /// Every path (nothing excluded). Panics beyond 4 GiB of path text; use
-    /// [`PathSet::build`] where that can happen.
     fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> Self {
-        Self::build(iter.into_iter().collect(), |_| false).expect("path text fits 32-bit offsets")
+        Self::build(iter.into_iter().collect(), |_| false).unwrap_or_default()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::PathSet;
+    use super::{PathSet, PathSetBuilder};
     use std::collections::HashSet;
 
     /// A tiny deterministic generator (no dependency).
@@ -174,6 +225,19 @@ mod tests {
             let old = old_set(&tracked, &hidden);
             let hidden_set: HashSet<&str> = hidden.iter().map(String::as_str).collect();
             let new = PathSet::build(tracked.clone(), |p| hidden_set.contains(p)).unwrap();
+            // The same paths in Git's order (sorted, once each) take the
+            // append-only route and give the same set.
+            let mut ordered = tracked.clone();
+            ordered.sort_unstable();
+            ordered.dedup();
+            let mut builder = PathSetBuilder::new();
+            for p in ordered.iter().filter(|p| !hidden_set.contains(p.as_str())) {
+                builder.push(p);
+            }
+            assert!(builder.in_order, "sorted input needs no re-sort");
+            let streamed = builder.finish().unwrap();
+            assert_eq!(streamed.text, new.text);
+            assert_eq!(streamed.ends, new.ends);
             assert_eq!(new.len(), old.len());
             assert_eq!(new.is_empty(), old.is_empty());
 

@@ -7,7 +7,7 @@ pub mod pipeline;
 
 pub use barnhouse_parsers::PARSER_VERSION;
 pub use discovery::{Candidate, DiscoveryOptions, DiscoveryStats, discover};
-pub use path_set::PathSet;
+pub use path_set::{PathSet, PathSetBuilder};
 pub use pipeline::{
     IndexError, IndexOptions, IndexProgress, IndexRun, RefreshRun, RunOutcome, Verifiable,
     index_repository, refresh_paths,

@@ -375,6 +375,16 @@ impl GitCli {
     }
 }
 
+/// The paths in `git ls-files -v -z` output that are flagged (or not):
+/// `<tag> <path>` records, `H` being an ordinary tracked file. Paths that are
+/// not UTF-8 are skipped.
+fn ls_files_paths(out: &[u8], flagged: bool) -> impl Iterator<Item = &str> {
+    out.split(|b| *b == 0)
+        .filter_map(|r| r.split_at_checked(2))
+        .filter(move |(tag, _)| (tag[0] != b'H') == flagged)
+        .filter_map(|(_, p)| std::str::from_utf8(p).ok())
+}
+
 fn canonical(path: &Path) -> Result<PathBuf, GitError> {
     std::fs::canonicalize(path).map_err(|e| GitError::Failed {
         command: "canonicalize".into(),
@@ -616,14 +626,7 @@ impl GitInspector for GitCli {
             return Ok(paths);
         }
         let out = self.run_ok(Some(&root), ["ls-files", "-v", "-z", "--", "."])?;
-        let paths: Vec<String> = out
-            .split(|b| *b == 0)
-            .filter_map(|r| r.split_at_checked(2))
-            // `<tag> <path>`: `H` is an ordinary tracked file.
-            .filter(|(tag, _)| (tag[0] != b'H') == flagged)
-            .filter_map(|(_, p)| std::str::from_utf8(p).ok())
-            .map(str::to_owned)
-            .collect();
+        let paths: Vec<String> = ls_files_paths(&out, flagged).map(str::to_owned).collect();
         if let Some(key) = key {
             key.store(|e| e.flagged = Some(paths.clone()));
         }
@@ -656,6 +659,25 @@ impl GitInspector for GitCli {
             Ok(_) => UntrackedCache::Off,
             Err(_) => UntrackedCache::Unknown,
         })
+    }
+
+    fn for_each_tracked_path(
+        &self,
+        root: &Path,
+        flagged: bool,
+        each: &mut dyn FnMut(&str),
+    ) -> Result<(), GitError> {
+        if flagged {
+            // The flagged list is tiny and cached; keep one code path.
+            for path in self.tracked_paths(root, flagged)? {
+                each(&path);
+            }
+            return Ok(());
+        }
+        let root = canonical(root)?;
+        let out = self.run_ok(Some(&root), ["ls-files", "-v", "-z", "--", "."])?;
+        ls_files_paths(&out, flagged).for_each(each);
+        Ok(())
     }
 
     fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {

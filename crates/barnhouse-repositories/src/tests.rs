@@ -1105,7 +1105,9 @@ fn reports_the_untracked_cache_state_without_changing_the_repository() {
     git(&repo, &["update-index", "--no-untracked-cache"]);
     git(&repo, &["config", "--unset", "core.untrackedCache"]);
     assert_eq!(git_cli.untracked_cache(&repo).unwrap(), UntrackedCache::Off);
+}
 
+#[test]
 fn a_status_without_the_untracked_scan_reports_tracked_changes_only() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("r");
@@ -1148,4 +1150,46 @@ fn a_shared_status_never_answers_a_look_with_the_other_scan_mode() {
     assert_eq!(untracked(&shared), 1);
     assert_eq!(untracked(&skip.clone()), 0);
     assert_eq!(untracked(&shared.clone()), 1);
+}
+
+#[test]
+fn for_each_tracked_path_passes_the_paths_tracked_paths_returns() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    for p in [
+        "src/a.ts",
+        "src/a.ts.bak",
+        "src.d/b.ts",
+        "src/é.ts",
+        "日本/語.ts",
+        "sp ace/x y.ts",
+    ] {
+        let path = repo.join(p);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "x").unwrap();
+    }
+    git_in(&repo, &["add", "."]);
+    git_in(&repo, &["commit", "-q", "-m", "more"]);
+    git_in(
+        &repo,
+        &["update-index", "--assume-unchanged", "src/a.ts.bak"],
+    );
+    let g = GitCli::new();
+    for flagged in [false, true] {
+        let mut streamed = Vec::new();
+        g.for_each_tracked_path(&repo, flagged, &mut |p| streamed.push(p.to_owned()))
+            .unwrap();
+        assert_eq!(streamed, g.tracked_paths(&repo, flagged).unwrap());
+    }
+    assert!(
+        g.tracked_paths(&repo, false)
+            .unwrap()
+            .contains(&"日本/語.ts".to_owned())
+    );
+    assert_eq!(g.tracked_paths(&repo, true).unwrap(), ["src/a.ts.bak"]);
+    // Git lists paths in byte order, which the append-only path set relies on
+    // for speed (it re-sorts when this ever fails).
+    let all = g.tracked_paths(&repo, false).unwrap();
+    assert!(all.windows(2).all(|w| w[0] < w[1]));
 }

@@ -1074,6 +1074,22 @@ pub trait GitInspector {
     /// otherwise all the others.
     fn tracked_paths(&self, root: &Path, flagged: bool) -> Result<Vec<String>, GitError>;
 
+    /// [`tracked_paths`](Self::tracked_paths), one path at a time in Git's
+    /// order, without a `String` per path. The default collects the list;
+    /// an implementation that can avoid the allocations overrides it. The
+    /// same paths are passed whichever is used.
+    fn for_each_tracked_path(
+        &self,
+        root: &Path,
+        flagged: bool,
+        each: &mut dyn FnMut(&str),
+    ) -> Result<(), GitError> {
+        for path in self.tracked_paths(root, flagged)? {
+            each(&path);
+        }
+        Ok(())
+    }
+
     /// Whether attributes of the repository, the user or the system let a
     /// content change stay out of `git status` (clean filters, `ident`,
     /// `working-tree-encoding`; line-ending conversion does not count).

@@ -1031,9 +1031,14 @@ fn verifiable<G: GitInspector + ?Sized>(
         .chain(&reached)
         .map(String::as_str)
         .collect();
-    let paths = barnhouse_indexer::PathSet::build(git.tracked_paths(root, false).ok()?, |p| {
-        hidden.contains(p)
-    })?;
+    let mut builder = barnhouse_indexer::PathSetBuilder::new();
+    git.for_each_tracked_path(root, false, &mut |p| {
+        if !hidden.contains(p) {
+            builder.push(p);
+        }
+    })
+    .ok()?;
+    let paths = builder.finish()?;
     Some(std::sync::Arc::new(Verifiable { paths, taken_ns }))
 }
 

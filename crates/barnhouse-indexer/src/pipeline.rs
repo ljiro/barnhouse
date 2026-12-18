@@ -15,7 +15,7 @@
 //!   the next run reuses them. The current snapshot is never replaced unless
 //!   the new one completes its consistency checks.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
