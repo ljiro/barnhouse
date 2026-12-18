@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. Kept short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (what was proposed, decided and measured) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-15.
+Last revised 2026-12-18.
 
 ## Direction
 
@@ -30,7 +30,7 @@ without an API key. Since then the work has optimised what could be measured off
 
 ## Now
 
-Nothing is running. Phase 41's Now tasks are finished (2026-12-15); what remains is the user's decision on the release.
+Nothing is running. 41d–41g and 41j finished 2026-12-18 (41d dropped by its rule, 41f adopted option 2); what remains is the user's decision on the release.
 
 | Task | What | Status |
 |---|---|---|
@@ -43,17 +43,15 @@ Nothing is running. Phase 41's Now tasks are finished (2026-12-15); what remains
 
 | Task | What | Model | Brief |
 |---|---|---|---|
-| Release 0.2.0 | The user accepts the corrected costs (cold index +15–21%, database +6–13%, cold-index memory +28% at 100,000 files, one borderline Terraform search metric), or asks for 41f and a look at the memory first. Then: fold `changelog.d/`, release notes, tag after the user's OK | Opus | — |
-| 41f | Cold-index cost of migration 0021, and the cold-index memory increase | Sonnet | [41f](../tasks/phase-41/41f-cold-index-cost.md) |
-| 41e | Profile `search` on real repositories (measure first) | Sonnet | [41e](../tasks/phase-41/41e-profile-real-search.md) |
-| 41d | Narrow import graphs for Python and Go edits: **the brief is false** (the stored index cannot select Python or Go importers); needs a design note and new `SearchStore` methods first | Opus, then Sonnet | [41d](../tasks/phase-41/41d-narrow-python-go.md) |
+| Release 0.2.0 | Costs after 41f: cold index back to the 0.1.0 level at 100,000 files (ADR 0068); database +6–13%; cold-index memory +28% (cause found: the freshness path set, ~9 MB at 100,000 files; a compact set needs a design note); one borderline Terraform search metric. The user accepts, then: fold `changelog.d/`, release notes, tag after the user's OK | Opus | — |
+| 41e-C1 | `doctor` hint and docs: run one `git status` and enable Git's untracked cache (search 154 → 33 ms on Django in a scratch copy) | Haiku/Sonnet | [report](../performance/phase41e-real-search-2026-12-18.md) |
+| 41e-C2 | `search` skips the untracked scan (~46 ms): new files not found until the next index; needs the user's decision | Opus design | [report](../performance/phase41e-real-search-2026-12-18.md) |
+| Compact path set | Cut the cold-index memory (+28%) with a string arena; touches freshness, design note first | Opus, then Sonnet | [41f report](../performance/phase41f-cold-index-2026-12-18.md) |
 
 ## Later
 
-- 41g, the `index_jobs.snapshot_id` foreign key. Haiku.
 - 41h, grouping-aware packet estimates, opt-in. Sonnet.
-- 41j, docs debt. Haiku.
-- 41k, cleanup. Haiku: only branch pruning is left (`phase-39g`, `phase-40m`, `phase-41b-fix`, `phase-dec6` are merged or dropped).
+- 41k, cleanup: done except `phase-39g` (dropped, not merged; delete on the user's word) and the scratchpad `target-*` directories.
 - Evidence of use: a `barnhouse usage` report, then the live A/B (on hold by the user's choice; needs a budget decision).
 - From the history, not scheduled: background watcher, SCIP backend, contracts as records, local embeddings, more languages
   ([Phase 32](ROADMAP_HISTORY.md#phase-32--later)).
