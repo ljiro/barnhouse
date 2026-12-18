@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-13 (Phase 39: 39a, 39b, 39e, 39f, 39h–k; schema version 20, ADR 0062) · test count last recorded 2026-12-13: 715.
+Last updated: 2026-12-18 (Phase 41: 41a, 41b Part 2, 41l; schema version 22, configuration version 2, ADR 0067) · test count last recorded 2026-12-18: 774.
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -13,6 +13,7 @@ Last updated: 2026-12-13 (Phase 39: 39a, 39b, 39e, 39f, 39h–k; schema version 
 | Workspace init, layout, discovery, validated versioned config | Implemented | `init`, `workspace status`, `config show`, `config schema` |
 | Repository registration, Git inspection (read-only), path safety, credential redaction | Implemented | `repo add/list/status/remove` |
 | File discovery: gitignore, configured ignores, no symlinks, no nested repos, secret exclusion; a request for named paths checks their ancestor directories instead of walking (41b, `discovery/restricted.rs`; falls back to the walk when `.git` is a file) | Implemented | `index` |
+| Freshness with conversion attributes (`filter`, `ident`, `working-tree-encoding`): only the tracked files those attributes reach are compared with the working tree, found with one `git ls-files` attribute-pathspec call cached in the flag cache; anything not vouched for (`attr.tree`, unreadable attributes file, old Git) still checks every file | Implemented (ADR 0066, 41a). Timed in 41c on a filter workload: search −24..−50%, after-edit −25..−41%; costs no-op index +8..13%, first search +9..12%, cold RSS +27% at 100,000 files ([raw](../performance/results/phase-41-timed/)) |
 | BLAKE3 hashing; incremental, cancellable, resumable snapshots; atomic switch | Implemented | `index [--full]`, Ctrl-C |
 | TS/TSX/JS/JSX symbols, imports, exports; heuristic endpoints | Implemented | `index` |
 | Class/interface heritage, HTTP client calls | Extracted and stored (heritage in symbol metadata; calls in `file_api_calls`) | `index` |
@@ -100,6 +101,11 @@ warning says so); the after-edit context matches them by name (ADR 0039); change
 | Edit-time context: approved memories citing a file before an edit (`PreToolUse`), dependents after (`PostToolUse`), prompt-matched context only with `context.prompt_time`; once per session (memories again after compaction, ADR 0024); `context file`, `barnhouse_file_context` | Implemented (ADR 0016, migration 0012); offline measurement only, **not yet run in a live Claude Code session** |
 | Agent activity timeline: MCP tool calls, reads, edits, searches and commands reported by hooks, context given at session start; 14-day retention (`activity`, dashboard view 7, shell `/activity`) | Implemented (ADR 0012); live view exercised in a pseudo-terminal |
 | Agent setup: MCP server for Claude Code, Cursor, Codex and Gemini CLI, plus Claude Code hooks; diff, confirmation, backups, `--remove`; integration check in `doctor`; first-run guide | Implemented (ADR 0020; `setup`); not yet used against real Cursor, Codex or Gemini installations |
+| `setup --instructions`: a short "when to use Barnhouse" block between marker comments in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `.cursor/rules/barnhouse.mdc` with `alwaysApply: true`; diff and confirmation; `--remove` strips it | Implemented, off by default (ADR 0067). Cursor's `.mdc` format checked only against Cursor's web documentation; Codex and Gemini not checked against installs. Effect on agent behaviour not measured |
+| SessionStart orientation with no focused task: registered repositories (at most 12 ids, then "and N more") and the lookup tool names; `[context] session_orientation`, default true | Implemented (ADR 0067). +58 tokens per session (`o200k_base`); effect on agent behaviour not measured |
+| MCP server instructions as triggers, capped at 1,200 characters (under Claude Code's 4,096-character cut), four tools loaded upfront | Implemented (ADR 0067). `tools/list` +79 tokens; effect on agent behaviour not measured (the Phase 27 pilots saw no Barnhouse calls) |
+| Short task references: at least 6 hex characters, matched as a suffix of the id, resolved before memories are scoped; the recovery brief prints short ids | Implemented (ADR 0067). Recovery brief −36 tokens on one synthetic brief |
+| `config migrate [--dry-run] [--yes]`: moves a version 1 file to configuration version 2 (drops the removed keys), shows a diff, backs up the old file | Implemented (ADR 0065); nothing migrates by itself; version 1 files load as before |
 | Session attribution of MCP calls and proposals through the client process recorded at SessionStart | Implemented (ADR 0022, migration 0013; Unix); tested with harness-started processes, not yet in a live Claude Code session |
 | Graph view: neighbourhood of a file or symbol and repository graph as text, JSON, DOT and dashboard view 8 | Implemented (ADR 0022; `graph`, `ui`) |
 | Task dependencies, per-session focus, other agents' adapters | Not started |
@@ -118,7 +124,7 @@ warning says so); the after-edit context matches them by name (ADR 0039); change
 | Full-text reads that race a schema change from `db maintain` (`VACUUM`, `PRAGMA optimize`) run again, up to eight times, on that error only | Implemented (ADR 0049) | automatic |
 | Each hook's outcome written in one transaction (re-planned if another process changed the session first) | Implemented (ADR 0053); no latency change measured; Windows lock failures not seen in 5 of 5 CI runs since | automatic |
 | Opt-in lock and refresh diagnostics as JSON lines (`BARNHOUSE_DIAG_FILE`, `BARNHOUSE_DIAG_MIN_MS`) | Implemented ([CLI reference](../api/cli.md#environment-variables)) | environment |
-| Migrations tested against committed real databases (schemas v3–v20, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
+| Migrations tested against committed real databases (schemas v3–v22, with memories, packets, tasks, activity, call sites, a queued refresh and a context delivery) | Implemented | `fixtures/databases/` |
 | Release builds (macOS arm64/x86_64, Linux x86_64/arm64), `SHA256SUMS`, Homebrew formula, draft GitHub release on version tags | Implemented (ADR 0020): run on tag `v0.1.0` (2026-12-07, succeeded); the v0.1.0 release with four archives, `SHA256SUMS` and the formula is published (2026-12-11) | `.github/workflows/release.yml` |
 | Benchmarks | Published: indexing time, database size, retrieval, edit-to-index latency, edit-time context, scale (10k–200k files) | `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`, `scripts/edit-context-benchmark.py`, `scripts/scale-benchmark.py` |
 
@@ -185,7 +191,7 @@ Claude Code's 50,000-character result limit (`docs/performance/mcp-result-limits
 39h done, no change adopted (`docs/performance/database-size-2026-12-12.md`).
 39k done (ADR index, generated configuration reference, upgrade guide, one
 diagnostics reader). 39b done (ADR 0060, migration 0020, schema version 20): deliveries are
-remembered per agent. 39e done (ADR 0061): the Git flag cache. 39f done (ADR 0062): full walks change the file list in place. 39c done (bounded reap, one status per index). 39d done in part (stored remote and default branch in hook mode). Not started: 39g; candidate 39l moved to Phase 40 (40m). Phase 40 (agent ergonomics, lean output, hot paths, structure) approved 2026-12-14, in progress ([briefs](../tasks/phase-40/README.md)).
+remembered per agent. 39e done (ADR 0061): the Git flag cache. 39f done (ADR 0062): full walks change the file list in place. 39c done (bounded reap, one status per index). 39d done in part (stored remote and default branch in hook mode). 39g (32 MiB page cache on index connections) dropped after timing in 41c: cold index −16–19% but no-op-index memory +13–65% and cold-index memory +168–188% ([raw](../performance/results/phase-41-timed/)). Candidate 39l moved to Phase 40 (40m). Phase 40 (agent ergonomics, lean output, hot paths, structure) approved 2026-12-14, done except 40m and decision 6, which finished as 41b and 41a ([briefs](../tasks/phase-40/README.md)); Phase 41 ran 2026-12-15 ([briefs](../tasks/phase-41/README.md)).
 
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with
@@ -212,8 +218,9 @@ ms clean and 730 → 506 ms dirty (p50), compile dirty 862 → 748 ms. No
 parallel stats: the profile showed no stat cost to parallelise.
 
 Phase status and what is proposed next: [ROADMAP.md](ROADMAP.md) (33
-dropped; 34, 35, 37 and 38 approved; 36 needs a live A/B budget; 39
-proposed 2026-12-11, not approved).
+dropped; 34–35 and 37–41 approved and done, with the exceptions in the
+phase table of [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md); 36 needs a live A/B
+budget; release 0.2.0 waits on the user's decision).
 
 ## Interfaces
 

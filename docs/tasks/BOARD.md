@@ -46,14 +46,14 @@ needs its own go, unless marked `approved`.
 | 41g | `index_jobs.snapshot_id` foreign key | Haiku | proposed | — | — | Measure pruning at 1,000 rows |
 | 41h | Grouping-aware packet estimates (opt-in) | Sonnet | proposed | — | — | Pooled eval, flag off vs on |
 | 41i | Frozen sets for Phase 40 | Haiku | dropped | — | — | Superseded by 41l, which runs the frozen sets 0.1.0 vs `main` |
-| 41j | Docs debt | Haiku | proposed | — | 41a–41c decided | Partly done by the restructure (roadmap split, board); see the brief |
+| 41j | Docs debt | Haiku | committed | `main` ("Document Phase 41 leftovers: ADR 0067, status and history rows") | 41a–41c decided | Done 2026-12-18: ADR 0067, ADR 0066 status, status and history rows, performance README |
 | 41k | Cleanup | Haiku | in progress | — | — | Disk space reclaimed 2026-12-14; merged branches pruned only where `git cherry` shows nothing left |
 | usage | `barnhouse usage` report | Opus design, Sonnet | on hold | — | user | On hold by the user's choice (2026-12-14) |
 
 ## Recently done
 
 - **Phase 41 so far** (2026-12-15): 41a and 41b Part 2 kept, 39g and 41b Part 1 dropped by their written rules (41c); the 0.2.0 vs 0.1.0
-  comparison and upgrade test done (41l); upgrade-guide errors fixed. 41d needs a rewritten brief; 41e–41h and 41j are untouched.
+  comparison and upgrade test done (41l); upgrade-guide errors fixed. 41d needs a rewritten brief; 41e–41h are untouched (41j done 2026-12-18).
 
 - **Phase 40** (2026-12-14): 40a–l, 40n–r, and decisions 1–5 and 7. See [the report](../performance/phase40-results-2026-12-14.md) and
   ADRs 0063–0065. The 40j foreign-key index mistake was fixed by migration 0022 (ADR 0064).

@@ -1,6 +1,6 @@
 # ADR 0066: Freshness compares only the files conversion attributes reach
 
-- Status: implemented (0.2.0, unreleased); not yet timed (41c)
+- Status: implemented (0.2.0, unreleased); timed in 41c and kept
 - Date: 2026-12-15
 - Phase: 41 (41a, finishing decision 6)
 
@@ -58,8 +58,10 @@ the matched file is checked and found, not `README.md` or `.gitattributes`.
 
 ## Consequences
 
-- Not timed. 41c times it with `scripts/scale-benchmark.py --gitattributes-filter`
-  (synthetic LFS-like trees; existing metric names unchanged).
+- Timed in 41c with `scripts/scale-benchmark.py --gitattributes-filter` (raw JSON in
+  [`results/phase-41-timed/`](../performance/results/phase-41-timed/), `41a-*`). On the filter workload `search` is 24–50% faster and the
+  after-edit hook 25–41%. Costs on that workload: no-op index +8–13%, first search after a commit +9–12%, cold-index RSS +27% at 100,000
+  files. Kept: the control clause failed only on small improvements ([Phase 41 outcome](../architecture/ROADMAP_HISTORY.md)).
 - Unmatched files in such repositories rely on `git status` as for any other
   repository.
 - At most one extra Git call per index or attributes change, and only where an

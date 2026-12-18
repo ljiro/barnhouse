@@ -18,12 +18,12 @@ tests before claims.
 | 12 | Python and call graphs | Code map | L | — | — (**done**: [report](../performance/python-2026-12-02.md), ADR 0014) |
 | 13 | Always-fresh index | Code map | M | — | — (**done**: [report](../performance/freshness-2026-12-02.md), ADR 0015) |
 | 14 | Edit-time context | Delivery | M | 11, 12, 13 | — (**done**: [report](../performance/edit-context-2026-12-02.md), ADR 0016; prompt context offered, off by default) |
-| 15 | Shareable memory | Team | M | — | Where exported files live |
-| 16 | Knowledge capture | Team | M | 15 | Sources allowed (PR comments, docs) |
-| 17 | Guardrails and CI | Team | M | 12, 15 | — |
-| 18 | Install and setup | Adoption | M | — | Writing agent settings after confirmation |
-| 19 | More languages and external backends | Code map | L | 12 | Which languages first |
-| 20 | Views and attribution | Polish | M | 12, 14 | Local web viewer or terminal only |
+| 15 | Shareable memory | Team | M | — | — (**done**: ADR 0017) |
+| 16 | Knowledge capture | Team | M | 15 | — (**done**: ADR 0018) |
+| 17 | Guardrails and CI | Team | M | 12, 15 | — (**done**: ADR 0019) |
+| 18 | Install and setup | Adoption | M | — | — (**done**: ADR 0020) |
+| 19 | More languages and external backends | Code map | L | 12 | — (**done**: Go, ADR 0021) |
+| 20 | Views and attribution | Polish | M | 12, 14 | — (**done**: ADR 0022) |
 | 21 | Hardening | Platform | S–M | — | — (**done**: ADR 0023; concurrency tests) |
 | 22 | Honest token accounting | Tokens | S–M | — | — (**done**: ADR 0024, [report](../performance/token-efficiency-2026-12-03.md#phase-22-results)) |
 | 23 | Denser context (23a–e) | Tokens | M | 22 | — (**23a–d done**: ADRs 0025–0028; 23e measured, not adopted: ADR 0039) |
@@ -42,9 +42,9 @@ tests before claims.
 | 36 | Model profiles | Efficiency | M | 33, 27 | Live A/B budget |
 | 37 | Usage-aware retrieval (37a–f) | Retrieval | M–L | 26, 29 | — (**approved** 2026-12-10; 37a built opt-in, not confirmed (ADR 0051); 37b any-word search done, ranked packet memories rejected twice (ADRs 0054, 0057); 37c done (ADR 0052); 37d built opt-in, no signal (ADR 0056); 37e not built; 37f on hold; [tasks](../tasks/phase-37/README.md)) |
 | 38 | Platform hardening (38a–d) | Platform | M–L | 28, 34 | — (**done**, approved 2026-12-10: 38a ADR 0053; 38b measured, not adopted; 38c ADR 0055, migration 0018; 38d ADR 0058, migration 0019; [tasks](../tasks/phase-38/README.md)) |
-| 39 | Access, cost and docs (39a–l) | Platform | M–L | 38 | **Approved** 2026-12-12 (tasks; the four decisions below are still open); 39a–c, 39e, 39f, 39h–k done, 39d in part; 39g built (`phase-39g`), untimed → 41c; 39l moved to 40m ([tasks](../tasks/phase-39/README.md)) |
-| 40 | Agent ergonomics, lean output, hot paths, structure (40a–r) | Mixed | L | 39 | **Approved 2026-12-14; done except 40m and decision 6** (both unfinished, moved to 41a/41b): ADRs 0063–0065, migrations 0021–0022, [report](../performance/phase40-results-2026-12-14.md) ([tasks](../tasks/phase-40/README.md)) |
-| 41 | Finish, verify, narrow (41a–k) | Mixed | M–L | 40 | **Proposed 2026-12-14, not approved** ([tasks](../tasks/phase-41/README.md)) |
+| 39 | Access, cost and docs (39a–l) | Platform | M–L | 38 | **Approved** 2026-12-12 (tasks; the four decisions below are still open); 39a–c, 39e, 39f, 39h–k done, 39d in part; 39g built (`phase-39g`), timed in 41c and **dropped** (cold index −16–19%, cold-index memory +168–188%); 39l moved to 40m ([tasks](../tasks/phase-39/README.md)) |
+| 40 | Agent ergonomics, lean output, hot paths, structure (40a–r) | Mixed | L | 39 | **Approved 2026-12-14; done except 40m and decision 6** (both finished in Phase 41 as 41b and 41a): ADRs 0063–0067, migrations 0021–0022, [report](../performance/phase40-results-2026-12-14.md) ([tasks](../tasks/phase-40/README.md)) |
+| 41 | Finish, verify, narrow (41a–k) | Mixed | M–L | 40 | **Approved and run 2026-12-15**: 41a kept (ADR 0066); 41b Part 2 kept, Part 1 (parallel walk) dropped; 39g dropped; 41d stopped at its premise check; 41l: 0.2.0 vs 0.1.0 "not better as written" ([report](../performance/release-0.2.0-vs-0.1.0-2026-12-15.md)); 41j docs done 2026-12-18 (ADR 0067) ([tasks](../tasks/phase-41/README.md)) |
 
 Order: the baseline (10) showed Barnhouse retrieves the right files less often
 than a grep-style search, so retrieval quality (11) comes first; then close
@@ -1117,7 +1117,7 @@ uncommitted and continue as 41b and 41a; 39g's candidate is timed in 41c.
 
 ### Phase 41 — Finish, verify, narrow
 
-**Proposed 2026-12-14, not approved.** From re-verifying Phase 40 (every headline number in the report re-computed from the raw JSON: 14 of 14
+**Proposed 2026-12-14; approved by the user and run 2026-12-15 (outcome below).** From re-verifying Phase 40 (every headline number in the report re-computed from the raw JSON: 14 of 14
 match; the full gate re-run on `main` (714 tests), on the uncommitted 40m edits (720) and on decision 6's (721), all passing with the concurrency test 5 of 5; CI green on `02cd6c8`) and from what the measurements exposed. Gains are estimates
 unless they cite a measurement. Briefs for Sonnet/Haiku agents: [docs/tasks/phase-41](../tasks/phase-41/README.md).
 

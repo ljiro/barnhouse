@@ -55,6 +55,11 @@ Published measurements:
   path, known costs and the verdict by the rule written beforehand (raw files in `results/release-0.2.0/`; candidate timings in
   `results/phase-41-timed/`).
 
+- [Phase 41c timings](results/phase-41-timed/) (raw JSON, two runs per arm, no separate report; decisions in
+  [ROADMAP_HISTORY](../architecture/ROADMAP_HISTORY.md#phase-41--finish-verify-narrow)): 39g page cache (`39g-*`, dropped), 41a
+  attribute-limited freshness (`41a-filter-*` and `41a-control-*`, kept; [ADR 0066](../decisions/0066-attribute-limited-freshness.md)), 41b restricted
+  discovery (`41b-part2-*` kept) and parallel walk (`41b-part1-*`, dropped).
+
 - [Phase 40 results](phase40-results-2026-12-14.md): agent ergonomics, lean output and hot paths, before
   (`c8fea25`) and after on synthetic 10,000/100,000-file trees, Django and Terraform; the 40j bisect that
   found a dropped foreign-key index (fixed by migration 0022); cold index +15–24% as the standing cost.
