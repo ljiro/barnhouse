@@ -30,7 +30,7 @@ without an API key. Since then the work has optimised what could be measured off
 
 ## Now
 
-Nothing is running. 41d–41g and 41j finished 2026-12-18 (41d dropped by its rule, 41f adopted option 2); what remains is the user's decision on the release.
+Nothing is running. Phase 41 finished and 0.2.0 was released 2026-12-18.
 
 | Task | What | Status |
 |---|---|---|
@@ -41,17 +41,12 @@ Nothing is running. 41d–41g and 41j finished 2026-12-18 (41d dropped by its ru
 
 ## Next
 
-| Task | What | Model | Brief |
-|---|---|---|---|
-| Release 0.2.0 | Costs after 41f: cold index back to the 0.1.0 level at 100,000 files (ADR 0068); database +6–13%; cold-index memory +28% (cause found: the freshness path set, ~9 MB at 100,000 files; a compact set needs a design note); one borderline Terraform search metric. The user accepts, then: fold `changelog.d/`, release notes, tag after the user's OK | Opus | — |
-| 41e-C1 | `doctor` hint and docs: run one `git status` and enable Git's untracked cache (search 154 → 33 ms on Django in a scratch copy) | Haiku/Sonnet | [report](../performance/phase41e-real-search-2026-12-18.md) |
-| 41e-C2 | `search` skips the untracked scan (~46 ms): new files not found until the next index; needs the user's decision | Opus design | [report](../performance/phase41e-real-search-2026-12-18.md) |
-| Compact path set | Cut the cold-index memory (+28%) with a string arena; touches freshness, design note first | Opus, then Sonnet | [41f report](../performance/phase41f-cold-index-2026-12-18.md) |
+Nothing is queued. 0.2.0 was released 2026-12-18 with 41e (C1, C2), 41f (ADR 0068) and the compact path set (ADR 0070). Candidates, none approved:
+41h (opt-in packet estimates), 41d for Go only (`build_graph` is 40% of the Terraform hook; dropped by its rule), the open decisions below.
 
 ## Later
 
 - 41h, grouping-aware packet estimates, opt-in. Sonnet.
-- 41k, cleanup: done except `phase-39g` (dropped, not merged; delete on the user's word) and the scratchpad `target-*` directories.
 - Evidence of use: a `barnhouse usage` report, then the live A/B (on hold by the user's choice; needs a budget decision).
 - From the history, not scheduled: background watcher, SCIP backend, contracts as records, local embeddings, more languages
   ([Phase 32](ROADMAP_HISTORY.md#phase-32--later)).

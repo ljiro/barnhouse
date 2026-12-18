@@ -4,7 +4,7 @@ Notable changes to Barnhouse. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases are
 tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 
-## [0.2.0] — unreleased
+## [0.2.0] — 2026-12-18
 
 ### Removed
 
@@ -61,6 +61,7 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
 - After an edit that removes or renames a definition, the dependents list also names the imports and calls that still use the old name (`removed_symbols`; `imports_removed` and `calls_removed`, at most 20). They are matched by name and marked inferred. Nothing is reported while the file does not parse.
 - `[context] early_stop` (on by default; see Changed): a packet ends before the first item after the fifth that scores below 70% of the top item's score, instead of filling the budget; mandatory items stay. An older Barnhouse rejects a config with this key (ADR 0044).
 - The PreCompact note writes the repository and directory of edited files once per group (`backend:src/users/ a.ts, b.ts`) and words the memories line more briefly; ids and titles are unchanged (ADR 0045).
+- `barnhouse doctor` prints a `git.untracked_cache` warning (never a failure) for a registered repository with at least 1,500 directories where Git's untracked cache is off, with the commands to turn it on and run one `git status`. Barnhouse only prints them; it never changes Git's configuration or index. On Django `search` measured 154 ms before and 33 ms with the cache on and the index refreshed.
 
 ### Changed
 
@@ -100,6 +101,11 @@ tagged `vMAJOR.MINOR.PATCH`, matching the crate version.
   Operations that used to report `storage` for a missing or conflicting
   record in changes, edit-context, context and activity paths now report
   `not_found` / `already_exists`.
+- In repositories where `.gitattributes` assigns `filter`, `ident` or `working-tree-encoding` (every Git LFS repository), queries and hooks now compare with the working tree only the files those attributes reach, instead of every tracked file. Repositories where Git cannot say which files are reached (attributes read from a tree, an old Git) keep checking every file (ADR 0066).
+- Refreshing a few named paths (after-edit hooks and the freshness check) now decide each path from its ancestor directories instead of walking whole directories; the files found, their order and the skipped-entry counts are the same as the walk's.
+- `search` no longer scans the work tree for new untracked files before it answers (ADR 0069). A file Git does not track yet, created since the last index, is found by `search` only after `barnhouse index`, `barnhouse watch`, a hook refresh of that file, or a query that still checks for new files (`symbol`, `trace`, `impact`, `context`). Tracked edits are still brought up to date first, and nothing else changes. On repositories with thousands of directories this removes the untracked scan, most of Git's time in the pre-query check.
+- A full index keeps the set of tracked paths it uses to verify file freshness in one sorted buffer instead of a `HashSet<String>`: the cold index of a 100,000-file repository peaks at a lower memory use, and which files are verified is unchanged (ADR 0070).
+- The first `barnhouse index` of a new workspace builds the two lookup indexes of the after-edit hook (`idx_symbol_calls_callee`, `idx_file_imports_stem`) after loading instead of maintaining them during the load: at 100,000 files the cold index takes 19.4 s instead of 23.6 s (the 0.1.0 level), and results are unchanged (ADR 0068). Later repositories and full rebuilds are unchanged.
 
 ### Fixed
 
