@@ -1,0 +1,9 @@
+| repo | condition | before1 | after1 | after2 | before2 | before mean | after mean | spread b / a | change | rule | RSS before / after (MB) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| django | stale | 189.9 | 137.9 | 138.3 | 190.4 | 190.2 | 138.1 | 0.5 / 0.4 | -52.0 ms (-27.4%) | pass | 16.2 / 16.1 |
+| django | refreshed | 78.3 | 28.5 | 28.6 | 76.1 | 77.2 | 28.6 | 2.2 / 0.1 | -48.6 ms (-63.0%) | pass | 16.3 / 16.2 |
+| terraform | stale | 178.8 | 136.8 | 137.1 | 179.8 | 179.3 | 136.9 | 1.0 / 0.3 | -42.4 ms (-23.6%) | pass | 14.2 / 14.2 |
+| terraform | refreshed | 63.1 | 22.7 | 23.0 | 63.6 | 63.4 | 22.9 | 0.5 / 0.3 | -40.5 ms (-63.9%) | pass | 14.2 / 14.2 |
+| synthetic | stale | 31.6 | 27.1 | 27.3 | 31.7 | 31.6 | 27.2 | 0.1 / 0.2 | -4.4 ms (-14.1%) | no regression | 14.5 / 14.4 |
+
+KEEP {('django', 'stale'): True, ('django', 'refreshed'): True, ('terraform', 'stale'): True, ('terraform', 'refreshed'): True, ('synthetic', 'stale'): True}

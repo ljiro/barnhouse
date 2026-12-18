@@ -1,0 +1,4 @@
+before 354cd72 (parent of C2, includes C1)
+2dba10e80ec8127fd878049d1d0c4d2d7e455f663276986cdfdccedba4bec2e3
+after 440e36b (main HEAD: C2 + ADR 0070 compact path set)
+fc692f8ebcc954c8f80944277ad87b0301f1219df2cdadd78643b706fb242db5

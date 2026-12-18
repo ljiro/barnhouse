@@ -1,0 +1,23 @@
+terraform stale before1: p50 178.8 ms
+terraform stale after1: p50 136.8 ms
+terraform stale after2: p50 137.1 ms
+terraform stale before2: p50 179.8 ms
+terraform refreshed before1: p50 63.1 ms
+terraform refreshed after1: p50 22.7 ms
+terraform refreshed after2: p50 23.0 ms
+terraform refreshed before2: p50 63.6 ms
+{"stale": {"before1": 178.8, "after1": 136.8, "after2": 137.1, "before2": 179.8}, "refreshed": {"before1": 63.1, "after1": 22.7, "after2": 23.0, "before2": 63.6}}
+django stale before1: p50 189.9 ms
+django stale after1: p50 137.9 ms
+django stale after2: p50 138.3 ms
+django stale before2: p50 190.4 ms
+django refreshed before1: p50 78.3 ms
+django refreshed after1: p50 28.5 ms
+django refreshed after2: p50 28.6 ms
+django refreshed before2: p50 76.1 ms
+{"stale": {"before1": 189.9, "after1": 137.9, "after2": 138.3, "before2": 190.4}, "refreshed": {"before1": 78.3, "after1": 28.5, "after2": 28.6, "before2": 76.1}}
+synthetic stale before1: p50 31.6 ms
+synthetic stale after1: p50 27.1 ms
+synthetic stale after2: p50 27.3 ms
+synthetic stale before2: p50 31.7 ms
+{"stale": {"before1": 31.6, "after1": 27.1, "after2": 27.3, "before2": 31.7}}
