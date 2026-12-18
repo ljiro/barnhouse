@@ -28,6 +28,7 @@ needs its own go, unless marked `approved`.
 | 41b | Restricted discovery (40m Part 2); parallel walk (Part 1) | Sonnet | done (Part 2); Part 1 dropped | `main` `cbc1854`; Part 1 reverted `7434f67`, `c3c4eed` | — | `barnhouse-indexer/src/discovery*` | Part 2 kept: synthetic after-edit −13..−28%, django flat. Part 1 dropped by its rule: cold index at 100k +2.4%, cold RSS +93% (gains: noop index −23%, first search −22%) |
 | 41c | Time 39g, 41a, 41b | Haiku | measured | `main` `d467f3a` (raw JSON in `docs/performance/results/phase-41-timed/`) | 41a, 41b committed | none | Decisions: 39g dropped, 41a kept, 41b Part 2 kept, 41b Part 1 dropped (see 41a, 41b rows) |
 | 41l | Is 0.2.0 better than 0.1.0? | Haiku, Sonnet, Opus | measured | `main` (report `release-0.2.0-vs-0.1.0-2026-12-15.md`; raw in `results/release-0.2.0/`) | 41c decided | none | Verdict by the rule: **not better as written** (unlisted costs: database +6–13%, cold-index memory +28%, unexplained). Rules 1–3 hold. User decides |
+| 41e-C1 | `doctor` hint: Git's untracked cache + one `git status` (41e candidate C1) | Sonnet | committed | `phase-41e-c1` | 41e | `barnhouse-application/src/repository.rs`, `barnhouse-repositories/src/lib.rs`, `ports.rs`, `docs/guides/getting-started.md` | Warn-only check `git.untracked_cache`: off and ≥1,500 directories; detects config and the index's `UNTR` extension; stale index stat data not detected (hint text only). Not timed. Orchestrator merges |
 
 ## Next
 
@@ -36,7 +37,6 @@ needs its own go, unless marked `approved`.
 | rel-0.2.0 | Release 0.2.0 | Opus | proposed | — | The user accepts the corrected costs in the 41l report | `CHANGELOG.md`, tag | Fold `changelog.d/`, release notes; the user's OK before the tag |
 | 41d | Narrow graphs for Python and Go edits | Sonnet | measured; **dropped** by its rule | `phase-41d-measure` (report `phase41d-build-graph-share-2026-12-18.md`) | — | none | `build_graph` is 4.5% of the Django after-edit hook (13 of 285 ms) and 40% of Terraform's (70 of 173 ms), both under the 0.5 rule; premise wrong, nothing implemented. Go alone has a ceiling of ~70 ms; the user decides whether that is worth a design |
 | 41e | Profile real-repository `search` | Sonnet | measured | `main` `7d7aa5d` | — | none | Cause: `git status` (stale index stat data + untracked scan of many directories), 90% of Django's 154 ms; no code change. Two candidates (C1 doctor/docs hint, C2 `-uno` sync, needs design note) await the user. Orchestrator merges |
-| 41e-C1 | `doctor` hint: Git's untracked cache + one `git status` (41e candidate C1) | Sonnet | committed | `phase-41e-c1` | 41e | `barnhouse-application/src/repository.rs`, `barnhouse-repositories/src/lib.rs`, `ports.rs`, `docs/guides/getting-started.md` | Warn-only check `git.untracked_cache`: off and ≥1,500 directories; detects config and the index's `UNTR` extension; stale index stat data not detected (hint text only). Not timed. Orchestrator merges |
 
 ## Later
 
