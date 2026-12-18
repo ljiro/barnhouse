@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0070**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
+One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0071**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
 
 | # | Title | Status | Phase |
 |---|---|---|---|
@@ -73,3 +73,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0067](0067-agent-instructions-and-orientation.md) | MCP instructions, session orientation and rules-file instructions | implemented; token costs measured, effect on agent behaviour **not measured** | 40 (decisions 1, 2, 3, 7) |
 | [0068](0068-defer-hook-lookup-indexes-on-first-index.md) | The first index of a new workspace builds the hook lookup indexes after the load | implemented, no migration; timed in 41f: cold index at 100,000 files 23.6 → 19.4 s, hooks, search and compile within noise | 41f |
 | [0069](0069-search-skips-the-untracked-scan.md) | `search` does not scan for untracked files before it answers | implemented; not timed yet (41e estimate: about 45 ms on Django, 35 ms on Terraform) | 41e (C2) |
+| [0070](0070-compact-freshness-path-set.md) | The freshness check's tracked-path set is a compact sorted buffer | implemented; cold RSS at 100,000 files 39.3 → 35.3 MB (v0.1.0: 30.6 MB); freshness result identical (differential test) | 41f |
