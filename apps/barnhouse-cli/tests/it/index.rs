@@ -230,6 +230,37 @@ fn quiet_and_json_keep_stdout_clean() {
         .stdout(predicate::str::is_empty());
 }
 
+/// The first index of a new workspace loads without the after-edit hook's
+/// lookup indexes (41f) and builds them at the end; later runs keep them.
+#[test]
+fn first_index_leaves_the_hook_lookup_indexes_in_place() {
+    let (_tmp, root) = five_repo_workspace();
+    let names = |root: &Path| -> Vec<String> {
+        let conn = rusqlite::Connection::open_with_flags(
+            root.join(".barnhouse/state/barnhouse.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'index'
+                   AND name IN ('idx_symbol_calls_callee', 'idx_file_imports_stem')
+                 ORDER BY name",
+            )
+            .unwrap();
+        stmt.query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
+    let both = ["idx_file_imports_stem", "idx_symbol_calls_callee"];
+    assert_eq!(names(&root), both, "a new workspace has them");
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    assert_eq!(names(&root), both, "after the first index");
+    barnhouse(&root).args(["index", "-q"]).assert().success();
+    assert_eq!(names(&root), both, "after a second index");
+}
+
 #[cfg(unix)]
 #[test]
 fn ctrl_c_cancels_and_preserves_previous_snapshot() {

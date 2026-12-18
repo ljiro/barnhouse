@@ -1572,3 +1572,128 @@ fn prune_history_cost_by_index_jobs_rows() {
         );
     }
 }
+
+fn index_names(store: &SqliteStore) -> Vec<String> {
+    let mut names: Vec<String> = store
+        .conn
+        .prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'index' AND name IN ('idx_symbol_calls_callee', 'idx_file_imports_stem')",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    names.sort();
+    names
+}
+
+fn index_sql(store: &SqliteStore, name: &str) -> String {
+    let sql: String = store
+        .conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?1",
+            [name],
+            |r| r.get(0),
+        )
+        .unwrap();
+    sql.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+const BOTH_INDEXES: [&str; 2] = ["idx_file_imports_stem", "idx_symbol_calls_callee"];
+
+#[test]
+fn bulk_load_builds_the_hook_indexes_after_the_first_index() {
+    use barnhouse_domain::ports::SearchStore;
+    let (_d, store, repo) = setup();
+    let migrated: Vec<String> = BOTH_INDEXES.iter().map(|n| index_sql(&store, n)).collect();
+
+    // A fresh database: dropped for the load, rebuilt afterwards.
+    assert!(store.begin_bulk_load().unwrap());
+    assert!(index_names(&store).is_empty());
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(
+            &s1,
+            &[
+                file("src/a.ts", "ha", Some(extraction("a"))),
+                file("src/b.ts", "hb", Some(extraction("b"))),
+            ],
+        )
+        .unwrap();
+    // Lookups stay correct without the indexes.
+    let names = ["save".to_owned()];
+    let before = store.current_calls_named(&repo, &names).unwrap();
+    store.complete_snapshot(&s1, &counters(2)).unwrap();
+    store.end_bulk_load().unwrap();
+    assert_eq!(index_names(&store), BOTH_INDEXES);
+    // The same definitions as the migration's, and the same answers.
+    let rebuilt: Vec<String> = BOTH_INDEXES.iter().map(|n| index_sql(&store, n)).collect();
+    assert_eq!(rebuilt, migrated);
+    let after = store.current_calls_named(&repo, &names).unwrap();
+    assert_eq!(after.len(), 2);
+    assert!(before.is_empty(), "nothing is current before completion");
+    let dep = ["dep".to_owned()];
+    assert_eq!(
+        store
+            .current_imports_matching(&repo, &[], &dep)
+            .unwrap()
+            .len(),
+        2
+    );
+    let plan: Vec<String> = store
+        .conn
+        .prepare("EXPLAIN QUERY PLAN SELECT id FROM file_imports WHERE specifier_stem = 'dep'")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert!(
+        plan.iter().any(|s| s.contains("idx_file_imports_stem")),
+        "{plan:?}"
+    );
+
+    // Ending twice is harmless.
+    store.end_bulk_load().unwrap();
+    assert_eq!(index_names(&store), BOTH_INDEXES);
+}
+
+#[test]
+fn bulk_load_leaves_a_populated_database_alone_and_heals_missing_indexes() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(&s1, &[file("src/a.ts", "ha", Some(extraction("a")))])
+        .unwrap();
+    store.complete_snapshot(&s1, &counters(1)).unwrap();
+
+    // Data exists: nothing is dropped.
+    assert!(!store.begin_bulk_load().unwrap());
+    assert_eq!(index_names(&store), BOTH_INDEXES);
+
+    // A run that died between begin and end left the indexes missing: the
+    // next begin on a populated database rebuilds them.
+    store
+        .conn
+        .execute_batch("DROP INDEX idx_symbol_calls_callee; DROP INDEX idx_file_imports_stem")
+        .unwrap();
+    assert!(!store.begin_bulk_load().unwrap());
+    assert_eq!(index_names(&store), BOTH_INDEXES);
+}
+
+#[test]
+fn bulk_load_is_skipped_when_another_repository_has_data() {
+    let (_d, store, repo) = setup();
+    let s1 = snapshot(&repo, "c1");
+    store.begin_snapshot(&s1).unwrap();
+    store
+        .write_entries(&s1, &[file("src/a.ts", "ha", None)])
+        .unwrap();
+    // Even a markdown-only file means the database is not new.
+    assert!(!store.begin_bulk_load().unwrap());
+    assert_eq!(index_names(&store), BOTH_INDEXES);
+}
