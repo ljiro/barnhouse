@@ -31,9 +31,27 @@ The result of `contains` is that of the old `HashSet<String>` for every input, b
 combining marks, CJK, emoji, the highest code points) and paths sharing long prefixes, hides random paths, and compares `contains` for every
 member, every hidden path, every prefix, every extension (`x`, `/`, NUL) of each, and random probes.
 
+## The first version was worse, and why
+
+Building the set from `tracked_paths()`'s `Vec<String>` made cold RSS **higher** (41.2 MB vs 39.4 MB): the 100,000 short-lived `String`s leave freed
+small blocks the rest of the run cannot reuse. So the set is built by streaming: a new defaulted port method
+`GitInspector::for_each_tracked_path(root, flagged, &mut dyn FnMut(&str))` (same paths as `tracked_paths`; `GitCli` overrides it to walk the
+`ls-files` output without a `String` per path; other implementations keep the default). `PathSetBuilder::push` appends in Git's byte order and
+`finish` sorts and de-duplicates only if a path arrived out of order or twice, so the result never depends on Git's order.
+
+## Measured (`scripts/scale-benchmark.py`, 100,000 files, `/usr/bin/time -l`, before/after/after/before)
+
+| Build | cold RSS | no-op index RSS |
+|---|---|---|
+| main (`HashSet`) | 39.39, 39.29 MB | 60.9, 61.0 MB |
+| this change | **35.27, 35.44 MB** | 54.4, 54.3 MB |
+| v0.1.0 (earlier report) | 30.6 MB | |
+
+About 4 MB (10%) less than main; 4.7 MB more than v0.1.0 remains (the path text itself, about 4 MB). Times were not compared (other builds were running).
+
 ## Consequences
 
 - Cost per lookup rises from a hash and one comparison to about 17 string comparisons at 100,000 paths, in worker threads that are parsing or
-  hashing files; not measured separately (the cold index time is reported with the memory figures).
-- `Verifiable::paths` changes type (`HashSet<String>` → `PathSet`); `PathSet` implements `FromIterator<String>`, so tests build it the same way.
-- The transient `Vec<String>` from `tracked_paths` (the port is unchanged) is freed before the walk starts.
+  hashing files; the cold index time did not visibly change (19.0 to 19.6 s in both arms), but it was not measured under quiet conditions.
+- `Verifiable::paths` changes type (`HashSet<String>` to `PathSet`).
+- A real-Git test checks that `for_each_tracked_path` passes exactly what `tracked_paths` returns (unicode, similar prefixes, an `assume-unchanged` file) and that Git's order is byte order.
