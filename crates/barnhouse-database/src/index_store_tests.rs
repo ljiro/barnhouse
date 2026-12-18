@@ -1470,3 +1470,105 @@ fn a_targeted_refresh_on_a_database_upgraded_from_schema_17_matches_a_fresh_inde
     assert!(health.integrity_errors.is_empty());
     assert_eq!(health.foreign_key_violations, 0);
 }
+
+/// Phase 41g measurement (run on demand:
+/// `cargo test -p barnhouse-database --release prune_history_cost -- --ignored --nocapture`).
+///
+/// Decision rule, written before measuring: add
+/// `CREATE INDEX idx_index_jobs_snapshot ON index_jobs (snapshot_id)` only if
+/// `prune_history` costs more than 1 ms at 1,000 `index_jobs` rows (median of
+/// repeated runs, rolled back each time); otherwise keep the allowlist entry
+/// in `migrations.rs` and record the numbers there.
+///
+/// Shape: one prunable snapshot (with one job) plus `n - 1` other jobs on
+/// snapshots that are never pruned (status `running`), so the table has `n`
+/// rows and the delete finds exactly one snapshot's job.
+#[test]
+#[ignore = "measurement, not a check"]
+fn prune_history_cost_by_index_jobs_rows() {
+    use std::time::Instant;
+
+    fn median_ms(store: &SqliteStore, repo: &str) -> f64 {
+        let mut samples = Vec::new();
+        for _ in 0..41 {
+            let tx = store.write_tx().unwrap();
+            let t = Instant::now();
+            super::prune_history(&tx, repo, "cur", Some("prev")).unwrap();
+            samples.push(t.elapsed().as_secs_f64() * 1000.0);
+            tx.rollback().unwrap();
+        }
+        samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        samples[samples.len() / 2]
+    }
+
+    for n in [10_i64, 1_000, 10_000] {
+        let (_d, store, repo) = setup();
+        let repo = repo.to_string();
+        let snap = |id: &str, status: &str, at: i64| {
+            store
+                .conn
+                .execute(
+                    "INSERT INTO index_snapshots (id, repository_id, dirty, status, parser_version, started_at)
+                     VALUES (?1, ?2, 0, ?3, 'p', ?4)",
+                    rusqlite::params![id, repo, status, format!("2026-01-01T00:00:{at:02}Z")],
+                )
+                .unwrap();
+        };
+        let job = |id: String, snapshot: &str| {
+            store
+                .conn
+                .execute(
+                    "INSERT INTO index_jobs (id, repository_id, snapshot_id, status, full_rebuild, started_at)
+                     VALUES (?1, ?2, ?3, 'complete', 0, '2026-01-01T00:00:00Z')",
+                    rusqlite::params![id, repo, snapshot],
+                )
+                .unwrap();
+        };
+        // The prunable one is the oldest finished; 20 newer finished ones fill the history window.
+        snap("old", "complete", 0);
+        job("job-old".into(), "old");
+        for i in 0..22 {
+            let id = if i == 0 {
+                "prev".to_string()
+            } else if i == 1 {
+                "cur".to_string()
+            } else {
+                format!("keep{i}")
+            };
+            snap(&id, "complete", i + 1);
+        }
+        snap("running", "running", 59);
+        for i in 0..(n - 1) {
+            job(format!("job{i}"), "running");
+        }
+        let jobs: i64 = count(&store, "index_jobs");
+        let without = median_ms(&store, &repo);
+        let plan: Vec<String> = store
+            .conn
+            .prepare(
+                "EXPLAIN QUERY PLAN DELETE FROM index_jobs WHERE snapshot_id IN (
+                   SELECT s.id FROM index_snapshots s
+                   WHERE s.repository_id = ?1 AND s.id <> ?2 AND s.id IS NOT ?3
+                     AND s.status <> 'running'
+                     AND s.id NOT IN (SELECT id FROM index_snapshots WHERE repository_id = ?1
+                                      ORDER BY started_at DESC, rowid DESC LIMIT ?4)
+                     AND NOT EXISTS (SELECT 1 FROM files f WHERE f.snapshot_id = s.id)
+                     AND NOT EXISTS (SELECT 1 FROM snapshot_files sf WHERE sf.snapshot_id = s.id))",
+            )
+            .unwrap()
+            .query_map(rusqlite::params![repo, "cur", "prev", 20], |r| {
+                r.get::<_, String>(3)
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        store
+            .conn
+            .execute_batch("CREATE INDEX idx_index_jobs_snapshot ON index_jobs (snapshot_id)")
+            .unwrap();
+        let with = median_ms(&store, &repo);
+        println!(
+            "index_jobs={jobs} prune_history median: no index {without:.3} ms, with index {with:.3} ms\n  plan (no index): {plan:?}"
+        );
+    }
+}

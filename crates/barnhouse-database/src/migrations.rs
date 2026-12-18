@@ -373,7 +373,7 @@ mod tests {
         ),
         (
             "index_jobs.snapshot_id",
-            "one row per index run (small); pruning already filters it with an explicit DELETE. Candidate for an index if index_jobs grows (unmeasured)",
+            "one row per index run (small); pruning filters it with an explicit DELETE (SCAN index_jobs). Measured in 41g (prune_history_cost_by_index_jobs_rows, release, median): 0.073 ms at 10 rows, 0.126 ms at 1,000, 0.60 ms at 10,000 (an index gives 0.07 ms); under the 1 ms rule at 1,000 rows, so no index. Revisit if index_jobs routinely exceeds ~15,000 rows",
         ),
         (
             "memories.superseded_by_id",
