@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0068**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
+One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0069**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
 
 | # | Title | Status | Phase |
 |---|---|---|---|
@@ -71,3 +71,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0065](0065-config-version-2.md) | Configuration version 2 drops the ignored keys; explicit `config migrate` | implemented; version 1 files load as before; nothing migrates by itself | 40 (decision 5) |
 | [0066](0066-attribute-limited-freshness.md) | Freshness checks compare only files whose attributes can hide a change | implemented on `main`; timed in 41c and kept (filter workload: search −24..−50%, after-edit −25..−41%; costs: no-op index +8..13%, first search +9..12%, cold RSS +27% at 100,000 files) | 41a |
 | [0067](0067-agent-instructions-and-orientation.md) | MCP instructions, session orientation and rules-file instructions | implemented; token costs measured, effect on agent behaviour **not measured** | 40 (decisions 1, 2, 3, 7) |
+| [0068](0068-defer-hook-lookup-indexes-on-first-index.md) | The first index of a new workspace builds the hook lookup indexes after the load | implemented, no migration; timed in 41f: cold index at 100,000 files 23.6 → 19.4 s, hooks, search and compile within noise | 41f |
