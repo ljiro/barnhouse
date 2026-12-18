@@ -62,7 +62,7 @@ pub struct IndexOptions {
 /// Files Git tracked and reported as unchanged at `taken_ns`.
 #[derive(Debug, Default)]
 pub struct Verifiable {
-    pub paths: HashSet<String>,
+    pub paths: crate::PathSet,
     /// Unix time just before Git was asked, in nanoseconds.
     pub taken_ns: i64,
 }
@@ -72,7 +72,7 @@ impl Verifiable {
     /// written since Git was asked.
     pub(crate) fn mark(set: Option<&Self>, c: &Candidate, entry: SnapshotEntry) -> SnapshotEntry {
         let verified = set.is_some_and(|v| {
-            v.paths.contains(&c.path)
+            v.paths.contains(c.path.as_str())
                 && c.mtime_ns
                     .is_some_and(|m| m < v.taken_ns - RACY_MTIME_WINDOW_NS)
         });

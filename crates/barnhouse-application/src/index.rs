@@ -1022,11 +1022,18 @@ fn verifiable<G: GitInspector + ?Sized>(
         AttributeReach::Files(reached) => reached,
         AttributeReach::Everything => return None,
     };
-    let mut paths: std::collections::HashSet<String> =
-        git.tracked_paths(root, false).ok()?.into_iter().collect();
-    for hidden in state.paths.iter().chain(&reached) {
-        paths.remove(hidden);
-    }
+    // Files Git reports changed, and those a conversion attribute reaches,
+    // are not in the set. A compact sorted set, not a `HashSet<String>`
+    // (ADR 0070): it lives for the whole run.
+    let hidden: std::collections::HashSet<&str> = state
+        .paths
+        .iter()
+        .chain(&reached)
+        .map(String::as_str)
+        .collect();
+    let paths = barnhouse_indexer::PathSet::build(git.tracked_paths(root, false).ok()?, |p| {
+        hidden.contains(p)
+    })?;
     Some(std::sync::Arc::new(Verifiable { paths, taken_ns }))
 }
 
