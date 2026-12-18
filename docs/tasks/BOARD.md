@@ -42,7 +42,7 @@ needs its own go, unless marked `approved`.
 | Task | Title | Model | Status | Branch / commit | Depends on | Next action |
 |---|---|---|---|---|---|---|
 | 39g | 32 MiB page cache on index connections | Sonnet (built), Haiku (timing) | dropped | `phase-39g` `6ac2af1` | — | Timed in 41c: cold index −16..−19% but noop-index RSS +13..65%, cold RSS +168..188% |
-| 41f | Cold-index cost of migration 0021 | Sonnet | proposed | — | 41c | Measure the options in the brief |
+| 41f | Cold-index cost of migration 0021 | Sonnet | committed | `phase-41f` | 41c | Option 2 adopted (cold index −18% at 100,000 files, nothing else moves); option 3 rejected (after-edit +6.4%); memory +8.8 MB = `verifiable` path set (ADR 0068). Orchestrator merges, adds the ADR row, updates roadmap/report |
 | 41g | `index_jobs.snapshot_id` foreign key | Haiku | committed | `phase-41g` | — | Measured: pruning 0.126 ms at 1,000 rows (< 1 ms rule), no index; allowlist reason updated. Orchestrator merges |
 | 41h | Grouping-aware packet estimates (opt-in) | Sonnet | proposed | — | — | Pooled eval, flag off vs on |
 | 41i | Frozen sets for Phase 40 | Haiku | dropped | — | — | Superseded by 41l, which runs the frozen sets 0.1.0 vs `main` |
