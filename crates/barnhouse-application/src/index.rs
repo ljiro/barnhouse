@@ -611,7 +611,15 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
                 .last()
                 .map(|(id, _)| *id);
             tracing::info!(repository = %entry.id, "indexing");
-            match index_repository(&store, &git.root, &snapshot, &opts, cancel, &on_progress) {
+            // First index of a new workspace: load without the hook lookup
+            // indexes and build them once afterwards (still under the lock).
+            let bulk = store.begin_bulk_load()?;
+            let indexed =
+                index_repository(&store, &git.root, &snapshot, &opts, cancel, &on_progress);
+            if bulk {
+                store.end_bulk_load()?;
+            }
+            match indexed {
                 Ok(run) => {
                     if let (RunOutcome::Completed(_), Some(max)) = (&run.outcome, queued_through) {
                         store.dequeue_refresh_through(&snapshot.repository_id, max)?;

@@ -130,6 +130,25 @@ pub trait RepositoryStore {
 /// Persistence for index snapshots. One writer per repository at a time
 /// (callers hold a per-repository lock).
 pub trait IndexStore {
+    /// Before a repository's first index: if no repository has any indexed
+    /// data yet, drop the two read-only lookup indexes of the after-edit hook
+    /// (`idx_symbol_calls_callee`, `idx_file_imports_stem`) so the bulk load
+    /// does not maintain them, and return `true`; the caller must call
+    /// [`end_bulk_load`](Self::end_bulk_load) afterwards, whatever the
+    /// outcome. When data exists, only make sure the indexes exist (a run
+    /// that died between the two calls is healed here) and return `false`.
+    /// The indexes only speed queries up; without them every result is the
+    /// same, only slower. Defaults to doing nothing.
+    fn begin_bulk_load(&self) -> Result<bool, StoreError> {
+        Ok(false)
+    }
+
+    /// (Re)create the indexes [`begin_bulk_load`](Self::begin_bulk_load)
+    /// dropped. Idempotent.
+    fn end_bulk_load(&self) -> Result<(), StoreError> {
+        Ok(())
+    }
+
     /// Record a new running snapshot and job. Any other `running` snapshot of
     /// the repository is marked `interrupted` (its process died).
     fn begin_snapshot(&self, snapshot: &NewSnapshot) -> Result<(), StoreError>;

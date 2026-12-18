@@ -369,7 +369,53 @@ fn begin_in(
     Ok(())
 }
 
+/// The indexes migration 0021 added for the after-edit hook's lookups; the
+/// same definitions, so a rebuilt index equals a migrated one (a test
+/// compares them).
+const BULK_LOAD_INDEXES: [(&str, &str); 2] = [
+    (
+        "idx_symbol_calls_callee",
+        "CREATE INDEX IF NOT EXISTS idx_symbol_calls_callee ON symbol_calls (callee)",
+    ),
+    (
+        "idx_file_imports_stem",
+        "CREATE INDEX IF NOT EXISTS idx_file_imports_stem ON file_imports (specifier_stem)
+             WHERE specifier_stem IS NOT NULL",
+    ),
+];
+
 impl IndexStore for SqliteStore {
+    fn begin_bulk_load(&self) -> Result<bool, StoreError> {
+        let tx = self.write_tx()?;
+        let empty: bool = tx
+            .query_row(
+                "SELECT NOT EXISTS (SELECT 1 FROM files)
+                    AND NOT EXISTS (SELECT 1 FROM symbol_calls)
+                    AND NOT EXISTS (SELECT 1 FROM file_imports)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(backend)?;
+        for (name, create) in BULK_LOAD_INDEXES {
+            if empty {
+                tx.execute_batch(&format!("DROP INDEX IF EXISTS {name}"))
+                    .map_err(backend)?;
+            } else {
+                tx.execute_batch(create).map_err(backend)?;
+            }
+        }
+        tx.commit().map_err(backend)?;
+        Ok(empty)
+    }
+
+    fn end_bulk_load(&self) -> Result<(), StoreError> {
+        let tx = self.write_tx()?;
+        for (_, create) in BULK_LOAD_INDEXES {
+            tx.execute_batch(create).map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
     fn begin_snapshot(&self, s: &NewSnapshot) -> Result<(), StoreError> {
         let tx = self.write_tx()?;
         begin_in(&tx, s, None)?;
