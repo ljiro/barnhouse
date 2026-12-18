@@ -1011,6 +1011,23 @@ pub trait GitInspector {
         self.clone()
     }
 
+    /// A copy whose looks at the working tree ([`inspect`](Self::inspect),
+    /// [`inspect_basic`](Self::inspect_basic) and
+    /// [`working_state`](Self::working_state)) do not scan for untracked
+    /// files: they report none (`changes.untracked` is 0, no untracked path
+    /// is listed), and tracked changes are reported as before. On a tree with
+    /// thousands of directories that scan is most of what Git spends on a
+    /// status. Only for a caller that can do without new files (ADR 0069);
+    /// [`untracked_paths`](Self::untracked_paths) still lists them.
+    /// Implementations that cannot skip the scan return a plain copy.
+    #[must_use]
+    fn without_untracked_scan(&self) -> Self
+    where
+        Self: Clone,
+    {
+        self.clone()
+    }
+
     /// Version string of the Git implementation.
     fn version(&self) -> Result<String, GitError>;
 

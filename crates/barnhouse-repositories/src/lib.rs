@@ -81,7 +81,9 @@ const REDIRECTING_ENV: &[&str] = &[
     "GIT_PROXY_COMMAND",
 ];
 
-type StatusByRoot = HashMap<PathBuf, (Instant, Vec<u8>)>;
+/// Stored statuses by root and by whether they scanned for untracked files
+/// (a status without the scan must never answer a look that needs it).
+type StatusByRoot = HashMap<(PathBuf, bool), (Instant, Vec<u8>)>;
 
 /// How old a status may be to answer later looks of one query in
 /// [`GitInspector::sharing_status`] (the looks of a query are close together;
@@ -102,6 +104,9 @@ pub struct GitCli {
     keys: Option<Arc<Mutex<flag_cache::Keys>>>,
     /// See [`GitInspector::caching_flags`]: where the cache file lives.
     flag_cache: Option<PathBuf>,
+    /// Whether `git status` scans the work tree for untracked files; off
+    /// only in a copy from [`GitInspector::without_untracked_scan`].
+    scan_untracked: bool,
 }
 
 impl Default for GitCli {
@@ -125,6 +130,7 @@ impl GitCli {
             status_max_age: None,
             keys: None,
             flag_cache: None,
+            scan_untracked: true,
         }
     }
 
@@ -136,6 +142,7 @@ impl GitCli {
             status_max_age: None,
             keys: None,
             flag_cache: None,
+            scan_untracked: true,
         }
     }
 
@@ -154,18 +161,19 @@ impl GitCli {
     /// Porcelain v2 status of `root`.
     fn status(&self, root: &Path) -> Result<Vec<u8>, GitError> {
         let cache = self.status_once.as_ref();
+        let key = (root.to_owned(), self.scan_untracked);
         if let Some(m) = cache {
             let mut shared = m.lock().unwrap_or_else(PoisonError::into_inner);
             match self.status_max_age {
                 // One further call, however old (short-lived hook processes).
                 None => {
-                    if let Some((_, reused)) = shared.remove(root) {
+                    if let Some((_, reused)) = shared.remove(&key) {
                         return Ok(reused);
                     }
                 }
                 // Every call within the window.
                 Some(age) => {
-                    if let Some((at, reused)) = shared.get(root)
+                    if let Some((at, reused)) = shared.get(&key)
                         && at.elapsed() <= age
                     {
                         return Ok(reused.clone());
@@ -180,14 +188,18 @@ impl GitCli {
                 "--porcelain=v2",
                 "--branch",
                 "-z",
-                "--untracked-files=normal",
+                if self.scan_untracked {
+                    "--untracked-files=normal"
+                } else {
+                    "--untracked-files=no"
+                },
                 "--ignore-submodules=dirty",
             ],
         )?;
         if let Some(m) = cache {
             m.lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .insert(root.to_owned(), (Instant::now(), status.clone()));
+                .insert(key, (Instant::now(), status.clone()));
         }
         Ok(status)
     }
@@ -522,6 +534,13 @@ impl GitInspector for GitCli {
         Self {
             status_max_age: Some(SHARED_STATUS_MAX_AGE),
             ..self.clone().reusing_status()
+        }
+    }
+
+    fn without_untracked_scan(&self) -> Self {
+        Self {
+            scan_untracked: false,
+            ..self.clone()
         }
     }
 

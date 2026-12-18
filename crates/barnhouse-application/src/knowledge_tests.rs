@@ -257,6 +257,85 @@ fn queries_refresh_changed_files_and_count_verified_edits_as_fresh() {
     assert!(search(&f, "UserService").items.is_empty());
 }
 
+const NEW_FILE: &str = "src/brand_new.ts";
+const NEW_SYMBOL: &str = "brandNewHandler";
+
+fn add_untracked(f: &Fx) {
+    fs::write(
+        f.root.join("backend").join(NEW_FILE),
+        format!("export function {NEW_SYMBOL}() {{ return 1; }}\n"),
+    )
+    .unwrap();
+}
+
+fn index_all(f: &Fx) {
+    LocalIndexService::new(SqliteStoreProvider, GitCli::new())
+        .index(
+            &f.layout,
+            &IndexRequest::default(),
+            &CancelToken::new(),
+            &|_, _| {},
+        )
+        .unwrap();
+}
+
+/// ADR 0069: `search` does not look for new untracked files, but still
+/// brings tracked edits up to date; `barnhouse index` finds the new file.
+#[test]
+fn search_leaves_new_untracked_files_to_the_next_index_but_sees_tracked_edits() {
+    let f = fixture(true);
+    let backend = f.root.join("backend");
+    add_untracked(&f);
+    // A tracked edit made at the same time.
+    fs::write(
+        backend.join("src/users/service.ts"),
+        "export class AccountService { find(id: string) { return id; } }\n",
+    )
+    .unwrap();
+    let started = std::time::Instant::now();
+    let mut page = search(&f, "AccountService");
+    while page.items.is_empty() && started.elapsed() < std::time::Duration::from_secs(60) {
+        page = search(&f, "AccountService");
+    }
+    assert_eq!(page.items[0].path.as_deref(), Some("src/users/service.ts"));
+    assert_eq!(page.items[0].freshness, EvidenceFreshness::Fresh);
+    assert!(search(&f, NEW_SYMBOL).items.is_empty());
+    assert!(search(&f, "brand_new").items.is_empty());
+    // The next index finds it.
+    index_all(&f);
+    let found = search(&f, NEW_SYMBOL);
+    assert_eq!(found.items[0].path.as_deref(), Some(NEW_FILE));
+}
+
+/// The other queries that sync still look for untracked files first.
+#[test]
+fn lookup_and_impact_still_find_new_untracked_files() {
+    let f = fixture(true);
+    add_untracked(&f);
+    let started = std::time::Instant::now();
+    let mut found = svc().lookup(&f.layout, NEW_SYMBOL, None).unwrap();
+    while found.items.is_empty() && started.elapsed() < std::time::Duration::from_secs(60) {
+        found = svc().lookup(&f.layout, NEW_SYMBOL, None).unwrap();
+    }
+    assert_eq!(found.items.len(), 1, "{:?}", found.warnings);
+    assert_eq!(found.items[0].path.as_deref(), Some(NEW_FILE));
+    // The index now has it, so search finds it too.
+    assert_eq!(
+        search(&f, NEW_SYMBOL).items[0].path.as_deref(),
+        Some(NEW_FILE)
+    );
+
+    let g = fixture(true);
+    add_untracked(&g);
+    let target = format!("backend:{NEW_FILE}");
+    let started = std::time::Instant::now();
+    let mut impact = svc().impact(&g.layout, &[target.clone()], 2, 20, &CancelToken::new());
+    while impact.is_err() && started.elapsed() < std::time::Duration::from_secs(60) {
+        impact = svc().impact(&g.layout, &[target.clone()], 2, 20, &CancelToken::new());
+    }
+    impact.expect("impact resolves a new untracked file");
+}
+
 #[test]
 fn stale_evidence_is_flagged() {
     let f = fixture(true);

@@ -299,6 +299,18 @@ pub const QUERY_SYNC_BUDGET: std::time::Duration = std::time::Duration::from_sec
 /// longer than other queries.
 const AFFECTED_SYNC_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Whether a query's freshness sync and labels look for untracked files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UntrackedFiles {
+    /// Today's behaviour: new files are found and indexed first.
+    Scan,
+    /// `search` only (ADR 0069): the work tree is not scanned for untracked
+    /// files, so a file Git does not track yet waits for the next
+    /// `barnhouse index`, hook refresh or `watch`. Tracked changes are
+    /// checked as before.
+    Skip,
+}
+
 impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInspector + Clone>
     LocalKnowledgeService<P, G>
 {
@@ -311,7 +323,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         sync: Option<&[String]>,
         f: impl FnOnce(Backends<'_, P::Store, G>) -> AppResult<T>,
     ) -> AppResult<T> {
-        self.with_backends_warned(layout, sync, None, f)
+        self.with_backends_warned(layout, sync, None, UntrackedFiles::Scan, f)
             .map(|(value, _)| value)
     }
 
@@ -323,12 +335,17 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
         layout: &WorkspaceLayout,
         sync: Option<&[String]>,
         warn: Option<&[String]>,
+        untracked: UntrackedFiles,
         f: impl FnOnce(Backends<'_, P::Store, G>) -> AppResult<T>,
     ) -> AppResult<(T, Vec<String>)> {
         let cfg = config::load(&layout.config_path())?;
         // The sync, its refresh and the freshness labels look at the working
         // tree one after the other: they may share one `git status`.
         let git = self.git.sharing_status();
+        let git = match untracked {
+            UntrackedFiles::Scan => git,
+            UntrackedFiles::Skip => git.without_untracked_scan(),
+        };
         let verified = match sync {
             Some(repos) if cfg.indexing.auto_refresh => {
                 sync_before_query(&self.stores, &git, layout, repos)
@@ -842,6 +859,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             layout,
             Some(&request.repositories),
             Some(&request.repositories),
+            UntrackedFiles::Skip,
             |backends| match request.target {
                 SearchTarget::Symbols => {
                     let routed = backends.search_symbols(
@@ -957,6 +975,7 @@ impl<P: StoreProvider<Store: crate::stores::KnowledgeStores> + Clone, G: GitInsp
             layout,
             Some(&[]),
             (!named.is_empty()).then_some(named.as_slice()),
+            UntrackedFiles::Scan,
             |backends| {
                 let list = backends.list();
                 let (backend, page) =

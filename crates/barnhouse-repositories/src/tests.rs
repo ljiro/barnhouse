@@ -1105,4 +1105,47 @@ fn reports_the_untracked_cache_state_without_changing_the_repository() {
     git(&repo, &["update-index", "--no-untracked-cache"]);
     git(&repo, &["config", "--unset", "core.untrackedCache"]);
     assert_eq!(git_cli.untracked_cache(&repo).unwrap(), UntrackedCache::Off);
+
+fn a_status_without_the_untracked_scan_reports_tracked_changes_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    fs::write(repo.join("a.txt"), "changed").unwrap();
+    fs::write(repo.join("new.txt"), "new").unwrap();
+    fs::create_dir(repo.join("dir")).unwrap();
+    fs::write(repo.join("dir/deep.txt"), "deep").unwrap();
+    let full = GitCli::new();
+    let skip = full.without_untracked_scan();
+    let (all, tracked) = (
+        full.working_state(&repo).unwrap(),
+        skip.working_state(&repo).unwrap(),
+    );
+    assert_eq!(all.changes.untracked, 2);
+    assert_eq!(all.paths, ["a.txt", "dir/", "new.txt"]);
+    assert_eq!(tracked.changes.untracked, 0);
+    assert_eq!(tracked.changes.unstaged, 1);
+    assert_eq!(tracked.paths, ["a.txt"]);
+    assert_eq!(tracked.head_commit, all.head_commit);
+    assert_eq!(skip.inspect_basic(&repo).unwrap().changes.untracked, 0);
+    // The explicit listing still sees them, and the original is unchanged.
+    let mut listed = skip.untracked_paths(&repo, 10).unwrap();
+    listed.sort();
+    assert_eq!(listed, ["dir/deep.txt", "new.txt"]);
+    assert_eq!(full.working_state(&repo).unwrap(), all);
+}
+
+#[test]
+fn a_shared_status_never_answers_a_look_with_the_other_scan_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("r");
+    repo_with_commit(&repo);
+    fs::write(repo.join("new.txt"), "new").unwrap();
+    let shared = GitCli::new().sharing_status();
+    let skip = shared.without_untracked_scan();
+    let untracked = |g: &GitCli| g.working_state(&repo).unwrap().changes.untracked;
+    // Within the window, in either order, each mode gets its own answer.
+    assert_eq!(untracked(&skip), 0);
+    assert_eq!(untracked(&shared), 1);
+    assert_eq!(untracked(&skip.clone()), 0);
+    assert_eq!(untracked(&shared.clone()), 1);
 }
