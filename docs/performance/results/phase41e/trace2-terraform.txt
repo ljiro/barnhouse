@@ -1,0 +1,16 @@
+12:40:33.268005 git.c:507 | cmd_name | | | | | status (status)
+12:40:33.268703 read-cache.c:2 | region_leave | r1 | 0.001745 | 0.000530 | index | label:do_read_index .git/index
+12:40:33.274288 preload-index. | data | | 0.007331 | 0.005578 | index | ..preload/sum_lstat:5687
+12:40:33.274304 preload-index. | region_leave | | 0.007346 | 0.005593 | index | label:preload
+12:40:33.293766 read-cache.c:1 | data | | 0.026808 | 0.019455 | index | ..refresh/sum_lstat:752
+12:40:33.293786 read-cache.c:1 | region_leave | | 0.026829 | 0.019476 | index | label:refresh
+12:40:33.346547 dir.c:3122 | data | r1 | 0.079590 | 0.052053 | read_directo | ....directories-visited:2659
+12:40:33.346552 dir.c:3124 | data | r1 | 0.079594 | 0.052057 | read_directo | ....paths-visited:8346
+12:40:33.346561 wt-status.c:88 | region_leave | r1 | 0.079603 | 0.052090 | status | label:untracked
+12:40:33.346717 git.c:789 | exit | | 0.079760 | | | code:0
+12:40:33.351455 git.c:507 | cmd_name | | | | | var (var)
+12:40:33.352263 git.c:789 | exit | | 0.001549 | | | code:0
+12:40:33.357816 git.c:507 | cmd_name | | | | | symbolic-ref (symbolic-ref)
+12:40:33.357917 git.c:789 | exit | | 0.000764 | | | code:0
+12:40:33.361387 git.c:507 | cmd_name | | | | | config (config)
+12:40:33.361527 git.c:789 | exit | | 0.000779 | | | code:0

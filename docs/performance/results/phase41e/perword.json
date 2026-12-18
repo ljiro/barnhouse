@@ -1,0 +1,737 @@
+{
+ "django": {
+  "rows": [
+   {
+    "word": "__init__",
+    "p50_ms": 153.9,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 153.7,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "models",
+    "p50_ms": 156.2,
+    "bytes": 15649,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "adapter",
+    "p50_ms": 152.3,
+    "bytes": 16216,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "predicates",
+    "p50_ms": 152.4,
+    "bytes": 1193,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 154.7,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "color",
+    "p50_ms": 152.8,
+    "bytes": 15689,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "introspection",
+    "p50_ms": 152.4,
+    "bytes": 16596,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 154.1,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "trans_real",
+    "p50_ms": 146.5,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "models",
+    "p50_ms": 156.8,
+    "bytes": 15649,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 154.8,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "test_operations",
+    "p50_ms": 147.2,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "beginning_with_caret",
+    "p50_ms": 153.6,
+    "bytes": 995,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "test_asin",
+    "p50_ms": 147.6,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 155.1,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "test_combofield",
+    "p50_ms": 153.8,
+    "bytes": 1811,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "tests",
+    "p50_ms": 162.5,
+    "bytes": 14974,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 155.3,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 154.6,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "0003_a3",
+    "p50_ms": 152.8,
+    "bytes": 1044,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "thefirst",
+    "p50_ms": 154.3,
+    "bytes": 1028,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "3_auto",
+    "p50_ms": 153.8,
+    "bytes": 5474,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 156.4,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "__init__",
+    "p50_ms": 155.4,
+    "bytes": 15229,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "tests",
+    "p50_ms": 162.7,
+    "bytes": 14974,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "test_dummy",
+    "p50_ms": 154.2,
+    "bytes": 951,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "test_include",
+    "p50_ms": 155.6,
+    "bytes": 16543,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "models",
+    "p50_ms": 158.5,
+    "bytes": 15649,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "transaction",
+    "p50_ms": 155.6,
+    "bytes": 16015,
+    "items": 0,
+    "total": null,
+    "backend": null
+   }
+  ],
+  "median_of_word_medians_ms": 154.2
+ },
+ "terraform": {
+  "rows": [
+   {
+    "word": "checkpoint",
+    "p50_ms": 79.1,
+    "bytes": 5051,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "self",
+    "p50_ms": 79.5,
+    "bytes": 15982,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "transport",
+    "p50_ms": 79.5,
+    "bytes": 3449,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "backend_state_test",
+    "p50_ms": 73.6,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "apply_no_input_flag_test",
+    "p50_ms": 73.6,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "output_test",
+    "p50_ms": 73.2,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "cliconfig_test",
+    "p50_ms": 73.4,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "init_test",
+    "p50_ms": 79.6,
+    "bytes": 5059,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "action_invocations",
+    "p50_ms": 80.0,
+    "bytes": 4596,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "push",
+    "p50_ms": 79.3,
+    "bytes": 15774,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "init",
+    "p50_ms": 79.9,
+    "bytes": 14832,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "state_push_test",
+    "p50_ms": 73.2,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "provisioner_test",
+    "p50_ms": 73.5,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mock_provider",
+    "p50_ms": 80.3,
+    "bytes": 1104,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "walk_test",
+    "p50_ms": 72.9,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "supplymode",
+    "p50_ms": 79.9,
+    "bytes": 13668,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "redact_test",
+    "p50_ms": 72.9,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "shims_test",
+    "p50_ms": 73.0,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "action_invocation",
+    "p50_ms": 80.7,
+    "bytes": 17416,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "generate",
+    "p50_ms": 80.2,
+    "bytes": 16116,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "provider",
+    "p50_ms": 84.4,
+    "bytes": 15736,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "doc",
+    "p50_ms": 79.2,
+    "bytes": 17081,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "doc",
+    "p50_ms": 79.0,
+    "bytes": 17081,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "componentinstancestatus_string",
+    "p50_ms": 73.7,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "terraform_hook_test",
+    "p50_ms": 73.2,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "diagnostics",
+    "p50_ms": 82.3,
+    "bytes": 15766,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "context_import",
+    "p50_ms": 73.8,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "graph_walk_context",
+    "p50_ms": 73.4,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "provisioner_mock_test",
+    "p50_ms": 74.0,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "ui_output_callback",
+    "p50_ms": 73.5,
+    "bytes": 162,
+    "items": 0,
+    "total": null,
+    "backend": null
+   }
+  ],
+  "median_of_word_medians_ms": 76.5
+ },
+ "synthetic10000": {
+  "rows": [
+   {
+    "word": "loadUser0",
+    "p50_ms": 31.6,
+    "bytes": 4530,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeSession333",
+    "p50_ms": 32.1,
+    "bytes": 4615,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseInvoice666",
+    "p50_ms": 32.6,
+    "bytes": 9078,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadConfig1000",
+    "p50_ms": 32.0,
+    "bytes": 4602,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeToken1333",
+    "p50_ms": 31.9,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseCache1666",
+    "p50_ms": 32.1,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadUser2000",
+    "p50_ms": 32.0,
+    "bytes": 4573,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeSession2333",
+    "p50_ms": 31.9,
+    "bytes": 4629,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseInvoice2666",
+    "p50_ms": 32.1,
+    "bytes": 4629,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadConfig3000",
+    "p50_ms": 32.1,
+    "bytes": 4602,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeToken3333",
+    "p50_ms": 31.9,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseCache3666",
+    "p50_ms": 31.8,
+    "bytes": 4602,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadUser4000",
+    "p50_ms": 32.3,
+    "bytes": 4573,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeSession4333",
+    "p50_ms": 32.2,
+    "bytes": 4629,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseInvoice4666",
+    "p50_ms": 32.3,
+    "bytes": 4630,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadConfig5000",
+    "p50_ms": 32.1,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeToken5333",
+    "p50_ms": 32.4,
+    "bytes": 4602,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseCache5666",
+    "p50_ms": 32.1,
+    "bytes": 4602,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadUser6000",
+    "p50_ms": 32.4,
+    "bytes": 4574,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeSession6333",
+    "p50_ms": 32.4,
+    "bytes": 4629,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseInvoice6666",
+    "p50_ms": 32.4,
+    "bytes": 4629,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadConfig7000",
+    "p50_ms": 32.3,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeToken7333",
+    "p50_ms": 32.4,
+    "bytes": 4602,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseCache7666",
+    "p50_ms": 32.3,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadUser8000",
+    "p50_ms": 32.6,
+    "bytes": 4574,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeSession8333",
+    "p50_ms": 32.6,
+    "bytes": 4630,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseInvoice8666",
+    "p50_ms": 32.9,
+    "bytes": 4630,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "loadConfig9000",
+    "p50_ms": 32.7,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "mergeToken9333",
+    "p50_ms": 32.6,
+    "bytes": 4602,
+    "items": 0,
+    "total": null,
+    "backend": null
+   },
+   {
+    "word": "parseCache9666",
+    "p50_ms": 32.6,
+    "bytes": 4601,
+    "items": 0,
+    "total": null,
+    "backend": null
+   }
+  ],
+  "median_of_word_medians_ms": 32.3
+ }
+}

@@ -35,7 +35,7 @@ needs its own go, unless marked `approved`.
 |---|---|---|---|---|---|---|---|
 | rel-0.2.0 | Release 0.2.0 | Opus | proposed | — | The user accepts the corrected costs in the 41l report | `CHANGELOG.md`, tag | Fold `changelog.d/`, release notes; the user's OK before the tag |
 | 41d | Narrow graphs for Python and Go edits | Sonnet | proposed (brief needs rewrite) | — | — | `knowledge/src/native/{graph,traverse}.rs`, `resolve.rs` | Premise false (2026-12-15): `specifier_stem` is NULL for Python absolute and all Go imports, so no store query selects importers; needs new `SearchStore` methods in `ports.rs` and `search_store.rs` and a design note. User decides |
-| 41e | Profile real-repository `search` | Sonnet | proposed | — | — | none until a cause is known | Profile Django and Terraform |
+| 41e | Profile real-repository `search` | Sonnet | measured | `phase-41e` (report `phase41e-real-search-2026-12-18.md`) | — | none | Cause: `git status` (stale index stat data + untracked scan of many directories), 90% of Django's 154 ms; no code change. Two candidates (C1 doctor/docs hint, C2 `-uno` sync, needs design note) await the user. Orchestrator merges |
 
 ## Later
 
