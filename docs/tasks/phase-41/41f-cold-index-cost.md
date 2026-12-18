@@ -29,6 +29,22 @@ The 40j bisect (`docs/performance/phase40-results-2026-12-14.md`, raw files in `
   within noise of option 1.
 - If none qualifies, keep option 1 and document the trade in an ADR.
 
+**Tightened rule (written 2026-12-18 by the 41f implementer, before any option was timed).**
+- Arms: 10,000 and 100,000 synthetic files, `scripts/scale-benchmark.py`, order before, after, after, before (two runs per arm, one binary per
+  option; `before` = option 1 = main at `7d7aa5d`). "Beyond noise" means what `scripts/phase40-compare-timed.py` means: the two arm means
+  differ by more than both arms' spread (max − min of its two runs) and by more than 2%.
+- A candidate **qualifies** only if all of these hold at 100,000 files, and none worsens beyond noise at 10,000:
+  1. `cold_index_s` is lower than option 1 beyond noise **and** by at least 1.0 s (about 5%; below that the code is not worth carrying);
+  2. `hooks.after_edit`, `dirty.search`, `clean.context_compile` (p50) are **not slower** beyond noise (faster is fine);
+  3. `database_bytes` is not larger, `cold_index_rss_bytes` is not larger beyond 2 MB, `noop_index_s` and the pre-edit hook are not slower beyond noise;
+  4. its tests and the gate pass, and the concurrency test passes 10×.
+- If several qualify: the lowest `cold_index_s`; if they are within noise of each other, the one with fewer moving parts (3 before 2 before 4).
+- Option 4 is built and timed only if option 3 fails condition 2 on the after-edit hook (the index matters) and the narrower index is plausible.
+- If none qualifies: keep option 1 and write the trade down in an ADR (0068). Nothing is adopted on a "noise" win.
+- Memory (the +28% cold-index peak RSS, 30.6 → 39.3 MB at 100,000 files, unexplained in the 41l report): find the cause by bisect and by
+  isolating the change (the two indexes, the stored stem, the `symbols_snapshot` index, `symbol_calls` growth). A fix is adopted only if it passes
+  condition 3 and does not slow `cold_index_s` beyond noise; otherwise the cause is documented.
+
 ## Check
 
 - Gate (README) and the concurrency test 10× (indexing and storage).
