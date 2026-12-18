@@ -1047,3 +1047,62 @@ fn attribute_reach_sees_the_xdg_attributes_file() {
     write_all(&xdg, &[("git/attributes", "*.txt filter=rot\n")]);
     assert_eq!(reach_files(&git, &repo), ["a.txt"]);
 }
+
+#[test]
+fn index_extension_scan_needs_a_signature_with_a_size_that_fits() {
+    let mut index = b"DIRC".to_vec();
+    index.extend_from_slice(&[0; 40]);
+    // No extension.
+    index.extend_from_slice(&[7; 20]);
+    assert!(!index_has_untracked_cache(&index));
+    assert!(!index_has_untracked_cache(b"DIRC"));
+
+    // `UNTR`, a size of 5, five bytes, then the 20-byte checksum.
+    let mut with = b"DIRC".to_vec();
+    with.extend_from_slice(b"UNTR");
+    with.extend_from_slice(&5u32.to_be_bytes());
+    with.extend_from_slice(&[1; 5]);
+    with.extend_from_slice(&[7; 20]);
+    assert!(index_has_untracked_cache(&with));
+
+    // A size that runs past the checksum is a path that happens to say `UNTR`.
+    let mut bogus = b"DIRC".to_vec();
+    bogus.extend_from_slice(b"UNTR");
+    bogus.extend_from_slice(&1_000u32.to_be_bytes());
+    bogus.extend_from_slice(&[7; 20]);
+    assert!(!index_has_untracked_cache(&bogus));
+}
+
+#[test]
+fn reports_the_untracked_cache_state_without_changing_the_repository() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    repo_with_commit(&repo);
+    let git_cli = GitCli::new();
+
+    assert_eq!(git_cli.untracked_cache(&repo).unwrap(), UntrackedCache::Off);
+    // Asking changes nothing.
+    let before = (
+        fs::read(repo.join(".git/config")).unwrap(),
+        fs::read(repo.join(".git/index")).unwrap(),
+    );
+    git_cli.untracked_cache(&repo).unwrap();
+    assert_eq!(
+        before,
+        (
+            fs::read(repo.join(".git/config")).unwrap(),
+            fs::read(repo.join(".git/index")).unwrap(),
+        )
+    );
+    git(&repo, &["config", "core.untrackedCache", "keep"]);
+    assert_eq!(git_cli.untracked_cache(&repo).unwrap(), UntrackedCache::On);
+    git(&repo, &["config", "core.untrackedCache", "false"]);
+    assert_eq!(git_cli.untracked_cache(&repo).unwrap(), UntrackedCache::Off);
+    git(&repo, &["config", "--unset", "core.untrackedCache"]);
+    git(&repo, &["update-index", "--force-untracked-cache"]);
+    assert_eq!(git_cli.untracked_cache(&repo).unwrap(), UntrackedCache::On);
+    git(&repo, &["config", "core.untrackedCache", "false"]);
+    git(&repo, &["update-index", "--no-untracked-cache"]);
+    git(&repo, &["config", "--unset", "core.untrackedCache"]);
+    assert_eq!(git_cli.untracked_cache(&repo).unwrap(), UntrackedCache::Off);
+}

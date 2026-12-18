@@ -162,5 +162,23 @@ barnhouse doctor                          # read-only health checks
 barnhouse db backup ~/barnhouse-backup.db
 ```
 
+### Slow searches in a large repository
+
+Before each query Barnhouse runs one `git status`. In a repository with thousands of directories that call is most of the time: on Django
+(3,277 directories) `search` took 154 ms, of which about 138 ms was Git; with Git's untracked cache on, 33 ms (Phase 41e,
+[report](../performance/phase41e-real-search-2026-12-18.md)). Barnhouse never changes Git's configuration or index, so it cannot turn the
+cache on. `barnhouse doctor` prints a `git.untracked_cache` warning (it does not make `doctor` fail) for a registered repository with at least
+1,500 directories and no untracked cache. To enable it, run in that repository yourself:
+
+```sh
+git config core.untrackedCache true
+git update-index --untracked-cache
+git status        # once; this also refreshes stale file stat data in the index
+```
+
+A freshly cloned or checked-out tree can also carry stale index stat data, which makes every later `git status` re-compare those files until
+one plain `git status` has rewritten the index (Barnhouse runs `status` without writing the index, so it never does that for you). The warning
+does not detect that; the third command covers it.
+
 Every command accepts `--json`, `--quiet`, `-v` and `--workspace <path>`.
 Full reference: [CLI](../api/cli.md).

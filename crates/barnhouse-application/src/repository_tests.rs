@@ -405,3 +405,98 @@ fn doctor_flags_overlapping_config_entries() {
             .is_some_and(|p| p.contains("duplicate"))
     }));
 }
+
+#[test]
+fn directory_count_counts_each_ancestor_once() {
+    let paths: Vec<String> = ["a.txt", "src/a.rs", "src/b.rs", "src/x/y/z.rs", "docs/m.md"]
+        .map(str::to_owned)
+        .to_vec();
+    // src, src/x, src/x/y, docs.
+    assert_eq!(directory_count(&paths), 4);
+    assert_eq!(directory_count(&[]), 0);
+}
+
+/// A repository with `dirs` directories of one file each.
+fn make_repo_with_directories(dir: &Path, dirs: usize) {
+    fs::create_dir_all(dir).unwrap();
+    git(dir, &["init", "-q"]);
+    for i in 0..dirs {
+        let d = dir.join(format!("d{i}"));
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("f.txt"), "x").unwrap();
+    }
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "-q", "-m", "init"]);
+}
+
+fn untracked_cache_hint(f: &Fixture, min_directories: usize) -> Check {
+    let cfg = config::load(&f.layout.config_path()).unwrap();
+    let resolved: Vec<_> = cfg
+        .repositories
+        .iter()
+        .map(|e| (e, resolve_entry_path(&f.layout, e)))
+        .collect();
+    svc().untracked_cache_check(&resolved, min_directories)
+}
+
+#[test]
+fn doctor_hints_at_the_untracked_cache_for_many_directories_and_never_changes_git() {
+    let f = fixture();
+    let repo = f.root.join("wide");
+    make_repo_with_directories(&repo, 6);
+    add(&f, &repo, None).unwrap();
+    let git_dir = repo.join(".git");
+    let config_before = fs::read(git_dir.join("config")).unwrap();
+    let index_before = fs::read(git_dir.join("index")).unwrap();
+
+    // Off by default, and above the threshold: a warning with the commands.
+    let hint = untracked_cache_hint(&f, 5);
+    assert_eq!(hint.id, "git.untracked_cache");
+    assert_eq!(hint.status, CheckStatus::Warn, "{hint:#?}");
+    for text in [
+        "`wide`",
+        "6 directories",
+        "git config core.untrackedCache true",
+        "git update-index --untracked-cache",
+        "one `git status`",
+    ] {
+        assert!(hint.detail.contains(text), "{text}: {}", hint.detail);
+    }
+    // Below the threshold: nothing to say.
+    assert_eq!(untracked_cache_hint(&f, 7).status, CheckStatus::Pass);
+
+    // The hint is not a failure.
+    let report = doctor(
+        &LocalWorkspaceService::new(SqliteStoreProvider),
+        &svc(),
+        &f.layout,
+    );
+    assert!(report.ok, "{report:#?}");
+
+    // Read-only: neither the config nor the index was touched.
+    assert_eq!(fs::read(git_dir.join("config")).unwrap(), config_before);
+    assert_eq!(fs::read(git_dir.join("index")).unwrap(), index_before);
+}
+
+#[test]
+fn the_untracked_cache_hint_goes_away_once_the_user_enables_it() {
+    let f = fixture();
+    let repo = f.root.join("wide");
+    make_repo_with_directories(&repo, 6);
+    add(&f, &repo, None).unwrap();
+    assert_eq!(untracked_cache_hint(&f, 5).status, CheckStatus::Warn);
+
+    // Explicitly off stays a hint.
+    git(&repo, &["config", "core.untrackedCache", "false"]);
+    assert_eq!(untracked_cache_hint(&f, 5).status, CheckStatus::Warn);
+
+    // On in the config.
+    git(&repo, &["config", "core.untrackedCache", "true"]);
+    assert_eq!(untracked_cache_hint(&f, 5).status, CheckStatus::Pass);
+
+    // On only in the index (`git update-index --untracked-cache`, config unset).
+    git(&repo, &["config", "--unset", "core.untrackedCache"]);
+    assert_eq!(untracked_cache_hint(&f, 5).status, CheckStatus::Warn);
+    git(&repo, &["update-index", "--force-untracked-cache"]);
+    assert_eq!(untracked_cache_hint(&f, 5).status, CheckStatus::Pass);
+}

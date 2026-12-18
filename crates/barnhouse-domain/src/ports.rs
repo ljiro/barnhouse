@@ -1084,10 +1084,30 @@ pub trait GitInspector {
     /// separated), at most `limit + 1` so callers can tell the list was cut.
     fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError>;
 
+    /// Whether Git's own untracked cache is in use in the repository at
+    /// `root` (read-only: it looks at `core.untrackedCache` and at the
+    /// index file, and never enables anything). The default does not know.
+    fn untracked_cache(&self, root: &Path) -> Result<UntrackedCache, GitError> {
+        let _ = root;
+        Ok(UntrackedCache::Unknown)
+    }
+
     /// Files that differ between the working tree and `base` (where the
     /// current branch forked from it), or HEAD without a base; untracked
     /// files count as added.
     fn changed_since(&self, root: &Path, base: Option<&str>) -> Result<ChangeSet, GitError>;
+}
+
+/// Whether Git's untracked cache speeds up `git status` in a repository
+/// (see [`GitInspector::untracked_cache`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UntrackedCache {
+    /// Configured on (`true` or `keep`), or the index carries the cache.
+    On,
+    /// Configured off, or neither configured nor present in the index.
+    Off,
+    /// The implementation cannot tell.
+    Unknown,
 }
 
 /// The files whose changes `git status` may miss because of conversion

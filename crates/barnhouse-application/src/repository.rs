@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use barnhouse_config::{self as config, Config, RepositoryEntry};
 use barnhouse_domain::ports::{
-    GitError, GitInspector, OpenMode, RepositoryStore, StoreError, StoreProvider,
+    GitError, GitInspector, OpenMode, RepositoryStore, StoreError, StoreProvider, UntrackedCache,
 };
 use barnhouse_domain::{
     Event, EventType, GitSnapshot, Repository, RepositoryId, RepositoryStatus, WorkspaceId,
@@ -135,7 +135,69 @@ fn overlap(candidate: &Path, existing: &Path) -> Option<&'static str> {
     }
 }
 
+/// A repository with at least this many directories makes `git status` scan
+/// them all for untracked files on every call (Phase 41e: 2,659 to 3,277
+/// directories cost 42 to 52 ms; 102 cost 4.5 ms).
+const UNTRACKED_CACHE_MIN_DIRECTORIES: usize = 1_500;
+
+/// Directories that hold at least one of `paths` (repository-relative, `/`
+/// separated), counting every ancestor once.
+fn directory_count(paths: &[String]) -> usize {
+    let mut dirs: HashSet<&str> = HashSet::new();
+    for path in paths {
+        let mut dir = path.as_str();
+        while let Some((parent, _)) = dir.rsplit_once('/') {
+            if !dirs.insert(parent) {
+                break;
+            }
+            dir = parent;
+        }
+    }
+    dirs.len()
+}
+
 impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> LocalRepositoryService<P, G> {
+    /// A hint, never a failure: repositories with many directories where
+    /// Git's untracked cache is off. Barnhouse only prints the commands; it
+    /// never runs them (it does not write Git state).
+    fn untracked_cache_check(
+        &self,
+        resolved: &[(&RepositoryEntry, PathBuf)],
+        min_directories: usize,
+    ) -> Check {
+        let mut hints = Vec::new();
+        for (entry, path) in resolved {
+            if self.git.discover_root(path).is_ok_and(|r| r == *path)
+                && matches!(self.git.untracked_cache(path), Ok(UntrackedCache::Off))
+                && let Ok(tracked) = self.git.tracked_paths(path, false)
+            {
+                let dirs = directory_count(&tracked);
+                if dirs >= min_directories {
+                    hints.push(format!(
+                        "`{}` ({}) has {dirs} directories and Git's untracked cache is off, so every `git status` (and every search) scans them all",
+                        entry.id,
+                        path.display()
+                    ));
+                }
+            }
+        }
+        if hints.is_empty() {
+            return Check::new(
+                "git.untracked_cache",
+                CheckStatus::Pass,
+                "no repository with many directories lacks Git's untracked cache",
+            );
+        }
+        Check::new(
+            "git.untracked_cache",
+            CheckStatus::Warn,
+            format!(
+                "{}; in each, run `git config core.untrackedCache true`, `git update-index --untracked-cache` and one `git status` yourself (Barnhouse never changes Git state)",
+                hints.join("; ")
+            ),
+        )
+    }
+
     pub(crate) fn open(
         &self,
         layout: &WorkspaceLayout,
@@ -645,6 +707,8 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
         } else {
             checks.push(Check::new("repositories.paths", Warn, problems.join("; ")));
         }
+
+        checks.push(self.untracked_cache_check(&resolved, UNTRACKED_CACHE_MIN_DIRECTORIES));
 
         let records = self
             .stores

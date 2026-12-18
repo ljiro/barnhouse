@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use barnhouse_domain::ports::{
-    AttributeReach, ChangeSet, ChangedPath, FileStatus, GitError, GitInspector,
+    AttributeReach, ChangeSet, ChangedPath, FileStatus, GitError, GitInspector, UntrackedCache,
 };
 use barnhouse_domain::{GitRemote, GitSnapshot};
 use barnhouse_shared::redact::redact_url;
@@ -496,6 +496,23 @@ impl GitCli {
     }
 }
 
+/// Whether a Git index file has an `UNTR` extension (an extension is its
+/// four-byte signature, a big-endian four-byte size and the data; they sit
+/// between the entries and the 20-byte checksum). A signature counts only
+/// if its size fits before the checksum: a path that happens to contain
+/// `UNTR` almost never does. The file is not parsed further.
+fn index_has_untracked_cache(bytes: &[u8]) -> bool {
+    let Some(end) = bytes.len().checked_sub(20) else {
+        return false;
+    };
+    bytes[..end].windows(8).enumerate().any(|(i, w)| {
+        &w[..4] == b"UNTR"
+            && <[u8; 4]>::try_from(&w[4..8])
+                .map(u32::from_be_bytes)
+                .is_ok_and(|n| i + 8 + n as usize <= end)
+    })
+}
+
 impl GitInspector for GitCli {
     fn sharing_status(&self) -> Self {
         // A process that already reuses statuses (the edit hook) keeps its own rule.
@@ -592,6 +609,34 @@ impl GitInspector for GitCli {
             key.store(|e| e.flagged = Some(paths.clone()));
         }
         Ok(paths)
+    }
+
+    fn untracked_cache(&self, root: &Path) -> Result<UntrackedCache, GitError> {
+        let root = canonical(root)?;
+        // `git config --get` exits 1 when the key is unset.
+        let out = self.run(Some(&root), ["config", "--get", "core.untrackedCache"]);
+        let configured = match out {
+            Ok(o) if o.code == Some(0) => Some(
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .to_ascii_lowercase(),
+            ),
+            _ => None,
+        };
+        match configured.as_deref() {
+            Some("true" | "keep" | "yes" | "on" | "1") => return Ok(UntrackedCache::On),
+            Some("false" | "no" | "off" | "0") => return Ok(UntrackedCache::Off),
+            _ => {}
+        }
+        // Unset: `git update-index --untracked-cache` leaves the cache in the
+        // index as an `UNTR` extension, and Git keeps using it.
+        let git_dir = self.run_ok(Some(&root), ["rev-parse", "--absolute-git-dir"])?;
+        let git_dir = PathBuf::from(String::from_utf8_lossy(&git_dir).trim());
+        Ok(match std::fs::read(git_dir.join("index")) {
+            Ok(bytes) if index_has_untracked_cache(&bytes) => UntrackedCache::On,
+            Ok(_) => UntrackedCache::Off,
+            Err(_) => UntrackedCache::Unknown,
+        })
     }
 
     fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {

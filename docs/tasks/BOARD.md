@@ -36,6 +36,7 @@ needs its own go, unless marked `approved`.
 | rel-0.2.0 | Release 0.2.0 | Opus | proposed | — | The user accepts the corrected costs in the 41l report | `CHANGELOG.md`, tag | Fold `changelog.d/`, release notes; the user's OK before the tag |
 | 41d | Narrow graphs for Python and Go edits | Sonnet | measured; **dropped** by its rule | `phase-41d-measure` (report `phase41d-build-graph-share-2026-12-18.md`) | — | none | `build_graph` is 4.5% of the Django after-edit hook (13 of 285 ms) and 40% of Terraform's (70 of 173 ms), both under the 0.5 rule; premise wrong, nothing implemented. Go alone has a ceiling of ~70 ms; the user decides whether that is worth a design |
 | 41e | Profile real-repository `search` | Sonnet | measured | `main` `7d7aa5d` | — | none | Cause: `git status` (stale index stat data + untracked scan of many directories), 90% of Django's 154 ms; no code change. Two candidates (C1 doctor/docs hint, C2 `-uno` sync, needs design note) await the user. Orchestrator merges |
+| 41e-C1 | `doctor` hint: Git's untracked cache + one `git status` (41e candidate C1) | Sonnet | committed | `phase-41e-c1` | 41e | `barnhouse-application/src/repository.rs`, `barnhouse-repositories/src/lib.rs`, `ports.rs`, `docs/guides/getting-started.md` | Warn-only check `git.untracked_cache`: off and ≥1,500 directories; detects config and the index's `UNTR` extension; stale index stat data not detected (hint text only). Not timed. Orchestrator merges |
 
 ## Later
 
