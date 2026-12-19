@@ -15,6 +15,11 @@ Model: **Sonnet** (`quality`). Size S. Migration: none. ADR: none. Read [TEMPLAT
   - `knowledge/src/cbm/transport.rs`
   - `domain/src/{activity,agent}.rs`
 
+**This is a documented promise.** `docs/security/threat-model.md` says: "Task titles, memory titles and file paths are stripped of control
+characters, so stored text cannot add lines of its own." `summarize` labels activity targets (`application/src/activity.rs`:
+`label(i.target).map(|t| summarize(&t).unwrap_or(t))`). Note the `unwrap_or(t)`: when `summarize` returns `None`, the **raw** text is used.
+Check that path too. The orchestrator also runs a `security` review on this diff.
+
 ## Premise check (first)
 1. For `summarize` and `shorten`: trace where the output goes (`grep -rn "summarize(\|shorten(" crates apps`). Does it ever reach hook
    stdout, `PreCompact` output, a packet, or MCP text? Write down the path. If it does, this is a **safety fix** (the changelog says so);
@@ -30,8 +35,7 @@ Model: **Sonnet** (`quality`). Size S. Migration: none. ADR: none. Read [TEMPLAT
 2. `edit_context/render.rs` re-exports or calls the shared `one_line` (keep the `pub(crate)` name so callers don't change).
 3. `summarize` and `shorten` use the shared `one_line` before their own truncation.
 4. Replace only the truncation copies whose semantics match exactly. List the others in the report with the reason.
-   `barnhouse-domain` must not gain a dependency it doesn't have: check `crates/barnhouse-domain/Cargo.toml`. If `barnhouse-shared` is
-   not already a dependency of domain, leave `summarize` in place and copy `breaks_line` into it, with a test that the two stay equal.
+   `barnhouse-domain` already depends on `barnhouse-shared` (checked 2026-12-19), so `summarize` can call the shared `one_line` directly.
 
 ## Correctness bar
 - Tests for `one_line` with `\n`, `\r\n`, `\t`, `\x1b[31m`, `\0`, U+2028 and U+2029.

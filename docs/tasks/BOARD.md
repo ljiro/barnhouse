@@ -15,13 +15,14 @@
   - `done`: merged to `main`.
   - `dropped`: say why in Next action.
 - **Agent / model:** the agent file in `.opencode/agents/` and the model it sets.
-  - `orchestrator`, `implementer`, `quality` and `reviewer` use Sonnet.
-  - `architect` uses Opus.
-  - `janitor` and `clerk` use Haiku.
+  - **Sonnet:** `orchestrator`, `implementer`, `quality`, `reviewer`, `security`, `bisector`, `release`.
+  - **Opus:** `architect`.
+  - **Haiku:** `scout`, `janitor`, `clerk`, `evaluator`, `ci-watcher`.
 - **Branch / commit:** branches live in the repository (`phase-42-<task>`); worktrees and target directories go under the session scratchpad. WIP commits stay on the branch.
-- **Numbers:** next free ADR **0072**, next migration **0023**. The orchestrator assigns them at approval and records them in the row.
+- **Numbers:** ADR 0072 is pre-assigned to 42C3 and 0073 to 42C4; the next free ADR is **0074**. Migration **0023** is reserved for 42P5
+  if its rule adopts one.
 
-Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/findings-2026-12-19.md)). **Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) was approved by the user on 2026-12-19**; every other task still needs its own go.
+Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/findings-2026-12-19.md)). Haiku scouts re-read the code that night, and every task now has a full brief. **Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) was approved by the user on 2026-12-19**; every other task still needs its own go.
 
 ## Now — Phase 42, Wave 1 (release, CI, dev loop)
 
@@ -33,33 +34,36 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42P0 | Timing harness hygiene | implementer / Sonnet | approved | — | — | `scripts/scale-benchmark.py`, `scripts/phase40-compare-timed.py` | Blocks every Wave 3 timing |
 | 42D1 | Docs truth pass | clerk / Haiku | done | `main` (docs truth pass) | — | `docs/performance/README.md`, `docs/guides/upgrading.md`, `IMPLEMENTATION_STATUS.md` | Orchestrator starts it |
 
-## Next — Phase 42, Waves 2–5
+## Next — Phase 42 (all proposed; every brief is written: [phase-42/](phase-42/README.md))
 
 | Task | Title | Agent / model | Status | Depends on | Next action |
 |---|---|---|---|---|---|
-| 42Q1 | Content-search errors not dropped | implementer / Sonnet | proposed | — | Premise check may close it (if `.ok()` is deliberate) |
-| 42Q2 | One `one_line`, one `truncate_chars` | quality / Sonnet | proposed | — | Safety fix if the copies reach hook, packet or MCP output |
+| 42D2 | Docs after the 0.2.0 release | clerk / Haiku | proposed | — | Docs lane; the orchestrator applies the `decisions/README.md` rows and moves `scripts/README.md` |
+| 42S1 | `cargo-deny` in CI and `dependabot.yml` | implementer / Sonnet | proposed | — | Dependabot opens PRs: the user's go. **Security** review |
+| 42R3 | Release dry run, plus one run on v0.2.0 | implementer / Sonnet; ci-watcher / Haiku | proposed | 42R1 | The run starts 4 runner jobs: ask first |
+| 42Q1 | Content-search errors not dropped | implementer / Sonnet | proposed | — | The premise check may close it (if `.ok()` is deliberate) |
+| 42Q2 | One `one_line`, one `truncate_chars` | quality / Sonnet | proposed | — | Keeps a threat-model promise. **Security** review |
 | 42Q3 | Windows home for `setup` and `doctor` | implementer / Sonnet | proposed | — | — |
-| 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | proposed | 42P0 | Git port kept only if hook and search p50 hold |
+| 42Q6 | One `write_atomic`, one `io_error` | quality / Sonnet | proposed | — | Allowed changes: permissions kept, directory fsync |
+| 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | proposed | 42P0 | Git port kept only if hook and search p50 hold. **Security** review |
 | 42Q5 | Mechanical sweep | janitor / Haiku | proposed | 42Q2 | — |
-| 42Q6 | Shared atomic write | quality / Sonnet | proposed | — | Brief from the README row |
 | 42Q7 | `barnhouse-testkit` | quality / Sonnet, then janitor / Haiku | proposed | Wave 2 merged | Runs alone |
 | 42P1 | Python/Go hook breakdown | implementer / Sonnet patch; clerk / Haiku times | proposed | 42P0 | Its rule opens or drops 42P4 |
 | 42P2 | Go module rows only | implementer / Sonnet | proposed | — | Kept only if timed faster |
-| 42P3 | Freshness labels without full `inspect` | architect note, then implementer / Sonnet | proposed | — | Freshness: architect first |
+| 42P3 | Freshness labels from `working_state` | implementer / Sonnet | proposed | — | Labels must be identical (differential test) |
 | 42P4 | Half-narrow Python/Go impact | architect design, implementer / Sonnet | proposed (conditional) | 42P1 | Only if 42P1's rule says so |
-| 42P5 | Migration 0015 leftover tables | clerk / Haiku, architect, implementer / Sonnet | proposed | — | Deletes data: user approval |
-| 42P6 | SQLite page-cache sweep | implementer / Sonnet knob; clerk / Haiku sweep | proposed | 42P0 | A default changes only with the user's OK |
-| 42C1 | `setup opencode` | implementer / Sonnet | proposed | 42U2 if approved | — |
-| 42C2 | Barnhouse skill (`setup --skill`) | implementer / Sonnet; architect reviews text | proposed | 42C1 | Benefit unmeasured |
-| 42C3 | MCP prompts | implementer / Sonnet | proposed | — | The orchestrator assigns the ADR |
-| 42C4 | Workspace from the working directory (user scope) | architect note, implementer / Sonnet | proposed | 42C1 | — |
-| 42C5 | `readOnlyHint` on `context_compile` | architect decision, janitor / Haiku | proposed | — | — |
-| 42U2 | `ValueEnum` flags, completions, man pages | implementer / Sonnet | proposed | 42R1 | First of the `cli.rs` chain |
-| 42U3 | `doctor` gaps | implementer / Sonnet | proposed | 42U2 | — |
+| 42P5 | Migration 0015 leftover tables | clerk / Haiku; implementer / Sonnet if adopted | proposed | — | Drop now only if ≥ 5% or ≥ 10 MB; otherwise bundle. The user approves any migration |
+| 42P6 | SQLite page-cache and `synchronous` sweep | implementer / Sonnet knob; clerk / Haiku sweep | proposed | 42P0 | A default changes only with the user's OK and an ADR |
+| 42C1 | `setup opencode` | implementer / Sonnet | proposed | 42U2 if approved | **Security** review |
+| 42C2 | Barnhouse skill (`setup --skill`) | implementer / Sonnet; architect reviews text | proposed | 42C1 | Benefit unmeasured. **Security** review |
+| 42C3 | MCP prompts (ADR 0072) | implementer / Sonnet | proposed | — | **Security** review |
+| 42C4 | User-scope installs find each project's workspace (ADR 0073) | implementer / Sonnet | proposed | 42C1 | Premise: each client's server working directory. **Security** review |
+| 42C5 | `readOnlyHint` on `context_compile` | scout / Haiku; janitor / Haiku if adopted | proposed | — | Rule written: drop unless a client documents a behaviour |
+| 42U2 | Typed flags, completions, man pages | implementer / Sonnet | proposed | 42R3 if approved | Heads the `cli.rs` and `release.yml` chains |
+| 42U3 | `doctor` gaps; `db maintain --prune-backups` | implementer / Sonnet | proposed | 42U2, 42C4 | — |
 | 42U4 | Error hints per kind | implementer / Sonnet | proposed | — | — |
-| 42U5 | `#:schema` in new configs; `config path` / `validate` | implementer / Sonnet | proposed | — | Never rewrite an existing config |
-| 42U7 | binstall metadata, provenance, install docs | implementer / Sonnet | proposed | 42R1 | Signing is the user's decision |
+| 42U5 | `#:schema` and local schema; `config path` / `validate` | implementer / Sonnet | proposed | — | Never rewrite an existing config. **Security** review |
+| 42U7 | Binstall, provenance, install docs | implementer / Sonnet | proposed | 42U2 if approved | Signing is the user's decision |
 
 ## Later
 
@@ -69,6 +73,8 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42C7 | Opt-in grep nudge | architect | later | Benefit unmeasurable offline |
 | 42U6 | One-step first run | architect | later | — |
 | usage | `barnhouse usage` report | architect, implementer | on hold | On hold by the user's choice (2026-12-14) |
+| cfg-v3 | Config version 3 cleanup: `one_pass_selection`, `early_stop`, `include_provenance`, `watch_files`, v1 deprecated keys | architect | later | Bundle with the next config-version change |
+| setup-tx | `setup` multi-file apply rolls back on a part-way failure | architect | later | Backups already exist; design the rollback |
 
 ## Recently done
 

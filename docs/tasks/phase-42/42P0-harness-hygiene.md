@@ -23,7 +23,9 @@ Three problems in the timing scripts make Phase 41's verdicts less sure than the
    - print p95 alongside p50;
    - accept any number of result files per arm (not just two);
    - refuse to compare arms whose `binary_sha256` values are equal (exit 2 with a message). Files without the field are allowed, with a warning.
-5. Do **not** rename `phase40-compare-timed.py` in this task: reports link to it. Add a one-line note at the top that it is the generic comparer.
+5. Fix the stale help text found by the scout on 2026-12-19. The header of `scale-benchmark.py` tells users to clone with
+   `--filter=blob:none`, but `cloned_repo` runs `git clone -q --no-hardlinks` without a filter. Make the header describe what the code does.
+6. Do **not** rename `phase40-compare-timed.py` in this task: reports link to it. Add a one-line note at the top that it is the generic comparer.
 
 ## Correctness bar
 - Run `python3 -I -B scripts/scale-benchmark.py --help` and `phase40-compare-timed.py --help`.

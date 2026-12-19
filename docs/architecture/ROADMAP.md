@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. It is short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (proposals, decisions, measurements) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-19.
+Last revised 2026-12-19 (night: briefs for all of Phase 42, new agents).
 
 ## Direction
 
@@ -39,46 +39,47 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 
 ## Now
 
-Phase 42 ([README](../tasks/phase-42/README.md)): **Wave 1 is approved (2026-12-19)** and four of its five tasks are merged (42R1, 42R2, 42U1, 42D1;
-not yet pushed or run on GitHub). **42P0 is next**, and it gates every Wave 3 timing. A Sonnet orchestrator runs it.
-Every later task still needs the user's go.
+Phase 42 ([README](../tasks/phase-42/README.md)). **Wave 1:** 42R1, 42R2, 42U1 and 42D1 are done and pushed (CI green on all three OSes),
+and **42P0 is approved and next**; it gates every Wave 3 timing.
 
-| Task | What | Agent / model |
-|---|---|---|
-| 42R1 | Release workflow survives missing runners (no fail-fast, pinned labels, manual rerun by tag, Node 24 actions): **done, untested on GitHub** | implementer / Sonnet |
-| 42R2 | CI: fix the stale concurrency skip filter (a real bug), cache, changelog check: **done, untested on GitHub** | implementer / Sonnet |
-| 42U1 | `justfile`: gate, concurrency loop, before-binary, `same-binary` guard, schemas, fixtures: **done** (`just` 1.59.0 installed) | implementer / Sonnet |
-| 42P0 | Timing harness: normalise Git's stale stat data, record the binary sha256, p95, n runs per arm: **approved, not started** | implementer / Sonnet |
-| 42D1 | Docs truth pass (performance index, upgrade guide, links): **done** | clerk / Haiku |
+On 2026-12-19, Haiku scouts re-read the code and **every Phase 42 task now has a full brief** with a premise check, a correctness bar and,
+where something is measured, a decision rule written in advance. A Sonnet orchestrator can run them without designing anything. Every task
+after 42P0 needs the user's go.
 
-## Next (Phase 42, waves 2–4; briefs in [phase-42/](../tasks/phase-42/README.md))
+## Next (Phase 42, in the recommended order; [README](../tasks/phase-42/README.md) has lanes, chains and agents)
 
-- **Wave 2, correctness and quality:**
-  - 42Q1 content-search errors are not dropped
-  - 42Q2 one `one_line` (the copies let ESC through)
-  - 42Q3 Windows home directory
-  - 42Q4 one bounded subprocess runner (timed)
-  - 42Q5 mechanical sweep (Haiku)
-  - 42Q6 atomic write
-  - 42Q7 test kit (alone)
-- **Wave 3, performance; measure first:**
-  - 42P1 breaks down the Python/Go hook; its decision rule opens or drops 42P4 (half-narrow impact, architect design)
-  - 42P2 Go module rows
-  - 42P3 freshness labels without a full `inspect`
-  - 42P5 migration 0015's leftover tables (user approval)
-  - 42P6 page-cache sweep
-- **Wave 4, connectors (benefits unmeasured offline):**
-  - 42C1 `setup opencode`
-  - 42C2 a skill for Claude Code and OpenCode
-  - 42C3 MCP prompts as slash commands
-  - 42C4 workspace from the working directory
-  - 42C5 `readOnlyHint` on compile
-- **Wave 5, quality of life:**
-  - 42U2 completions and `ValueEnum`
-  - 42U3 `doctor` gaps
-  - 42U4 error hints
-  - 42U5 config schema in editors
-  - 42U7 install path
+1. **Next session:**
+   - 42P0 timing harness (approved);
+   - 42D2 docs after the release;
+   - 42S1 dependency advisories and licences in CI, plus Dependabot (new);
+   - 42R3 release dry run (new; the run needs an OK).
+2. **Wave 2a, correctness:**
+   - 42Q2: one `one_line`. A threat-model promise is broken today: ESC and NUL survive.
+   - 42Q1: content-search errors.
+   - 42Q3: Windows home.
+   - 42Q6: one `write_atomic` (keeps permissions, directory fsync).
+3. **Wave 3, measure first:**
+   - 42P1 breaks down the Python/Go hook (about 250 ms unexplained on Django). Its rule opens or drops 42P4.
+   - 42P3: freshness labels from one `git status` instead of three Git processes.
+   - 42P2: Go module rows.
+   - 42Q4: one bounded subprocess runner, with a bounded `gh` reap.
+   - 42P5: migration 0015's tables. Drop now only if they are big; otherwise bundle with the next migration.
+   - 42P6: SQLite page cache and `synchronous`.
+4. **Wave 4, connectors** (benefits unmeasured offline):
+   - 42C3 MCP prompts (ADR 0072);
+   - 42C1 `setup opencode`;
+   - 42C2 a skill;
+   - 42C4 per-project workspaces for user-scope installs (ADR 0073);
+   - 42C5 `readOnlyHint` (rule: drop unless a client documents a behaviour).
+5. **Wave 5, quality of life:**
+   - 42U2 typed flags, completions, man pages;
+   - 42U4 error hints;
+   - 42U5 `#:schema`, `config path` and `config validate`;
+   - 42U3 `doctor` freshness, backups, Git version;
+   - 42U7 install path.
+6. **Last:**
+   - 42Q5 mechanical sweep;
+   - 42Q7 test kit (alone).
 
 ## Later
 
@@ -87,7 +88,8 @@ Every later task still needs the user's go.
 - MCP resources, `roots` and `outputSchema`.
 - Extending ADR 0069's untracked-scan skip to the hook and compile. This changes freshness, so it needs the architect and the user.
 - A per-snapshot graph cache in the MCP server.
-- Removing the `one_pass_selection` and `early_stop` escape hatches in config version 3.
+- Config version 3 cleanup: remove `one_pass_selection`, `early_stop`, `include_provenance`, `watch_files` and the v1 deprecated keys.
+- A rollback for `setup`'s multi-file apply when it fails part-way (backups already exist).
 - Evidence of use: a `barnhouse usage` report, then the live A/B. Both are on hold by the user's choice and need a budget decision.
 - From the history, not scheduled: background watcher, SCIP backend, contracts as records, local embeddings, more languages
   ([Phase 32](ROADMAP_HISTORY.md#phase-32--later)).
@@ -113,18 +115,25 @@ Every later task still needs the user's go.
   - reviewer disagreements
   - near-threshold numbers
   - bisects that failed twice
-- **Models by work:**
-  - Sonnet `implementer` (features to a brief)
-  - Sonnet `quality` (behaviour-neutral refactors)
-  - Haiku `janitor` (mechanical code edits that the compiler proves)
-  - Haiku `clerk` (measurement, docs)
-  - fresh Sonnet `reviewer` (read-only)
-  - Agent files: `.opencode/agents/` (local). The model is set explicitly on every subagent.
+- **Models by work** (agent files in `.opencode/agents/`, local; the model is set explicitly on every subagent):
+  - **Haiku, reading and measuring:**
+    - `scout`: facts with quotes, premise checks;
+    - `clerk`: timing, docs;
+    - `evaluator`: retrieval evals;
+    - `ci-watcher`: CI reports;
+    - `janitor`: mechanical code edits.
+  - **Sonnet, building and checking:**
+    - `implementer`: features to a brief;
+    - `quality`: behaviour-neutral refactors;
+    - `bisector`: first bad commit;
+    - `release`: release preparation;
+    - `reviewer` and `security`: fresh, read-only.
+  - **Opus:** `architect`, at written gates only.
 - **Lanes:** at most three build agents at once, with disjoint files. One exclusive timing lane. Docs edits may run alongside.
 - **Definition of done:**
   - a premise check
   - a code commit with tests
-  - the full gate (`just gate` once 42U1 lands)
+  - the full gate (`just gate`)
   - a changelog fragment in `changelog.d/` if user-visible
   - WIP commits at every green test run
 - **Measurement:** a decision rule written first, one timing lane, nothing else building, and the binary's sha256 recorded.

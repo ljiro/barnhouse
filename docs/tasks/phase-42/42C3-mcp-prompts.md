@@ -1,7 +1,7 @@
 # 42C3 — MCP prompts
 
-Model: **Sonnet** (`implementer`). Size M. Migration: none. ADR: assigned by the orchestrator (next free) because it adds a protocol
-capability. Read [TEMPLATE.md](../TEMPLATE.md) and [README.md](README.md) first.
+Model: **Sonnet** (`implementer`). Size M. Migration: none. ADR: **0072** (pre-assigned in the README) because it adds a
+protocol capability. Read [TEMPLATE.md](../TEMPLATE.md) and [README.md](README.md) first.
 
 ## Why
 The server advertises only `tools` (`crates/barnhouse-mcp/src/server.rs`: `"capabilities": { "tools": { "listChanged": false } }`), and
@@ -21,6 +21,16 @@ Phase 27 failure).
    Write the spec version and the date you read it.
 2. Read how `barnhouse_task_recover`, `barnhouse_task_checkpoint`, `barnhouse_context_compile` and `barnhouse_file_context` produce their
    text (`crates/barnhouse-mcp/src/tools.rs`, `terse.rs`).
+
+## Facts already checked (scout 2026-12-19)
+- **Two capability blocks** in `crates/barnhouse-mcp/src/server.rs`:
+  - `initialize`: `"capabilities": { "tools": { "listChanged": false } }`;
+  - `server/discover`: `"capabilities": { "tools": {} }`.
+- **Handled methods:** `initialize`, `ping`, `server/discover` (only with `_meta`), `tools/list`, `tools/call`, `notifications/cancelled`.
+  Unknown methods get `-32601` with "method `<m>` is not supported".
+- **Tests to change deliberately.** `crates/barnhouse-mcp/src/tests.rs` asserts that `resources/list` and `prompts/list` return `-32601`.
+  Change only the prompts assertion.
+- **Docs to update.** `docs/api/MCP_TOOLS.md` says "Capabilities: `tools` only (`listChanged: false`). No resources, prompts".
 
 ## Task
 1. Advertise `"prompts": { "listChanged": false }` in both capability paths.

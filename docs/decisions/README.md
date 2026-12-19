@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0072**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
+One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0074**; 0072 and 0073 are reserved for Phase 42 tasks 42C3 and 42C4). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
 
 | # | Title | Status | Phase |
 |---|---|---|---|

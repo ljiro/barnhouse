@@ -18,6 +18,16 @@ directory without one.
   `opencode mcp add barnhouse -- barnhouse mcp serve` (project) or `... --global ...` (user).
 - Instructions: `AGENTS.md` (project root), `~/.config/opencode/AGENTS.md` (global).
 
+## Facts already checked (scout 2026-12-19)
+- **Key order is kept.** The root `Cargo.toml` enables serde_json's `preserve_order`
+  (`serde_json = { version = "1.0.154", features = ["preserve_order"] }`), so `parse_json` / `to_json` keep the order of a file's keys.
+  The existing test `claude_code_project_setup_keeps_other_settings_and_is_undone` (`setup_tests.rs`) asserts this for Claude Code's
+  project scope only. Mirror it for OpenCode.
+- **Every MCP entry is pinned.** `setup` adds `--workspace <root>` to every MCP entry (`server_args`). User scope follows 42C4's design: if
+  42C4 is merged first, OpenCode's user-scope command omits `--workspace`.
+- **OpenCode starts local servers in the workspace.** Per the OpenCode docs (2026-12-19), a local server's `cwd` defaults to the workspace,
+  so discovery from the working directory works there.
+
 ## Premise check (first)
 1. Re-read the two docs pages above and the schema at https://opencode.ai/config.json. Confirm the `mcp.servers` shape, `type`,
    `command`, `cwd` and `codemode`. Report any difference. If the shape differs, stop and report.

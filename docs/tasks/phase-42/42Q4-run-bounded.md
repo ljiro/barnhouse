@@ -12,6 +12,10 @@ Spawning a child process with a timeout, bounded output and pipe draining is wri
 
 Git calls sit on every hook and search, so any change here must not slow them.
 
+`docs/security/threat-model.md` promises a "60 s timeout, 16 MiB cap" for `gh api` calls. The cap holds, but after a timeout `gh.rs` kills
+the child and then calls `let _ = child.wait();` without a bound (scout, 2026-12-19). The git runner bounds its reap with
+`child.wait_timeout(REAP_TIMEOUT)`. The orchestrator also runs a `security` review on this diff.
+
 ## Premise check (first)
 1. Read all three implementations. In the report, make a table per copy covering:
    - timeout

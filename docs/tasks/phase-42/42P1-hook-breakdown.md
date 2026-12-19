@@ -19,23 +19,34 @@ at 13 ms and 70 ms of that. **The rest has never been broken down.** The reading
    - `docs/performance/results/phase41d/instrument-build-graph.patch`
 
    Read how `scripts/scale-benchmark.py --profile` reads per-step times, and emit them **in that format**.
-2. Add spans for:
-   - config loads
-   - database opens
-   - each Git process (by subcommand)
-   - the refresh
-   - `build_graph`
-   - the call-index build, split into reading symbols, reading calls, and sorting/indexing
-   - the impact traversal
-   - rendering
-3. Commit the patch to a branch for the record, and write it to `docs/performance/results/phase42p1/hook-breakdown.patch`.
+2. **What the 39a patch does** (scout, 2026-12-19). It is 475 lines across 11 files and adds `barnhouse_shared::prof::span(label)`, which
+   is active only when `BH_PROF` is set. Each span prints `PROF\t<depth>\t<label>\t<ms with 2 decimals>` on stderr when it is dropped.
+   Git calls are labelled `git <first three args>`. `discover.filter_calls` prints a **count**, which `profile_lines` would read as
+   milliseconds, so rename or drop that line. The patch predates Phases 40–41: expect conflicts. Port the helper and place the spans by hand.
+3. Add spans for:
+   - **config loads:** 5 call sites of `config::load` in `crates/barnhouse-application/src/edit_context.rs`, in `locate`, `compute`,
+     `compaction_notes`, `file_context` and `deliver`;
+   - **database opens:** 5 call sites, in `compute` (2), `compaction_notes`, `gather_session_end` and `give`;
+   - **each Git process,** by subcommand;
+   - **the refresh;**
+   - **`build_graph`;**
+   - **the call-index build:** `call_index` in `crates/barnhouse-knowledge/src/native.rs` reads **all** rows through `current_symbols` and
+     `current_calls` (`search_store.rs`; no name filter), whereas `narrow` uses the `_named` variants. Give separate spans to reading
+     symbols, reading calls, and `build_calls`;
+   - **the impact traversal;**
+   - **rendering.**
+4. Commit the patch to a branch for the record, and write it to `docs/performance/results/phase42p1/hook-breakdown.patch`.
    Do not merge any code.
 
 ## Step 2 — timing (clerk, timing lane, nothing else building)
 - Build the patched binary from the branch in a scratch worktree with its own `CARGO_TARGET_DIR`. Record its sha256.
-- Run `scripts/scale-benchmark.py --profile --git-state refreshed --samples 90` with `--repo <django clone> --edit-ext .py`, and again with
-  `--repo <terraform clone> --edit-ext .go`. Use the pinned clones from `scripts/benchmark.sh`, copied to the scratchpad; never the pinned
-  clones themselves. Run each twice.
+- **Repositories.** They are pinned in the header of `scripts/scale-benchmark.py`, not in `benchmark.sh`:
+  - Django: `django/django` at `56b3b1bf02099ec86c6a4ef7ed17dd674689cedd`;
+  - Terraform: `hashicorp/terraform` at `ff79b3b490ca06ec4acc0003212f46a0e89c9008`.
+
+  Clone each from GitHub into the scratchpad and check out the pin. `--repo` copies the clone (`cloned_repo`), so the source stays clean.
+- **Runs.** `scripts/scale-benchmark.py --profile --git-state refreshed --samples 90`, once with `--repo <django> --edit-ext .py` and once
+  with `--repo <terraform> --edit-ext .go`. Run each twice.
 - Table: per step, p50 ms and share of the hook p50, for Django and Terraform.
 
 ## Decision rule (written 2026-12-19, before measuring)

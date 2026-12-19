@@ -16,12 +16,25 @@ and **Opus** is a subagent (`architect`) called at written gates.
 | Implementer (`implementer`) | Sonnet | Code and tests to a brief, including differential tests against the old code | Changing defaults, timing while others build, pushing |
 | Quality (`quality`) | Sonnet | Behaviour-neutral refactors: de-duplication, shared helpers, splits, test kits, with a semantics table and differential tests | Changing behaviour or output text; merging copies that differ |
 | Janitor (`janitor`) | Haiku | Mechanical code edits from a numbered list, one commit each, proven by the compiler and existing tests | Design choices, changing assertions or signatures, improvising after two failed attempts |
-| Clerk (`clerk`) | Haiku | Runs measurement scripts, recomputes tables from raw JSON, link and doc checks, docs-only edits, inventories | Code changes, judgement calls, deleting anything without approval |
+| Clerk (`clerk`) | Haiku | Timing benchmarks in the timing lane, tables from raw JSON, link and doc checks, docs-only edits | Code changes, judgement calls, deleting anything without approval |
+| Scout (`scout`) | Haiku | Read-only facts with quoted evidence (`path:line` + text): premise checks (`/premise <brief>`), inventories, "who calls X", doc-claim checks | Editing, building, running scripts, design opinions |
+| Evaluator (`evaluator`) | Haiku | Retrieval and token evals by ADR 0033's method (eval-at-parent, paired variants, compare-evals), with the rule written first | Using `barnhouse eval` for claims, changing defaults on a pooled gain, timing |
+| CI watcher (`ci-watcher`) | Haiku | Reports Actions runs: per-job status, test totals per OS, the first failing test, cache, annotations (`/ci`) | Reruns, triggers, cancels, pushes |
+| Security reviewer (`security`) | Sonnet (fresh) | Read-only threat-model review: untrusted text → hook/MCP/packet/terminal, subprocesses, SQL, paths, files written by `setup`, secrets (`/security-review`) | Editing |
+| Bisector (`bisector`) | Sonnet | Finds the first bad commit for a test or timing regression in its own worktree, with the predicate and threshold written first | Fixing, explaining, timing while others build |
+| Release manager (`release`) | Sonnet | Prepares a release branch (version, changelog fold, docs, gate) and verifies the draft's assets | Tagging, pushing, publishing, the Homebrew tap |
 | Reviewer (`reviewer`) | Sonnet (a fresh agent) | Read-only check of a diff against its brief and the code, using the brief's checklist | Editing |
 
 **Routing:**
-- **Haiku** gets a task only when it is mechanical, its output can be checked, and it involves no design choice. Code edits go to the
-  `janitor`; measurement and docs go to the `clerk`.
+- **Haiku** gets a task only when it is mechanical, its output can be checked, and it involves no design choice:
+  - code edits → `janitor`;
+  - timing and docs → `clerk`;
+  - retrieval evals → `evaluator`;
+  - reading code for facts → `scout`;
+  - CI reports → `ci-watcher`.
+- **Haiku scouts get questions, not tasks.** Ask numbered, precise questions; they answer with quotes. The orchestrator verifies the
+  decisive claims itself. On 2026-12-19 two scout inferences were wrong (a "symlink bug" that `resolve_target` already handles, and a
+  "typo" in `rust-version`); the quotes were right.
 - **Sonnet** gets a task whose brief has a testable correctness bar. New behaviour goes to the `implementer`; refactors that keep behaviour
   go to `quality`.
 - **Opus** (`architect`) writes the design note first for freshness, migrations, ranking, agent-facing text, defaults and CLI surface. It

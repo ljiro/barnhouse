@@ -1,148 +1,205 @@
 # Phase 42 — Harden, connect, measure the unexplained: task briefs
 
-**Proposed 2026-12-19. Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) approved by the user 2026-12-19.** Every other task starts only on the user's go, and its status lives in [BOARD.md](../BOARD.md).
-The evidence behind every task is in [findings-2026-12-19.md](findings-2026-12-19.md).
+**Proposed 2026-12-19.** Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) was approved by the user on 2026-12-19. 42R1, 42R2, 42U1 and 42D1 are
+**done**; **42P0 is approved and not started**. Every other task starts only on the user's go, and its status lives in
+[BOARD.md](../BOARD.md).
 
-**Who runs this phase:** a **Sonnet orchestrator** (`.opencode/agents/orchestrator.md`). Opus is called as the `architect` subagent only at
-the gates listed below. This file is written so the orchestrator can follow it literally. If a step needs a judgement that is not written
-here, the orchestrator does not improvise: it asks the architect or the user.
+The evidence is in [findings-2026-12-19.md](findings-2026-12-19.md), including the addendum from the Haiku scouts. **Every task below has a
+full brief.** The architect wrote the missing ones on 2026-12-19 from quoted scout facts, so the orchestrator never has to design.
 
-**How to work:** [TEMPLATE.md](../TEMPLATE.md) (roles, brief template, working rules, merging). The numbers for this phase:
-- Next free ADR **0072**; next migration **0023**.
-- The orchestrator assigns a number when it approves a task; record it in the brief and on the board.
-- Schema version is 22 and config version is 2.
+**Who runs this phase:** a **Sonnet orchestrator** (`.opencode/agents/orchestrator.md`, or `/next-task` in OpenCode). Opus is called as the
+`architect` subagent only at the gates listed below. This file is meant to be followed literally. If a step needs a judgement that is not
+written here, the orchestrator does not improvise: it asks the architect or the user.
+
+**How to work:** [TEMPLATE.md](../TEMPLATE.md) (roles, brief template, working rules, merging).
+
+**Numbers**, pre-assigned so that parallel tasks cannot collide:
+- ADR **0072** → 42C3 (MCP prompts); ADR **0073** → 42C4 (workspace from the working directory); the next ADR after those is 0074.
+- Migration **0023** → 42P5, only if its rule says so.
+- Schema version 22, config version 2.
 
 ## Goals, in priority order
 
-1. **Release and CI that do not need a human to rescue them.** The 0.2.0 tag build failed on missing macOS runners (findings V1).
-2. **Correctness and safety debts in the code:**
-   - swallowed content-search errors (V4)
-   - Windows `setup` (V3)
-   - weaker copies of `one_line` (V8)
-   - three subprocess implementations that behave differently
-3. **Explain the Python/Go after-edit hook.** About 250 ms of the Django hook's ~295 ms is unexplained (V5, V6, V7). Measure first, then design.
-4. **Connect to the agents the user actually runs**, starting with OpenCode (V9): MCP prompts, a skill, and workspace from the working directory.
-5. **Quality of life:**
-   - a `justfile`
-   - completions
-   - `doctor` gaps
-   - error hints
-   - config schema in editors
-6. **Code structure:** de-duplication, a shared test kit, splitting the largest functions. This must never change behaviour.
+1. **Release and CI that do not need a human to rescue them.**
+   - Done: 42R1, 42R2.
+   - Left: 42R3 (prove the release workflow without releasing) and 42S1 (dependency advisories and licences).
+2. **Correctness and safety debts**, including two promises in `docs/security/threat-model.md` that the code does not fully keep:
+   - control characters in stored text (42Q2);
+   - the reap after a `gh` timeout (42Q4).
 
-Offline numbers here do not measure agent task success. Every connector task's benefit is **unmeasured** until the live A/B runs (on hold).
+   Also: swallowed content-search errors (42Q1), Windows `setup` (42Q3), three atomic-write copies (42Q6).
+3. **Explain the Python/Go after-edit hook.** About 250 ms of Django's ~295 ms is unexplained (42P1, which decides 42P4). Smaller certain
+   wins: 42P2, 42P3.
+4. **Connect to the agents the user runs:**
+   - OpenCode (42C1);
+   - a skill (42C2);
+   - MCP prompts (42C3);
+   - per-project workspaces in user-scope installs (42C4).
+5. **Quality of life:** completions (42U2), `doctor` (42U3), error hints (42U4), config schema in editors (42U5), install path (42U7).
+6. **Code structure:** shared helpers and a test kit (42Q5, 42Q7). These never change behaviour.
+
+Offline numbers do not measure agent task success. Every connector task's benefit is **unmeasured** until the live A/B runs (on hold).
 
 ## Model routing (who does what)
 
 | Work | Agent (`.opencode/agents/`) | Model |
 |---|---|---|
 | Plan, assign, launch, review diffs against briefs, merge, update the board | `orchestrator` | Sonnet |
-| Design notes, decision drafts, premise checks for freshness, migrations, ranking, packet or hook text, MCP result shape, defaults, CLI surface; borderline verdicts | `architect` | **Opus** |
+| Design notes, decision rules, premise rulings, borderline verdicts, review of agent-facing text | `architect` | **Opus** |
+| Read-only facts with quotes: premise checks (`/premise <brief>`), inventories, "who calls X" | `scout` | Haiku |
 | Features and fixes to a brief, with tests | `implementer` | Sonnet |
-| Behaviour-neutral refactors (de-duplication, splits, test kit) | `quality` | Sonnet |
-| Mechanical code edits whose correctness the compiler and tests prove (lint attributes, moves, re-exports, one-for-one helper swaps) | `janitor` | Haiku |
-| Measurements, tables from raw JSON, docs-only edits, link checks | `clerk` | Haiku |
-| Read-only diff review against the brief and the hard rules | `reviewer` | Sonnet (fresh session) |
+| Behaviour-neutral refactors (de-duplication, shared helpers, test kit) | `quality` | Sonnet |
+| Mechanical code edits that the compiler and tests prove (lint attributes, moves, re-exports, one-for-one swaps) | `janitor` | Haiku |
+| Timing benchmarks in the timing lane, tables from raw JSON, docs-only edits, link checks | `clerk` | Haiku |
+| Retrieval and token evaluations (ADR 0033 method, compare-evals verdicts) | `evaluator` | Haiku |
+| Read-only diff review against the brief and the hard rules | `reviewer` | Sonnet (fresh) |
+| Read-only threat-model review: hooks, MCP, packets, `setup`, subprocesses, SQL, paths | `security` | Sonnet (fresh) |
+| CI and release-run reports: test totals per OS, failures, cache, annotations (`/ci`) | `ci-watcher` | Haiku |
+| First bad commit for a test or timing regression (predicate written first) | `bisector` | Sonnet |
+| Release preparation and asset verification (tagging and publishing stay with the user) | `release` | Sonnet |
+
+**A `security` review is required, in addition to the `reviewer`,** for: 42Q2, 42Q4, 42C1, 42C2, 42C3, 42C4, 42S1, 42U5, and any diff touching
+hook output, MCP text, packets, `setup`, subprocesses, SQL built from text, or path handling.
 
 **Escalate to the architect (Opus)** when any of these is true. Pass the brief, the diff or the numbers, and the exact question.
 1. The task changes freshness, a migration, ranking, packet text above the footer, hook output, an MCP result's shape, a default, or the
-   public CLI surface (new or renamed commands or flags).
+   public CLI surface, **beyond what its brief's design section already decides**.
 2. A premise check fails, and the fix is not a one-line brief correction.
 3. The implementer and the reviewer disagree, or a reviewer finding cannot be confirmed in the code after one look.
-4. A measured result lies within 1.5× of a decision rule's threshold (near-threshold), or the numbers contradict an earlier report.
+4. A measured result lies within 1.5× of a decision rule's threshold, or the numbers contradict an earlier report.
 5. Two bisect attempts have not found a regression's cause.
+6. The `security` reviewer reports a blocker.
 
 **Stop and ask the user** for:
-- approving a task
-- pushing, tagging, publishing a release, or triggering a workflow run
-- changing a default
-- deleting branches or data
-- anything outward-facing, such as a plugin marketplace
+- approving a task;
+- pushing, tagging, publishing a release, or triggering or rerunning a workflow;
+- changing a default;
+- deleting branches or data, including migrations that drop tables;
+- anything outward-facing, such as Dependabot PRs, a plugin marketplace or the Homebrew tap.
 
 ## Parallel lanes and file ownership
 
 - **Build lane:**
-  - At most **three** implementer, quality or janitor agents at once, each in its own worktree and `CARGO_TARGET_DIR` under the session scratchpad.
+  - At most **three** implementer, quality, janitor or bisector agents at once, each in its own worktree and `CARGO_TARGET_DIR` under the
+    session scratchpad.
   - Two tasks may run together only if their "Files owned" sets do not overlap.
-  - `apps/barnhouse-cli/src/cli.rs` is the most contended file. Tasks that touch it (42U2, 42C1, 42C4, 42U3) run **one at a time**, in that order.
-- **Timing lane (exclusive):** when the clerk times, nothing builds. Before any timing task, the orchestrator waits for every build agent to go idle.
+  - **Chains** (one at a time, in this order; a task not approved is skipped, not waited for):
+    - `cli.rs` and command files: **42U2 → 42C1 → 42C4 → 42U3**;
+    - `release.yml`: **42R3 → 42U2** (packaging line) **→ 42U7**;
+    - `ci.yml`: 42S1 only.
+- **Timing lane (exclusive):** when the clerk, the evaluator or the bisector times, nothing builds. Before any timing task, the orchestrator
+  waits for every build agent to go idle.
+- **Read lane:** scouts, reviewers, the security reviewer and the ci-watcher may run at any time. They never build.
 - **Docs lane:** clerk docs-only edits may run alongside builds. Never edit a file that a running task owns.
 
 ## Tasks
 
-The board holds status. "Brief" links to a full brief. Where it says "write from row", the orchestrator writes the brief from
-[TEMPLATE.md](../TEMPLATE.md) and this row before assigning it. Briefs marked **(architect)** are written by the architect.
+The board holds status. Every task links its brief.
 
-### Wave 1 — release, CI, dev loop (recommended first: low risk, and they speed up everything after)
+### Wave 1 — release, CI, dev loop (approved 2026-12-19)
+
+| Task | Title | Agent / model | Size | Status | Brief |
+|---|---|---|---|---|---|
+| 42R1 | Release workflow survives missing runners | implementer / Sonnet | S | done | [42R1](42R1-release-resilience.md) |
+| 42R2 | CI: target-split tests (fixes the stale skip filter), cache, changelog check, Node 24 | implementer / Sonnet | S | done | [42R2](42R2-ci-hygiene.md) |
+| 42U1 | `justfile` | implementer / Sonnet | S | done | [42U1](42U1-justfile.md) |
+| 42D1 | Docs truth pass | clerk / Haiku | S | done | [42D1](42D1-docs-truth.md) |
+| 42P0 | Timing harness hygiene (`--git-state`, binary sha256, p95, n runs, a stale header) | implementer / Sonnet | S | **approved** | [42P0](42P0-harness-hygiene.md) |
+
+### Wave 1b — follow-ups found 2026-12-19 (need the user's go)
 
 | Task | Title | Agent / model | Size | Depends on | Files owned | Brief |
 |---|---|---|---|---|---|---|
-| 42R1 | Release workflow survives missing runners | implementer / Sonnet | S | — | `.github/workflows/release.yml` | [42R1](42R1-release-resilience.md) |
-| 42R2 | CI: fix the stale skip filter, cache, changelog check, Node 24 actions | implementer / Sonnet | S | — | `.github/workflows/ci.yml` | [42R2](42R2-ci-hygiene.md) |
-| 42U1 | `justfile` for the gate, concurrency loop, before-binary, schemas, fixtures | implementer / Sonnet | S | — | `justfile`, `CONTRIBUTING.md` (dev section) | [42U1](42U1-justfile.md) |
-| 42D1 | Docs truth pass: performance index, upgrade guide, stale statements | clerk / Haiku | S | — | `docs/performance/README.md`, `docs/guides/upgrading.md`, `docs/architecture/IMPLEMENTATION_STATUS.md` | [42D1](42D1-docs-truth.md) |
-| 42P0 | Timing harness hygiene (stale-stat normalisation, binary sha256, p95, `--runs`) | implementer / Sonnet | S | — | `scripts/scale-benchmark.py`, `scripts/phase40-compare-timed.py` | [42P0](42P0-harness-hygiene.md) |
+| 42D2 | Docs after the 0.2.0 release: stale "development build", ADR statuses, doctor reference, test count, links, `scripts/README.md` | clerk / Haiku | S | — | docs listed in the brief | [42D2](42D2-docs-after-release.md) |
+| 42S1 | `cargo-deny` (advisories, licences, sources) in CI and a weekly grouped `dependabot.yml` | implementer / Sonnet | S | — | `deny.toml`, `.github/workflows/ci.yml`, `.github/dependabot.yml` | [42S1](42S1-supply-chain.md) |
+| 42R3 | Release dry run (`workflow_dispatch` `dry_run`) and one real dry run of v0.2.0 (**run needs the user's OK**) | implementer / Sonnet; ci-watcher / Haiku | S | 42R1 | `.github/workflows/release.yml`, `docs/operations/releasing.md` | [42R3](42R3-release-dry-run.md) |
 
 ### Wave 2 — correctness and code quality
 
 | Task | Title | Agent / model | Size | Depends on | Files owned | Brief |
 |---|---|---|---|---|---|---|
 | 42Q1 | Content-search errors are not silently dropped | implementer / Sonnet | S | — | `application/src/context/candidates.rs` | [42Q1](42Q1-content-search-error.md) |
-| 42Q2 | One `one_line`, one `truncate_chars` (safety guard first) | quality / Sonnet | S | — | new `barnhouse-shared/src/text.rs`; the call sites listed in the brief | [42Q2](42Q2-text-helpers.md) |
+| 42Q2 | One `one_line` (a threat-model promise), one `truncate_chars` | quality / Sonnet; **security** review | S | — | new `barnhouse-shared/src/text.rs`; call sites in the brief | [42Q2](42Q2-text-helpers.md) |
 | 42Q3 | Windows home directory for `setup` and `doctor` | implementer / Sonnet | S | — | `apps/barnhouse-cli/src/setup_commands.rs` | [42Q3](42Q3-windows-home.md) |
-| 42Q4 | One bounded subprocess runner (git, gh, cbm) | quality / Sonnet | M | 42P0 (for its timing check) | `repositories/src/{lib,gh}.rs`, `knowledge/src/cbm/transport.rs`, new `barnhouse-shared/src/process.rs` | [42Q4](42Q4-run-bounded.md) |
-| 42Q5 | Mechanical sweep: `#[expect]`, duplicate dependency, hash and time helpers, test moves | janitor / Haiku | S | 42Q2 merged (shares `barnhouse-shared`) | listed per commit in the brief | [42Q5](42Q5-mechanical-sweep.md) |
-| 42Q6 | Shared `atomic write` + `io_error` | quality / Sonnet | S | — | `application/src/{setup,memory_share,config_migrate}.rs`, `workspace/src/lib.rs` | write from row: one `write_atomic` in `barnhouse-workspace`; differential test that the file bytes and permissions are identical; keep each caller's error text |
-| 42Q7 | `barnhouse-testkit` dev crate; replace the 13 copies of `git()` and the 11 copies of `workspace()` | quality / Sonnet, then janitor / Haiku | M | Wave 2 merged (touches every test file) | new `crates/barnhouse-testkit`, test files | write from row; run **alone** |
+| 42Q6 | One `write_atomic` and one `io_error` (keeps permissions; directory fsync) | quality / Sonnet | S | — | `application/src/{setup,memory_share,config_migrate}.rs`, `workspace/src/lib.rs` | [42Q6](42Q6-write-atomic.md) |
+| 42Q4 | One bounded subprocess runner (git, gh, cbm); bounded reap after a kill | quality / Sonnet; **security** review; clerk times | M | 42P0 | `repositories/src/{lib,gh}.rs`, `knowledge/src/cbm/transport.rs`, new `barnhouse-shared/src/process.rs` | [42Q4](42Q4-run-bounded.md) |
+| 42Q5 | Mechanical sweep: `#[expect]`, duplicate dependency, helpers, test moves, `ports.rs` split | janitor / Haiku | S | 42Q2 | per commit in the brief | [42Q5](42Q5-mechanical-sweep.md) |
+| 42Q7 | `barnhouse-testkit`: one `git()` for 12 copies | quality / Sonnet, then janitor / Haiku | M | Wave 2 merged; runs **alone** | new crate, test files | [42Q7](42Q7-testkit.md) |
 
-### Wave 3 — performance: measure first (timing lane; needs 42P0 merged)
-
-| Task | Title | Agent / model | Size | Depends on | Files owned | Brief |
-|---|---|---|---|---|---|---|
-| 42P1 | Break down the Python/Go after-edit hook | implementer / Sonnet writes the timing patch; clerk / Haiku times | S | 42P0 | none (patch not committed to code) | [42P1](42P1-hook-breakdown.md) |
-| 42P2 | Go graph reads only `go.mod` module rows | implementer / Sonnet | S | — | `knowledge/src/native/graph.rs`, `database/src/search_store.rs` (one query) | [42P2](42P2-go-module-rows.md) |
-| 42P3 | Freshness labels without a full `inspect` | architect note, then implementer / Sonnet | S | — | `knowledge/src/native.rs` (`fn freshness`), `domain/src/ports.rs` (one default method) | write from row (**architect** note first: freshness) |
-| 42P4 | Half-narrow Python/Go impact queries | **architect** design, implementer / Sonnet | M–L | 42P1 says so | `knowledge/src/native/{graph,traverse}.rs`, `native.rs` | (architect), only if 42P1's rule says go |
-| 42P5 | Size of migration 0015's leftover tables; drop them if they pay (migration 0023) | clerk / Haiku measures; **architect** decides; implementer builds | S | — | `migrations/0023_*.sql` only if adopted | write from row; **user approval** (deletes data in upgraded databases) |
-| 42P6 | SQLite page-cache sweep (env-gated knob, then 2/4/8/16 MiB) | implementer / Sonnet knob; clerk / Haiku sweep | S | 42P0 | `database/src/store.rs` | write from row; the default changes only with the user's OK |
-
-### Wave 4 — agent connectors
+### Wave 3 — performance (measure first; timing lane; needs 42P0)
 
 | Task | Title | Agent / model | Size | Depends on | Files owned | Brief |
 |---|---|---|---|---|---|---|
-| 42C1 | `barnhouse setup opencode` | implementer / Sonnet | S | 42U2 if both approved (`cli.rs`) | `application/src/setup.rs` (OpenCode part), `setup_commands.rs`, `docs/integrations/opencode.md` | [42C1](42C1-setup-opencode.md) |
-| 42C2 | Barnhouse skill (`SKILL.md`) installed by `setup --skill` | implementer / Sonnet; **architect** reviews the text | S | 42C1 | `crates/barnhouse-claude-code/assets/skill/`, `setup.rs` (skill part) | [42C2](42C2-skill.md) |
-| 42C3 | MCP prompts (`recover`, `checkpoint`, `start-task`, `before-edit`) | implementer / Sonnet | M | — | `mcp/src/{server,prompts}.rs`, `docs/api/MCP_TOOLS.md` | [42C3](42C3-mcp-prompts.md) |
-| 42C4 | User-scope setup finds the workspace from the working directory | **architect** premise note, implementer / Sonnet | S | 42C1 | `setup.rs` (scope part), `doctor` check | write from row: verify each client's server working directory first |
-| 42C5 | `barnhouse_context_compile` `readOnlyHint` | **architect** decision, janitor / Haiku edit | S | — | `mcp/src/tools.rs` (annotation only) | write from row |
-| 42C6 | Claude Code plugin packaging | **architect** design | M | 42C2, 42C4 | — | Later; publishing needs the user |
-| 42C7 | Opt-in grep nudge (`PreToolUse` Grep → `barnhouse_trace` hint) | **architect** design | M | — | — | Later; benefit unmeasurable offline |
+| 42P1 | Break down the Python/Go after-edit hook (its rule opens or drops 42P4) | implementer / Sonnet patch; clerk / Haiku times | S | 42P0 | none (patch is a result file) | [42P1](42P1-hook-breakdown.md) |
+| 42P2 | Go graph reads only `go.mod` module rows | implementer / Sonnet | S | — | `knowledge/src/native/graph.rs`, one store query | [42P2](42P2-go-module-rows.md) |
+| 42P3 | Freshness labels from `working_state` (one Git process instead of three) | implementer / Sonnet | S | — | `knowledge/src/native.rs` (`fn freshness`), `domain/src/index.rs` (classify) | [42P3](42P3-freshness-working-state.md) |
+| 42P4 | Half-narrow Python/Go impact queries | **architect** design, implementer / Sonnet | M–L | 42P1's rule | `knowledge/src/native/{graph,traverse}.rs`, `native.rs` | written by the architect only if 42P1 says go |
+| 42P5 | Migration 0015's leftover tables: measure; drop now or bundle with the next migration | clerk / Haiku; implementer / Sonnet if adopted; **user approval** | S | — | `migrations/0023_*.sql` only if adopted | [42P5](42P5-history-tables.md) |
+| 42P6 | SQLite page cache and `synchronous` sweep (temporary knob) | implementer / Sonnet; clerk / Haiku sweep | S | 42P0 | `database/src/store.rs` | [42P6](42P6-sqlite-settings.md) |
+
+### Wave 4 — agent connectors (benefits unmeasured offline)
+
+| Task | Title | Agent / model | Size | Depends on | Files owned | Brief |
+|---|---|---|---|---|---|---|
+| 42C1 | `barnhouse setup opencode` | implementer / Sonnet; **security** review | S | 42U2 if approved (`cli.rs` chain) | `setup.rs` (OpenCode part), `setup_commands.rs`, `docs/integrations/opencode.md` | [42C1](42C1-setup-opencode.md) |
+| 42C2 | Barnhouse skill via `setup --skill` | implementer / Sonnet; **architect** reviews the text; **security** review | S | 42C1 | skill asset, `setup.rs` (skill part) | [42C2](42C2-skill.md) |
+| 42C3 | MCP prompts (`recover`, `checkpoint`, `start-task`, `before-edit`), ADR 0072 | implementer / Sonnet; **security** review | M | — | `mcp/src/{server,prompts}.rs`, `docs/api/MCP_TOOLS.md` | [42C3](42C3-mcp-prompts.md) |
+| 42C4 | User-scope installs find each project's workspace; silent hooks outside one (ADR 0073) | implementer / Sonnet; **security** review | S–M | 42C1 | `setup.rs` (scope part), `setup_commands.rs`, `agent_commands.rs` (`run_hook`), doctor check | [42C4](42C4-workspace-from-cwd.md) |
+| 42C5 | `readOnlyHint` on `context_compile`: scout the clients, apply the written rule | scout / Haiku; janitor / Haiku if adopted | S | — | `mcp/src/tools.rs` (annotation), `MCP_TOOLS.md` | [42C5](42C5-compile-readonly-hint.md) |
 
 ### Wave 5 — quality of life
 
 | Task | Title | Agent / model | Size | Depends on | Files owned | Brief |
 |---|---|---|---|---|---|---|
-| 42U2 | `ValueEnum` flags, `barnhouse completions <shell>`, man pages in the release | implementer / Sonnet | S | 42R1 (release step) | `apps/barnhouse-cli/src/cli.rs`, `setup_commands.rs` | write from row: no flag renamed; the same values accepted (test every old spelling) |
-| 42U3 | `doctor`: staleness and backlog, backup count and prune hint, Git ≥ 2.45, run outside a workspace | implementer / Sonnet | M | 42U2 | `application/src/repository.rs` (checks), `commands.rs` (`doctor`) | write from row; split into two commits |
-| 42U4 | A fix hint per error kind (human output and the JSON `hint` field) | implementer / Sonnet | M | — | `apps/barnhouse-cli/src/output.rs`, `barnhouse-application/src/error.rs` | write from row: JSON gains a field, no field removed |
-| 42U5 | `#:schema` line in newly generated `config.toml`; `config path`, `config validate` | implementer / Sonnet | S | — | `barnhouse-config/src/lib.rs`, config commands | write from row: never rewrite an existing config |
-| 42U6 | One-step first run (`init --repo … --index`) | **architect** design | M | — | — | Later |
-| 42U7 | `cargo-binstall` metadata, build provenance attestation, install docs | implementer / Sonnet | S | 42R1 | `apps/barnhouse-cli/Cargo.toml`, `release.yml` (after 42R1), `docs/guides/getting-started.md` | write from row; signing and notarisation are the user's decision |
+| 42U2 | Typed flag values (`ValueEnum`), `completions`, man pages in `docs/man/` | implementer / Sonnet | M | 42R3 if approved (`release.yml` chain) | `cli.rs`, `*_commands.rs`, `docs/man/`, one `release.yml` line | [42U2](42U2-typed-flags-completions.md) |
+| 42U3 | `doctor`: `index.freshness`, `backups.size`, Git ≥ 2.45; `db maintain --prune-backups` | implementer / Sonnet | M | 42U2, 42C4 (chain); 42P3 helps | `repository.rs` (checks), `commands.rs`, maintenance | [42U3](42U3-doctor-gaps.md) |
+| 42U4 | A fix hint with every error (human and `error.hint`) | implementer / Sonnet | S–M | — | `output.rs`, `application/src/error.rs` | [42U4](42U4-error-hints.md) |
+| 42U5 | `#:schema` + local schema file for new configs; `config path`, `config validate` | implementer / Sonnet; **security** review | S | — | `barnhouse-config/src/lib.rs`, config commands | [42U5](42U5-config-schema-validate.md) |
+| 42U7 | Install path: `repository` metadata, binstall, build provenance, install docs | implementer / Sonnet | S | 42U2 if approved (`release.yml` chain) | `Cargo.toml` metadata, `release.yml`, install docs | [42U7](42U7-install-path.md) |
 
-**Later, not briefed:**
-- splitting `mcp::tools::dispatch` and `context::candidates::search_hits` (quality / Sonnet)
-- resources, `resource_link`, `roots`, `outputSchema` (architect first)
-- extending ADR 0069's untracked-scan skip to the hook and compile (architect plus the user: changes freshness)
-- per-snapshot graph cache in the MCP server (architect)
-- removing `one_pass_selection` / `early_stop` in config version 3 (architect)
+### Later (architect first; not briefed)
+- 42C6: Claude Code plugin packaging (needs 42C2 and 42C4; publishing needs the user).
+- 42C7: an opt-in grep nudge (its benefit cannot be measured offline).
+- 42U6: one-step first run.
+- Config version 3 cleanup:
+  - remove the `one_pass_selection` and `early_stop` escape hatches;
+  - remove `include_provenance` (`false` is unsupported);
+  - remove `watch_files` (unimplemented; warns);
+  - drop the version 1 deprecated keys.
+- `setup`'s multi-file apply is not atomic across files: a failure part-way leaves earlier files written, though backups exist. Consider a
+  rollback from the backups.
+- `doctor` outside a workspace: run the workspace-independent checks.
+- Split `mcp::tools::dispatch` (314 lines) and `context::candidates::search_hits` (315 lines) (quality / Sonnet).
+- MCP resources, `resource_link`, `roots`, `outputSchema`.
+- Extend ADR 0069's untracked-scan skip to the hook and compile (changes freshness: architect and user).
+- A per-snapshot graph cache in the MCP server.
 
-## Recommended order (for the user's approval)
+## Recommended order (sessions, for the user's approvals)
 
-1. **Approve Wave 1 together.** R1, R2, U1 and P0 build in parallel, since their files don't overlap; the clerk runs D1 alongside them.
-2. **Wave 2:** Q1, Q2 and Q3 in parallel. Then Q4, which needs a timing check. Then Q5 and Q6. Q7 runs last and alone.
-3. **Wave 3:** P1 in the timing lane. Its decision rule picks P4 or drops it. P2 and P3 can build meanwhile; they are timed in the same lane slot as P1 when possible.
-4. **Wave 4:** C1, then C2; C3 can run in parallel with C1. C4 and C5 follow the architect's notes.
-5. **Wave 5:** U2, then U3; U4 and U5 run in parallel with them.
+1. **Next session:**
+   - 42P0 (approved);
+   - 42D2 in the docs lane;
+   - 42S1 and 42R3 if approved (42R3's run needs a separate OK).
+2. **Wave 2a** (parallel):
+   - 42Q1, 42Q2, 42Q3;
+   - then 42Q6.
+
+   42Q2 first if only one slot is free: it keeps a documented security promise.
+3. **Wave 3 + 42Q4:**
+   - one timing-lane slot for 42P1, 42Q4's git-port check, 42P2 and 42P3 (build them first);
+   - 42P5's measurement can run any time (not timing);
+   - 42P6 later, in its own slot.
+4. **Wave 4:**
+   - 42C3 and 42C5 any time;
+   - 42C1 after 42U2, then 42C2 and 42C4.
+5. **Wave 5:**
+   - 42U2 early (it heads two chains);
+   - 42U4 and 42U5 in parallel with anything;
+   - 42U3 after 42C4;
+   - 42U7 last on `release.yml`.
+6. **Last:**
+   - 42Q5 (after 42Q2);
+   - 42Q7 alone, when nothing else touches tests.
 
 ## What to report back (every task)
 
