@@ -89,7 +89,7 @@ Published measurements:
 - [Phase 40h: Python, Go and busy-workspace benchmark workloads](phase40h-workloads-2026-12-14.md), 2026-12-14.
 - [Phase 41e-C2 timed: `search` without the untracked scan (ADR 0069)](phase41e-c2-timed-2026-12-18.md), 2026-12-18.
 - [Task 41f: cold-index cost of migration 0021's indexes, and the cold-index memory](phase41f-cold-index-2026-12-18.md), 2026-12-18.
-- [Scale baseline after Phase 28](scale-2026-12-08.md), 2026-12-08.
+- [Scale after Phase 28](scale-2026-12-08.md), 2026-12-08.
 - [Dirty queries and one `git status` (Phase 34d)](scale-2026-12-09-dirty.md), 2026-12-09.
 - [Context compile at scale (Phase 34c)](scale-2026-12-09.md), 2026-12-09.
 - [Refresh without copying the file list (Phase 38c-2)](scale-2026-12-11.md), 2026-12-11.

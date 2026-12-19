@@ -31,7 +31,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42R2 | CI: stale skip filter, cache, changelog check, Node 24 | implementer / Sonnet | approved | — | — | `.github/workflows/ci.yml` | A real bug: one concurrency test escapes the serial step |
 | 42U1 | `justfile` for repeated flows | implementer / Sonnet | approved | — | — | `justfile`, `CONTRIBUTING.md` | Orchestrator starts it |
 | 42P0 | Timing harness hygiene | implementer / Sonnet | approved | — | — | `scripts/scale-benchmark.py`, `scripts/phase40-compare-timed.py` | Blocks every Wave 3 timing |
-| 42D1 | Docs truth pass | clerk / Haiku | committed | — | — | `docs/performance/README.md`, `docs/guides/upgrading.md`, `IMPLEMENTATION_STATUS.md` | Orchestrator starts it |
+| 42D1 | Docs truth pass | clerk / Haiku | done | `main` (docs truth pass) | — | `docs/performance/README.md`, `docs/guides/upgrading.md`, `IMPLEMENTATION_STATUS.md` | Orchestrator starts it |
 
 ## Next — Phase 42, Waves 2–5
 
