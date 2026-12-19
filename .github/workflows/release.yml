@@ -13,8 +13,11 @@ name: Release
 #   and choose "Re-run failed jobs"; the release job then runs.
 # - The run is gone or cannot be rerun: Actions > Release > "Run workflow",
 #   with the existing tag (for example v0.2.0) as the `tag` input.
-# - A published (non-draft) release for the tag is never touched: the release
-#   job stops. A draft for the tag is updated in place (assets are replaced).
+# - A release for the tag that is already published, or already a draft, stops
+#   the release job; nothing is changed or replaced. (Delete a stale draft by
+#   hand and rerun.) This cannot trip on a rerun of failed targets: the
+#   release job only runs after every build succeeded, so it has not created
+#   a draft before.
 
 on:
   push:
@@ -112,23 +115,30 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
-      - name: Refuse to touch a published release
+      - name: Refuse to touch an existing release or draft
         shell: bash
         run: |
-          # `gh release view` finds published releases and drafts by tag.
-          if out=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then
-            if [ "$out" != "true" ]; then
-              echo "release $TAG is already published; not touching it" >&2
-              exit 1
-            fi
-            echo "A draft for $TAG exists: its assets will be replaced."
-            echo "RELEASE_EXISTS=true" >> "$GITHUB_ENV"
-          elif printf '%s' "$out" | grep -qi 'release not found'; then
-            echo "No release for $TAG yet: creating a draft."
-          else
-            echo "could not look up release $TAG: $out" >&2
+          # `gh release view` cannot see a draft (it has no tag bound yet), so
+          # list releases and match on the tag name. TAG stays in the
+          # environment; it is passed to jq as an argument.
+          if ! list=$(gh release list --limit 200 --json tagName,isDraft 2>&1); then
+            echo "could not list releases: $list" >&2
             exit 1
           fi
+          state=$(printf '%s' "$list" | jq -r --arg tag "$TAG" \
+            '[.[] | select(.tagName == $tag)] | if length == 0 then "none" elif .[0].isDraft then "draft" else "published" end')
+          case "$state" in
+            none) echo "No release for $TAG yet: creating a draft." ;;
+            published)
+              echo "release $TAG is already published; not touching it" >&2
+              exit 1 ;;
+            draft)
+              echo "a draft release for $TAG already exists; delete the draft (or finish it by hand) and rerun" >&2
+              exit 1 ;;
+            *)
+              echo "unexpected release state for $TAG: $state" >&2
+              exit 1 ;;
+          esac
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -137,15 +147,10 @@ jobs:
         run: |
           cat dist/*.sha256 > dist/SHA256SUMS
           python3 -I packaging/homebrew/formula.py "$TAG" dist/SHA256SUMS > dist/barnhouse.rb
-      - name: Create or update the draft release
+      - name: Create a draft release
         shell: bash
         run: |
-          if [ "${RELEASE_EXISTS:-}" = "true" ]; then
-            gh release upload "$TAG" --clobber \
-              dist/*.tar.gz dist/SHA256SUMS dist/barnhouse.rb
-          else
-            gh release create "$TAG" --draft --verify-tag \
-              --title "Barnhouse $TAG" \
-              --notes "Verify downloads with SHA256SUMS. barnhouse.rb is a Homebrew formula for a tap (see packaging/homebrew/README.md)." \
-              dist/*.tar.gz dist/SHA256SUMS dist/barnhouse.rb
-          fi
+          gh release create "$TAG" --draft --verify-tag \
+            --title "Barnhouse $TAG" \
+            --notes "Verify downloads with SHA256SUMS. barnhouse.rb is a Homebrew formula for a tap (see packaging/homebrew/README.md)." \
+            dist/*.tar.gz dist/SHA256SUMS dist/barnhouse.rb

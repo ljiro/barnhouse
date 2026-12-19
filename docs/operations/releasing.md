@@ -22,9 +22,14 @@ targets and creates the draft. The tag must already exist; the workflow never cr
 
 ## Safety rules of the release job
 
-- If a release for the tag exists and is **published** (not a draft), the job stops without changing anything.
-- If a **draft** for the tag exists, its assets are replaced (`gh release upload --clobber`); title and notes stay as they are.
+- Before creating anything, the job lists releases (`gh release list --limit 200`; `gh release view` cannot see drafts, which have no
+  tag bound yet) and looks for the tag.
+- If a release for the tag is **published**, or a **draft** already exists, the job stops with a message and changes nothing. To redo a
+  release, delete the stale draft (or finish it by hand) and rerun. A failed lookup also fails the job; it is never read as "none".
 - Otherwise it creates the draft with `gh release create --draft --verify-tag`.
+
+This does not get in the way of "Re-run failed jobs": the `release` job runs only after every build target has succeeded, so a run
+that failed in a build has not created a draft yet.
 
 Then check the draft (four archives, `SHA256SUMS`, `barnhouse.rb`) and publish it by hand.
 
