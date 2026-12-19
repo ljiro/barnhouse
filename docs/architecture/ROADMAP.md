@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. It is short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (proposals, decisions, measurements) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-19 (night: briefs for all of Phase 42, new agents).
+Last revised 2026-12-19 (night: briefs for all of Phase 42; new agents; agent permissions tested live and fixed).
 
 ## Direction
 
@@ -130,6 +130,11 @@ after 42P0 needs the user's go.
     - `reviewer` and `security`: fresh, read-only.
   - **Opus:** `architect`, at written gates only.
 - **Lanes:** at most three build agents at once, with disjoint files. One exclusive timing lane. Docs edits may run alongside.
+- **Agent permissions** (tested live on 2026-12-19):
+  - **Every agent** is denied `git push`, tagging, destructive Git (`clean`, `reset --hard`, branch deletion) and GitHub write commands.
+    The guards also catch wrappers (`timeout`, `env`, `sh -c`) and Git options (`git -C`).
+  - **Read-only agents** (scout, reviewer, security, ci-watcher) are also denied writes, builds, scripts and interpreters.
+  - **Subagents** set the shell tool's `workdir` instead of using `git -C`.
 - **Definition of done:**
   - a premise check
   - a code commit with tests

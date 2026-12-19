@@ -81,7 +81,13 @@ Written before measuring. Example: "adopt only if X improves beyond both arms' s
 ## Working rules (every agent)
 
 1. **Isolation.** Work in your own Git worktree and branch under the session scratchpad, with your own `CARGO_TARGET_DIR`. Never touch the main
-   checkout, never push, never force.
+   checkout, never push, never force. Run commands in the worktree by setting the shell tool's `workdir`. For subagents these are denied:
+   - `git -C`;
+   - `git push` and tagging;
+   - destructive Git;
+   - GitHub write commands.
+
+   They stay denied when wrapped in `timeout`, `env` or `sh -c` (agent rules, verified 2026-12-19).
 2. **Commit early.** Make a WIP commit on your branch at every green test run. A usage limit or a stop must not lose work. The orchestrator
    squashes or reorders at merge time.
 3. **The gate:**
