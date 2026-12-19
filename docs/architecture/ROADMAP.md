@@ -6,7 +6,7 @@ Last revised 2026-12-19.
 
 ## Direction
 
-0.2.0 is tagged (`v0.2.0`, 2026-12-18). The release is a **draft** with all six assets; publishing it is the user's call.
+0.2.0 is released: tag `v0.2.0` on 2026-12-18, and the GitHub release was published 2026-12-19 with all six assets.
 Offline, Barnhouse is fast and lean:
 - After-edit hook p50: 39 ms at 10,000 files (0.1.0: 310) and 145 ms at 100,000 (0.1.0: 2,880).
 - `search` p50 on real repositories: 23–29 ms once Git's index is refreshed.
@@ -39,8 +39,8 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 
 ## Now
 
-Nothing is running. Phase 42 is **proposed** ([README](../tasks/phase-42/README.md)). Each task needs the user's go.
-**Recommended first approval: Wave 1** (low risk, and it speeds up everything after it):
+Phase 42 ([README](../tasks/phase-42/README.md)): **Wave 1 is approved (2026-12-19)** and not started. A Sonnet orchestrator runs it.
+Every later task still needs the user's go.
 
 | Task | What | Agent / model |
 |---|---|---|
@@ -93,15 +93,14 @@ Nothing is running. Phase 42 is **proposed** ([README](../tasks/phase-42/README.
 
 ## Open decisions (the user's)
 
-1. Publish the `v0.2.0` draft release.
-2. Approve Phase 42 tasks: Wave 1 is recommended as a block.
-3. Check `setup --instructions`' Cursor `.mdc` output against a real Cursor install.
-4. Still open since Phase 39:
+1. Approve Phase 42 tasks after Wave 1 (Wave 2 is the recommended next block).
+2. Check `setup --instructions`' Cursor `.mdc` output against a real Cursor install.
+3. Still open since Phase 39:
    - an after-edit hook without the repository-wide sync (ADR 0041)
    - Codex hooks
    - 37e via `updatedToolOutput`
-5. A budget for the live A/B: an API key, or headless Claude Code under a subscription with a cap.
-6. Go-only narrowing of `build_graph` (41d): superseded by 42P1's breakdown.
+4. A budget for the live A/B: an API key, or headless Claude Code under a subscription with a cap.
+5. Go-only narrowing of `build_graph` (41d): superseded by 42P1's breakdown.
 
 ## How work is done (summary; details in [TEMPLATE.md](../tasks/TEMPLATE.md))
 

@@ -1,6 +1,6 @@
 # Phase 42 — Harden, connect, measure the unexplained: task briefs
 
-**Proposed 2026-12-19. Nothing here is approved.** Each task starts only on the user's go, and its status lives in [BOARD.md](../BOARD.md).
+**Proposed 2026-12-19. Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) approved by the user 2026-12-19.** Every other task starts only on the user's go, and its status lives in [BOARD.md](../BOARD.md).
 The evidence behind every task is in [findings-2026-12-19.md](findings-2026-12-19.md).
 
 **Who runs this phase:** a **Sonnet orchestrator** (`.opencode/agents/orchestrator.md`). Opus is called as the `architect` subagent only at

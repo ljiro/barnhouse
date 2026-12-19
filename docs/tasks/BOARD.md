@@ -21,18 +21,17 @@
 - **Branch / commit:** branches live in the repository (`phase-42-<task>`); worktrees and target directories go under the session scratchpad. WIP commits stay on the branch.
 - **Numbers:** next free ADR **0072**, next migration **0023**. The orchestrator assigns them at approval and records them in the row.
 
-Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/findings-2026-12-19.md)). **Nothing is approved yet.**
-Recommended first: Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) as a block.
+Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/findings-2026-12-19.md)). **Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) was approved by the user on 2026-12-19**; every other task still needs its own go.
 
 ## Now — Phase 42, Wave 1 (release, CI, dev loop)
 
 | Task | Title | Agent / model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
-| 42R1 | Release workflow survives missing runners | implementer / Sonnet | proposed | — | — | `.github/workflows/release.yml` | User approves |
-| 42R2 | CI: stale skip filter, cache, changelog check, Node 24 | implementer / Sonnet | proposed | — | — | `.github/workflows/ci.yml` | User approves. A real bug: one concurrency test escapes the serial step |
-| 42U1 | `justfile` for repeated flows | implementer / Sonnet | proposed | — | — | `justfile`, `CONTRIBUTING.md` | User approves |
-| 42P0 | Timing harness hygiene | implementer / Sonnet | proposed | — | — | `scripts/scale-benchmark.py`, `scripts/phase40-compare-timed.py` | User approves; blocks every Wave 3 timing |
-| 42D1 | Docs truth pass | clerk / Haiku | proposed | — | — | `docs/performance/README.md`, `docs/guides/upgrading.md`, `IMPLEMENTATION_STATUS.md` | User approves |
+| 42R1 | Release workflow survives missing runners | implementer / Sonnet | approved | — | — | `.github/workflows/release.yml` | Orchestrator starts it |
+| 42R2 | CI: stale skip filter, cache, changelog check, Node 24 | implementer / Sonnet | approved | — | — | `.github/workflows/ci.yml` | A real bug: one concurrency test escapes the serial step |
+| 42U1 | `justfile` for repeated flows | implementer / Sonnet | approved | — | — | `justfile`, `CONTRIBUTING.md` | Orchestrator starts it |
+| 42P0 | Timing harness hygiene | implementer / Sonnet | approved | — | — | `scripts/scale-benchmark.py`, `scripts/phase40-compare-timed.py` | Blocks every Wave 3 timing |
+| 42D1 | Docs truth pass | clerk / Haiku | approved | — | — | `docs/performance/README.md`, `docs/guides/upgrading.md`, `IMPLEMENTATION_STATUS.md` | Orchestrator starts it |
 
 ## Next — Phase 42, Waves 2–5
 
@@ -73,7 +72,7 @@ Recommended first: Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) as a block.
 
 ## Recently done
 
-- **Phase 41** (closed 2026-12-19). Released as 0.2.0 on 2026-12-18; tag `v0.2.0`, draft release with all assets.
+- **Phase 41** (closed 2026-12-19). Released as 0.2.0: tag `v0.2.0` on 2026-12-18, GitHub release published 2026-12-19 with all six assets.
   - **Kept:**
     - 41a (ADR 0066)
     - 41b Part 2
