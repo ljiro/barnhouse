@@ -39,16 +39,17 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 
 ## Now
 
-Phase 42 ([README](../tasks/phase-42/README.md)): **Wave 1 is approved (2026-12-19)** and not started. A Sonnet orchestrator runs it.
+Phase 42 ([README](../tasks/phase-42/README.md)): **Wave 1 is approved (2026-12-19)** and four of its five tasks are merged (42R1, 42R2, 42U1, 42D1;
+not yet pushed or run on GitHub). **42P0 is next**, and it gates every Wave 3 timing. A Sonnet orchestrator runs it.
 Every later task still needs the user's go.
 
 | Task | What | Agent / model |
 |---|---|---|
-| 42R1 | Release workflow survives missing runners (no fail-fast, pinned labels, manual rerun by tag, Node 24 actions) | implementer / Sonnet |
-| 42R2 | CI: fix the stale concurrency skip filter (a real bug), cache, changelog check | implementer / Sonnet |
-| 42U1 | `justfile`: gate, concurrency loop, before-binary, `same-binary` guard, schemas, fixtures | implementer / Sonnet |
-| 42P0 | Timing harness: normalise Git's stale stat data, record the binary sha256, p95, n runs per arm | implementer / Sonnet |
-| 42D1 | Docs truth pass (performance index, upgrade guide, links) | clerk / Haiku |
+| 42R1 | Release workflow survives missing runners (no fail-fast, pinned labels, manual rerun by tag, Node 24 actions): **done, untested on GitHub** | implementer / Sonnet |
+| 42R2 | CI: fix the stale concurrency skip filter (a real bug), cache, changelog check: **done, untested on GitHub** | implementer / Sonnet |
+| 42U1 | `justfile`: gate, concurrency loop, before-binary, `same-binary` guard, schemas, fixtures: **done** (`just` 1.59.0 installed) | implementer / Sonnet |
+| 42P0 | Timing harness: normalise Git's stale stat data, record the binary sha256, p95, n runs per arm: **approved, not started** | implementer / Sonnet |
+| 42D1 | Docs truth pass (performance index, upgrade guide, links): **done** | clerk / Haiku |
 
 ## Next (Phase 42, waves 2–4; briefs in [phase-42/](../tasks/phase-42/README.md))
 
