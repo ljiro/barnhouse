@@ -27,7 +27,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 
 | Task | Title | Agent / model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
-| 42R1 | Release workflow survives missing runners | implementer / Sonnet | committed | `phase-42-42R1` | — | `.github/workflows/release.yml` | Review; untested on GitHub |
+| 42R1 | Release workflow survives missing runners | implementer / Sonnet | done | `main` (3 commits) | — | `.github/workflows/release.yml` | Review; untested on GitHub |
 | 42R2 | CI: stale skip filter, cache, changelog check, Node 24 | implementer / Sonnet | done | `main` | — | `.github/workflows/ci.yml` | A real bug: one concurrency test escapes the serial step |
 | 42U1 | `justfile` for repeated flows | implementer / Sonnet | approved | — | — | `justfile`, `CONTRIBUTING.md` | Orchestrator starts it |
 | 42P0 | Timing harness hygiene | implementer / Sonnet | approved | — | — | `scripts/scale-benchmark.py`, `scripts/phase40-compare-timed.py` | Blocks every Wave 3 timing |
