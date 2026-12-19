@@ -1,7 +1,7 @@
 # Task board
 
 **The single source of task status.** Direction and priorities: [ROADMAP.md](../architecture/ROADMAP.md). How to write and run a task:
-[TEMPLATE.md](TEMPLATE.md).
+[TEMPLATE.md](TEMPLATE.md). Current phase: [phase-42/README.md](phase-42/README.md).
 
 ## Rules
 
@@ -14,49 +14,81 @@
   - `measured`: timed or evaluated.
   - `done`: merged to `main`.
   - `dropped`: say why in Next action.
-- **Model** is the model to set on the subagent: Opus, Sonnet or Haiku.
-- **Branch / commit:** branches live in the repository, and worktrees under the session scratchpad. WIP commits are on the branch.
+- **Agent / model:** the agent file in `.opencode/agents/` and the model it sets.
+  - `orchestrator`, `implementer`, `quality` and `reviewer` use Sonnet.
+  - `architect` uses Opus.
+  - `janitor` and `clerk` use Haiku.
+- **Branch / commit:** branches live in the repository (`phase-42-<task>`); worktrees and target directories go under the session scratchpad. WIP commits stay on the branch.
+- **Numbers:** next free ADR **0072**, next migration **0023**. The orchestrator assigns them at approval and records them in the row.
 
-Phase 41 was proposed 2026-12-14. The user approved the strategy, the roadmap restructure and the changelog fragments. Each 41 task below still
-needs its own go, unless marked `approved`.
+Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/findings-2026-12-19.md)). **Nothing is approved yet.**
+Recommended first: Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) as a block.
 
-## Now
+## Now — Phase 42, Wave 1 (release, CI, dev loop)
 
-| Task | Title | Model | Status | Branch / commit | Depends on | Files owned | Next action |
+| Task | Title | Agent / model | Status | Branch / commit | Depends on | Files owned | Next action |
 |---|---|---|---|---|---|---|---|
-| 41a | Attribute-limited freshness (decision 6) | Sonnet, Opus review | done | `main` `7464e3c`, `980173b`, `ba7c58f`, `6d6e3cb` | — | `barnhouse-repositories`, `application/src/index.rs`, `ports.rs` | Timed in 41c: filter workload search −24..−50%, after-edit −25..−41%; costs on that workload: noop index +8..13%, first search +9..12%, cold RSS +27% at 100k. Kept (the control clause failed only on small improvements) |
-| 41b | Restricted discovery (40m Part 2); parallel walk (Part 1) | Sonnet | done (Part 2); Part 1 dropped | `main` `cbc1854`; Part 1 reverted `7434f67`, `c3c4eed` | — | `barnhouse-indexer/src/discovery*` | Part 2 kept: synthetic after-edit −13..−28%, django flat. Part 1 dropped by its rule: cold index at 100k +2.4%, cold RSS +93% (gains: noop index −23%, first search −22%) |
-| 41c | Time 39g, 41a, 41b | Haiku | measured | `main` `d467f3a` (raw JSON in `docs/performance/results/phase-41-timed/`) | 41a, 41b committed | none | Decisions: 39g dropped, 41a kept, 41b Part 2 kept, 41b Part 1 dropped (see 41a, 41b rows) |
-| 41l | Is 0.2.0 better than 0.1.0? | Haiku, Sonnet, Opus | measured | `main` (report `release-0.2.0-vs-0.1.0-2026-12-15.md`; raw in `results/release-0.2.0/`) | 41c decided | none | Verdict by the rule: **not better as written** (unlisted costs: database +6–13%, cold-index memory +28%, unexplained). Rules 1–3 hold. User decides |
-| 41e-C1 | `doctor` hint: Git's untracked cache + one `git status` (41e candidate C1) | Sonnet | committed | `phase-41e-c1` | 41e | `barnhouse-application/src/repository.rs`, `barnhouse-repositories/src/lib.rs`, `ports.rs`, `docs/guides/getting-started.md` | Warn-only check `git.untracked_cache`: off and ≥1,500 directories; detects config and the index's `UNTR` extension; stale index stat data not detected (hint text only). Not timed. Orchestrator merges |
+| 42R1 | Release workflow survives missing runners | implementer / Sonnet | proposed | — | — | `.github/workflows/release.yml` | User approves |
+| 42R2 | CI: stale skip filter, cache, changelog check, Node 24 | implementer / Sonnet | proposed | — | — | `.github/workflows/ci.yml` | User approves. A real bug: one concurrency test escapes the serial step |
+| 42U1 | `justfile` for repeated flows | implementer / Sonnet | proposed | — | — | `justfile`, `CONTRIBUTING.md` | User approves |
+| 42P0 | Timing harness hygiene | implementer / Sonnet | proposed | — | — | `scripts/scale-benchmark.py`, `scripts/phase40-compare-timed.py` | User approves; blocks every Wave 3 timing |
+| 42D1 | Docs truth pass | clerk / Haiku | proposed | — | — | `docs/performance/README.md`, `docs/guides/upgrading.md`, `IMPLEMENTATION_STATUS.md` | User approves |
 
-## Next
+## Next — Phase 42, Waves 2–5
 
-| Task | Title | Model | Status | Branch / commit | Depends on | Files owned | Next action |
-|---|---|---|---|---|---|---|---|
-| rel-0.2.0 | Release 0.2.0 | Opus | done | — | The user accepts the corrected costs in the 41l report | `CHANGELOG.md`, tag | Released 2026-12-18 (tag `v0.2.0`); changelog folded
-| 41d | Narrow graphs for Python and Go edits | Sonnet | measured; **dropped** by its rule | `phase-41d-measure` (report `phase41d-build-graph-share-2026-12-18.md`) | — | none | `build_graph` is 4.5% of the Django after-edit hook (13 of 285 ms) and 40% of Terraform's (70 of 173 ms), both under the 0.5 rule; premise wrong, nothing implemented. Go alone has a ceiling of ~70 ms; the user decides whether that is worth a design |
-| 41e-C2 | `search` skips the untracked scan (ADR 0069) | Sonnet | measured | `phase-41e-c2` | 41e | `barnhouse-repositories/src/lib.rs`, `ports.rs`, `application/src/knowledge.rs` | Gate and concurrency 5× green. Timed (`phase-41e-c2-timed`): rule says keep. `search` p50 Django 190 → 138 ms stale-stat copy, 77 → 29 ms after one `git status`; Terraform 179 → 137 / 63 → 23 ms; synthetic 10,000 31.6 → 27.2 ms (no regression). Result bytes identical; recall for untracked files not measured. User decides keep/revert; orchestrator merges |
-| 41e | Profile real-repository `search` | Sonnet | measured | `main` `7d7aa5d` | — | none | Cause: `git status` (stale index stat data + untracked scan of many directories), 90% of Django's 154 ms; no code change. Two candidates (C1 doctor/docs hint, C2 `-uno` sync, needs design note) await the user. Orchestrator merges |
+| Task | Title | Agent / model | Status | Depends on | Next action |
+|---|---|---|---|---|---|
+| 42Q1 | Content-search errors not dropped | implementer / Sonnet | proposed | — | Premise check may close it (if `.ok()` is deliberate) |
+| 42Q2 | One `one_line`, one `truncate_chars` | quality / Sonnet | proposed | — | Safety fix if the copies reach hook, packet or MCP output |
+| 42Q3 | Windows home for `setup` and `doctor` | implementer / Sonnet | proposed | — | — |
+| 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | proposed | 42P0 | Git port kept only if hook and search p50 hold |
+| 42Q5 | Mechanical sweep | janitor / Haiku | proposed | 42Q2 | — |
+| 42Q6 | Shared atomic write | quality / Sonnet | proposed | — | Brief from the README row |
+| 42Q7 | `barnhouse-testkit` | quality / Sonnet, then janitor / Haiku | proposed | Wave 2 merged | Runs alone |
+| 42P1 | Python/Go hook breakdown | implementer / Sonnet patch; clerk / Haiku times | proposed | 42P0 | Its rule opens or drops 42P4 |
+| 42P2 | Go module rows only | implementer / Sonnet | proposed | — | Kept only if timed faster |
+| 42P3 | Freshness labels without full `inspect` | architect note, then implementer / Sonnet | proposed | — | Freshness: architect first |
+| 42P4 | Half-narrow Python/Go impact | architect design, implementer / Sonnet | proposed (conditional) | 42P1 | Only if 42P1's rule says so |
+| 42P5 | Migration 0015 leftover tables | clerk / Haiku, architect, implementer / Sonnet | proposed | — | Deletes data: user approval |
+| 42P6 | SQLite page-cache sweep | implementer / Sonnet knob; clerk / Haiku sweep | proposed | 42P0 | A default changes only with the user's OK |
+| 42C1 | `setup opencode` | implementer / Sonnet | proposed | 42U2 if approved | — |
+| 42C2 | Barnhouse skill (`setup --skill`) | implementer / Sonnet; architect reviews text | proposed | 42C1 | Benefit unmeasured |
+| 42C3 | MCP prompts | implementer / Sonnet | proposed | — | The orchestrator assigns the ADR |
+| 42C4 | Workspace from the working directory (user scope) | architect note, implementer / Sonnet | proposed | 42C1 | — |
+| 42C5 | `readOnlyHint` on `context_compile` | architect decision, janitor / Haiku | proposed | — | — |
+| 42U2 | `ValueEnum` flags, completions, man pages | implementer / Sonnet | proposed | 42R1 | First of the `cli.rs` chain |
+| 42U3 | `doctor` gaps | implementer / Sonnet | proposed | 42U2 | — |
+| 42U4 | Error hints per kind | implementer / Sonnet | proposed | — | — |
+| 42U5 | `#:schema` in new configs; `config path` / `validate` | implementer / Sonnet | proposed | — | Never rewrite an existing config |
+| 42U7 | binstall metadata, provenance, install docs | implementer / Sonnet | proposed | 42R1 | Signing is the user's decision |
 
 ## Later
 
-| Task | Title | Model | Status | Branch / commit | Depends on | Next action |
-|---|---|---|---|---|---|---|
-| 39g | 32 MiB page cache on index connections | Sonnet (built), Haiku (timing) | dropped | `phase-39g` `6ac2af1` | — | Timed in 41c: cold index −16..−19% but noop-index RSS +13..65%, cold RSS +168..188% |
-| 41f | Cold-index cost of migration 0021 | Sonnet | done | `main` `b2b80dc`..`daf6e4d` (ADR 0068) | 41c | Option 2 adopted (cold index −18% at 100,000 files, nothing else moves); option 3 rejected (after-edit +6.4%); memory +8.8 MB = `verifiable` path set (ADR 0068). Orchestrator merges, adds the ADR row, updates roadmap/report |
-| 41f-mem | Compact freshness path set (cold-index memory) | Sonnet | committed | `phase-41f-mem` (ADR 0070) | 41f | Cold RSS at 100,000 files 39.3 → 35.4 MB (v0.1.0 30.6); freshness result identical (differential test). Orchestrator merges, adds the ADR row |
-| 41g | `index_jobs.snapshot_id` foreign key | Haiku | done | `main` `47d3b58` | — | Measured: pruning 0.126 ms at 1,000 rows (< 1 ms rule), no index; allowlist reason updated. Orchestrator merges |
-| 41h | Grouping-aware packet estimates (opt-in) | Sonnet | dropped (not adopted) | — | — | Pooled eval: no gain; ADR 0071 records it. Branch deleted; ADR and compare outputs kept on `main` |
-| 41i | Frozen sets for Phase 40 | Haiku | dropped | — | — | Superseded by 41l, which runs the frozen sets 0.1.0 vs `main` |
-| 41j | Docs debt | Haiku | committed | `main` ("Document Phase 41 leftovers: ADR 0067, status and history rows") | 41a–41c decided | Done 2026-12-18: ADR 0067, ADR 0066 status, status and history rows, performance README |
-| 41k | Cleanup | Haiku | done except `phase-39g` | — | — | Disk space reclaimed 2026-12-14; merged branches pruned only where `git cherry` shows nothing left |
-| usage | `barnhouse usage` report | Opus design, Sonnet | on hold | — | user | On hold by the user's choice (2026-12-14) |
+| Task | Title | Agent / model | Status | Next action |
+|---|---|---|---|---|
+| 42C6 | Claude Code plugin packaging | architect | later | Needs 42C2 and 42C4; publishing needs the user |
+| 42C7 | Opt-in grep nudge | architect | later | Benefit unmeasurable offline |
+| 42U6 | One-step first run | architect | later | — |
+| usage | `barnhouse usage` report | architect, implementer | on hold | On hold by the user's choice (2026-12-14) |
 
 ## Recently done
 
-- **Phase 41 so far** (2026-12-15): 41a and 41b Part 2 kept, 39g and 41b Part 1 dropped by their written rules (41c); the 0.2.0 vs 0.1.0
-  comparison and upgrade test done (41l); upgrade-guide errors fixed. 2026-12-18: 41e (cause: `git status`), 41f (option 2 adopted, ADR 0068), 41g (no index), 41j done; 41d dropped by its rule (`build_graph` is 5% of the hook on Django, 40% on Terraform). 41h is untouched.
-
-- **Phase 40** (2026-12-14): 40a–l, 40n–r, and decisions 1–5 and 7. See [the report](../performance/phase40-results-2026-12-14.md) and
-  ADRs 0063–0065. The 40j foreign-key index mistake was fixed by migration 0022 (ADR 0064).
+- **Phase 41** (closed 2026-12-19). Released as 0.2.0 on 2026-12-18; tag `v0.2.0`, draft release with all assets.
+  - **Kept:**
+    - 41a (ADR 0066)
+    - 41b Part 2
+    - 41e-C1 (`doctor` hint for Git's untracked cache)
+    - 41e-C2 (ADR 0069)
+    - 41f (ADR 0068)
+    - 41f-mem (ADR 0070)
+    - 41g (no index needed)
+    - 41j, 41k
+  - **Dropped by their written rules:**
+    - 39g
+    - 41b Part 1
+    - 41d (`build_graph` is 5% of Django's hook and 40% of Terraform's; superseded by 42P1)
+    - 41h (no gain, ADR 0071)
+    - 41i (superseded by 41l)
+  - **41l verdict:** "not better as written". The user accepted the corrected costs and released.
+  - Details: [phase-41/README.md](phase-41/README.md), [release report](../performance/release-0.2.0-vs-0.1.0-2026-12-15.md).
+- **Phase 40** (2026-12-14): see [the report](../performance/phase40-results-2026-12-14.md) and ADRs 0063–0065.

@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0071**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
+One file per decision, numbered in the order taken; never renumber. A new ADR takes the next number (**0072**). Status is quoted from each record's header; read the record for the current detail. Phase is shown where the record names one.
 
 | # | Title | Status | Phase |
 |---|---|---|---|
@@ -74,3 +74,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0068](0068-defer-hook-lookup-indexes-on-first-index.md) | The first index of a new workspace builds the hook lookup indexes after the load | implemented, no migration; timed in 41f: cold index at 100,000 files 23.6 → 19.4 s, hooks, search and compile within noise | 41f |
 | [0069](0069-search-skips-the-untracked-scan.md) | `search` does not scan for untracked files before it answers | implemented; timed 2026-12-18: `search` p50 Django 190 → 138 ms (stale-stat copy) and 77 → 29 ms (after one `git status`), Terraform 179 → 137 and 63 → 23 ms, synthetic 10,000 files 31.6 → 27.2 ms (no regression); [report](../performance/phase41e-c2-timed-2026-12-18.md) | 41e (C2) |
 | [0070](0070-compact-freshness-path-set.md) | The freshness check's tracked-path set is a compact sorted buffer | implemented; cold RSS at 100,000 files 39.3 → 35.3 MB (v0.1.0: 30.6 MB); freshness result identical (differential test) | 41f |
+| [0071](0071-grouping-aware-packet-estimates.md) | Packet item estimates that know the grouping (`[context] grouped_estimate`) | not adopted 2026-12-19: pooled eval of 360 tasks shows no gain (recall@10 −0.003 at 2,000 tokens, identical at 8,000); code not merged | 41h |

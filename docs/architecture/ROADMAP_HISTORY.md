@@ -1181,3 +1181,20 @@ unless they cite a measurement. Briefs for Sonnet/Haiku agents: [docs/tasks/phas
   (frozen sets) has no significantly worse metric and improves on TypeScript and Python; hot paths are 2–25× faster; the upgrade path works. The
   cost list was wrong: database +6–13% (not +2.3%), cold-index memory +28% (unexplained), and one Terraform search metric +4.4%, borderline
   after a rerun. The user decides whether to release on the corrected list.
+- **Closed 2026-12-19.** 0.2.0 was released (tag `v0.2.0`, 2026-12-18) with 41e-C1, 41e-C2 (ADR 0069), 41f (ADR 0068) and 41f-mem (ADR 0070).
+  - 41d was dropped by its rule (`build_graph` is 5% of the Django hook).
+  - 41h was not adopted: pooled eval showed no gain (ADR 0071).
+  - The 41l cost corrections stand: cold RSS is 35.3 MB against 30.6 MB in 0.1.0, after ADR 0070.
+
+### Phase 42 — Harden, connect, measure the unexplained
+
+**Proposed 2026-12-19** after a four-part repository review: code quality, performance, MCP and agent connectors, quality of life.
+- Findings: [phase-42/findings-2026-12-19.md](../tasks/phase-42/findings-2026-12-19.md). Tasks and briefs: [phase-42/README.md](../tasks/phase-42/README.md).
+- **Orchestration changed:** a Sonnet orchestrator runs the phase from its README, and Opus is called as the `architect` at written gates.
+  New local agents: `architect` (Opus), `quality` (Sonnet), `janitor` (Haiku).
+- **Waves:**
+  1. release and CI resilience, `justfile`, timing-harness hygiene, docs truth
+  2. correctness and quality (content-search errors, `one_line` copies, Windows home, one subprocess runner, sweeps, test kit)
+  3. performance: measure the Python/Go hook first, with a decision rule written in 42P1
+  4. connectors: `setup opencode`, a skill, MCP prompts, workspace from the working directory
+  5. quality of life: completions, `doctor`, error hints, config schema, install

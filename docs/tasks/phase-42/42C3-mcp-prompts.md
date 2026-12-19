@@ -1,0 +1,47 @@
+# 42C3 — MCP prompts
+
+Model: **Sonnet** (`implementer`). Size M. Migration: none. ADR: assigned by the orchestrator (next free) because it adds a protocol
+capability. Read [TEMPLATE.md](../TEMPLATE.md) and [README.md](README.md) first.
+
+## Why
+The server advertises only `tools` (`crates/barnhouse-mcp/src/server.rs`: `"capabilities": { "tools": { "listChanged": false } }`), and
+requests for prompts get "method not found". MCP prompts are **user-triggered**:
+- Claude Code shows them as `/mcp__barnhouse__<name>` slash commands.
+- OpenCode exposes MCP prompts too (docs, MCP servers, read 2026-12-19).
+
+A prompt gives the *user* a one-keystroke way to bring Barnhouse in, which does not depend on the agent deciding to call a tool (the
+Phase 27 failure).
+
+## Premise check (first)
+1. Read the MCP specification's prompts section for the protocol versions the server supports, both handshake versions
+   (2024-11-05 … 2025-11-25) and the 2026-07-28 `server/discover` path in `server.rs`. Confirm the shapes:
+   - `prompts/list` → `{prompts: [{name, title?, description, arguments: [{name, description, required}]}]}`
+   - `prompts/get` → `{description, messages: [{role, content: {type: "text", text}}]}`
+
+   Write the spec version and the date you read it.
+2. Read how `barnhouse_task_recover`, `barnhouse_task_checkpoint`, `barnhouse_context_compile` and `barnhouse_file_context` produce their
+   text (`crates/barnhouse-mcp/src/tools.rs`, `terse.rs`).
+
+## Task
+1. Advertise `"prompts": { "listChanged": false }` in both capability paths.
+2. Four prompts, in a new `crates/barnhouse-mcp/src/prompts.rs`. Each returns **one user message** that tells the agent what to do. They are
+   instructions, not data dumps; keep each under 600 characters plus arguments.
+   - `recover`: no arguments; "Call `barnhouse_task_recover` and continue from its brief."
+   - `checkpoint`: argument `note` (optional); "Call `barnhouse_task_checkpoint` with …"
+   - `start-task`: argument `task` (required); "Call `barnhouse_context_compile` with task=…, then read the packet before editing."
+   - `before-edit`: argument `path` (required); "Call `barnhouse_file_context` for path=… and respect its memories."
+3. **Untrusted arguments** go into the message through `one_line` and are length-capped (CLAUDE.md: untrusted text is single-line).
+4. Unknown prompt name → JSON-RPC error `-32602`. Missing required argument → `-32602` with the argument's name.
+5. Document the prompts in `docs/api/MCP_TOOLS.md` (a "Prompts" section) and in the Claude Code and OpenCode integration docs.
+
+## Correctness bar
+- Tests for `initialize`, for both protocol eras, showing the capability.
+- `prompts/list` exact JSON.
+- `prompts/get` for each prompt.
+- Argument errors.
+- An argument with `\n` and `\x1b` is flattened.
+- Tool tests unchanged.
+
+## Done when
+Gate green; `changelog.d/42C3.md` (Added: "MCP prompts: recover, checkpoint, start-task, before-edit"); board row `committed`. The
+orchestrator writes the ADR. The benefit is unmeasured offline; say so.

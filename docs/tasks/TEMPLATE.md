@@ -6,24 +6,39 @@ so it is **not** in a worktree: read it from the main checkout, `/Users/liammora
 
 ## Roles and models (set `model` explicitly on every subagent)
 
-| Role | Model | Does | Never does |
+Agent files live in `.opencode/agents/` (local, git-ignored). Since Phase 42 a **Sonnet** orchestrator runs the phase literally from its README,
+and **Opus** is a subagent (`architect`) called at written gates.
+
+| Role (agent file) | Model | Does | Never does |
 |---|---|---|---|
-| Orchestrator | Opus | Checks a brief's premises before assigning it; writes design notes for anything touching freshness, migrations or ranking; assigns ADR and migration numbers; reviews diffs; merges; bisects regressions; writes ADRs and reports; asks the user | Large implementations itself |
-| Implementer | Sonnet | Code and tests to a brief, including differential tests against the old code | Changing defaults, timing while others build, pushing |
-| Clerk | Haiku | Runs measurement scripts, recomputes tables from raw JSON, link and doc checks, docs-only edits, inventories | Code changes, judgement calls, deleting anything without approval |
-| Reviewer | Sonnet (a fresh agent) | Read-only check of a diff against its brief and the code, using the brief's checklist | Editing |
+| Orchestrator (`orchestrator`) | Sonnet | Picks approved tasks; verifies premises against the code; assigns ADR and migration numbers; launches agents; reviews diffs against briefs; schedules the timing lane; merges one commit at a time; updates the board, ADR rows and the handoff; asks the user | Design decisions (→ architect), large implementations, timing while builds run |
+| Architect (`architect`) | **Opus** | Design notes for freshness, migrations, ranking, packet/hook/MCP text, defaults, CLI surface; rules on failed premises, reviewer disagreements, near-threshold or contradictory numbers, failed bisects; reviews agent-facing text; writes ADR drafts | Code, builds, benchmarks, merging, loosening a decision rule |
+| Implementer (`implementer`) | Sonnet | Code and tests to a brief, including differential tests against the old code | Changing defaults, timing while others build, pushing |
+| Quality (`quality`) | Sonnet | Behaviour-neutral refactors: de-duplication, shared helpers, splits, test kits, with a semantics table and differential tests | Changing behaviour or output text; merging copies that differ |
+| Janitor (`janitor`) | Haiku | Mechanical code edits from a numbered list, one commit each, proven by the compiler and existing tests | Design choices, changing assertions or signatures, improvising after two failed attempts |
+| Clerk (`clerk`) | Haiku | Runs measurement scripts, recomputes tables from raw JSON, link and doc checks, docs-only edits, inventories | Code changes, judgement calls, deleting anything without approval |
+| Reviewer (`reviewer`) | Sonnet (a fresh agent) | Read-only check of a diff against its brief and the code, using the brief's checklist | Editing |
 
 **Routing:**
-- **Haiku** gets a task only when it is mechanical, its output can be checked, and it involves no design choice.
-- **Sonnet** gets a task whose brief has a testable correctness bar.
-- **Opus** writes the design note first for freshness, migrations or ranking.
+- **Haiku** gets a task only when it is mechanical, its output can be checked, and it involves no design choice. Code edits go to the
+  `janitor`; measurement and docs go to the `clerk`.
+- **Sonnet** gets a task whose brief has a testable correctness bar. New behaviour goes to the `implementer`; refactors that keep behaviour
+  go to `quality`.
+- **Opus** (`architect`) writes the design note first for freshness, migrations, ranking, agent-facing text, defaults and CLI surface. It
+  also settles anything the orchestrator cannot decide from the written plan.
+- **Escalation triggers** (the orchestrator calls the architect):
+  - a design gate
+  - a premise that is false beyond a one-line fix
+  - an implementer and a reviewer who disagree
+  - a result within 1.5× of a decision rule's threshold, or one that contradicts an earlier report
+  - two failed bisect attempts
 
 ## Brief template
 
 ```markdown
 # <id> — <title>
 
-Model: **Sonnet | Haiku**. Size S/M/L. Migration: none | `00NN` (assigned). ADR: none | `00NN` (assigned).
+Model: **Sonnet | Haiku** (agent: implementer | quality | janitor | clerk). Size S/M/L. Migration: none | `00NN` (assigned). ADR: none | `00NN` (assigned).
 Read docs/tasks/TEMPLATE.md first.
 
 ## Why

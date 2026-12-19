@@ -1,78 +1,130 @@
 # Roadmap
 
-Where Barnhouse is going next. Kept short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
-every task. The full record of Phases 10–41 (what was proposed, decided and measured) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-18.
+Where Barnhouse is going next. It is short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
+every task. The full record of Phases 10–41 (proposals, decisions, measurements) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
+Last revised 2026-12-19.
 
 ## Direction
 
-Barnhouse is fast and lean on every offline measure:
-- [Phase 40 report](../performance/phase40-results-2026-12-14.md): Django after-edit hook 3,587 → 434 ms; 100,000-file `context compile` −21%.
-- Terse MCP text about −40%.
+0.2.0 is tagged (`v0.2.0`, 2026-12-18). The release is a **draft** with all six assets; publishing it is the user's call.
+Offline, Barnhouse is fast and lean:
+- After-edit hook p50: 39 ms at 10,000 files (0.1.0: 310) and 145 ms at 100,000 (0.1.0: 2,880).
+- `search` p50 on real repositories: 23–29 ms once Git's index is refreshed.
+- Frozen-set recall@10 beats grep in TypeScript, Python and Go.
+- Sources: [release report](../performance/release-0.2.0-vs-0.1.0-2026-12-15.md), [ADR 0069](../decisions/0069-search-skips-the-untracked-scan.md).
 
-What is **not** shown is whether agents use it and whether it helps them. The Phase 27 pilot saw no tool calls, and the live A/B is blocked
-without an API key. Since then the work has optimised what could be measured offline. The next steps, in order:
+What is **not** shown is whether agents use it and whether it helps them. A repository review on 2026-12-19
+([findings](../tasks/phase-42/findings-2026-12-19.md)) found a sound core, with the weak spots around it:
+- release and CI plumbing
+- Windows `setup`
+- duplicated subprocess and text-safety code
+- no OpenCode connector
+- a Python/Go hook cost (about 250 ms on Django) that was never broken down
 
-1. **Decide whether 0.2.0 is better than 0.1.0, then release it.**
-   - `main` is 258 commits ahead of `v0.1.0` (`d5bc06c`) and adds migrations 0016–0022, config version 2 and removed opt-in features.
-   - Real use is the only evidence available without an API key.
-   - The verdict comes from a measured comparison with a rule written beforehand: task 41l.
-2. **Hot paths users feel on real repositories.** Python and Go after-edit hooks (41d) and real-repository `search` (41e). They affect every
-   edit and query.
-3. **Evidence of use: later, on hold by the user's choice (2026-12-14).** A local `barnhouse usage` report and the live A/B.
+**Phase 42, "harden, connect, measure the unexplained"**, addresses these, in this order:
+1. **Release and CI that need no rescue.**
+2. **Correctness and safety debts.**
+3. **Explain the Python/Go hook** (measure, then design).
+4. **Connect to the agents the user runs** (OpenCode first).
+5. **Quality of life.**
+6. **Code structure, behaviour-neutral.**
 
 **Priority order when nothing else decides:**
 1. Correctness and freshness.
-2. What blocks the release.
+2. What blocks a release.
 3. Latency on real repositories.
 4. Tokens.
-5. Code structure.
+5. Agent connectors.
+6. Code structure.
 
 ## Now
 
-Nothing is running. Phase 41 finished and 0.2.0 was released 2026-12-18.
+Nothing is running. Phase 42 is **proposed** ([README](../tasks/phase-42/README.md)). Each task needs the user's go.
+**Recommended first approval: Wave 1** (low risk, and it speeds up everything after it):
 
-| Task | What | Status |
+| Task | What | Agent / model |
 |---|---|---|
-| 41a | Attribute-limited freshness | done, kept (ADR 0066) |
-| 41b | Restricted discovery | Part 2 done and kept; Part 1 (parallel walk) dropped by its rule |
-| 41c | Time 39g, 41a, 41b | measured: 39g dropped |
-| 41l | Is 0.2.0 better than 0.1.0? | measured: **"not better as written"**: retrieval, hot paths and upgrade hold; the cost list was wrong ([report](../performance/release-0.2.0-vs-0.1.0-2026-12-15.md)) |
+| 42R1 | Release workflow survives missing runners (no fail-fast, pinned labels, manual rerun by tag, Node 24 actions) | implementer / Sonnet |
+| 42R2 | CI: fix the stale concurrency skip filter (a real bug), cache, changelog check | implementer / Sonnet |
+| 42U1 | `justfile`: gate, concurrency loop, before-binary, `same-binary` guard, schemas, fixtures | implementer / Sonnet |
+| 42P0 | Timing harness: normalise Git's stale stat data, record the binary sha256, p95, n runs per arm | implementer / Sonnet |
+| 42D1 | Docs truth pass (performance index, upgrade guide, links) | clerk / Haiku |
 
-## Next
+## Next (Phase 42, waves 2–4; briefs in [phase-42/](../tasks/phase-42/README.md))
 
-Nothing is queued. 0.2.0 was released 2026-12-18 with 41e (C1, C2), 41f (ADR 0068) and the compact path set (ADR 0070). Candidates, none approved:
-41h (grouping-aware packet estimates) was **not adopted**: pooled eval showed no gain (ADR 0071); the branch was deleted. 41d for Go only (`build_graph` is 40% of the Terraform hook; dropped by its rule), the open decisions below.
+- **Wave 2, correctness and quality:**
+  - 42Q1 content-search errors are not dropped
+  - 42Q2 one `one_line` (the copies let ESC through)
+  - 42Q3 Windows home directory
+  - 42Q4 one bounded subprocess runner (timed)
+  - 42Q5 mechanical sweep (Haiku)
+  - 42Q6 atomic write
+  - 42Q7 test kit (alone)
+- **Wave 3, performance; measure first:**
+  - 42P1 breaks down the Python/Go hook; its decision rule opens or drops 42P4 (half-narrow impact, architect design)
+  - 42P2 Go module rows
+  - 42P3 freshness labels without a full `inspect`
+  - 42P5 migration 0015's leftover tables (user approval)
+  - 42P6 page-cache sweep
+- **Wave 4, connectors (benefits unmeasured offline):**
+  - 42C1 `setup opencode`
+  - 42C2 a skill for Claude Code and OpenCode
+  - 42C3 MCP prompts as slash commands
+  - 42C4 workspace from the working directory
+  - 42C5 `readOnlyHint` on compile
+- **Wave 5, quality of life:**
+  - 42U2 completions and `ValueEnum`
+  - 42U3 `doctor` gaps
+  - 42U4 error hints
+  - 42U5 config schema in editors
+  - 42U7 install path
 
 ## Later
 
-- Evidence of use: a `barnhouse usage` report, then the live A/B (on hold by the user's choice; needs a budget decision).
+- Claude Code plugin packaging (42C6) and an opt-in grep nudge (42C7); both need an architect design, and publishing needs the user.
+- One-step first run (42U6).
+- MCP resources, `roots` and `outputSchema`.
+- Extending ADR 0069's untracked-scan skip to the hook and compile. This changes freshness, so it needs the architect and the user.
+- A per-snapshot graph cache in the MCP server.
+- Removing the `one_pass_selection` and `early_stop` escape hatches in config version 3.
+- Evidence of use: a `barnhouse usage` report, then the live A/B. Both are on hold by the user's choice and need a budget decision.
 - From the history, not scheduled: background watcher, SCIP backend, contracts as records, local embeddings, more languages
   ([Phase 32](ROADMAP_HISTORY.md#phase-32--later)).
 
 ## Open decisions (the user's)
 
-1. Accept the standing costs of Phase 40 if 41f finds nothing better: cold index +15–24%, database +2.3%.
-2. Check `setup --instructions`' Cursor `.mdc` output against a real Cursor install.
-3. Still open since Phase 39:
-   - after-edit hook without the repository-wide sync (ADR 0041)
+1. Publish the `v0.2.0` draft release.
+2. Approve Phase 42 tasks: Wave 1 is recommended as a block.
+3. Check `setup --instructions`' Cursor `.mdc` output against a real Cursor install.
+4. Still open since Phase 39:
+   - an after-edit hook without the repository-wide sync (ADR 0041)
    - Codex hooks
-   - Claude Code plugin packaging
    - 37e via `updatedToolOutput`
-4. A budget for the live A/B: an API key, or headless Claude Code under a subscription with a cap.
+5. A budget for the live A/B: an API key, or headless Claude Code under a subscription with a cap.
+6. Go-only narrowing of `build_graph` (41d): superseded by 42P1's breakdown.
 
-## How work is done (summary; details in [docs/tasks/TEMPLATE.md](../tasks/TEMPLATE.md))
+## How work is done (summary; details in [TEMPLATE.md](../tasks/TEMPLATE.md))
 
-- **Approval:** a task starts only when it is approved. Status lives in [BOARD.md](../tasks/BOARD.md), and an agent updates only its own row.
-- **Models:**
-  - **Opus** orchestrates: premises, design notes for freshness, migrations or ranking, review, merge, ADRs.
-  - **Sonnet** implements to a brief with tests.
-  - **Haiku** runs measurements and does docs-only or mechanical work.
-  - The model is set explicitly on every subagent.
+- **Approval:** a task starts only once approved. Status lives in [BOARD.md](../tasks/BOARD.md), and each agent updates only its own row.
+- **Who orchestrates:** a **Sonnet** orchestrator runs approved tasks by the phase README, literally. **Opus** is the `architect`,
+  called only at written gates:
+  - design notes for freshness, migrations, ranking, packet or hook or MCP text, defaults, CLI surface
+  - failed premises
+  - reviewer disagreements
+  - near-threshold numbers
+  - bisects that failed twice
+- **Models by work:**
+  - Sonnet `implementer` (features to a brief)
+  - Sonnet `quality` (behaviour-neutral refactors)
+  - Haiku `janitor` (mechanical code edits that the compiler proves)
+  - Haiku `clerk` (measurement, docs)
+  - fresh Sonnet `reviewer` (read-only)
+  - Agent files: `.opencode/agents/` (local). The model is set explicitly on every subagent.
+- **Lanes:** at most three build agents at once, with disjoint files. One exclusive timing lane. Docs edits may run alongside.
 - **Definition of done:**
   - a premise check
   - a code commit with tests
-  - the full gate
-  - a changelog fragment in `changelog.d/`
-  - WIP commits on the branch at every green test run
-- **Measurement is a separate step:** one timing lane, nothing else building, a decision rule written first.
+  - the full gate (`just gate` once 42U1 lands)
+  - a changelog fragment in `changelog.d/` if user-visible
+  - WIP commits at every green test run
+- **Measurement:** a decision rule written first, one timing lane, nothing else building, and the binary's sha256 recorded.
