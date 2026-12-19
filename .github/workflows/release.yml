@@ -1,6 +1,6 @@
 name: Release
 
-# Runs when a version tag (vMAJOR.MINOR.PATCH) is pushed, or by hand
+# Runs when a version tag (vMAJOR.MINOR.PATCH[-suffix]) is pushed, or by hand
 # (workflow_dispatch) for an existing tag. Builds, tests and packages the CLI
 # for macOS and Linux, then creates a DRAFT GitHub release with the archives,
 # SHA256SUMS and a Homebrew formula. Nothing is public until a maintainer
@@ -59,13 +59,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # Empty on a tag push (the pushed tag is checked out).
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
       - name: Check that the tag matches the crate version
         shell: bash
         run: |
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "tag $TAG is not of the form vMAJOR.MINOR.PATCH" >&2
+          # vMAJOR.MINOR.PATCH with an optional suffix such as -rc1. [[ =~ ]]
+          # matches the whole value, so a multi-line value cannot pass.
+          re='^v[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.+-]+)?$'
+          if ! [[ $TAG =~ $re ]]; then
+            echo "tag is not of the form vMAJOR.MINOR.PATCH[-suffix]" >&2
             exit 1
           fi
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
@@ -111,9 +115,12 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
+      # gh does not rely on a stored checkout credential or remote.
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
       - name: Refuse to touch an existing release or draft
         shell: bash
@@ -121,8 +128,8 @@ jobs:
           # `gh release view` cannot see a draft (it has no tag bound yet), so
           # list releases and match on the tag name. TAG stays in the
           # environment; it is passed to jq as an argument.
-          if ! list=$(gh release list --limit 200 --json tagName,isDraft 2>&1); then
-            echo "could not list releases: $list" >&2
+          if ! list=$(gh release list --limit 200 --json tagName,isDraft 2>"$RUNNER_TEMP/gh.err"); then
+            echo "could not list releases: $(cat "$RUNNER_TEMP/gh.err")" >&2
             exit 1
           fi
           state=$(printf '%s' "$list" | jq -r --arg tag "$TAG" \

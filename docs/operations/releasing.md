@@ -1,9 +1,9 @@
 # Releasing and recovering a release
 
-Releases are built by [`release.yml`](../../.github/workflows/release.yml) (ADR 0020). Pushing a tag `vMAJOR.MINOR.PATCH`
+Releases are built by [`release.yml`](../../.github/workflows/release.yml) (ADR 0020). Pushing a tag `vMAJOR.MINOR.PATCH` (an optional suffix such as `-rc1` is accepted)
 builds four targets (macOS arm64 and x86_64 on `macos-15`, Linux x86_64 and arm64 on Ubuntu 22.04), then creates a **draft** GitHub
 release with the archives, `SHA256SUMS` and a Homebrew formula. Nothing is public until a maintainer publishes the draft. The tag must
-equal the `version` in `Cargo.toml` and have the form `vMAJOR.MINOR.PATCH`, or the build stops at its first step.
+equal the `version` in `Cargo.toml` and have the form `vMAJOR.MINOR.PATCH[-suffix]`, or the build stops at its first step.
 
 ## If a target fails
 
@@ -30,6 +30,9 @@ targets and creates the draft. The tag must already exist; the workflow never cr
 
 This does not get in the way of "Re-run failed jobs": the `release` job runs only after every build target has succeeded, so a run
 that failed in a build has not created a draft yet.
+
+If the `release` job itself fails after `gh release create` has made a draft (for example an asset upload failed), delete that partial
+draft before rerunning: the job refuses to run while a draft exists.
 
 Then check the draft (four archives, `SHA256SUMS`, `barnhouse.rb`) and publish it by hand.
 
