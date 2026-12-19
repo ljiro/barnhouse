@@ -16,17 +16,28 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
+      # Pinned to the commit of v2.9.3 (Node 24 runtime).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Changelog fragments
+        if: runner.os == 'Linux'
+        run: python3 -I -B scripts/check-changelog-fragments.py
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The concurrency tests start dozens of processes on one SQLite database.
-      # Run them alone and one at a time so they do not queue behind each other
-      # (and behind the other tests) past the busy timeout on slow runners.
+      # They are a separate test binary (apps/barnhouse-cli/tests/concurrency.rs):
+      # run them alone and one at a time so they do not queue behind each other
+      # (and behind the other tests) past the busy timeout on slow runners, and
+      # exclude that whole binary from the parallel steps instead of skipping
+      # tests by name (a renamed test would silently escape a name list).
       - name: Test (concurrency, serial)
         run: cargo test -p barnhouse-cli --locked --test concurrency -- --test-threads=1
-      - name: Test
-        run: cargo test --workspace --locked --no-fail-fast -- --skip many_sessions_hooks_at_once --skip many_mcp_servers_at_once --skip hooks_mcp_servers_and_an_index_run_together --skip commit_history_is_reread_while --skip a_refresh_out_of_budget --skip db_maintain_ --skip refresh_skips_queued_edits --skip no_diagnostic_file_is_written
+      - name: Test (other crates)
+        run: cargo test --workspace --exclude barnhouse-cli --locked --no-fail-fast
+      # A new test target in apps/barnhouse-cli must be added to this command (cargo cannot exclude one target).
+      - name: Test (barnhouse-cli, all but concurrency)
+        run: cargo test -p barnhouse-cli --locked --no-fail-fast --bins --test it
