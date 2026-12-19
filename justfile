@@ -13,14 +13,14 @@ default:
 
 # fmt, clippy and the workspace tests (the gate before reporting work).
 gate:
-    {{prelude}}; cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+    {{ prelude }}; cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 
 # The concurrency test n times (default 5), under caffeinate when it exists; stops at the first failure.
 concurrency n="5":
     #!/usr/bin/env bash
     set -euo pipefail
-    {{prelude}}
-    n="{{n}}"
+    {{ prelude }}
+    n="{{ n }}"
     if ! [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
         echo "n must be a positive integer, got '$n'" >&2
         exit 2
@@ -38,12 +38,14 @@ concurrency n="5":
     echo "concurrency: $n of $n runs passed"
 
 # Build the release binary of revision `rev` in a scratch worktree (own target dir) and copy it to `out`.
+# The scratch directory is a sibling of `out` and exists while the build runs: if `out` is inside the main
+# checkout it shows as untracked meanwhile, so prefer an `out` under the session scratchpad.
 before-binary rev out:
     #!/usr/bin/env bash
     set -euo pipefail
-    {{prelude}}
-    rev="{{rev}}"
-    out="{{out}}"
+    {{ prelude }}
+    rev="{{ rev }}"
+    out="{{ out }}"
     sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else sha256sum "$1"; fi; }
     commit="$(git rev-parse --verify --end-of-options "$rev^{commit}")"
     mkdir -p "$(dirname "$out")"
@@ -53,11 +55,12 @@ before-binary rev out:
     cleanup() {
         git worktree remove --force "$work/src" >/dev/null 2>&1 || true
         rm -rf "$work"
-        git worktree prune
+        git worktree prune || true
     }
     trap cleanup EXIT
     git worktree add --detach "$work/src" "$commit" >/dev/null
-    CARGO_TARGET_DIR="$work/target" cargo build --release -p barnhouse-cli --manifest-path "$work/src/Cargo.toml"
+    # Build from inside the worktree so rustup and cargo read that revision's rust-toolchain.toml and .cargo/config.toml.
+    (cd "$work/src" && CARGO_TARGET_DIR="$work/target" cargo build --release -p barnhouse-cli)
     cp "$work/target/release/barnhouse" "$out"
     echo "rev:    $rev"
     echo "commit: $commit"
@@ -69,8 +72,13 @@ same-binary a b:
     #!/usr/bin/env bash
     set -euo pipefail
     sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else sha256sum "$1"; fi; }
-    sa="$(sha256 "{{a}}")"
-    sb="$(sha256 "{{b}}")"
+    a="{{ a }}"
+    b="{{ b }}"
+    for f in "$a" "$b"; do
+        [ -f "$f" ] && [ -r "$f" ] || { echo "no such file: $f" >&2; exit 2; }
+    done
+    sa="$(sha256 "$a")"
+    sb="$(sha256 "$b")"
     echo "$sa"
     echo "$sb"
     if [ "${sa%% *}" = "${sb%% *}" ]; then
@@ -81,11 +89,11 @@ same-binary a b:
 
 # Regenerate schemas/ and the configuration reference.
 schemas:
-    {{prelude}}; BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config
+    {{ prelude }}; BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config
 
 # Generate fixtures/databases/schema-v<version>-sample.db (after adding a migration).
 fixture version:
-    {{prelude}}; scripts/generate-db-fixture.sh "{{version}}"
+    {{ prelude }}; scripts/generate-db-fixture.sh "{{ version }}"
 
 # Check the changelog.d fragments.
 fragments:
