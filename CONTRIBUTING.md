@@ -14,6 +14,23 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+## Common tasks
+
+A [`justfile`](justfile) wraps the flows below (`just --list`; needs [`just`](https://github.com/casey/just) and `bash`).
+You do not need `just`: each recipe's raw command is given here. Put `/opt/homebrew/opt/rustup/bin` on `PATH` if
+`cargo` is a Homebrew rustup shim. Recipes run from the repository root.
+
+| Recipe | What it does | Raw command |
+|---|---|---|
+| `just gate` | fmt, clippy, tests | `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` |
+| `just concurrency [n=5]` | the concurrency test `n` times (under `caffeinate -is` if present); stops at the first failure | `cargo test -p barnhouse-cli --locked --test concurrency -- --test-threads=1` (repeat `n` times) |
+| `just before-binary <rev> <out>` | release binary of `rev` built in a scratch worktree with its own target directory; prints the commit and sha256 | `git worktree add --detach <dir>/src <rev>`, then `CARGO_TARGET_DIR=<dir>/target cargo build --release -p barnhouse-cli --manifest-path <dir>/src/Cargo.toml`, copy `<dir>/target/release/barnhouse` to `<out>`, `shasum -a 256 <out>`, `git worktree remove --force <dir>/src` |
+| `just same-binary <a> <b>` | prints both sha256 values; exits 1 if equal (stale-target guard before timing) | `shasum -a 256 <a> <b>` and compare |
+| `just schemas` | regenerate `schemas/` and the configuration reference | `BARNHOUSE_UPDATE_SCHEMAS=1 cargo test -p barnhouse-config` |
+| `just fixture <version>` | generate `fixtures/databases/schema-v<version>-sample.db` | `scripts/generate-db-fixture.sh <version>` |
+| `just fragments` | check the `changelog.d/` fragments | `python3 -I -B scripts/check-changelog-fragments.py` |
+| `just clean-pycache` | remove `scripts/__pycache__` | `rm -rf scripts/__pycache__` |
+
 ## Conventions
 
 - Follow the layering in [docs/architecture/overview.md](docs/architecture/overview.md):

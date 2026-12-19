@@ -73,7 +73,7 @@ Written before measuring. Example: "adopt only if X improves beyond both arms' s
    squashes or reorders at merge time.
 3. **The gate:**
    `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
-   (with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`). When storage, hooks or indexing change, also run
+   (with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`; or `just gate`). When storage, hooks or indexing change, also run
    `cargo test -p barnhouse-cli --locked --test concurrency -- --test-threads=1` the number of times the brief says. One failure is a real bug.
 4. **Shared files are not edited directly:**
    - `CHANGELOG.md`: write `changelog.d/<id>.md` instead (format: `changelog.d/README.md`).
