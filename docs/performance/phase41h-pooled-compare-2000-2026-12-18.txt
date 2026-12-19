@@ -1,0 +1,17 @@
+run 0: pooled-off-2000.json: barnhouse 0.2.0 sha256 7ea8dd075975, dataset pooled tuning+holdout ts,py,go, budget 2000, 360 tasks
+run 1: pooled-on-2000.json: barnhouse 0.2.0 sha256 7ea8dd075975, dataset pooled tuning+holdout ts,py,go, budget 2000, 360 tasks
+seeded per metric; 10000 resamples; verdict needs p < 0.05 and an interval excluding 0
+
+all: 360 paired tasks, system barnhouse
+recall_at_10     0.789 [0.750, 0.826]  |  0.786 [0.747, 0.824]
+                 run 1 - run 0: -0.003 [-0.008, +0.000] up 0 down 1 p=1.000 no change
+reciprocal_rank  0.629 [0.588, 0.670]  |  0.629 [0.588, 0.670]
+                 run 1 - run 0: +0.000 [-0.000, +0.001] up 6 down 4 p=0.274 no change
+precision_at_5   0.181 [0.169, 0.193]  |  0.181 [0.169, 0.193]
+                 run 1 - run 0: +0.000 [+0.000, +0.000] up 0 down 0 p=1.000 no change
+snippet_hit      0.303 [0.256, 0.350]  |  0.297 [0.250, 0.344]
+                 run 1 - run 0: -0.006 [-0.017, +0.006] up 1 down 3 p=0.631 no change
+shown_coverage   0.188 [0.154, 0.224]  |  0.182 [0.148, 0.219]
+                 run 1 - run 0: -0.006 [-0.015, +0.001] up 4 down 4 p=0.250 no change
+estimated_tokens 1893.197 [1863.355, 1919.934]  |  1881.153 [1851.353, 1907.575]
+                 run 1 - run 0: -12.044 [-15.995, -8.397] up 126 down 193 p=0.000 fewer tokens

@@ -42,11 +42,10 @@ Nothing is running. Phase 41 finished and 0.2.0 was released 2026-12-18.
 ## Next
 
 Nothing is queued. 0.2.0 was released 2026-12-18 with 41e (C1, C2), 41f (ADR 0068) and the compact path set (ADR 0070). Candidates, none approved:
-41h is **paused, unmerged**: branch `phase-41h` (`1b609ca`) has the opt-in `grouped_estimate` flag; the pooled eval shows no gain (recall@10 −0.003 at 2,000 tokens, identical at 8,000), so by ADR 0063 it is a removal candidate, not a merge. To finish: write the result into ADR 0071 (status "not adopted"), `changelog.d/41h.md` only if merged, the single-repository note. 41d for Go only (`build_graph` is 40% of the Terraform hook; dropped by its rule), the open decisions below.
+41h (grouping-aware packet estimates) was **not adopted**: pooled eval showed no gain (ADR 0071); the branch was deleted. 41d for Go only (`build_graph` is 40% of the Terraform hook; dropped by its rule), the open decisions below.
 
 ## Later
 
-- 41h, grouping-aware packet estimates, opt-in. Sonnet.
 - Evidence of use: a `barnhouse usage` report, then the live A/B (on hold by the user's choice; needs a budget decision).
 - From the history, not scheduled: background watcher, SCIP backend, contracts as records, local embeddings, more languages
   ([Phase 32](ROADMAP_HISTORY.md#phase-32--later)).
