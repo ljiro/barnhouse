@@ -5,7 +5,7 @@ Published measurements:
 - [Baseline, 2026-12-01](baseline-2026-12-01.md): indexing time, database size
   and retrieval quality on three public TypeScript repositories (60 tasks from
   real commits). Barnhouse currently retrieves the right files **less often**
-  than a grep-style baseline; see the report for why.
+  than a grep-style baseline; see the report for why. (0.1.0 era; see [release-0.2.0-vs-0.1.0-2026-12-15.md](release-0.2.0-vs-0.1.0-2026-12-15.md) for current numbers)
 
 - [Retrieval quality, Phase 11](retrieval-2026-12-01.md): before and after
   on the same tasks plus a held-out set; now above the grep baseline on MRR
@@ -71,6 +71,28 @@ Published measurements:
 - [Phase 40 results](phase40-results-2026-12-14.md): agent ergonomics, lean output and hot paths, before
   (`c8fea25`) and after on synthetic 10,000/100,000-file trees, Django and Terraform; the 40j bisect that
   found a dropped foreign-key index (fixed by migration 0022); cold index +15–24% as the standing cost.
+
+- [Affected tests and documentation files (35d leftover)](affected-tests-docs-2026-12-10.md), 2026-12-10.
+- [Edit hook latency, Phase 34a](hook-latency-2026-12-08.md), 2026-12-08.
+- [Lookup indexes and the slow first open (Phase 38d)](lookup-indexes-2026-12-11.md), 2026-12-11.
+- [Phase 30b–c: affected tests and users of removed code](result-contracts-2026-12-08.md), 2026-12-08.
+- [Phase 35 measurements: centred snippets and session repeat share](phase35-snippets-session-2026-12-09.md), 2026-12-09.
+- [Phase 35c measurements: early stop](phase35c-early-stop-2026-12-09.md), 2026-12-09.
+- [Phase 39a: where the after-edit hook spends its time](phase39a-hook-profile-2026-12-12.md), 2026-12-12.
+- [Phase 39b: deliveries per agent](phase39b-subagent-deliveries-2026-12-12.md), 2026-12-12.
+- [Phase 39c: Git call hygiene](phase39c-git-calls-2026-12-13.md), 2026-12-13.
+- [Phase 39d: the edit refresh keeps the stored remote and default branch](phase39d-hook-fixed-costs-2026-12-13.md), 2026-12-13.
+- [Phase 39e: Git's index-derived flags kept between processes](phase39e-flag-cache-2026-12-13.md), 2026-12-13.
+- [Phase 39f: full walks change the file list in place](phase39f-in-place-walk-2026-12-13.md), 2026-12-13.
+- [Phase 39h: what the database is made of](database-size-2026-12-12.md), 2026-12-12.
+- [Phase 39j: MCP results against Claude Code's 50,000-character limit](mcp-result-limits-2026-12-12.md), 2026-12-12.
+- [Phase 40h: Python, Go and busy-workspace benchmark workloads](phase40h-workloads-2026-12-14.md), 2026-12-14.
+- [Phase 41e-C2 timed: `search` without the untracked scan (ADR 0069)](phase41e-c2-timed-2026-12-18.md), 2026-12-18.
+- [Task 41f: cold-index cost of migration 0021's indexes, and the cold-index memory](phase41f-cold-index-2026-12-18.md), 2026-12-18.
+- [Scale baseline after Phase 28](scale-2026-12-08.md), 2026-12-08.
+- [Dirty queries and one `git status` (Phase 34d)](scale-2026-12-09-dirty.md), 2026-12-09.
+- [Context compile at scale (Phase 34c)](scale-2026-12-09.md), 2026-12-09.
+- [Refresh without copying the file list (Phase 38c-2)](scale-2026-12-11.md), 2026-12-11.
 
 Reproduce with `scripts/benchmark.sh`, `scripts/freshness-benchmark.py`,
 `scripts/edit-context-benchmark.py`, `scripts/packet-tokens.py`,

@@ -193,6 +193,8 @@ Claude Code's 50,000-character result limit (`docs/performance/mcp-result-limits
 diagnostics reader). 39b done (ADR 0060, migration 0020, schema version 20): deliveries are
 remembered per agent. 39e done (ADR 0061): the Git flag cache. 39f done (ADR 0062): full walks change the file list in place. 39c done (bounded reap, one status per index). 39d done in part (stored remote and default branch in hook mode). 39g (32 MiB page cache on index connections) dropped after timing in 41c: cold index −16–19% but no-op-index memory +13–65% and cold-index memory +168–188% ([raw](../performance/results/phase-41-timed/)). Candidate 39l moved to Phase 40 (40m). Phase 40 (agent ergonomics, lean output, hot paths, structure) approved 2026-12-14, done except 40m and decision 6, which finished as 41b and 41a ([briefs](../tasks/phase-40/README.md)); Phase 41 ran 2026-12-15 ([briefs](../tasks/phase-41/README.md)).
 
+41h grouping-aware packet estimates: not adopted (ADR 0071)
+
 Phase 28 (**done**, ADR 0040): scale benchmark, refreshes proportional to
 the change, pre-query checks limited to files Git cannot vouch for (with
 the attributes guard), dependents that read only the rows around their

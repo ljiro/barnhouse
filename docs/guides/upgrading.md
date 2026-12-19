@@ -2,8 +2,7 @@
 
 This is the [CHANGELOG](../../CHANGELOG.md) upgrade notes in the order you
 need them. Nothing here is new information: when this page and the
-CHANGELOG disagree, the CHANGELOG is right. 0.2.0 is unreleased at the time
-of writing.
+CHANGELOG disagree, the CHANGELOG is right. 0.2.0 was released 2026-12-18 (tag `v0.2.0`).
 
 ## Before you start
 
