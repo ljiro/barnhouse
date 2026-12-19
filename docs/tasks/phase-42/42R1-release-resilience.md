@@ -16,8 +16,11 @@ after multiple attempts". `fail-fast: true` in `.github/workflows/release.yml` c
 1. `fail-fast: false` on the build matrix, plus `timeout-minutes: 45` on the build job and `timeout-minutes: 10` on the release job.
 2. Pin macOS to an explicit label (for example `macos-15`) instead of `macos-latest`. Keep the x86_64 build cross-compiled on Apple silicon.
 3. Add `workflow_dispatch` with a required `tag` input. When run by hand, check out that tag (`ref: ${{ inputs.tag }}`) and use it as `TAG`.
-   The existing tag/version check must still run. The release job must refuse to run if a release for the tag already exists and is **not** a
-   draft (`gh release view "$TAG" --json isDraft`). If a draft already exists, upload with `gh release upload --clobber` instead of `create`.
+   The existing tag/version check must still run. The release job must refuse to run if **any** release for the tag already exists, draft or published.
+   Detect it with `gh release list --limit 200 --json tagName,isDraft` (it includes drafts for a token with write access), **not** with
+   `gh release view "$TAG"`: a draft has no tag bound yet, and on 2026-12-19 `gh release view v0.2.0` printed "release not found" while the
+   v0.2.0 draft existed. Brief corrected 2026-12-19 after review: the earlier "update the draft with `--clobber`" path cannot be relied on, so a
+   draft is a reason to stop with a message that says to delete the draft first.
 4. Do **not** publish a partial release. If any target fails, the release job does not run (keep `needs: build`). The improvement is that
    the remaining targets finish and upload their artifacts, so a rerun of only the failed jobs completes it.
 5. Bump `actions/checkout`, `actions/upload-artifact` and `actions/download-artifact` to their current major versions that run on Node 24
