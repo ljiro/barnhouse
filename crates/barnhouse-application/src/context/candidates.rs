@@ -639,11 +639,15 @@ mod tests {
         Cancelled,
         /// `InvalidRequest` for this exact query text, `Ok` otherwise.
         Invalid(&'static str),
+        /// A storage-like failure for this exact query text, `Ok` otherwise.
+        FailOn(&'static str),
     }
 
     struct Fake {
         descriptor: BackendDescriptor,
         mode: Mode,
+        /// Every query text `search_text` was asked, in order.
+        calls: std::cell::RefCell<Vec<String>>,
     }
 
     impl Fake {
@@ -661,6 +665,7 @@ mod tests {
                     capabilities,
                 },
                 mode,
+                calls: Default::default(),
             }
         }
     }
@@ -684,7 +689,11 @@ mod tests {
 
     impl TextSearch for Fake {
         fn search_text(&self, q: &TextQuery, _: &CancelToken) -> BackendResult<Page<EvidenceItem>> {
+            self.calls.borrow_mut().push(q.text.clone());
             match &self.mode {
+                Mode::FailOn(t) if q.text == *t => {
+                    Err(BackendError::Backend("database is locked".into()))
+                }
                 Mode::Fail => Err(BackendError::Backend("database is locked".into())),
                 Mode::Cancelled => Err(BackendError::Cancelled),
                 Mode::Invalid(t) if q.text == *t => Err(BackendError::InvalidRequest(
@@ -726,6 +735,10 @@ mod tests {
 
     /// Runs the content stage over `fake` with one symbol hit already there.
     fn run(fake: &Fake, cancel: &CancelToken) -> Run {
+        run_words(fake, cancel, &["alpha", "beta"])
+    }
+
+    fn run_words(fake: &Fake, cancel: &CancelToken, words: &[&str]) -> Run {
         let backends: [&dyn KnowledgeBackend; 1] = [fake];
         let mut hits = BTreeMap::new();
         add_hit(
@@ -742,7 +755,7 @@ mod tests {
         let mut scores = BTreeMap::new();
         let mut used = BTreeSet::new();
         let mut warnings = Vec::new();
-        let words = vec!["alpha".to_owned(), "beta".to_owned()];
+        let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
         let result = content_stage(
             &backends,
             &words,
@@ -775,6 +788,36 @@ mod tests {
             "the earlier hit is intact and no content hit appears"
         );
         assert!(r.used.is_empty());
+    }
+
+    #[test]
+    fn a_failing_main_query_warns_once_and_skips_the_coverage_calls() {
+        let fake = Fake::new(Mode::Fail, true);
+        let r = run_words(&fake, &CancelToken::new(), &["alpha", "beta", "gamma"]);
+        r.result.unwrap();
+        assert_eq!(r.warnings, vec![CONTENT_SEARCH_FAILED.to_owned()]);
+        assert_eq!(*fake.calls.borrow(), vec!["alpha beta gamma"]);
+    }
+
+    #[test]
+    fn a_later_coverage_failure_warns_once_skips_the_rest_and_keeps_main_hits() {
+        let fake = Fake::new(Mode::FailOn("beta"), true);
+        let r = run_words(&fake, &CancelToken::new(), &["alpha", "beta", "gamma"]);
+        r.result.unwrap();
+        assert_eq!(r.warnings, vec![CONTENT_SEARCH_FAILED.to_owned()]);
+        // "gamma" is never asked after "beta" failed.
+        assert_eq!(
+            *fake.calls.borrow(),
+            vec!["alpha beta gamma", "alpha", "beta"]
+        );
+        // The main content hit stays, with the coverage found before the failure.
+        let content = &r.hits["file:backend:src/content.ts"];
+        assert_eq!(
+            content.terms.iter().collect::<Vec<_>>(),
+            vec![&"alpha".to_owned()]
+        );
+        assert!(r.hits.contains_key("symbol:backend#a"));
+        assert!(r.used.contains("fake"));
     }
 
     #[test]
