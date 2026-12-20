@@ -1,6 +1,6 @@
 # ADR 0064: Foreign key child columns need indexes
 
-- Status: implemented (0.2.0, unreleased); migration 0022
+- Status: implemented (0.2.0); migration 0022
 - Date: 2026-12-14
 - Phase: 40 (correction to 40j)
 

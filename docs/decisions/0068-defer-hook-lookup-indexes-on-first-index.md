@@ -1,6 +1,6 @@
 # ADR 0068: Build the after-edit hook's lookup indexes after a first index
 
-- Status: implemented (0.2.0, unreleased); no migration
+- Status: implemented (0.2.0); no migration
 - Date: 2026-12-18
 - Phase: 41 (task 41f)
 

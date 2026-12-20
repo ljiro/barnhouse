@@ -1,6 +1,6 @@
 # ADR 0063: Remove measured, never-adopted opt-in features
 
-- Status: implemented (0.2.0, unreleased); keys accepted and ignored, no migration
+- Status: implemented (0.2.0); keys accepted and ignored, no migration
 - Date: 2026-12-14
 - Phase: 40 (roadmap decision 4, approved 2026-12-14)
 

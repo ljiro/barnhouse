@@ -1,6 +1,6 @@
 # ADR 0066: Freshness compares only the files conversion attributes reach
 
-- Status: implemented (0.2.0, unreleased); timed in 41c and kept
+- Status: implemented (0.2.0); timed in 41c and kept
 - Date: 2026-12-15
 - Phase: 41 (41a, finishing decision 6)
 

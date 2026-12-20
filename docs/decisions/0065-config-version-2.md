@@ -1,6 +1,6 @@
 # ADR 0065: Configuration version 2 drops the ignored keys
 
-- Status: implemented (0.2.0, unreleased); `barnhouse config migrate` is explicit; version 1 files load as before
+- Status: implemented (0.2.0); `barnhouse config migrate` is explicit; version 1 files load as before
 - Date: 2026-12-14
 - Phase: 40 (roadmap decision 5, approved 2026-12-14)
 

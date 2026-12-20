@@ -7,8 +7,8 @@ repositories.
 
 ## 1. Install
 
-Download an archive for your platform from the repository's GitHub releases
-(once published), check it against `SHA256SUMS`, and put `barnhouse` on your
+Download an archive for your platform from the
+[GitHub releases](https://github.com/ljiro/barnhouse/releases), check it against `SHA256SUMS`, and put `barnhouse` on your
 `PATH`. Or build it: this requires Git on `PATH` and
 [rustup](https://rustup.rs) (the pinned toolchain installs itself).
 

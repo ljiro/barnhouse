@@ -1,6 +1,6 @@
 # ADR 0067: MCP instructions, session orientation and rules-file instructions
 
-- Status: implemented (0.2.0, unreleased); effect on agent behaviour **not measured**
+- Status: implemented (0.2.0); effect on agent behaviour **not measured**
 - Date: 2026-12-18 (records decisions taken 2026-12-14)
 - Phase: 40 (roadmap decisions 1, 2, 3 and 7, approved 2026-12-14)
 

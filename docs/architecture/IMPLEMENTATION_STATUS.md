@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-18 (Phase 41: 41a, 41b Part 2, 41l; schema version 22, configuration version 2, ADR 0067) · test count last recorded 2026-12-18: 774.
+Last updated: 2026-12-18 (Phase 41: 41a, 41b Part 2, 41l; schema version 22, configuration version 2, ADR 0067) · test count 2026-12-19: 746 passed, 2 ignored (CI run 50469254850, Linux).
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 

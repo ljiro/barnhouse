@@ -1,6 +1,6 @@
 # ADR 0070: A compact path set for the freshness check of a full index
 
-- Status: implemented (0.2.0, unreleased); no migration, no semantic change
+- Status: implemented (0.2.0); no migration, no semantic change
 - Date: 2026-12-18
 - Phase: 41 (task 41f-mem)
 

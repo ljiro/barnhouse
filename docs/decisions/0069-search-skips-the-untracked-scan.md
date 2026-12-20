@@ -1,6 +1,6 @@
 # ADR 0069: `search` does not scan for untracked files before it answers
 
-- Status: implemented (0.2.0, unreleased); timed 2026-12-18 and kept: clean-tree `search` p50 Django 190 → 138 ms (stale clone) and 77 → 29 ms (after one `git status`), Terraform 179 → 137 and 63 → 23 ms, synthetic 10,000 files 31.6 → 27.2 ms ([report](../performance/phase41e-c2-timed-2026-12-18.md))
+- Status: implemented (0.2.0); timed 2026-12-18 and kept: clean-tree `search` p50 Django 190 → 138 ms (stale clone) and 77 → 29 ms (after one `git status`), Terraform 179 → 137 and 63 → 23 ms, synthetic 10,000 files 31.6 → 27.2 ms ([report](../performance/phase41e-c2-timed-2026-12-18.md))
 - Date: 2026-12-18
 - Phase: 41 (41e candidate C2, approved by the user)
 

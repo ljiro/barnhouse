@@ -89,7 +89,7 @@ New here? Follow [Getting started](docs/guides/getting-started.md).
 Every command supports `--json` (machine-readable output on stdout),
 `--quiet`, `-v/-vv/-vvv`, and `--workspace <PATH>` (or `BARNHOUSE_WORKSPACE`).
 
-## Performance (0.2.0 development build against 0.1.0)
+## Performance (0.2.0 against 0.1.0)
 
 Measured on one Apple-silicon machine, two runs per arm, p50; full tables, spreads and what was **not** measured are in the
 [comparison report](docs/performance/release-0.2.0-vs-0.1.0-2026-12-15.md). These are offline measurements: they say nothing about whether
@@ -128,7 +128,7 @@ the first index; see the [upgrade guide](docs/guides/upgrading.md).
 - [MCP server](docs/api/MCP_TOOLS.md) — protocol versions, tools, client setup
 - [Claude Code hooks](docs/integrations/claude-code.md) · [Agent events](docs/api/agent-events.md)
 - [codebase-memory-mcp integration](docs/integrations/codebase-memory.md) — optional external backend
-- [Operations](docs/operations/database.md) — database, migrations, backup
+- [Operations](docs/operations/database.md) — database, migrations, backup · [Releasing](docs/operations/releasing.md)
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
