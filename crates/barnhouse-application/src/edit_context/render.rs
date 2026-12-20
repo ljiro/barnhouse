@@ -44,7 +44,8 @@ pub(super) fn listing(items: &[String], total: usize) -> String {
 }
 
 pub(super) fn shorten(text: &str, max: usize) -> String {
-    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = one_line(text);
+    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
     barnhouse_shared::text::truncate_chars(&flat, max).into_owned()
 }
 
@@ -304,6 +305,28 @@ mod tests {
         }
         let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
         format!("{cut}…")
+    }
+
+    #[test]
+    fn shorten_flattens_non_whitespace_controls() {
+        assert_eq!(shorten("a\x1b[31m b\0c", 300), "a [31m b c");
+        assert!(!shorten("x\x1b", 10).contains('\x1b'));
+    }
+
+    #[test]
+    fn memory_line_has_no_control_characters() {
+        let m = CitedMemory {
+            id: Uid::new(),
+            lineage_id: Uid::new(),
+            memory_type: "decision".into(),
+            title: "t\x1bt".into(),
+            content: "a\x1bb\0c".into(),
+            verification: "verified".into(),
+            scoped: false,
+        };
+        let line = memory_line(&m);
+        assert!(!line.chars().any(char::is_control), "{line:?}");
+        assert!(line.ends_with(": a b c"), "{line:?}");
     }
 
     #[test]
