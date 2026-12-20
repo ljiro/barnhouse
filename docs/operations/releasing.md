@@ -46,7 +46,10 @@ Before tagging a new version, run a dry run of the previous tag: Actions > Relea
 - the draft is **not** created (`gh release create` is skipped);
 - `dist/` (four archives, `SHA256SUMS`, `barnhouse.rb`) is uploaded as the workflow artifact `release-dry-run-<tag>`.
 
-Download the artifact and check `shasum -a 256 -c SHA256SUMS` and that `barnhouse.rb` names the tag and the four sums. A dry run does not
+Download the artifact and check `shasum -a 256 -c SHA256SUMS` and that `barnhouse.rb` names the tag and the four sums. The archives are
+rebuilt, and the builds are not byte-reproducible: the dry run of `v0.2.0` (2026-12-20, run 50598840225) produced four sums that differ
+from the published release's. **Never use a dry run's `barnhouse.rb` or `SHA256SUMS`;** take the Homebrew formula's sums from the
+published release. A dry run does not
 cover creating a draft or detecting a draft; the next real tag does. A tag push is never a dry run, and a normal manual run (`dry_run`
 off) still refuses when a release exists.
 
