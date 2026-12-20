@@ -55,7 +55,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42P4 | Half-narrow Python/Go impact | architect design, implementer / Sonnet | proposed (conditional) | 42P1 | Only if 42P1's rule says so |
 | 42P5 | Migration 0015 leftover tables | clerk / Haiku; implementer / Sonnet if adopted | approved | — | Drop now only if ≥ 5% or ≥ 10 MB; otherwise bundle. The user approves any migration |
 | 42P6 | SQLite page-cache and `synchronous` sweep | implementer / Sonnet knob; clerk / Haiku sweep | approved | 42P0 | A default changes only with the user's OK and an ADR |
-| 42C1 | `setup opencode` | implementer / Sonnet | approved | 42U2 if approved | **Security** review |
+| 42C1 | `setup opencode` | implementer / Sonnet | committed | 42U2 if approved | **Security** review |
 | 42C2 | Barnhouse skill (`setup --skill`) | implementer / Sonnet; architect reviews text | approved | 42C1 | Benefit unmeasured. **Security** review |
 | 42C3 | MCP prompts (ADR 0072) | implementer / Sonnet | done | — | **Security** review |
 | 42C4 | User-scope installs find each project's workspace (ADR 0073) | implementer / Sonnet | approved | 42C1 | Premise: each client's server working directory. **Security** review |
