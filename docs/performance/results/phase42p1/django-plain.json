@@ -1,0 +1,104 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "0957a0ff96669d6dd7ccfbf86211e8ee50ad5d03",
+  "binary_path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-42P1-main",
+  "binary_sha256": "7fa39dc8324488e7a614ebf4bfe86d6d5cb4e94b6d89970954805c9fa90824c6",
+  "git_state": "refreshed",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 90,
+  "sizes": {},
+  "edit_ext": ".py",
+  "repository": {
+    "name": "django",
+    "head": "56b3b1bf02099ec86c6a4ef7ed17dd674689cedd",
+    "tracked_files": 7109,
+    "source_files": 3054,
+    "cold_index_s": 1.78,
+    "cold_index_rss_bytes": 52723712,
+    "noop_index_s": 0.223,
+    "noop_index_p95_s": 0.337,
+    "database_bytes": 82636800,
+    "wal_bytes": 0,
+    "edit_extension": ".py",
+    "edit_candidates": 2943,
+    "clean": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 82.7,
+        "p95_ms": 90.4,
+        "max_ms": 94.9
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 169.4,
+        "p95_ms": 194.3,
+        "max_ms": 199.5
+      }
+    },
+    "dirty": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 95.2,
+        "p95_ms": 114.5,
+        "max_ms": 132.8
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 185.4,
+        "p95_ms": 216.4,
+        "max_ms": 223.0
+      },
+      "dirty_files": 10
+    },
+    "hooks": {
+      "pre_edit": {
+        "runs": 90,
+        "p50_ms": 6.3,
+        "p95_ms": 6.6,
+        "max_ms": 7.1,
+        "with_output": 0
+      },
+      "after_edit": {
+        "runs": 90,
+        "p50_ms": 294.5,
+        "p95_ms": 306.9,
+        "max_ms": 312.1,
+        "with_output": 28
+      },
+      "first_after_edit_ms": 312.1,
+      "read": {
+        "runs": 90,
+        "p50_ms": 5.8,
+        "p95_ms": 6.3,
+        "max_ms": 6.7
+      },
+      "stderr_count": 0,
+      "stderr_examples": []
+    },
+    "rss_bytes": {
+      "noop_index": 20250624,
+      "search": 16416768,
+      "context_compile": 34455552,
+      "pre_edit_hook": 12058624,
+      "read_hook": 13598720,
+      "version": 7815168
+    },
+    "after_commit": {
+      "first_search": {
+        "runs": 5,
+        "p50_ms": 138.1,
+        "p95_ms": 139.1,
+        "max_ms": 139.1
+      },
+      "second_search": {
+        "runs": 5,
+        "p50_ms": 41.5,
+        "p95_ms": 41.8,
+        "max_ms": 41.8
+      }
+    },
+    "git_refresh_ms": 118.6
+  }
+}

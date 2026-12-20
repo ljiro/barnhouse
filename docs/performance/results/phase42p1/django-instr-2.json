@@ -1,0 +1,317 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "0957a0ff96669d6dd7ccfbf86211e8ee50ad5d03",
+  "binary_path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-42P1-instrumented",
+  "binary_sha256": "f2cc8b03b1c37026bc51ae134dc8a2ca272b79df4164dca9310272174c86a92e",
+  "git_state": "refreshed",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 90,
+  "sizes": {},
+  "edit_ext": ".py",
+  "repository": {
+    "name": "django",
+    "head": "56b3b1bf02099ec86c6a4ef7ed17dd674689cedd",
+    "tracked_files": 7109,
+    "source_files": 3054,
+    "cold_index_s": 1.76,
+    "cold_index_rss_bytes": 52543488,
+    "noop_index_s": 0.266,
+    "noop_index_p95_s": 0.379,
+    "database_bytes": 82591744,
+    "wal_bytes": 0,
+    "edit_extension": ".py",
+    "edit_candidates": 2943,
+    "clean": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 120.4,
+        "p95_ms": 128.7,
+        "max_ms": 142.9
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 209.3,
+        "p95_ms": 233.4,
+        "max_ms": 239.7
+      }
+    },
+    "dirty": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 134.3,
+        "p95_ms": 155.5,
+        "max_ms": 169.1
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 225.7,
+        "p95_ms": 257.0,
+        "max_ms": 262.2
+      },
+      "dirty_files": 10
+    },
+    "hooks": {
+      "pre_edit": {
+        "runs": 90,
+        "p50_ms": 6.4,
+        "p95_ms": 6.6,
+        "max_ms": 7.0,
+        "with_output": 0
+      },
+      "after_edit": {
+        "runs": 90,
+        "p50_ms": 295.1,
+        "p95_ms": 308.8,
+        "max_ms": 313.3,
+        "with_output": 28
+      },
+      "first_after_edit_ms": 308.8,
+      "read": {
+        "runs": 90,
+        "p50_ms": 5.9,
+        "p95_ms": 6.3,
+        "max_ms": 6.6
+      },
+      "stderr_count": 0,
+      "stderr_examples": [],
+      "pre_edit_profile": [
+        {
+          "label": "config.load deliver",
+          "depth": 0,
+          "p50_ms": 0.03,
+          "p95_ms": 0.04,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load locate",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.03,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load compute",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.02,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "db.open compute#1",
+          "depth": 0,
+          "p50_ms": 0.45,
+          "p95_ms": 0.48,
+          "mean_calls": 1,
+          "runs_with": 90
+        }
+      ],
+      "after_edit_profile": [
+        {
+          "label": "git rev-parse --is-bare-repository --show-toplevel",
+          "depth": 1,
+          "p50_ms": 3.37,
+          "p95_ms": 3.48,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "git status --porcelain=v2 --branch",
+          "depth": 1,
+          "p50_ms": 62.72,
+          "p95_ms": 63.29,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "refresh",
+          "depth": 0,
+          "p50_ms": 73.25,
+          "p95_ms": 83.4,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load deliver",
+          "depth": 0,
+          "p50_ms": 0.04,
+          "p95_ms": 0.05,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load locate",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.02,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load compute",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.02,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "db.open compute#1",
+          "depth": 0,
+          "p50_ms": 0.43,
+          "p95_ms": 0.46,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "git ls-files -z --",
+          "depth": 1,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 0.01,
+          "runs_with": 1
+        },
+        {
+          "label": "git var -l",
+          "depth": 1,
+          "p50_ms": 4.9,
+          "p95_ms": 5.17,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "git ls-files -v -z",
+          "depth": 1,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 0.01,
+          "runs_with": 1
+        },
+        {
+          "label": "impact.narrow",
+          "depth": 1,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "graph.read_files_imports",
+          "depth": 1,
+          "p50_ms": 10.45,
+          "p95_ms": 10.62,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "build_graph",
+          "depth": 1,
+          "p50_ms": 13.18,
+          "p95_ms": 13.57,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "call_index.read_symbols",
+          "depth": 1,
+          "p50_ms": 52.04,
+          "p95_ms": 53.41,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "call_index.read_calls",
+          "depth": 1,
+          "p50_ms": 80.17,
+          "p95_ms": 81.35,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "call_index.build_calls",
+          "depth": 1,
+          "p50_ms": 37.83,
+          "p95_ms": 38.77,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "impact.call_trace",
+          "depth": 1,
+          "p50_ms": 0.01,
+          "p95_ms": 0.01,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "impact.traverse",
+          "depth": 1,
+          "p50_ms": 0.0,
+          "p95_ms": 0.02,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "impact.total",
+          "depth": 0,
+          "p50_ms": 213.44,
+          "p95_ms": 217.25,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "render.after_edit",
+          "depth": 0,
+          "p50_ms": 0.0,
+          "p95_ms": 0.02,
+          "mean_calls": 0.31,
+          "runs_with": 28
+        },
+        {
+          "label": "render.after_edit_count",
+          "depth": 0,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 0.31,
+          "runs_with": 28
+        },
+        {
+          "label": "db.open give",
+          "depth": 0,
+          "p50_ms": 0.0,
+          "p95_ms": 0.61,
+          "mean_calls": 0.31,
+          "runs_with": 28
+        }
+      ],
+      "read_profile": []
+    },
+    "rss_bytes": {
+      "noop_index": 20365312,
+      "search": 16416768,
+      "context_compile": 34258944,
+      "pre_edit_hook": 12107776,
+      "read_hook": 13565952,
+      "version": 7815168
+    },
+    "after_commit": {
+      "first_search": {
+        "runs": 5,
+        "p50_ms": 139.4,
+        "p95_ms": 140.3,
+        "max_ms": 140.3
+      },
+      "second_search": {
+        "runs": 5,
+        "p50_ms": 41.6,
+        "p95_ms": 42.4,
+        "max_ms": 42.4
+      }
+    },
+    "git_refresh_ms": 156.2
+  }
+}
