@@ -5,7 +5,9 @@
 //! after the caller has shown them and the user confirmed. Every file
 //! written is first copied to `.barnhouse/backups/setup/`. Only Barnhouse's
 //! own entries are added or removed; everything else in the file is kept
-//! (JSON key order is preserved). Files that do not parse are refused.
+//! (JSON key order is preserved). Files that do not parse are refused;
+//! OpenCode configs that are not strict JSON are never rewritten (the
+//! equivalent `opencode mcp add` command is printed instead).
 //!
 //! With `instructions`, setup also writes a short "when to use Barnhouse"
 //! block into the agent's rules file between marker comments
@@ -37,14 +39,16 @@ pub enum Agent {
     Cursor,
     Codex,
     Gemini,
+    OpenCode,
 }
 
 impl Agent {
-    pub const ALL: [Agent; 4] = [
+    pub const ALL: [Agent; 5] = [
         Agent::ClaudeCode,
         Agent::Cursor,
         Agent::Codex,
         Agent::Gemini,
+        Agent::OpenCode,
     ];
 
     pub fn parse(s: &str) -> Option<Self> {
@@ -53,6 +57,7 @@ impl Agent {
             "cursor" => Some(Self::Cursor),
             "codex" => Some(Self::Codex),
             "gemini" => Some(Self::Gemini),
+            "opencode" => Some(Self::OpenCode),
             _ => None,
         }
     }
@@ -63,6 +68,7 @@ impl Agent {
             Self::Cursor => "cursor",
             Self::Codex => "codex",
             Self::Gemini => "gemini",
+            Self::OpenCode => "opencode",
         }
     }
 }
@@ -306,6 +312,86 @@ fn edit_codex_toml(
     Ok(doc.to_string())
 }
 
+/// Is `mcp` (OpenCode's `mcp` object) in the V2 shape, so that adding
+/// `servers` cannot mix it with V1 `mcp.<name>` entries?
+fn opencode_mcp_is_v2(mcp: &Value) -> bool {
+    mcp.as_object().is_some_and(|m| {
+        m.keys().all(|k| k == "servers" || k == "timeout")
+            && m.get("servers").is_none_or(Value::is_object)
+    })
+}
+
+/// Add or remove `mcp.servers.barnhouse` in an OpenCode `opencode.json`
+/// (V2 shape). The caller has checked the shape with [`opencode_mcp_is_v2`].
+fn edit_opencode_json(m: &mut Map<String, Value>, program: &str, workspace: &str, remove: bool) {
+    if remove {
+        let mut now_empty = false;
+        if let Some(Value::Object(mcp)) = m.get_mut("mcp") {
+            if let Some(Value::Object(servers)) = mcp.get_mut("servers") {
+                servers.shift_remove(SERVER_NAME);
+                if servers.is_empty() {
+                    mcp.shift_remove("servers");
+                }
+            }
+            now_empty = mcp.is_empty();
+        }
+        if now_empty {
+            m.shift_remove("mcp");
+        }
+        return;
+    }
+    let mcp = m.entry("mcp").or_insert_with(|| Value::Object(Map::new()));
+    let Value::Object(mcp) = mcp else { return };
+    let servers = mcp
+        .entry("servers")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Value::Object(servers) = servers else {
+        return;
+    };
+    let mut command = vec![program.to_owned()];
+    command.extend(server_args(workspace));
+    let mut entry = Map::new();
+    entry.insert("type".into(), json!("local"));
+    entry.insert("command".into(), json!(command));
+    servers.insert(SERVER_NAME.into(), Value::Object(entry));
+}
+
+/// Why Barnhouse must not write OpenCode's project config, or `None` when
+/// it can round-trip `opencode.json`. Never rewrites what it cannot
+/// round-trip: JSONC, a `.opencode/` config (which wins over the root
+/// file), or a V1-shaped `mcp` object.
+fn opencode_project_blocker(root: &Path) -> Option<String> {
+    for rel in [
+        "opencode.jsonc",
+        ".opencode/opencode.json",
+        ".opencode/opencode.jsonc",
+    ] {
+        if root.join(rel).exists() {
+            return Some(format!("{rel} exists and OpenCode reads it"));
+        }
+    }
+    let path = root.join("opencode.json");
+    let text = match read_existing(&path) {
+        Ok(None) => return None,
+        Ok(Some(t)) => t,
+        Err(e) => return Some(e.to_string()),
+    };
+    if text.trim().is_empty() {
+        return None;
+    }
+    match serde_json::from_str::<Value>(&text) {
+        Ok(Value::Object(m)) => match m.get("mcp") {
+            Some(mcp) if !opencode_mcp_is_v2(mcp) => Some(
+                "opencode.json has an `mcp` section that is not in the V2 `mcp.servers` shape"
+                    .into(),
+            ),
+            _ => None,
+        },
+        Ok(_) => Some("opencode.json is not a JSON object".into()),
+        Err(_) => Some("opencode.json is not strict JSON (comments or trailing commas?)".into()),
+    }
+}
+
 /// Lines of a minimal diff between `a` and `b` (`-`, `+`, ` ` prefixes),
 /// with up to two lines of context around changes.
 pub fn line_diff(a: &str, b: &str) -> String {
@@ -423,6 +509,7 @@ enum TargetKind {
     McpJson(Vec<(&'static str, Value)>),
     ClaudeHooks,
     CodexToml,
+    OpenCodeJson,
     /// The instructions block; `front` is written first into a new file.
     Instructions {
         front: Option<&'static str>,
@@ -448,6 +535,8 @@ fn instructions_file(
         ),
         Agent::Codex if user => (home.join(".codex/AGENTS.md"), None),
         Agent::Codex => (root.join("AGENTS.md"), None),
+        Agent::OpenCode if user => (home.join(".config/opencode/AGENTS.md"), None),
+        Agent::OpenCode => (root.join("AGENTS.md"), None),
         Agent::Gemini if user => (home.join(".gemini/GEMINI.md"), None),
         Agent::Gemini => (root.join("GEMINI.md"), None),
         Agent::Cursor if user => {
@@ -515,6 +604,7 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
         }
         (Agent::Cursor, Scope::Local)
         | (Agent::Gemini, Scope::Local)
+        | (Agent::OpenCode, Scope::Local)
         | (Agent::Codex, Scope::Local) => {
             return Err(unsupported("local"));
         }
@@ -534,6 +624,37 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             purpose: "MCP server".into(),
             kind: TargetKind::McpJson(vec![]),
         }),
+        (Agent::OpenCode, scope) => {
+            let blocker = if scope == Scope::User {
+                Some("Barnhouse never writes your global OpenCode config".to_owned())
+            } else {
+                opencode_project_blocker(root)
+            };
+            match blocker {
+                None => targets.push(Target {
+                    path: root.join("opencode.json"),
+                    purpose: "MCP server".into(),
+                    kind: TargetKind::OpenCodeJson,
+                }),
+                Some(why) => {
+                    let global = if scope == Scope::User {
+                        " --global"
+                    } else {
+                        ""
+                    };
+                    let config = if scope == Scope::User {
+                        "~/.config/opencode/opencode.json(c)"
+                    } else {
+                        "the project's opencode.json(c)"
+                    };
+                    notes.push(if request.remove {
+                        format!("{why}; to remove, delete `mcp.servers.{SERVER_NAME}` from {config} by hand.")
+                    } else {
+                        format!("{why}; add the MCP server with: opencode mcp add {SERVER_NAME}{global} -- {mcp_command}")
+                    });
+                }
+            }
+        }
         (Agent::Codex, scope) => {
             targets.push(Target {
                 path: match scope {
@@ -616,6 +737,11 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
                         }
                     }
                 }
+                to_json(&m)
+            }
+            TargetKind::OpenCodeJson => {
+                let mut m = parse_json(&path, &before)?;
+                edit_opencode_json(&mut m, &program, &ws, request.remove);
                 to_json(&m)
             }
             TargetKind::CodexToml => {
@@ -826,6 +952,26 @@ pub fn integration_problems(
             });
         check_server(p, entry);
     }
+    // OpenCode: `mcp.servers.barnhouse.command` is one array.
+    let opencode_entry = root.join("opencode.json");
+    let entry = fs::read_to_string(&opencode_entry)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| {
+            let c = v
+                .get("mcp")?
+                .get("servers")?
+                .get(SERVER_NAME)?
+                .get("command")?
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let (first, rest) = c.split_first()?;
+            Some((first.clone(), rest.to_vec()))
+        });
+    check_server(opencode_entry, entry);
     // Claude Code hooks: present handlers must match what setup would write.
     for p in [
         root.join(".claude/settings.json"),

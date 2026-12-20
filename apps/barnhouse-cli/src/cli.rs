@@ -482,7 +482,7 @@ pub enum MemoryCommand {
 
 #[derive(Debug, Args)]
 pub struct SetupArgs {
-    /// claude-code, cursor, codex or gemini.
+    /// claude-code, cursor, codex, gemini or opencode.
     #[arg(value_parser = agent_values())]
     pub agent: Agent,
     /// project (workspace files to share), local (workspace, yours only; Claude Code) or
@@ -982,6 +982,7 @@ mod tests {
             ("cursor", Agent::Cursor),
             ("codex", Agent::Codex),
             ("gemini", Agent::Gemini),
+            ("opencode", Agent::OpenCode),
         ] {
             let Command::Setup(a) = parse(&["setup", word]) else {
                 panic!()

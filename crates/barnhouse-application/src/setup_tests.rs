@@ -638,3 +638,249 @@ fn apply_keeps_the_permissions_of_an_existing_file() {
         0o600
     );
 }
+
+// ---- OpenCode (42C1) ----
+
+/// The fragment of https://opencode.ai/config.json (read 2026-12-20,
+/// `Mcp.LocalConfigEncoded`) a local server entry must satisfy.
+const OPENCODE_LOCAL_REQUIRED: [&str; 2] = ["type", "command"];
+const OPENCODE_LOCAL_ALLOWED: [&str; 8] = [
+    "type",
+    "command",
+    "cwd",
+    "environment",
+    "disabled",
+    "codemode",
+    "timeout",
+    "protocol",
+];
+
+fn assert_valid_opencode_entry(cfg: &Value) {
+    let e = &cfg["mcp"]["servers"][SERVER_NAME];
+    let e = e.as_object().expect("entry is an object");
+    for k in OPENCODE_LOCAL_REQUIRED {
+        assert!(e.contains_key(k), "missing {k}");
+    }
+    for k in e.keys() {
+        assert!(OPENCODE_LOCAL_ALLOWED.contains(&k.as_str()), "unknown {k}");
+    }
+    assert_eq!(e["type"], "local");
+    let cmd = e["command"].as_array().unwrap();
+    assert!(!cmd.is_empty() && cmd.iter().all(Value::is_string));
+}
+
+fn opencode_req(f: &Fx, scope: Scope, remove: bool) -> SetupRequest {
+    request(f, Agent::OpenCode, scope, remove)
+}
+
+#[test]
+fn opencode_agent_parses() {
+    assert_eq!(Agent::parse("opencode"), Some(Agent::OpenCode));
+    assert_eq!(Agent::OpenCode.as_str(), "opencode");
+    assert!(Agent::ALL.contains(&Agent::OpenCode));
+}
+
+#[test]
+fn opencode_project_setup_creates_missing_file_and_is_undone() {
+    let f = fixture();
+    let plan = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert!(!plan.files[0].exists);
+    apply(&f.layout, &plan).unwrap();
+    let text = fs::read_to_string(f.root.join("opencode.json")).unwrap();
+    let cfg: Value = serde_json::from_str(&text).unwrap();
+    assert_valid_opencode_entry(&cfg);
+    assert_eq!(
+        cfg["mcp"]["servers"][SERVER_NAME]["command"],
+        json!([
+            "/opt/bin/barnhouse",
+            "mcp",
+            "serve",
+            "--workspace",
+            f.layout.root_str()
+        ])
+    );
+    // Idempotent.
+    assert!(
+        super::plan(&f.layout, &opencode_req(&f, Scope::Project, false))
+            .unwrap()
+            .files
+            .is_empty()
+    );
+    let rm = super::plan(&f.layout, &opencode_req(&f, Scope::Project, true)).unwrap();
+    apply(&f.layout, &rm).unwrap();
+    let cfg: Value =
+        serde_json::from_str(&fs::read_to_string(f.root.join("opencode.json")).unwrap()).unwrap();
+    assert_eq!(cfg, json!({}));
+}
+
+#[test]
+fn opencode_project_setup_keeps_other_servers_and_keys_in_order() {
+    let f = fixture();
+    let original = "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"model\": \"a/b\",\n  \"mcp\": {\n    \"servers\": {\n      \"other\": {\n        \"type\": \"remote\",\n        \"url\": \"https://x.example/mcp\"\n      }\n    }\n  },\n  \"share\": \"manual\"\n}\n";
+    fs::write(f.root.join("opencode.json"), original).unwrap();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+    apply(&f.layout, &p).unwrap();
+    let text = fs::read_to_string(f.root.join("opencode.json")).unwrap();
+    let cfg: Value = serde_json::from_str(&text).unwrap();
+    assert_valid_opencode_entry(&cfg);
+    let keys: Vec<_> = cfg.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(keys, ["$schema", "model", "mcp", "share"]);
+    let servers: Vec<_> = cfg["mcp"]["servers"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(servers, ["other", "barnhouse"]);
+    // Everything but the barnhouse entry is byte for byte what was there.
+    let rm = plan(&f.layout, &opencode_req(&f, Scope::Project, true)).unwrap();
+    apply(&f.layout, &rm).unwrap();
+    assert_eq!(
+        fs::read_to_string(f.root.join("opencode.json")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn opencode_replaces_a_stale_entry() {
+    let f = fixture();
+    fs::write(
+        f.root.join("opencode.json"),
+        r#"{"mcp":{"servers":{"barnhouse":{"type":"local","command":["old"],"disabled":true}}}}"#,
+    )
+    .unwrap();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+    apply(&f.layout, &p).unwrap();
+    let cfg: Value =
+        serde_json::from_str(&fs::read_to_string(f.root.join("opencode.json")).unwrap()).unwrap();
+    assert_valid_opencode_entry(&cfg);
+    assert_eq!(
+        cfg["mcp"]["servers"][SERVER_NAME]["command"][0],
+        "/opt/bin/barnhouse"
+    );
+}
+
+#[test]
+fn opencode_jsonc_is_never_rewritten_and_the_command_is_printed() {
+    let f = fixture();
+    let jsonc = "{\n  // my settings\n  \"model\": \"a/b\",\n}\n";
+    fs::write(f.root.join("opencode.json"), jsonc).unwrap();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+    assert!(p.files.is_empty());
+    let note = p
+        .notes
+        .iter()
+        .find(|n| n.contains("opencode mcp add"))
+        .unwrap();
+    assert!(note.contains(&format!(
+        "opencode mcp add barnhouse -- /opt/bin/barnhouse mcp serve --workspace {}",
+        f.layout.root_str()
+    )));
+    assert_eq!(
+        fs::read_to_string(f.root.join("opencode.json")).unwrap(),
+        jsonc
+    );
+}
+
+#[test]
+fn opencode_other_config_files_and_v1_shape_print_the_command() {
+    for (name, body) in [
+        ("opencode.jsonc", "{}\n"),
+        (".opencode/opencode.json", "{}\n"),
+        (".opencode/opencode.jsonc", "{}\n"),
+        (
+            "opencode.json",
+            r#"{"mcp":{"legacy":{"type":"local","command":["x"]}}}"#,
+        ),
+        ("opencode.json", "[1]"),
+    ] {
+        let f = fixture();
+        let path = f.root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, body).unwrap();
+        let p = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+        assert!(p.files.is_empty(), "{name}");
+        assert!(
+            p.notes
+                .iter()
+                .any(|n| n.contains("opencode mcp add barnhouse --")),
+            "{name}"
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), body, "{name}");
+        // --remove tells the user what to delete instead.
+        let rm = plan(&f.layout, &opencode_req(&f, Scope::Project, true)).unwrap();
+        assert!(rm.files.is_empty());
+        assert!(
+            rm.notes.iter().any(|n| n.contains("mcp.servers.barnhouse")),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn opencode_user_scope_prints_and_never_writes() {
+    let f = fixture();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::User, false)).unwrap();
+    assert!(p.files.is_empty());
+    assert!(p.notes.iter().any(|n| {
+        n.contains("opencode mcp add barnhouse --global -- /opt/bin/barnhouse mcp serve")
+    }));
+    assert!(!f.home.join(".config/opencode").exists());
+    assert!(!f.root.join("opencode.json").exists());
+    assert!(plan(&f.layout, &opencode_req(&f, Scope::Local, false)).is_err());
+}
+
+#[test]
+fn opencode_dry_run_plan_has_a_diff_and_writes_nothing() {
+    let f = fixture();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+    assert!(
+        p.files[0]
+            .diff
+            .lines()
+            .any(|l| l.starts_with("+ ") && l.contains("\"barnhouse\""))
+    );
+    assert!(!f.root.join("opencode.json").exists());
+}
+
+#[test]
+fn opencode_instructions_block_goes_into_agents_md() {
+    for (scope, rel) in [
+        (Scope::Project, "ws/AGENTS.md"),
+        (Scope::User, "home/.config/opencode/AGENTS.md"),
+    ] {
+        let f = fixture();
+        let mut req = opencode_req(&f, scope, false);
+        req.instructions = Some("Use Barnhouse.".into());
+        let p = plan(&f.layout, &req).unwrap();
+        apply(&f.layout, &p).unwrap();
+        let path = f.root.parent().unwrap().join(rel);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains(INSTRUCTIONS_BEGIN)
+                && text.contains("Use Barnhouse.")
+                && text.contains(INSTRUCTIONS_END)
+        );
+        let mut rm = opencode_req(&f, scope, true);
+        rm.instructions = Some("Use Barnhouse.".into());
+        apply(&f.layout, &plan(&f.layout, &rm).unwrap()).unwrap();
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn doctor_flags_an_opencode_entry_for_another_workspace() {
+    let f = fixture();
+    fs::write(
+        f.root.join("opencode.json"),
+        r#"{"mcp":{"servers":{"barnhouse":{"type":"local","command":["barnhouse","mcp","serve","--workspace","/elsewhere"]}}}}"#,
+    )
+    .unwrap();
+    let problems = integration_problems(&f.layout, &f.home, &json!({}));
+    assert!(
+        problems
+            .iter()
+            .any(|(p, m)| p.ends_with("opencode.json") && m.contains("/elsewhere"))
+    );
+}

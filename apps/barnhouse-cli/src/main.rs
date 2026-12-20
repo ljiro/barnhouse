@@ -111,7 +111,7 @@ fn first_run_guide() -> String {
              \n  barnhouse repo add <path>           register each repository\
              \n  barnhouse index                     index them\
              \n  barnhouse setup claude-code         connect an agent (shows the change first;\
-             \n                                      also cursor, codex, gemini)\
+             \n                                      also cursor, codex, gemini, opencode)\
              \n  barnhouse doctor                    check everything\n",
         ),
         Some(l) => {
@@ -127,7 +127,7 @@ fn first_run_guide() -> String {
             }
             s.push_str(
                 "  barnhouse index status              is the index current?\
-                 \n  barnhouse setup claude-code         connect an agent (also cursor, codex, gemini)\
+                 \n  barnhouse setup claude-code         connect an agent (also cursor, codex, gemini, opencode)\
                  \n  barnhouse memory search             approved team knowledge\
                  \n  barnhouse ui                        dashboard\
                  \n  barnhouse doctor                    check everything\n",
