@@ -7,15 +7,18 @@ Usage: python3 -I -B scripts/paired-bench.py --barnhouse BEFORE --barnhouse AFTE
 Use it whenever the binaries share a schema (no migration between them). Per run: clone --repo (`git clone --no-hardlinks`),
 `git status` once (refreshed state), create ONE workspace and index it ONCE with the first binary, check that every binary
 opens that workspace without a schema problem (`doctor --json`), compare each command's stdout between the binaries
-(byte-identical, recorded per command; where one binary's output differs from itself, e.g. packet ids and timestamps,
-the JSON keys that differ between two runs of it are removed first, and `masked_keys` lists them), run --warmup untimed calls of each command per binary, then time --samples
-samples per command, alternating the binaries inside every sample (B, A, B, A ...; the starting binary rotates by run and
-by sample). Commands: `trace app:<target> --direction incoming --depth 3 --json`, `context compile "change how <word> works"
+(byte-identical, recorded per command; where the first binary's output differs from itself between two calls, the differing JSON
+paths are recorded in `masked_keys`; only the packet's `id`, `created_at` and `parent_id` (`$.x` or `$.data.x`) may be masked, any other differing path makes
+`identical` false and is printed; a path present in only one of the two outputs is a real difference), run --warmup untimed calls of each command per binary, then time --samples
+samples per command, alternating the binaries inside every sample with the order reversed every sample (B A, A B, B A ... = B A A B B A; the
+starting binary rotates per run). Commands: `trace app:<target> --direction incoming --depth 3 --json`, `context compile "change how <word> works"
 --json` and `search <word> --json`, where <word> is the target's file stem.
 
 Writes one JSON per run (`run-<k>.json`) into --out and prints a summary: per binary and command the per-run p50s, their
 mean and spread (max-min), the validity gate (spread > 20% of the median of the per-run p50s => invalid) and the median
-per-sample ratio against the first binary (diagnostic only). Exits 2 when two binaries have the same sha256, when a binary
+per-sample ratio against the first binary (diagnostic only). `context compile` writes a packet row and an event per call, so alternation spreads that WAL growth and checkpoint cost
+across the binaries. The validity gate is computed for every arm; the decision uses the BEFORE arm's. The environment strips
+every `BARNHOUSE_*` variable (scale-benchmark.py strips only BARNHOUSE_WORKSPACE and BARNHOUSE_LOG). Exits 2 when two binaries have the same sha256, when a binary
 cannot open the shared workspace, or on bad arguments. Hooks mutate the repository: time them as separate-arm runs instead.
 Run under `caffeinate -is` with nothing else building or benchmarking. Smoke runs are not measurements.
 """
@@ -73,31 +76,38 @@ def sha256(path):
     return h.hexdigest()
 
 
-def volatile_keys(a, b, found=None):
-    """Names of JSON object keys whose values differ between two outputs of the same binary (ids, timestamps)."""
-    found = set() if found is None else found
+# Packet fields that change on every compile: top level of the packet, which the CLI wraps in a `data` envelope.
+ALLOWED_MASKS = tuple(f"{prefix}.{field}" for prefix in ("$", "$.data") for field in ("id", "created_at", "parent_id"))
+
+
+def differing_paths(a, b, path="$", found=None):
+    """JSON paths (list indices kept) whose values differ between two outputs; a path present in only one is marked."""
+    found = [] if found is None else found
     if isinstance(a, dict) and isinstance(b, dict):
-        for k in a.keys() | b.keys():
+        for k in sorted(a.keys() | b.keys()):
             if k not in a or k not in b:
-                found.add(k)
-            elif a[k] != b[k]:
-                if isinstance(a[k], (dict, list)):
-                    volatile_keys(a[k], b[k], found)
-                else:
-                    found.add(k)
-    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
-        for x, y in zip(a, b):
-            volatile_keys(x, y, found)
-    elif a != b:
-        found.add("<root>")
+                found.append(f"{path}.{k} (in one run only)")
+            else:
+                differing_paths(a[k], b[k], f"{path}.{k}", found)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            found.append(f"{path} (length {len(a)} vs {len(b)})")
+        for i, (x, y) in enumerate(zip(a, b)):
+            differing_paths(x, y, f"{path}[{i}]", found)
+    elif a != b or type(a) is not type(b):
+        found.append(path)
     return found
 
 
-def masked(value, keys):
-    if isinstance(value, dict):
-        return {k: masked(v, keys) for k, v in value.items() if k not in keys}
-    if isinstance(value, list):
-        return [masked(v, keys) for v in value]
+def masked(value, paths):
+    """Remove the exact (index-free) dotted paths from a JSON object."""
+    for path in paths:
+        keys = path[2:].split(".")
+        node = value
+        for k in keys[:-1]:
+            node = node.get(k) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node.pop(keys[-1], None)
     return value
 
 
@@ -156,13 +166,19 @@ def one_run(args, binaries, run_index, work):
         self_identical[name] = again == base
         if self_identical[name]:
             identical[name] = all(o == base for o in outs)
-        else:  # e.g. packet ids and timestamps: compare with the keys that differ between two runs of one binary removed
+        else:  # compare with the allow-listed volatile top-level fields removed; any other volatile path is a real difference
             try:
-                keys = volatile_keys(json.loads(base), json.loads(again))
-                masked_keys[name] = sorted(keys)
-                identical[name] = all(masked(json.loads(o), keys) == masked(json.loads(base), keys) for o in outs)
+                paths = differing_paths(json.loads(base), json.loads(again))
             except ValueError:
+                paths = ["<stdout is not JSON>"]
+            masked_keys[name] = paths
+            rejected = [p for p in paths if p not in ALLOWED_MASKS]
+            if rejected:
+                print(f"paired-bench: {name}: output of {os.path.basename(first)} differs from itself at paths outside "
+                      f"{', '.join(ALLOWED_MASKS)}: {', '.join(rejected)}; not comparable, identical=false", file=sys.stderr)
                 identical[name] = False
+            else:
+                identical[name] = all(masked(json.loads(o), paths) == masked(json.loads(base), paths) for o in outs)
     for name in names:
         for b in binaries:
             for _ in range(args.warmup):
@@ -210,9 +226,9 @@ def report(docs, binaries):
                   f"{statistics.mean(p50s):>8.1f}{spread:>8.1f}{100 * spread / med if med else 0:>6.1f}  "
                   f"{'INVALID' if invalid else 'ok'}   ratio vs first (diagnostic): "
                   f"{'n/a' if ratio is None else format(ratio, '.3f')}")
-    print("\nidentical stdout between binaries (volatile JSON keys removed where one binary differs from itself): " + ", ".join(
+    print("\nidentical stdout between binaries (allow-listed volatile packet fields removed where one binary differs from itself): " + ", ".join(
         f"{name}={all(d['identical'][name] for d in docs)}"
-        + ("" if all(d['self_identical'][name] for d in docs) else f" (masked: {','.join(docs[0]['masked_keys'][name])})")
+        + ("" if all(d['self_identical'][name] for d in docs) else f" (differing paths: {', '.join(docs[0]['masked_keys'][name])})")
         for name in names))
     print("load average at the start of each run: " + "; ".join(
         f"run {d['run']}: " + " ".join(f"{x:.2f}" for x in d["loadavg"]) for d in docs))

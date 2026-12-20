@@ -127,11 +127,11 @@ the dataset and machine they were run on.
 
 Per-run p50s of one binary can fall into two modes (about 175 and 290 ms on Terraform) because machine state lasts for a whole run, so two single-arm runs cannot be compared. The protocol:
 
-1. **Pairing.** When both arms share a schema, use `scripts/paired-bench.py`: one clone indexed once, the binaries alternating B, A, B, A per sample (40 samples per binary per command per run). It first checks that every binary opens the shared workspace and that the outputs match (volatile ids and timestamps are masked). When a migration separates the arms, use separate workspaces in ABBA order. Hooks mutate the repository, so they stay as separate-arm runs.
-2. **Five runs per arm**, under `caffeinate -is`, with nothing else building or benchmarking; the script records the load average at the start of each run.
+1. **Pairing.** When both arms share a schema, use `scripts/paired-bench.py`: one clone indexed once, the binaries alternating inside every sample, with the order reversed every sample (B A, A B, B A, ...), and the starting binary rotating per run (40 samples per binary per command per run). It first checks that every binary opens the shared workspace and that the outputs match (only the packet's top-level `id`, `created_at` and `parent_id` may be masked; any other volatile path counts as a difference). When a migration separates the arms, use separate workspaces in ABBA order. Hooks mutate the repository, so they stay as separate-arm runs.
+2. **Five runs per arm**, under `caffeinate -is`, with nothing else building or benchmarking; the script records the load average at the start of each run. `paired-bench.py` strips every `BARNHOUSE_*` variable from the environment; `scale-benchmark.py` strips only `BARNHOUSE_WORKSPACE` and `BARNHOUSE_LOG`.
 3. **Warm-up.** 5 untimed calls of each command per binary after `index` and before sampling (`paired-bench.py --warmup 5`; `scale-benchmark.py` does the same in its query scenarios).
 4. **Decision.** Apply the task's rule unchanged to the per-run p50s; spread is max-min of the BEFORE per-run p50s. The median per-sample A/B ratio is a diagnostic, not a criterion.
-5. **Validity gate.** If the BEFORE per-run p50s range over more than 20% of their median, the run is noise-dominated (`invalid` in the summary): the rule's default applies (DROP for 42P2); for later tasks stop and call the architect before any further run.
+5. **Validity gate.** If the BEFORE per-run p50s range over more than 20% of their median, the run is noise-dominated (`invalid` in the summary; the script computes the gate for every arm, the decision uses the BEFORE arm's): the rule's default applies (DROP for 42P2); for later tasks stop and call the architect before any further run.
 
 ## To do
 
