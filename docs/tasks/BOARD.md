@@ -44,7 +44,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42Q1 | Content-search errors not dropped | implementer / Sonnet | approved | — | The premise check may close it (if `.ok()` is deliberate) |
 | 42Q2 | One `one_line`, one `truncate_chars` | quality / Sonnet | done | — | Keeps a threat-model promise. **Security** review |
 | 42Q3 | Windows home for `setup` and `doctor` | implementer / Sonnet | done | — | — |
-| 42Q6 | One `write_atomic`, one `io_error` | quality / Sonnet | committed | — | Allowed changes: permissions kept, directory fsync |
+| 42Q6 | One `write_atomic`, one `io_error` | quality / Sonnet | done | — | Allowed changes: permissions kept, directory fsync |
 | 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | proposed | 42P0 | Git port kept only if hook and search p50 hold. **Security** review |
 | 42Q5 | Mechanical sweep | janitor / Haiku | proposed | 42Q2 | — |
 | 42Q7 | `barnhouse-testkit` | quality / Sonnet, then janitor / Haiku | proposed | Wave 2 merged | Runs alone |
