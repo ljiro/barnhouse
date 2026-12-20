@@ -46,25 +46,25 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42Q2 | One `one_line`, one `truncate_chars` | quality / Sonnet | done | — | Keeps a threat-model promise. **Security** review |
 | 42Q3 | Windows home for `setup` and `doctor` | implementer / Sonnet | done | — | — |
 | 42Q6 | One `write_atomic`, one `io_error` | quality / Sonnet | done | — | Allowed changes: permissions kept, directory fsync |
-| 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | proposed | 42P0 | Git port kept only if hook and search p50 hold. **Security** review |
-| 42Q5 | Mechanical sweep | janitor / Haiku | proposed | 42Q2 | — |
-| 42Q7 | `barnhouse-testkit` | quality / Sonnet, then janitor / Haiku | proposed | Wave 2 merged | Runs alone |
-| 42P1 | Python/Go hook breakdown | implementer / Sonnet patch; clerk / Haiku times | proposed | 42P0 | Its rule opens or drops 42P4 |
-| 42P2 | Go module rows only | implementer / Sonnet | proposed | — | Kept only if timed faster |
-| 42P3 | Freshness labels from `working_state` | implementer / Sonnet | proposed | — | Labels must be identical (differential test) |
+| 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | approved | 42P0 | Git port kept only if hook and search p50 hold. **Security** review |
+| 42Q5 | Mechanical sweep | janitor / Haiku | approved | 42Q2 | — |
+| 42Q7 | `barnhouse-testkit` | quality / Sonnet, then janitor / Haiku | approved | Wave 2 merged | Runs alone |
+| 42P1 | Python/Go hook breakdown | implementer / Sonnet patch; clerk / Haiku times | approved | 42P0 | Its rule opens or drops 42P4 |
+| 42P2 | Go module rows only | implementer / Sonnet | approved | — | Kept only if timed faster |
+| 42P3 | Freshness labels from `working_state` | implementer / Sonnet | approved | — | Labels must be identical (differential test) |
 | 42P4 | Half-narrow Python/Go impact | architect design, implementer / Sonnet | proposed (conditional) | 42P1 | Only if 42P1's rule says so |
-| 42P5 | Migration 0015 leftover tables | clerk / Haiku; implementer / Sonnet if adopted | proposed | — | Drop now only if ≥ 5% or ≥ 10 MB; otherwise bundle. The user approves any migration |
-| 42P6 | SQLite page-cache and `synchronous` sweep | implementer / Sonnet knob; clerk / Haiku sweep | proposed | 42P0 | A default changes only with the user's OK and an ADR |
-| 42C1 | `setup opencode` | implementer / Sonnet | proposed | 42U2 if approved | **Security** review |
-| 42C2 | Barnhouse skill (`setup --skill`) | implementer / Sonnet; architect reviews text | proposed | 42C1 | Benefit unmeasured. **Security** review |
-| 42C3 | MCP prompts (ADR 0072) | implementer / Sonnet | proposed | — | **Security** review |
-| 42C4 | User-scope installs find each project's workspace (ADR 0073) | implementer / Sonnet | proposed | 42C1 | Premise: each client's server working directory. **Security** review |
-| 42C5 | `readOnlyHint` on `context_compile` | scout / Haiku; janitor / Haiku if adopted | proposed | — | Rule written: drop unless a client documents a behaviour |
-| 42U2 | Typed flags, completions, man pages | implementer / Sonnet | proposed | 42R3 if approved | Heads the `cli.rs` and `release.yml` chains |
-| 42U3 | `doctor` gaps; `db maintain --prune-backups` | implementer / Sonnet | proposed | 42U2, 42C4 | — |
-| 42U4 | Error hints per kind | implementer / Sonnet | proposed | — | — |
-| 42U5 | `#:schema` and local schema; `config path` / `validate` | implementer / Sonnet | proposed | — | Never rewrite an existing config. **Security** review |
-| 42U7 | Binstall, provenance, install docs | implementer / Sonnet | proposed | 42U2 if approved | Signing is the user's decision |
+| 42P5 | Migration 0015 leftover tables | clerk / Haiku; implementer / Sonnet if adopted | approved | — | Drop now only if ≥ 5% or ≥ 10 MB; otherwise bundle. The user approves any migration |
+| 42P6 | SQLite page-cache and `synchronous` sweep | implementer / Sonnet knob; clerk / Haiku sweep | approved | 42P0 | A default changes only with the user's OK and an ADR |
+| 42C1 | `setup opencode` | implementer / Sonnet | approved | 42U2 if approved | **Security** review |
+| 42C2 | Barnhouse skill (`setup --skill`) | implementer / Sonnet; architect reviews text | approved | 42C1 | Benefit unmeasured. **Security** review |
+| 42C3 | MCP prompts (ADR 0072) | implementer / Sonnet | approved | — | **Security** review |
+| 42C4 | User-scope installs find each project's workspace (ADR 0073) | implementer / Sonnet | approved | 42C1 | Premise: each client's server working directory. **Security** review |
+| 42C5 | `readOnlyHint` on `context_compile` | scout / Haiku; janitor / Haiku if adopted | approved | — | Rule written: drop unless a client documents a behaviour |
+| 42U2 | Typed flags, completions, man pages | implementer / Sonnet | approved | 42R3 if approved | Heads the `cli.rs` and `release.yml` chains |
+| 42U3 | `doctor` gaps; `db maintain --prune-backups` | implementer / Sonnet | approved | 42U2, 42C4 | — |
+| 42U4 | Error hints per kind | implementer / Sonnet | approved | — | — |
+| 42U5 | `#:schema` and local schema; `config path` / `validate` | implementer / Sonnet | approved | — | Never rewrite an existing config. **Security** review |
+| 42U7 | Binstall, provenance, install docs | implementer / Sonnet | approved | 42U2 if approved | Signing is the user's decision |
 
 ## Later
 
