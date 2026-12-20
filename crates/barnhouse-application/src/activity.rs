@@ -69,7 +69,11 @@ pub(crate) fn to_new(ws: &WorkspaceId, task_id: Option<Uid>, i: ActivityInput) -
         session_id: i.session_id,
         task_id,
         tool: label(i.tool),
-        target: label(i.target).map(|t| summarize(&t).unwrap_or(t)),
+        target: label(i.target).map(|t| {
+            // `summarize` is `None` for text with no visible characters;
+            // keep it single-line then as well.
+            summarize(&t).unwrap_or_else(|| barnhouse_shared::text::one_line(&t).into_owned())
+        }),
         summary: i.summary.as_deref().and_then(summarize),
         result_count: i.result_count,
         packet_id: i.packet_id,
@@ -274,5 +278,19 @@ mod tests {
         assert_eq!(n.summary.as_deref(), Some("[withheld]"));
         assert!(n.target.unwrap().chars().count() <= 200);
         assert_eq!(n.tool, None);
+    }
+
+    #[test]
+    fn targets_never_keep_control_characters() {
+        let ws = WorkspaceId::new("w").unwrap();
+        for (raw, want) in [("a\x1b[31mb\nc", "a [31mb c"), ("\x1b", " "), ("\n\0", " ")] {
+            let mut i = ActivityInput::new(ActivitySource::Mcp, ActivityKind::ToolCall, "a");
+            i.target = Some(raw.into());
+            assert_eq!(
+                to_new(&ws, None, i).target.as_deref(),
+                Some(want),
+                "{raw:?}"
+            );
+        }
     }
 }

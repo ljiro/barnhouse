@@ -73,20 +73,15 @@ pub struct ActivityEntry {
 /// Bound and screen a free-text summary: one line, at most
 /// [`MAX_SUMMARY_CHARS`], `[withheld]` if it looks like a credential.
 pub fn summarize(text: &str) -> Option<String> {
-    let one_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = barnhouse_shared::text::one_line(text);
+    let one_line: String = flat.split_whitespace().collect::<Vec<_>>().join(" ");
     if one_line.is_empty() {
         return None;
     }
     if !barnhouse_shared::secrets::find_secrets(&one_line).is_empty() {
         return Some("[withheld]".into());
     }
-    let count = one_line.chars().count();
-    Some(if count > MAX_SUMMARY_CHARS {
-        let cut: String = one_line.chars().take(MAX_SUMMARY_CHARS - 1).collect();
-        format!("{cut}…")
-    } else {
-        one_line
-    })
+    Some(barnhouse_shared::text::truncate_chars(&one_line, MAX_SUMMARY_CHARS).into_owned())
 }
 
 #[cfg(test)]
@@ -106,5 +101,52 @@ mod tests {
         assert!(s.ends_with('…'));
         let key = format!("token AKIA{}", "Q".repeat(16));
         assert_eq!(summarize(&key).as_deref(), Some("[withheld]"));
+    }
+
+    #[test]
+    fn summaries_flatten_control_characters() {
+        assert_eq!(
+            summarize("a\x1b[31m red\0b\u{2028}c").as_deref(),
+            Some("a [31m red b c")
+        );
+        assert_eq!(summarize("\x1b\0"), None);
+    }
+
+    /// The pre-42Q2 body, inlined.
+    fn old_summarize(text: &str) -> Option<String> {
+        let one_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if one_line.is_empty() {
+            return None;
+        }
+        if !barnhouse_shared::secrets::find_secrets(&one_line).is_empty() {
+            return Some("[withheld]".into());
+        }
+        let count = one_line.chars().count();
+        Some(if count > MAX_SUMMARY_CHARS {
+            let cut: String = one_line.chars().take(MAX_SUMMARY_CHARS - 1).collect();
+            format!("{cut}…")
+        } else {
+            one_line
+        })
+    }
+
+    #[test]
+    fn summarize_matches_the_old_body_on_inputs_without_other_controls() {
+        let key = format!("token AKIA{}", "Q".repeat(16));
+        let inputs = [
+            String::new(),
+            " \n ".into(),
+            "  add\n pagination  ".into(),
+            "tab\tand\r\nnewline".into(),
+            "é".repeat(MAX_SUMMARY_CHARS - 1),
+            "é".repeat(MAX_SUMMARY_CHARS),
+            "é".repeat(MAX_SUMMARY_CHARS + 1),
+            "日本 ".repeat(MAX_SUMMARY_CHARS),
+            "x".repeat(500),
+            key,
+        ];
+        for i in &inputs {
+            assert_eq!(summarize(i), old_summarize(i), "{i:?}");
+        }
     }
 }

@@ -189,3 +189,31 @@ fn a_bad_base_is_reported_per_repository() {
         .unwrap_err();
     assert!(err.to_string().contains("not registered"));
 }
+
+/// The pre-42Q2 body of `shorten`, inlined.
+fn old_shorten(text: &str, max: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        flat
+    } else {
+        format!("{}…", flat.chars().take(max - 1).collect::<String>())
+    }
+}
+
+#[test]
+fn shorten_matches_the_old_body_and_flattens_escapes() {
+    let inputs = [
+        String::new(),
+        "  a\n b\t\tc  ".into(),
+        "é".repeat(299),
+        "é".repeat(300),
+        "é".repeat(301),
+        "日本 語\n".repeat(200),
+    ];
+    for i in &inputs {
+        for max in [1, 2, 10, 300] {
+            assert_eq!(shorten(i, max), old_shorten(i, max), "{i:?} {max}");
+        }
+    }
+    assert_eq!(shorten("a\x1b[31m b\0c", 300), "a [31m b c");
+}

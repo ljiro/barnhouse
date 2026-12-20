@@ -52,35 +52,7 @@ pub(super) fn shorten(text: &str, max: usize) -> String {
     format!("{cut}…")
 }
 
-/// Characters that could start a new line or otherwise act as markup
-/// when a stored value (title, path) is put into text for an agent.
-pub(super) fn breaks_line(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
-}
-
-/// `text` on one line: each run of control characters (newlines, tabs,
-/// Unicode line/paragraph separators) becomes one space, so a planted
-/// title or file name cannot add lines to hook text. Values without such
-/// characters are returned unchanged.
-pub(crate) fn one_line(text: &str) -> std::borrow::Cow<'_, str> {
-    if !text.chars().any(breaks_line) {
-        return std::borrow::Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut in_run = false;
-    for c in text.chars() {
-        if breaks_line(c) {
-            if !in_run {
-                out.push(' ');
-            }
-            in_run = true;
-        } else {
-            out.push(c);
-            in_run = false;
-        }
-    }
-    std::borrow::Cow::Owned(out)
-}
+pub(crate) use barnhouse_shared::text::one_line;
 
 /// [`one_line`], capped at `max` characters.
 pub(super) fn note_value(text: &str, max: usize) -> String {

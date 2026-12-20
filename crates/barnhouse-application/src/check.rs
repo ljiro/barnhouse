@@ -258,12 +258,9 @@ fn cited_state(
 }
 
 fn shorten(text: &str, max: usize) -> String {
-    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= max {
-        flat
-    } else {
-        format!("{}…", flat.chars().take(max - 1).collect::<String>())
-    }
+    let flat = barnhouse_shared::text::one_line(text);
+    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    barnhouse_shared::text::truncate_chars(&flat, max).into_owned()
 }
 
 impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>

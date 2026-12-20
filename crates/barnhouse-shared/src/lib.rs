@@ -11,6 +11,7 @@ pub mod paths;
 pub mod redact;
 pub mod secrets;
 pub mod slug;
+pub mod text;
 pub mod timestamp;
 pub mod workspace_name;
 
