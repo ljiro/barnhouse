@@ -39,14 +39,16 @@ why it may not match. With `auto_refresh = false` these tools never write.
 | `initialize` handshake | `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` | The requested version is echoed if supported, else `2025-11-25`. `ping` is answered. `structuredContent` is included from `2025-06-18` |
 | Per-request `_meta` | `2026-07-28` | `server/discover`; `io.modelcontextprotocol/protocolVersion` and `…/clientCapabilities` required; results carry `resultType: "complete"`; `tools/list` and `server/discover` carry `ttlMs` and `cacheScope: "private"`; unknown versions → `-32022` with `data.supported` |
 
-- Capabilities: `tools` only (`listChanged: false`). No resources, prompts,
-  sampling, logging or tasks.
+- Capabilities: `tools` and `prompts` (`listChanged: false` for both in the
+  handshake; empty objects in `server/discover`). No resources, sampling,
+  logging or tasks.
 - `notifications/cancelled` stops the running request at its next
   cancellation point and suppresses its response; cancelling a queued
   request drops it.
 - Messages over 1 MiB, batches, and non-object messages are refused.
 - Errors: unknown method `-32601`; malformed `tools/call` (missing `name`,
-  unknown tool, non-object `arguments`) `-32602`; tool argument and service
+  unknown tool, non-object `arguments`) and malformed `prompts/get` (see
+  [Prompts](#prompts)) `-32602`; tool argument and service
   errors are results with `isError: true`, text `"<kind>: <message>"` and
   `structuredContent.error.kind` — the stable kinds of the CLI
   (`invalid_input`, `not_found`, `already_exists`, `backend`, …) plus
@@ -63,6 +65,32 @@ TypeScript SDK client (1.32.2, handshake) and Python SDK client (2.3.0,
 negotiated `2025-11-25`), and in a headless Claude Code 2.1.331 session
 (search, checkpoint, memory proposal, recovery). Per-request `2026-07-28` mode is covered by
 Barnhouse's own tests only.
+
+## Prompts
+
+User-triggered shortcuts (Claude Code lists them as
+`/mcp__barnhouse__<name>`; OpenCode exposes MCP prompts too). `prompts/list`
+returns four prompts; `prompts/get` returns one `user` text message that
+tells the agent which tool to call. They carry instructions, not data, and
+need no workspace. [ADR 0072](../decisions/0072-mcp-prompts.md).
+
+| Prompt | Argument | Message |
+|---|---|---|
+| `recover` | — | Call `barnhouse_task_recover` and continue from its brief. |
+| `checkpoint` | `note` (optional) | Call `barnhouse_task_checkpoint` with summary=`"<note>"` and the next steps. Without a note: … with a summary of what is done and what is next. |
+| `start-task` | `task` (required) | Call `barnhouse_context_compile` with task=`"<task>"`, then read the packet before editing. |
+| `before-edit` | `path` (required) | Call `barnhouse_file_context` for path=`"<path>"` and respect its memories. |
+
+Arguments are typed by the user, so they are untrusted: each is flattened to
+one line (control characters become one space), capped (`note` and `task`
+1,000 characters, `path` 500, ending in `…` when cut) and written as a JSON
+string. A blank required argument counts as missing.
+
+Errors are `-32602`: unknown prompt, a missing or blank required argument
+(the message names it), an argument that is not a string, an unknown
+argument, and non-object `arguments`. Before `initialize` (handshake mode),
+`prompts/*` answer `-32600` like `tools/*`. No pagination or
+`notifications/prompts/list_changed`: the list is fixed.
 
 ## Activity
 

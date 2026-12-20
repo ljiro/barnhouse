@@ -178,6 +178,22 @@ Agents can do the same through MCP (`barnhouse_task_checkpoint`,
 `barnhouse_task_recover`, …). Checkpoints are written by you or the agent;
 Barnhouse never summarizes transcripts.
 
+### Slash commands (MCP prompts)
+
+The MCP server offers four prompts that Claude Code lists as slash
+commands. Type one to bring Barnhouse in without waiting for the agent to
+choose a tool:
+
+| Command | Argument | Asks the agent to |
+|---|---|---|
+| `/mcp__barnhouse__recover` | — | call `barnhouse_task_recover` and continue from its brief |
+| `/mcp__barnhouse__checkpoint` | `note` (optional) | call `barnhouse_task_checkpoint` |
+| `/mcp__barnhouse__start-task` | `task` | call `barnhouse_context_compile`, then read the packet before editing |
+| `/mcp__barnhouse__before-edit` | `path` | call `barnhouse_file_context` and respect its memories |
+
+See [MCP_TOOLS.md](../api/MCP_TOOLS.md#prompts) and
+[ADR 0072](../decisions/0072-mcp-prompts.md).
+
 ## Limits
 
 - One focused task per workspace; work is attributed to the task focused
