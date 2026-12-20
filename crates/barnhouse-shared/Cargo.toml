@@ -13,6 +13,7 @@ serde.workspace = true
 thiserror.workspace = true
 time.workspace = true
 uuid.workspace = true
+wait-timeout.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
