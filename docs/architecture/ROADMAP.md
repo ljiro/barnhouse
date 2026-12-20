@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. It is short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (proposals, decisions, measurements) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-19 (night: briefs for all of Phase 42; new agents; agent permissions tested live and fixed).
+Last revised 2026-12-20 (Waves 1, 1b and 2a done and pushed; the v0.2.0 release dry run passed).
 
 ## Direction
 
@@ -39,24 +39,23 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 
 ## Now
 
-Phase 42 ([README](../tasks/phase-42/README.md)). **Wave 1:** 42R1, 42R2, 42U1 and 42D1 are done and pushed (CI green on all three OSes),
-and **42P0 (timing harness hygiene) is done** (2026-12-20, `e2e60c7`); Wave 3 timings are unblocked. Nothing else is approved.
+Phase 42 ([README](../tasks/phase-42/README.md)). **Done and pushed through `022c80c`** (2026-12-20; CI green on all four jobs):
+- Wave 1: 42R1, 42R2, 42U1, 42D1, 42P0 (timing harness hygiene; Wave 3 timings are unblocked).
+- Wave 1b: 42D2 (docs after the release), 42S1 (`cargo-deny` in CI and Dependabot), 42S2 (`serde_json` advisories), 42R3 (the `dry_run`
+  input; the v0.2.0 dry run passed, run 50598840225).
+- Wave 2a: 42Q1 (content-search failure warns), 42Q2 (one `one_line`; the threat-model promise is kept), 42Q3 (Windows home), 42Q6 (one
+  `write_atomic`).
 
-On 2026-12-19, Haiku scouts re-read the code and **every Phase 42 task now has a full brief** with a premise check, a correctness bar and,
-where something is measured, a decision rule written in advance. A Sonnet orchestrator can run them without designing anything. Every task
-after 42P0 needs the user's go.
+Nothing else is approved; every task after this needs the user's go. Dependabot PR #1 (7 cargo updates, CI green) is open and unmerged.
+The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducible (see `docs/operations/releasing.md`).
 
 ## Next (Phase 42, in the recommended order; [README](../tasks/phase-42/README.md) has lanes, chains and agents)
 
-1. **Next session:**
-   - 42D2 docs after the release;
-   - 42S1 dependency advisories and licences in CI, plus Dependabot (new);
-   - 42R3 release dry run (new; the run needs an OK).
-2. **Wave 2a, correctness:**
-   - 42Q2: one `one_line`. A threat-model promise is broken today: ESC and NUL survive.
-   - 42Q1: content-search errors.
-   - 42Q3: Windows home.
-   - 42Q6: one `write_atomic` (keeps permissions, directory fsync).
+1. **Open follow-ups from Wave 2a:**
+   - signature `collapse_ws` (Go, Python, ECMAScript) uses `split_whitespace` only; trace whether signatures reach packets or MCP text;
+   - a compile-level test that a content-search warning reaches `## Warnings`;
+   - the Windows CI test step's 212 s was not reproduced (86 s on the next run): leave it.
+2. **Wave 2b:** 42Q4 (one bounded subprocess runner; needs 42P0 and a timing slot), then 42Q5 and 42Q7 last.
 3. **Wave 3, measure first:**
    - 42P1 breaks down the Python/Go hook (about 250 ms unexplained on Django). Its rule opens or drops 42P4.
    - 42P3: freshness labels from one `git status` instead of three Git processes.
