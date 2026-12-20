@@ -220,7 +220,14 @@ fn outside_workspace_exits_4() {
         .get_output()
         .stdout
         .clone();
-    assert_eq!(json_of(&out)["error"]["kind"], "not_a_workspace");
+    let v = json_of(&out);
+    assert_eq!(v["error"]["kind"], "not_a_workspace");
+    assert!(v["error"].get("hint").is_none(), "{v}");
+    barnhouse(tmp.path())
+        .args(["workspace", "status"])
+        .assert()
+        .code(4)
+        .stderr(predicate::str::contains("hint:").not());
 }
 
 #[test]
@@ -249,6 +256,15 @@ fn invalid_config_exits_3_with_diagnostics() {
         v["error"]["diagnostics"][0]["key"],
         "context.default_token_budget"
     );
+    assert!(
+        v["error"]["hint"].as_str().unwrap().contains("doctor"),
+        "{v}"
+    );
+    barnhouse(tmp.path())
+        .args(["workspace", "status"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("\nhint: `barnhouse doctor`"));
 
     barnhouse(tmp.path())
         .arg("doctor")

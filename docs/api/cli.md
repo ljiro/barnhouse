@@ -172,6 +172,11 @@ never rewritten automatically.
 { "schema_version": 1, "ok": false, "error": { "kind": "invalid_config", "message": "...", "diagnostics": [ { "key": "...", "message": "..." } ] } }
 ```
 
+New optional fields may be added to the envelope without changing `schema_version`. `error.hint` is one example: a
+single-line, fixed suggestion for fixing the error. It is present only for some kinds (`busy`, `storage`, `git`, `invalid_config`,
+`backend`, `internal`), never repeats the message and never contains paths or titles. Human output prints it as a `hint: ...` line
+after `error: ...` on stderr. Exit codes are unchanged. MCP error results are separate and carry no hint.
+
 Error `kind` values: `invalid_input`, `invalid_config`, `not_a_workspace`,
 `not_found`, `already_exists`, `git`, `busy`, `backend`, `storage`, `io`, `internal`.
 

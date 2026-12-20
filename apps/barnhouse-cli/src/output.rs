@@ -45,24 +45,66 @@ impl Output {
 
     pub fn error(&self, err: &AppError) {
         if self.json {
-            print_json(&json!({
-                "schema_version": JSON_SCHEMA_VERSION,
-                "ok": false,
-                "error": {
-                    "kind": err.kind().as_str(),
-                    "message": err.to_string(),
-                    "diagnostics": err.diagnostics(),
-                }
-            }));
+            print_json(&error_envelope(err));
         } else {
             let mut stderr = std::io::stderr().lock();
-            let _ = writeln!(stderr, "error: {err}");
+            let _ = write!(stderr, "{}", human_error(err));
         }
     }
+}
+
+/// The JSON error envelope. `error.hint` is present only when a hint exists.
+fn error_envelope(err: &AppError) -> serde_json::Value {
+    let mut error = json!({
+        "kind": err.kind().as_str(),
+        "message": err.to_string(),
+        "diagnostics": err.diagnostics(),
+    });
+    if let Some(hint) = err.hint() {
+        error["hint"] = json!(hint);
+    }
+    json!({ "schema_version": JSON_SCHEMA_VERSION, "ok": false, "error": error })
+}
+
+/// Human stderr text: `error: …`, then `hint: …` when a hint exists.
+fn human_error(err: &AppError) -> String {
+    let mut text = format!("error: {err}\n");
+    if let Some(hint) = err.hint() {
+        text.push_str(&format!("hint: {hint}\n"));
+    }
+    text
 }
 
 fn print_json(value: &serde_json::Value) {
     let mut stdout = std::io::stdout().lock();
     let text = serde_json::to_string_pretty(value).unwrap_or_else(|_| "{}".to_owned());
     let _ = writeln!(stdout, "{text}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use barnhouse_domain::ports::StoreError;
+    use barnhouse_workspace::WorkspaceError;
+
+    #[test]
+    fn hinted_errors_render_in_both_modes_and_others_do_not() {
+        let hinted = [
+            AppError::Workspace(WorkspaceError::IndexInProgress {
+                repository: "r".into(),
+            }),
+            AppError::from(StoreError::Corrupt("bad".into())),
+            AppError::Backend("down".into()),
+            AppError::Internal("oops".into()),
+        ];
+        for e in &hinted {
+            let hint = e.hint().unwrap();
+            assert!(human_error(e).ends_with(&format!("\nhint: {hint}\n")));
+            assert_eq!(error_envelope(e)["error"]["hint"], hint);
+            assert_eq!(error_envelope(e)["schema_version"], 1);
+        }
+        let plain = AppError::NotFound("x".into());
+        assert_eq!(human_error(&plain), "error: x\n");
+        assert!(error_envelope(&plain)["error"].get("hint").is_none());
+    }
 }

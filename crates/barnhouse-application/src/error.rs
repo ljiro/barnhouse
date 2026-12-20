@@ -133,6 +133,45 @@ impl AppError {
         }
     }
 
+    /// A static, single-line suggestion for fixing the error, when one exists.
+    /// Never built from the error's text: messages may carry paths or titles,
+    /// hints are fixed strings.
+    pub fn hint(&self) -> Option<&'static str> {
+        // Messages that already say what to do get no hint.
+        match self {
+            AppError::Git(GitError::NotInstalled)
+            | AppError::Config(
+                ConfigError::MissingVersion { .. } | ConfigError::UnsupportedVersion { .. },
+            ) => return None,
+            _ => {}
+        }
+        match self.kind() {
+            ErrorKind::Busy => Some(
+                "another Barnhouse process (an index run or `db maintain`) holds the lock; wait for it to finish (`barnhouse index status` shows a running index)",
+            ),
+            ErrorKind::Storage => Some(
+                "run `barnhouse doctor`; `barnhouse db restore <backup>` rolls back to a backup",
+            ),
+            ErrorKind::Git => Some(
+                "check that `git` is installed and on PATH (`barnhouse doctor` shows the version)",
+            ),
+            ErrorKind::InvalidConfig => {
+                Some("`barnhouse doctor` lists every problem in the configuration")
+            }
+            ErrorKind::Backend => {
+                Some("`barnhouse doctor` checks the configured knowledge backends")
+            }
+            ErrorKind::Internal => {
+                Some("this is a bug: please report it with the output of `barnhouse doctor`")
+            }
+            ErrorKind::Io
+            | ErrorKind::NotAWorkspace
+            | ErrorKind::InvalidInput
+            | ErrorKind::NotFound
+            | ErrorKind::AlreadyExists => None,
+        }
+    }
+
     /// Configuration diagnostics, when the error is a validation failure.
     pub fn diagnostics(&self) -> &[Diagnostic] {
         match self {
@@ -158,6 +197,43 @@ mod tests {
             AppError::from(StoreError::RecordNotFound("memory m".into())).to_string(),
             "memory m not found"
         );
+    }
+
+    #[test]
+    fn hints_are_static_single_line_and_only_where_designed() {
+        let with_hint = [
+            AppError::Workspace(WorkspaceError::IndexInProgress {
+                repository: "r\nsecret".into(),
+            }),
+            AppError::from(StoreError::Corrupt("/private/path".into())),
+            AppError::Git(GitError::Failed {
+                command: "git x".into(),
+                message: "/private/path".into(),
+            }),
+            AppError::Config(ConfigError::Syntax {
+                path: "/private/path".into(),
+                message: "m".into(),
+            }),
+            AppError::Backend("/private/path".into()),
+            AppError::Internal("/private/path".into()),
+        ];
+        for e in &with_hint {
+            let hint = e
+                .hint()
+                .unwrap_or_else(|| panic!("{:?} has no hint", e.kind()));
+            assert!(!hint.contains('\n') && !hint.contains("private") && !hint.contains("secret"));
+        }
+        for e in [
+            AppError::InvalidInput("x".into()),
+            AppError::NotFound("x".into()),
+            AppError::AlreadyExists("x".into()),
+            AppError::Git(GitError::NotInstalled),
+            AppError::Config(ConfigError::MissingVersion { path: "/x".into() }),
+            AppError::Workspace(WorkspaceError::Locked { path: "/x".into() }),
+            AppError::Workspace(WorkspaceError::NotAWorkspace { path: "/x".into() }),
+        ] {
+            assert_eq!(e.hint(), None, "{:?}", e.kind());
+        }
     }
 
     #[test]

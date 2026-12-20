@@ -62,7 +62,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42C5 | `readOnlyHint` on `context_compile` | scout / Haiku; janitor / Haiku if adopted | approved | — | Rule written: drop unless a client documents a behaviour |
 | 42U2 | Typed flags, completions, man pages | implementer / Sonnet | committed | 42R3 if approved | Heads the `cli.rs` and `release.yml` chains |
 | 42U3 | `doctor` gaps; `db maintain --prune-backups` | implementer / Sonnet | approved | 42U2, 42C4 | — |
-| 42U4 | Error hints per kind | implementer / Sonnet | approved | — | — |
+| 42U4 | Error hints per kind | implementer / Sonnet | committed | — | — |
 | 42U5 | `#:schema` and local schema; `config path` / `validate` | implementer / Sonnet | approved | — | Never rewrite an existing config. **Security** review |
 | 42U7 | Binstall, provenance, install docs | implementer / Sonnet | approved | 42U2 if approved | Signing is the user's decision |
 

@@ -188,6 +188,21 @@ fn restore_refuses_while_indexing() {
         11,
     );
     assert_eq!(v["error"]["kind"], "busy");
+    assert!(
+        v["error"]["hint"]
+            .as_str()
+            .unwrap()
+            .contains("index status"),
+        "{v}"
+    );
+
+    // Human mode: the hint is the last stderr line; the exit code is unchanged.
+    barnhouse(&root)
+        .args(["db", "restore", "--yes"])
+        .arg(&snap)
+        .assert()
+        .code(11)
+        .stderr(predicate::str::is_match(r"(?s)^error: .*\nhint: [^\n]+\n$").unwrap());
 }
 
 #[test]
