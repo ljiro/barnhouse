@@ -45,11 +45,7 @@ pub(super) fn listing(items: &[String], total: usize) -> String {
 
 pub(super) fn shorten(text: &str, max: usize) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= max {
-        return flat;
-    }
-    let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
-    format!("{cut}…")
+    barnhouse_shared::text::truncate_chars(&flat, max).into_owned()
 }
 
 pub(crate) use barnhouse_shared::text::one_line;
@@ -57,11 +53,7 @@ pub(crate) use barnhouse_shared::text::one_line;
 /// [`one_line`], capped at `max` characters.
 pub(super) fn note_value(text: &str, max: usize) -> String {
     let flat = one_line(text);
-    if flat.chars().count() <= max {
-        return flat.into_owned();
-    }
-    let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
-    format!("{cut}…")
+    barnhouse_shared::text::truncate_chars(&flat, max).into_owned()
 }
 
 pub(super) fn short_id(id: &Uid) -> String {
@@ -290,4 +282,45 @@ pub fn render_after_edit(file: &str, ctx: &FileContext, max: usize) -> (String, 
         ));
     }
     (text, shown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn old_shorten(text: &str, max: usize) -> String {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if flat.chars().count() <= max {
+            return flat;
+        }
+        let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
+        format!("{cut}…")
+    }
+
+    fn old_note_value(text: &str, max: usize) -> String {
+        let flat = one_line(text);
+        if flat.chars().count() <= max {
+            return flat.into_owned();
+        }
+        let cut: String = flat.chars().take(max.saturating_sub(1)).collect();
+        format!("{cut}…")
+    }
+
+    #[test]
+    fn truncation_matches_the_old_bodies() {
+        let inputs = [
+            String::new(),
+            "  a \n b\t c ".into(),
+            "é".repeat(9),
+            "é".repeat(10),
+            "é".repeat(11),
+            "日本 語\n".repeat(20),
+        ];
+        for i in &inputs {
+            for max in [0, 1, 2, 10, 300] {
+                assert_eq!(shorten(i, max), old_shorten(i, max), "{i:?} {max}");
+                assert_eq!(note_value(i, max), old_note_value(i, max), "{i:?} {max}");
+            }
+        }
+    }
 }
