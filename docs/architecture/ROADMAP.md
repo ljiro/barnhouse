@@ -54,6 +54,9 @@ The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducibl
 1. **Open follow-ups from Wave 2a:**
    - signature `collapse_ws` (Go, Python, ECMAScript) uses `split_whitespace` only; trace whether signatures reach packets or MCP text;
    - a compile-level test that a content-search warning reaches `## Warnings`;
+   - from the 42Q4 security review (both exist on `main` too, not regressions): a grandchild that keeps a pipe open after the child
+     exits can hang the reader join (`process.rs`; give the readers a post-exit grace deadline); `gh` failure stderr is not flattened
+     or capped where it is rendered (`gh.rs`); Windows `cmd /C` runner tests;
    - the Windows CI test step's 212 s was not reproduced (86 s on the next run): leave it.
 2. **Wave 2b:** 42Q4 (one bounded subprocess runner; needs 42P0 and a timing slot), then 42Q5 and 42Q7 last.
 3. **Wave 3, measure first:**
