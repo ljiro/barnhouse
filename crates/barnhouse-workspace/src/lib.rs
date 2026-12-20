@@ -77,9 +77,13 @@ impl WorkspaceError {
 }
 
 /// Replace `path` with `bytes` atomically: write a temporary sibling
-/// (`create_new`), `sync_all`, copy the permissions of an existing `path`,
-/// rename over it and, on unix, fsync the directory. The temporary file is
-/// removed on any error. Preconditions (what `path` may be) are the caller's.
+/// (`create_new`), `sync_all`, copy the permissions of an existing `path`
+/// (through the open handle, before any data is written), rename over it and,
+/// on unix, fsync the directory. The temporary file is removed on any error
+/// after it was created (a file that already existed at the temporary name is
+/// never touched). The directory fsync is best effort: its failure is logged
+/// at debug level and ignored, so a replace that happened never returns `Err`.
+/// Preconditions (what `path` may be) are the caller's.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let dir = match path.parent() {
@@ -89,21 +93,36 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = dir.join(format!(".{name}.tmp-{}-{n}", std::process::id()));
-    let write = || -> std::io::Result<()> {
-        let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    write_atomic_via(path, bytes, &tmp)
+}
+
+fn write_atomic_via(path: &Path, bytes: &[u8], tmp: &Path) -> std::io::Result<()> {
+    // Not created by us when this fails: nothing to remove.
+    let mut f = OpenOptions::new().write(true).create_new(true).open(tmp)?;
+    let mut write = || -> std::io::Result<()> {
+        // Permissions go through the handle: a path-based call would follow a
+        // symlink planted at the temporary name.
+        if let Ok(meta) = fs::metadata(path) {
+            f.set_permissions(meta.permissions())?;
+        }
         f.write_all(bytes)?;
         f.sync_all()?;
-        if let Ok(meta) = fs::metadata(path) {
-            fs::set_permissions(&tmp, meta.permissions())?;
-        }
-        fs::rename(&tmp, path)?;
-        #[cfg(unix)]
-        File::open(dir)?.sync_all()?;
-        Ok(())
+        fs::rename(tmp, path)
     };
     write().inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })
+        let _ = fs::remove_file(tmp);
+    })?;
+    #[cfg(unix)]
+    {
+        let dir = match path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        if let Err(e) = File::open(dir).and_then(|d| d.sync_all()) {
+            tracing::debug!(error = %e, "directory fsync after rename failed; ignored");
+        }
+    }
+    Ok(())
 }
 
 fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> WorkspaceError + '_ {
@@ -508,6 +527,68 @@ mod tests {
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
         assert_eq!(fs::read(&path).unwrap(), b"b");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn temp_file_is_restrictive_before_any_data_is_written() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        for mode in [0o600, 0o400] {
+            let target = tmp.path().join(format!("t{mode:o}"));
+            fs::write(&target, "old").unwrap();
+            fs::set_permissions(&target, fs::Permissions::from_mode(mode)).unwrap();
+            let temp = tmp.path().join(format!(".t{mode:o}.tmp-x"));
+            // What `write_atomic_via` has done before its first write: the
+            // handle's permissions are set while the file is still empty.
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)
+                .unwrap();
+            f.set_permissions(fs::metadata(&target).unwrap().permissions())
+                .unwrap();
+            assert_eq!(fs::metadata(&temp).unwrap().len(), 0);
+            assert_eq!(
+                fs::metadata(&temp).unwrap().permissions().mode() & 0o777,
+                mode
+            );
+            // The handle stays writable even for a read-only target.
+            f.write_all(b"data").unwrap();
+        }
+        // And end to end, a read-only target is replaced and stays read-only.
+        let target = tmp.path().join("t400");
+        write_atomic(&target, b"new").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o400
+        );
+    }
+
+    #[test]
+    fn write_atomic_never_touches_a_file_it_did_not_create() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("f.txt");
+        fs::write(&target, "old").unwrap();
+        let squatter = tmp.path().join(".f.txt.tmp-fixed");
+        fs::write(&squatter, "not ours").unwrap();
+        let err = write_atomic_via(&target, b"new", &squatter).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&squatter).unwrap(), "not ours");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+    }
+
+    #[test]
+    fn write_atomic_failed_rename_removes_temp_and_keeps_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("dir");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("inner"), "x").unwrap();
+        assert!(write_atomic(&target, b"data").is_err());
+        assert!(target.is_dir());
+        assert_eq!(fs::read_to_string(target.join("inner")).unwrap(), "x");
+        assert_eq!(leftovers(tmp.path()), 0);
     }
 
     #[cfg(unix)]
