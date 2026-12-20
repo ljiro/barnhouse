@@ -566,6 +566,30 @@ impl SearchStore for SqliteStore {
         )
     }
 
+    fn current_go_modules(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<(String, String)>, StoreError> {
+        // Filter the (few) files first, then reach symbols by `idx_symbols_file`.
+        let sql = format!(
+            "SELECT f.path, y.qualified_name
+             FROM files f {CURRENT} CROSS JOIN symbols y ON y.file_id = f.id
+             WHERE r.id = ? AND y.kind = 'module'
+               AND (f.path = 'go.mod' OR substr(f.path, -7) = '/go.mod')
+             ORDER BY f.path, y.start_line, y.id"
+        );
+        self.collect(
+            &sql,
+            vec![Value::Text(repository.as_str().to_owned())],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0).map_err(backend)?,
+                    row.get::<_, String>(1).map_err(backend)?,
+                ))
+            },
+        )
+    }
+
     fn current_symbols_named(
         &self,
         repository: &RepositoryId,

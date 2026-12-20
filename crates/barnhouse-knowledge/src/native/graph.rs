@@ -71,9 +71,9 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         self.graph_reading(repository, &mut None)
     }
 
-    /// [`graph`](Self::graph), keeping the repository's symbols in `symbols`
-    /// when building the graph had to read them (Go modules), so the caller
-    /// need not read them again.
+    /// [`graph`](Self::graph) for a caller that already holds the repository's
+    /// symbols in `symbols`: Go modules are then filtered from them. With
+    /// `None`, only the `go.mod` module rows are queried.
     pub(super) fn graph_reading(
         &self,
         repository: &RepositoryId,
@@ -157,14 +157,25 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                     .or_default()
                     .push(p.clone());
             }
-            if symbols.is_none() {
-                *symbols = Some(self.store.current_symbols(repository).map_err(store_err)?);
-            }
-            for s in symbols.iter().flatten() {
-                if s.kind == barnhouse_domain::SymbolKind::Module
-                    && (s.path == "go.mod" || s.path.ends_with("/go.mod"))
-                {
-                    go_modules.push((dir_of(&s.path).to_owned(), s.qualified_name.clone()));
+            match symbols {
+                // Already read by the caller: filter, read nothing twice.
+                Some(symbols) => {
+                    for s in symbols.iter() {
+                        if s.kind == barnhouse_domain::SymbolKind::Module
+                            && (s.path == "go.mod" || s.path.ends_with("/go.mod"))
+                        {
+                            go_modules.push((dir_of(&s.path).to_owned(), s.qualified_name.clone()));
+                        }
+                    }
+                }
+                None => {
+                    for (path, qualified) in self
+                        .store
+                        .current_go_modules(repository)
+                        .map_err(store_err)?
+                    {
+                        go_modules.push((dir_of(&path).to_owned(), qualified));
+                    }
                 }
             }
         }

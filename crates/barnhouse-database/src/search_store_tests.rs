@@ -798,6 +798,68 @@ fn calls_symbols_and_import_bindings_of_the_current_snapshot() {
     assert!(imports[0].bindings.is_empty());
 }
 
+#[test]
+fn go_modules_equal_the_filtered_current_symbols() {
+    let (_d, store) = store();
+    let module = |q: &str| vec![sym(0, None, q, q, SymbolKind::Module)];
+    index(
+        &store,
+        "backend",
+        vec![
+            file("go.mod", "g0", module("example.com/root"), &[]),
+            file("svc/go.mod", "g1", module("example.com/svc"), &[]),
+            file("svc/deep/go.mod", "g2", module("example.com/svc/deep"), &[]),
+            // Not module files: wrong name, wrong case, wrong kind.
+            file("notgo.mod", "g3", module("example.com/no"), &[]),
+            file("x/GO.MOD", "g4", module("example.com/upper"), &[]),
+            file(
+                "x/go.mod",
+                "g5",
+                vec![sym(0, None, "f", "f", SymbolKind::Function)],
+                &[],
+            ),
+            file("src/a.ts", "g6", module("a"), &[]),
+        ],
+    );
+    index(
+        &store,
+        "frontend",
+        vec![file("go.mod", "g7", module("example.com/other"), &[])],
+    );
+    for id in ["backend", "frontend"] {
+        let repo = RepositoryId::new(id).unwrap();
+        let want: Vec<(String, String)> = store
+            .current_symbols(&repo)
+            .unwrap()
+            .into_iter()
+            .filter(|s| {
+                s.kind == SymbolKind::Module && (s.path == "go.mod" || s.path.ends_with("/go.mod"))
+            })
+            .map(|s| (s.path, s.qualified_name))
+            .collect();
+        assert!(!want.is_empty());
+        assert_eq!(store.current_go_modules(&repo).unwrap(), want);
+    }
+    let backend = RepositoryId::new("backend").unwrap();
+    assert_eq!(store.current_go_modules(&backend).unwrap().len(), 3);
+    // Symbols are reached through `idx_symbols_file`, never scanned.
+    let p = plan(
+        &store,
+        &format!(
+            "SELECT f.path, y.qualified_name
+             FROM files f {} CROSS JOIN symbols y ON y.file_id = f.id
+             WHERE r.id = 'backend' AND y.kind = 'module'
+               AND (f.path = 'go.mod' OR substr(f.path, -7) = '/go.mod')
+             ORDER BY f.path, y.start_line, y.id",
+            super::CURRENT
+        ),
+    );
+    assert!(
+        p.iter().any(|l| l.contains("idx_symbols_file")) && !p.iter().any(|l| l == "SCAN y"),
+        "{p:?}"
+    );
+}
+
 fn plan(store: &SqliteStore, sql: &str) -> Vec<String> {
     store
         .conn

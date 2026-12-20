@@ -504,6 +504,24 @@ pub trait SearchStore {
         repository: &RepositoryId,
     ) -> Result<Vec<crate::search::SymbolHit>, StoreError>;
 
+    /// `(path, qualified name)` of the `go.mod` module symbols in a
+    /// repository's current snapshot, in `current_symbols` order. The default
+    /// filters [`current_symbols`](Self::current_symbols).
+    fn current_go_modules(
+        &self,
+        repository: &RepositoryId,
+    ) -> Result<Vec<(String, String)>, StoreError> {
+        Ok(self
+            .current_symbols(repository)?
+            .into_iter()
+            .filter(|s| {
+                s.kind == crate::SymbolKind::Module
+                    && (s.path == "go.mod" || s.path.ends_with("/go.mod"))
+            })
+            .map(|s| (s.path, s.qualified_name))
+            .collect())
+    }
+
     /// Route registrations (API endpoint symbols) in a repository's current snapshot.
     fn current_endpoints(
         &self,

@@ -342,12 +342,11 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         if let Some(i) = self.call_cache.borrow().get(repository) {
             return Ok(std::rc::Rc::clone(i));
         }
-        let mut read = None;
+        // The index needs every symbol; hand them to the graph so Go modules
+        // are filtered from them instead of queried again.
+        let mut read = Some(self.store.current_symbols(repository).map_err(store_err)?);
         let graph = self.graph_reading(repository, &mut read)?;
-        let symbols = match read {
-            Some(symbols) => symbols,
-            None => self.store.current_symbols(repository).map_err(store_err)?,
-        };
+        let symbols = read.unwrap_or_default();
         let calls = self.store.current_calls(repository).map_err(store_err)?;
         let index = std::rc::Rc::new(Self::build_calls(&graph, &symbols, calls));
         self.call_cache

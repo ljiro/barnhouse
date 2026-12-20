@@ -50,7 +50,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42Q5 | Mechanical sweep | janitor / Haiku | approved | 42Q2 | — |
 | 42Q7 | `barnhouse-testkit` | quality / Sonnet, then janitor / Haiku | approved | Wave 2 merged | Runs alone |
 | 42P1 | Python/Go hook breakdown | implementer / Sonnet patch; clerk / Haiku times | approved | 42P0 | Its rule opens or drops 42P4 |
-| 42P2 | Go module rows only | implementer / Sonnet | approved | — | Kept only if timed faster |
+| 42P2 | Go module rows only | implementer / Sonnet | committed | — | Kept only if timed faster |
 | 42P3 | Freshness labels from `working_state` | implementer / Sonnet | committed | — | Labels must be identical (differential test) |
 | 42P4 | Half-narrow Python/Go impact | architect design, implementer / Sonnet | proposed (conditional) | 42P1 | Only if 42P1's rule says so |
 | 42P5 | Migration 0015 leftover tables | clerk / Haiku; implementer / Sonnet if adopted | approved | — | Drop now only if ≥ 5% or ≥ 10 MB; otherwise bundle. The user approves any migration |
