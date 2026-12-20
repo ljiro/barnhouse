@@ -471,3 +471,82 @@ fn glob_package_scopes_survive_export_and_import() {
     assert_eq!(parsed[0].1.draft.scope, m.scope);
     assert_eq!(outcomes(&import(&f, &dir)), [ImportOutcome::Unchanged]);
 }
+
+/// The body of `write_file` before 42Q6 (temporary file and rename), kept to
+/// compare against the shared helper.
+fn write_file_old(dir: &Path, name: &str, text: &str) -> AppResult<()> {
+    use std::io::Write as _;
+    let path = dir.join(name);
+    if fs::symlink_metadata(&path).is_ok_and(|m| !m.file_type().is_file()) {
+        return Err(AppError::InvalidInput(format!(
+            "{} is not a regular file; refusing to replace it",
+            path.display()
+        )));
+    }
+    let tmp = dir.join(format!(".{name}.tmp-old-{}", std::process::id()));
+    let write = || -> std::io::Result<()> {
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        fs::rename(&tmp, &path)
+    };
+    write().map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        io_error(&path, e)
+    })
+}
+
+#[test]
+fn write_file_matches_its_old_body() {
+    let old_dir = tempfile::tempdir().unwrap();
+    let new_dir = tempfile::tempdir().unwrap();
+    let texts = ["", "plain", "ünï\u{1F600}\n+++\n", &"x".repeat(100_000)];
+    for text in &texts {
+        for d in [&old_dir, &new_dir] {
+            fs::write(d.path().join("a.md"), "before").unwrap();
+        }
+        write_file_old(old_dir.path(), "a.md", text).unwrap();
+        write_file(new_dir.path(), "a.md", text).unwrap();
+        write_file_old(old_dir.path(), "fresh.md", text).unwrap();
+        write_file(new_dir.path(), "fresh.md", text).unwrap();
+        for n in ["a.md", "fresh.md"] {
+            assert_eq!(
+                fs::read(old_dir.path().join(n)).unwrap(),
+                fs::read(new_dir.path().join(n)).unwrap()
+            );
+        }
+    }
+    // Refusals and errors are the same.
+    for d in [&old_dir, &new_dir] {
+        fs::create_dir(d.path().join("sub.md")).unwrap();
+    }
+    let e_old = write_file_old(old_dir.path(), "sub.md", "x").unwrap_err();
+    let e_new = write_file(new_dir.path(), "sub.md", "x").unwrap_err();
+    assert!(matches!(e_old, AppError::InvalidInput(_)));
+    assert!(matches!(e_new, AppError::InvalidInput(_)));
+    let missing = new_dir.path().join("nope");
+    let e_new = write_file(&missing, "a.md", "x").unwrap_err();
+    assert!(matches!(
+        e_new,
+        AppError::Workspace(WorkspaceError::Io { ref path, .. }) if *path == missing.join("a.md")
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn write_file_keeps_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.md");
+    fs::write(&path, "before").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    write_file(dir.path(), "a.md", "after").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "after");
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}

@@ -13,8 +13,7 @@
 //!   version stays until a human approves the change).
 
 use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use barnhouse_domain::memory::{
@@ -397,10 +396,7 @@ pub trait MemoryShareService {
 }
 
 fn io_error(path: &Path, source: std::io::Error) -> AppError {
-    AppError::Workspace(WorkspaceError::Io {
-        path: path.to_owned(),
-        source,
-    })
+    AppError::Workspace(WorkspaceError::io(path, source))
 }
 
 /// The export/import directory. Never inside `.barnhouse/` (operational
@@ -499,17 +495,7 @@ fn write_file(dir: &Path, name: &str, text: &str) -> AppResult<()> {
             path.display()
         )));
     }
-    let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
-    let write = || -> std::io::Result<()> {
-        let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        fs::rename(&tmp, &path)
-    };
-    write().map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        io_error(&path, e)
-    })
+    barnhouse_workspace::write_atomic(&path, text.as_bytes()).map_err(|e| io_error(&path, e))
 }
 
 /// Outcome of importing one file: outcome, memory, detail, warnings.
