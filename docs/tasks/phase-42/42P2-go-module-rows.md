@@ -41,3 +41,48 @@ before/after, 2 runs each.
 
 ## Done when
 Gate green, board row `committed`, then `measured`. Add `changelog.d/42P2.md` only if kept.
+
+## Architect ruling on the timing (2026-12-20)
+**Verdict: inconclusive. No decision yet. Re-run once under the protocol below. The re-run is final.** The rule and its metrics stay
+exactly as written above.
+
+*Evidence.* Terraform at `ff79b3b`. BEFORE is `249f20c` (sha256 `577702a7…`) and AFTER is `8a2cf00` (`29259068…`), 3 runs per arm in the
+order B A A B B A. If the rule were applied literally, `trace` improved by 82.9 ms (−33.3%) against a before-spread of 123.5 ms, and
+trace-bench `context compile` improved by 82.9 ms (−32.2%) against a spread of 124.2 ms. Neither metric clears its spread, so the literal
+answer is DROP. The before arm is bimodal, though: per-run p50s fall near 175 ms or near 290 ms. 42P3 found the same bimodality without
+42P2 involved (`docs/performance/phase42p3-search-timing-2026-12-20.md`). So the spread measures the instrument, not the code. Neither
+DROP nor KEEP can be called on these numbers. The scale-benchmark clean `search` (+55.5%) and `context compile` (+7.0%) are just as
+noise-dominated, so they cannot count as "worsens" either.
+
+*The hook figure does not decide this.* The after-edit hook p50 fell from 175.3 to 142.1 ms (−18.9%). Both spreads are tight (6.8 and
+1.8 ms), and the hook directly measures `build_graph`, the step this task targets. The rule names `trace` and `context compile` only.
+Swapping in a better-looking metric after seeing the numbers would loosen the rule. Record the hook figure as supporting evidence only.
+The figure also refutes the premise note above ("saves nothing on the hook path until 42P4"), which is worth stating in 42P4's notes.
+
+*Why warm-up alone will not fix it.* trace-bench already warms up before sampling and is still bimodal (277.9, 173.0, 296.5 ms). Each
+whole run lands in one mode, so the cause is machine state that lasts for a run: load, core placement or thermal state, or Spotlight/IO
+work on a fresh clone. It is not a cold cache. The hooks run late in each scenario and are stable. The cure is pairing. Both binaries
+must see the same machine state.
+
+*Protocol (42P2 re-run, 42P4's rule, 42Q4's Git-port check):*
+1. **Paired alternation inside one run** whenever the two arms share a schema (no migration between them, as here). Use one clone,
+   indexed once by BEFORE. Check that AFTER's `trace` output on it is byte-identical. Then alternate B, A, B, A per sample, 40 samples per
+   binary per run, for `trace … --depth 3 --json`, `context compile` and `search`. When a migration separates the arms, use separate
+   workspaces in ABBA order instead.
+2. **5 runs per arm**, under `caffeinate -is`, with nothing else building or benchmarking. Log `sysctl -n vm.loadavg` at the start of
+   each run.
+3. **Untimed warm-up** of 5 calls per command per binary after `index` and before sampling.
+4. **Decision:** apply the original rule unchanged to the per-run p50s. Spread is max−min of the 5 BEFORE per-run p50s. Also report the
+   median per-sample A/B ratio as a diagnostic, not as a criterion.
+5. **Validity gate (written now):** if the BEFORE per-run p50s still range over more than 20% of their median, the run is
+   noise-dominated. For 42P2 that means **DROP** (the rule's default). For later tasks, stop and call the architect before any further
+   run.
+6. Hooks mutate the repository, so they stay as separate-arm runs. They are already stable.
+
+*Tooling.* Items 2, 3 and 5 change only the clerk's procedure. Items 1 and 3 need a script change: promote the scratch `trace-bench.py`
+into `scripts/` with a repeatable `--barnhouse`, per-sample alternation and warm-up. In `scripts/scale-benchmark.py`, add the same
+warm-up and alternation to `queries()` (it runs straight after `index` with no warm-up today). This is a separate small implementer
+task. It must land before 42P4 is timed.
+
+*Board wording for now:* `42P2 — timing inconclusive (before arm bimodal, spread 123 ms > effect 83 ms); hook −18.9% recorded, not
+decisive; re-run under the paired protocol; that result is final, DROP if still noise-dominated.`

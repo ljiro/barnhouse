@@ -1,0 +1,19 @@
+{
+  "binary_path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-p2-before",
+  "binary_sha256": "577702a7208f083453afc927f8c9e0f74eac20674024840d16297d517b317f43",
+  "target": "internal/command/meta.go",
+  "clone": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/clones/terraform",
+  "samples": 40,
+  "results": {
+    "trace": {
+      "runs": 40,
+      "p50_ms": 277.86,
+      "p95_ms": 282.56
+    },
+    "context_compile": {
+      "runs": 40,
+      "p50_ms": 286.43,
+      "p95_ms": 288.09
+    }
+  }
+}
