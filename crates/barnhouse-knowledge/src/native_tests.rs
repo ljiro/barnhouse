@@ -1065,6 +1065,90 @@ fn go_packages_imports_and_calls() {
     );
 }
 
+/// The Go import graph is equal whether the modules are filtered from all
+/// symbols (a caller that holds them) or come from the targeted query.
+#[test]
+fn go_graph_is_equal_with_the_module_query_and_with_all_symbols() {
+    let files: &[(&str, &str)] = &[
+        ("go.mod", "module example.com/shop\n\ngo 1.22\n"),
+        ("tools/go.mod", "module example.com/shop/tools\n\ngo 1.22\n"),
+        ("lib/go.mod", "module example.org/lib\n\ngo 1.22\n"),
+        ("notgo.mod", "module example.com/decoy\n\ngo 1.22\n"),
+        (
+            "store/store.go",
+            "package store\n\nfunc New() int { return 1 }\n",
+        ),
+        ("tools/gen/gen.go", "package gen\n\nfunc Run() {}\n"),
+        ("lib/lib.go", "package lib\n\nfunc L() {}\n"),
+        ("lib/sub/sub.go", "package sub\n\nfunc S() {}\n"),
+        (
+            "main.go",
+            "package main\n\nimport (\n\t\"fmt\"\n\t\"example.com/shop/store\"\n\t\"example.com/shop/tools/gen\"\n\t\"example.org/lib\"\n\t\"example.org/lib/sub\"\n\t\"example.com/decoy/x\"\n)\n\nfunc main() { fmt.Println(store.New()); gen.Run(); lib.L(); sub.S() }\n",
+        ),
+        (
+            "tools/gen/use.go",
+            "package gen\n\nimport \"example.com/shop/store\"\n\nfunc U() { store.New() }\n",
+        ),
+    ];
+    let f = fixture_files(files, true);
+    let b = backend(&f, &CLEAN);
+    let repo = repo_id();
+    let current = b.store.current_files(&repo).unwrap();
+    let snapshot = current.first().map(|x| x.snapshot.clone());
+    let paths: BTreeSet<String> = current.into_iter().map(|x| x.path).collect();
+    let rows = b.store.current_imports(&repo).unwrap();
+    let all = b.store.current_symbols(&repo).unwrap();
+    assert!(
+        all.iter()
+            .filter(|s| s.kind == SymbolKind::Module && s.path.ends_with("go.mod"))
+            .count()
+            >= 3
+    );
+    let old = b
+        .build_graph(
+            &repo,
+            snapshot.clone(),
+            &paths,
+            rows.clone(),
+            &mut Some(all),
+        )
+        .unwrap();
+    let new = b
+        .build_graph(&repo, snapshot, &paths, rows, &mut None)
+        .unwrap();
+    let show = |g: &ImportGraph| {
+        let edge = |(t, r): &(Target, ImportRow)| format!("{t:?} {} {}", r.specifier, r.line);
+        let out: Vec<String> = g
+            .outgoing
+            .iter()
+            .map(|(k, v)| format!("{k}: {:?}", v.iter().map(edge).collect::<Vec<_>>()))
+            .collect();
+        let inc: Vec<String> = g
+            .incoming
+            .iter()
+            .map(|(k, v)| {
+                let v: Vec<String> = v.iter().map(|(p, r)| format!("{p} {}", r.line)).collect();
+                format!("{k}: {v:?}")
+            })
+            .collect();
+        (out, inc)
+    };
+    let (out, inc) = show(&new);
+    assert_eq!((out.clone(), inc.clone()), show(&old));
+    // The nested modules resolve; the decoy module is not a module.
+    let main = out.iter().find(|l| l.starts_with("main.go:")).unwrap();
+    let main = main.replace('\\', "");
+    let main = main.as_str();
+    assert!(main.contains("File(\"store/store.go\")"), "{main}");
+    assert!(main.contains("File(\"tools/gen/gen.go\")"), "{main}");
+    assert!(main.contains("File(\"lib/sub/sub.go\")"), "{main}");
+    assert!(main.contains("Package(\"example.com/decoy/x\")"), "{main}");
+    assert!(
+        inc.iter()
+            .any(|l| l.starts_with("store/store.go: [\"main.go"))
+    );
+}
+
 /// Every relative import form, name resolution rule and fallback the
 /// narrowed impact lookup has to reproduce.
 const NARROW_FILES: &[(&str, &str)] = &[

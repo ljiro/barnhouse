@@ -798,10 +798,131 @@ fn calls_symbols_and_import_bindings_of_the_current_snapshot() {
     assert!(imports[0].bindings.is_empty());
 }
 
+/// A store that delegates everything but `current_go_modules`, so the
+/// port's default implementation runs.
+struct DefaultGoModules<'a>(&'a SqliteStore);
+
+impl SearchStore for DefaultGoModules<'_> {
+    fn current_calls_named(
+        &self,
+        r: &RepositoryId,
+        n: &[String],
+    ) -> Result<Vec<barnhouse_domain::search::CallRow>, barnhouse_domain::ports::StoreError> {
+        self.0.current_calls_named(r, n)
+    }
+    fn current_symbols_named(
+        &self,
+        r: &RepositoryId,
+        n: &[String],
+    ) -> Result<Vec<barnhouse_domain::search::SymbolHit>, barnhouse_domain::ports::StoreError> {
+        self.0.current_symbols_named(r, n)
+    }
+    fn current_imports_matching(
+        &self,
+        r: &RepositoryId,
+        i: &[String],
+        n: &[String],
+    ) -> Result<Vec<barnhouse_domain::search::ImportRow>, barnhouse_domain::ports::StoreError> {
+        self.0.current_imports_matching(r, i, n)
+    }
+    fn current_imports_binding(
+        &self,
+        r: &RepositoryId,
+        n: &[String],
+    ) -> Result<Vec<barnhouse_domain::search::ImportRow>, barnhouse_domain::ports::StoreError> {
+        self.0.current_imports_binding(r, n)
+    }
+    fn current_paths_among(
+        &self,
+        r: &RepositoryId,
+        p: &[String],
+    ) -> Result<Vec<String>, barnhouse_domain::ports::StoreError> {
+        self.0.current_paths_among(r, p)
+    }
+    fn search_symbols(
+        &self,
+        q: &StoreSearch,
+    ) -> Result<Vec<barnhouse_domain::search::SymbolHit>, barnhouse_domain::ports::StoreError> {
+        self.0.search_symbols(q)
+    }
+    fn search_files(
+        &self,
+        q: &StoreSearch,
+    ) -> Result<Vec<barnhouse_domain::search::FileHit>, barnhouse_domain::ports::StoreError> {
+        self.0.search_files(q)
+    }
+    fn lookup_symbol(
+        &self,
+        q: &str,
+        r: Option<&RepositoryId>,
+    ) -> Result<Vec<barnhouse_domain::search::SymbolHit>, barnhouse_domain::ports::StoreError> {
+        self.0.lookup_symbol(q, r)
+    }
+    fn current_files(
+        &self,
+        r: &RepositoryId,
+    ) -> Result<Vec<barnhouse_domain::search::FileHit>, barnhouse_domain::ports::StoreError> {
+        self.0.current_files(r)
+    }
+    fn current_file(
+        &self,
+        r: &RepositoryId,
+        p: &str,
+    ) -> Result<Option<barnhouse_domain::search::FileHit>, barnhouse_domain::ports::StoreError>
+    {
+        self.0.current_file(r, p)
+    }
+    fn current_imports(
+        &self,
+        r: &RepositoryId,
+    ) -> Result<Vec<barnhouse_domain::search::ImportRow>, barnhouse_domain::ports::StoreError> {
+        self.0.current_imports(r)
+    }
+    fn search_content(
+        &self,
+        q: &barnhouse_domain::search::ContentQuery,
+    ) -> Result<Vec<barnhouse_domain::search::ContentHit>, barnhouse_domain::ports::StoreError>
+    {
+        self.0.search_content(q)
+    }
+    fn current_calls(
+        &self,
+        r: &RepositoryId,
+    ) -> Result<Vec<barnhouse_domain::search::CallRow>, barnhouse_domain::ports::StoreError> {
+        self.0.current_calls(r)
+    }
+    fn current_symbols(
+        &self,
+        r: &RepositoryId,
+    ) -> Result<Vec<barnhouse_domain::search::SymbolHit>, barnhouse_domain::ports::StoreError> {
+        self.0.current_symbols(r)
+    }
+    fn current_endpoints(
+        &self,
+        r: &RepositoryId,
+    ) -> Result<Vec<barnhouse_domain::search::EndpointRow>, barnhouse_domain::ports::StoreError>
+    {
+        self.0.current_endpoints(r)
+    }
+    fn current_api_calls(
+        &self,
+        r: &RepositoryId,
+    ) -> Result<Vec<barnhouse_domain::search::ApiCallRow>, barnhouse_domain::ports::StoreError>
+    {
+        self.0.current_api_calls(r)
+    }
+}
+
 #[test]
 fn go_modules_equal_the_filtered_current_symbols() {
     let (_d, store) = store();
     let module = |q: &str| vec![sym(0, None, q, q, SymbolKind::Module)];
+    // A go.mod only in an older snapshot must not show up.
+    index(
+        &store,
+        "backend",
+        vec![file("old/go.mod", "g9", module("example.com/old"), &[])],
+    );
     index(
         &store,
         "backend",
@@ -841,7 +962,19 @@ fn go_modules_equal_the_filtered_current_symbols() {
         assert_eq!(store.current_go_modules(&repo).unwrap(), want);
     }
     let backend = RepositoryId::new("backend").unwrap();
-    assert_eq!(store.current_go_modules(&backend).unwrap().len(), 3);
+    let sql = store.current_go_modules(&backend).unwrap();
+    assert_eq!(sql.len(), 3);
+    assert!(sql.iter().all(|(p, _)| p != "old/go.mod"));
+    // The port's default implementation (a store that does not override it)
+    // gives the same rows as the SQL one.
+    let plain = DefaultGoModules(&store);
+    for id in ["backend", "frontend"] {
+        let repo = RepositoryId::new(id).unwrap();
+        assert_eq!(
+            plain.current_go_modules(&repo).unwrap(),
+            store.current_go_modules(&repo).unwrap()
+        );
+    }
     // Symbols are reached through `idx_symbols_file`, never scanned.
     let p = plan(
         &store,
