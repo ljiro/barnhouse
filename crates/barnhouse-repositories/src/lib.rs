@@ -23,9 +23,8 @@ mod porcelain;
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -33,18 +32,13 @@ use barnhouse_domain::ports::{
     AttributeReach, ChangeSet, ChangedPath, FileStatus, GitError, GitInspector, UntrackedCache,
 };
 use barnhouse_domain::{GitRemote, GitSnapshot};
+use barnhouse_shared::process::{Limits, ProcessError, run_bounded};
 use barnhouse_shared::redact::redact_url;
-use wait_timeout::ChildExt;
 
 pub use gh::{GhCli, parse_review_comments};
 pub use porcelain::parse_status_v2;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// How long to wait for a killed Git to be reaped. A process stuck in
-/// uninterruptible I/O can ignore a kill; the caller gets its timeout error
-/// anyway and the zombie is left to the system.
-const REAP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Inherited variables that would make Barnhouse's Git calls read another
 /// repository, index or object store, inject configuration, or run an
@@ -237,66 +231,28 @@ impl GitCli {
             // be fetched from the promisor remote: no network from Barnhouse's
             // reads (see git(1); checked on Git 2.56, older Git ignores it).
             .env("GIT_NO_LAZY_FETCH", "1")
-            .env("LC_ALL", "C")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .env("LC_ALL", "C");
 
         tracing::debug!(command = %display_cmd, "running git");
-        let mut child = cmd.spawn().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                GitError::NotInstalled
-            } else {
-                GitError::Failed {
+        // Output stays unbounded (as before 42Q4); the runner drains both pipes.
+        let done =
+            run_bounded(cmd, Limits::default(), self.timeout, None).map_err(|e| match e {
+                ProcessError::Spawn(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    GitError::NotInstalled
+                }
+                ProcessError::Spawn(e) | ProcessError::Wait(e) => GitError::Failed {
                     command: display_cmd.clone(),
                     message: e.to_string(),
-                }
-            }
-        })?;
-
-        // Drain pipes on threads so large outputs cannot deadlock the child.
-        let mut out_pipe = child.stdout.take();
-        let mut err_pipe = child.stderr.take();
-        let out_thread = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(p) = out_pipe.as_mut() {
-                let _ = p.read_to_end(&mut buf);
-            }
-            buf
-        });
-        let err_thread = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(p) = err_pipe.as_mut() {
-                let _ = p.read_to_end(&mut buf);
-            }
-            buf
-        });
-
-        let status = match child.wait_timeout(self.timeout) {
-            Ok(Some(status)) => status,
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait_timeout(REAP_TIMEOUT);
-                return Err(GitError::Timeout {
-                    command: display_cmd,
+                },
+                ProcessError::Timeout | ProcessError::Cancelled => GitError::Timeout {
+                    command: display_cmd.clone(),
                     millis: u64::try_from(self.timeout.as_millis()).unwrap_or(u64::MAX),
-                });
-            }
-            Err(e) => {
-                return Err(GitError::Failed {
-                    command: display_cmd,
-                    message: e.to_string(),
-                });
-            }
-        };
-        let stdout = out_thread.join().unwrap_or_default();
-        let stderr = String::from_utf8_lossy(&err_thread.join().unwrap_or_default())
-            .trim()
-            .to_owned();
+                },
+            })?;
         Ok(Output {
-            code: status.code(),
-            stdout,
-            stderr,
+            code: done.status.code(),
+            stdout: done.stdout,
+            stderr: String::from_utf8_lossy(&done.stderr).trim().to_owned(),
         })
     }
 

@@ -1310,3 +1310,178 @@ fn freshness_labels_agree_between_inspect_and_working_state() {
     check(&cli, &repo, "detached");
     check(&quiet, &repo, "detached, no scan");
 }
+
+/// The pre-42Q4 `GitCli::run`, inlined: own drain threads, unbounded
+/// `read_to_end`, `wait_timeout` and a 5 s bounded reap after a kill.
+mod differential_run {
+    #![allow(clippy::unwrap_used)]
+
+    use std::io::Read;
+    use std::process::Stdio;
+
+    use wait_timeout::ChildExt as _;
+
+    use super::*;
+
+    fn old_run<I, S>(git: &GitCli, cwd: Option<&Path>, args: I) -> Result<Output, GitError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let args: Vec<_> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
+        let display_cmd = format!(
+            "git {}",
+            args.iter()
+                .map(|a| a.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        let mut cmd = Command::new(&git.program);
+        cmd.args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"]);
+        if let Some(dir) = cwd {
+            cmd.arg("-C").arg(dir);
+        }
+        for var in REDIRECTING_ENV {
+            cmd.env_remove(var);
+        }
+        cmd.args(&args)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            // In a partial clone, an object missing locally would otherwise
+            // be fetched from the promisor remote: no network from Barnhouse's
+            // reads (see git(1); checked on Git 2.56, older Git ignores it).
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        tracing::debug!(command = %display_cmd, "running git");
+        let mut child = cmd.spawn().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                GitError::NotInstalled
+            } else {
+                GitError::Failed {
+                    command: display_cmd.clone(),
+                    message: e.to_string(),
+                }
+            }
+        })?;
+
+        // Drain pipes on threads so large outputs cannot deadlock the child.
+        let mut out_pipe = child.stdout.take();
+        let mut err_pipe = child.stderr.take();
+        let out_thread = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(p) = out_pipe.as_mut() {
+                let _ = p.read_to_end(&mut buf);
+            }
+            buf
+        });
+        let err_thread = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(p) = err_pipe.as_mut() {
+                let _ = p.read_to_end(&mut buf);
+            }
+            buf
+        });
+
+        let status = match child.wait_timeout(git.timeout) {
+            Ok(Some(status)) => status,
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait_timeout(Duration::from_secs(5));
+                return Err(GitError::Timeout {
+                    command: display_cmd,
+                    millis: u64::try_from(git.timeout.as_millis()).unwrap_or(u64::MAX),
+                });
+            }
+            Err(e) => {
+                return Err(GitError::Failed {
+                    command: display_cmd,
+                    message: e.to_string(),
+                });
+            }
+        };
+        let stdout = out_thread.join().unwrap_or_default();
+        let stderr = String::from_utf8_lossy(&err_thread.join().unwrap_or_default())
+            .trim()
+            .to_owned();
+        Ok(Output {
+            code: status.code(),
+            stdout,
+            stderr,
+        })
+    }
+
+    fn show(r: Result<Output, GitError>) -> String {
+        match r {
+            Ok(o) => format!(
+                "code={:?} out={:?} err={:?}",
+                o.code,
+                String::from_utf8_lossy(&o.stdout),
+                o.stderr
+            ),
+            Err(e) => format!("{e:?}"),
+        }
+    }
+
+    #[test]
+    fn run_matches_the_old_body() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("r");
+        repo_with_commit(&repo);
+        // Multibyte paths and a large output (over a pipe buffer).
+        fs::write(repo.join("é日本.txt"), "x".repeat(300_000)).unwrap();
+        git(&repo, &["add", "."]);
+        let git_cli = GitCli::new();
+        let cases: Vec<(Option<&Path>, Vec<&str>)> = vec![
+            (Some(&repo), vec!["rev-parse", "--show-toplevel"]),
+            (Some(&repo), vec!["status", "--porcelain=v2", "-z"]),
+            (Some(&repo), vec!["diff", "--cached", "--no-color"]),
+            (Some(&repo), vec!["log", "--format=%s", "-n", "1"]),
+            (Some(&repo), vec!["rev-parse", "--verify", "no-such-rev"]),
+            (Some(&repo), vec!["not-a-git-command"]),
+            (None, vec!["--version"]),
+            (Some(dir.path()), vec!["rev-parse", "--show-toplevel"]),
+            (Some(&repo), vec![]),
+        ];
+        for (cwd, args) in cases {
+            let new = git_cli.run(cwd, args.clone());
+            let old = old_run(&git_cli, cwd, args.clone());
+            assert_eq!(show(new), show(old), "{args:?}");
+        }
+        // Missing program.
+        let missing = GitCli::with_program("/nonexistent/git");
+        assert_eq!(
+            show(missing.run(None, ["--version"])),
+            show(old_run(&missing, None, ["--version"]))
+        );
+        // Timeout: a git that never finishes (stubbed with a shell script).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let slow = dir.path().join("slow-git");
+            fs::write(&slow, "#!/bin/sh\nexec sleep 30\n").unwrap();
+            fs::set_permissions(&slow, fs::Permissions::from_mode(0o755)).unwrap();
+            for _ in 0..200 {
+                match Command::new(&slow).arg("x").spawn() {
+                    Err(e) if e.raw_os_error() == Some(26) => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Ok(mut c) => {
+                        let _ = c.kill();
+                        let _ = c.wait();
+                        break;
+                    }
+                    Err(_) => break,
+                }
+            }
+            let slow_git = GitCli::with_program(&slow).with_timeout(Duration::from_millis(300));
+            assert_eq!(
+                show(slow_git.run(None, ["status"])),
+                show(old_run(&slow_git, None, ["status"]))
+            );
+        }
+    }
+}
