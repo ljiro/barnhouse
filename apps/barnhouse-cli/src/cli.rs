@@ -287,6 +287,12 @@ pub enum Command {
     Config(ConfigCommand),
     /// Check workspace, configuration and database health (read-only).
     Doctor,
+    /// Print a shell completion script to stdout, e.g. `barnhouse completions zsh > _barnhouse`.
+    Completions {
+        /// bash, elvish, fish, powershell or zsh.
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
     /// Database backup and restore.
     #[command(subcommand)]
     Db(DbCommand),

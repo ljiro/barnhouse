@@ -336,6 +336,17 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
 
+        Command::Completions { shell } => {
+            use clap::CommandFactory;
+            clap_complete::generate(
+                *shell,
+                &mut Cli::command(),
+                "barnhouse",
+                &mut std::io::stdout(),
+            );
+            Ok(Exit::Success)
+        }
+
         Command::Doctor => {
             let svc = services(cli, git)?;
             let layout = &svc.layout;
