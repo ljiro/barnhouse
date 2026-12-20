@@ -6,6 +6,11 @@ name: Release
 # SHA256SUMS and a Homebrew formula. Nothing is public until a maintainer
 # publishes the draft.
 #
+# Dry run: a manual run with `dry_run` ticked does everything except create the
+# release: the lookup only reports, the checksums and formula are built, and
+# dist/ is uploaded as the artifact release-dry-run-<tag>. A tag push is never
+# a dry run.
+#
 # Recovery (details: docs/operations/releasing.md):
 # - A target failed (for example "The job was not acquired by Runner"): the
 #   other targets still finish and upload their artifacts (fail-fast is off),
@@ -28,6 +33,11 @@ on:
         description: "Existing tag to release, for example v0.2.0"
         required: true
         type: string
+      dry_run:
+        description: "Dry run: report an existing release instead of failing, build the checksums and formula, upload dist/ as an artifact, create nothing"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -117,6 +127,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       # gh does not rely on a stored checkout credential or remote.
       GH_REPO: ${{ github.repository }}
+      # 'true' only for a manual run with dry_run ticked. `inputs.dry_run` is
+      # null on a tag push, and null == true is false, so a push gives 'false'.
+      DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -138,10 +151,12 @@ jobs:
             none) echo "No release for $TAG yet: creating a draft." ;;
             published)
               echo "release $TAG is already published; not touching it" >&2
-              exit 1 ;;
+              if [ "$DRY_RUN" != true ]; then exit 1; fi
+              echo "dry run: continuing; nothing will be created" ;;
             draft)
               echo "a draft release for $TAG already exists; delete the draft (or finish it by hand) and rerun" >&2
-              exit 1 ;;
+              if [ "$DRY_RUN" != true ]; then exit 1; fi
+              echo "dry run: continuing; nothing will be created" ;;
             *)
               echo "unexpected release state for $TAG: $state" >&2
               exit 1 ;;
@@ -154,7 +169,15 @@ jobs:
         run: |
           cat dist/*.sha256 > dist/SHA256SUMS
           python3 -I packaging/homebrew/formula.py "$TAG" dist/SHA256SUMS > dist/barnhouse.rb
+      - name: Upload the dry-run files
+        if: ${{ env.DRY_RUN == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run-${{ inputs.tag }}
+          path: dist
+          if-no-files-found: error
       - name: Create a draft release
+        if: ${{ env.DRY_RUN != 'true' }}
         shell: bash
         run: |
           gh release create "$TAG" --draft --verify-tag \

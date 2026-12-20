@@ -36,6 +36,20 @@ draft before rerunning: the job refuses to run while a draft exists.
 
 Then check the draft (four archives, `SHA256SUMS`, `barnhouse.rb`) and publish it by hand.
 
+## Dry run
+
+Before tagging a new version, run a dry run of the previous tag: Actions > Release > "Run workflow", enter the previous tag (for example
+`v0.2.0`) and tick `dry_run`. It builds all four targets, then in the release job:
+
+- the lookup **reports** an existing release or draft and carries on instead of failing;
+- the checksums and the Homebrew formula are built;
+- the draft is **not** created (`gh release create` is skipped);
+- `dist/` (four archives, `SHA256SUMS`, `barnhouse.rb`) is uploaded as the workflow artifact `release-dry-run-<tag>`.
+
+Download the artifact and check `shasum -a 256 -c SHA256SUMS` and that `barnhouse.rb` names the tag and the four sums. A dry run does not
+cover creating a draft or detecting a draft; the next real tag does. A tag push is never a dry run, and a normal manual run (`dry_run`
+off) still refuses when a release exists.
+
 ## Notes
 
 - The macOS runner is pinned to `macos-15` (Apple silicon) so a change of `macos-latest` cannot change the SDK under a release. When
