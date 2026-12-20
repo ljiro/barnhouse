@@ -133,7 +133,7 @@ The board holds status. Every task links its brief.
 | 42P1 | Break down the Python/Go after-edit hook (its rule opens or drops 42P4) | implementer / Sonnet patch; clerk / Haiku times | S | 42P0 | none (patch is a result file) | [42P1](42P1-hook-breakdown.md) |
 | 42P2 | Go graph reads only `go.mod` module rows | implementer / Sonnet | S | — | `knowledge/src/native/graph.rs`, one store query | [42P2](42P2-go-module-rows.md) |
 | 42P3 | Freshness labels from `working_state` (one Git process instead of three) | implementer / Sonnet | S | — | `knowledge/src/native.rs` (`fn freshness`), `domain/src/index.rs` (classify) | [42P3](42P3-freshness-working-state.md) |
-| 42P4 | Half-narrow Python/Go impact queries | **architect** design, implementer / Sonnet | M–L | 42P1's rule | `knowledge/src/native/{graph,traverse}.rs`, `native.rs` | written by the architect only if 42P1 says go |
+| 42P4 | Half-narrow Python impact queries (Go: measure after 42P2 first) | **architect** design, implementer / Sonnet; reviewer; clerk times | M | 42P1's rule (fired) | `knowledge/src/native/traverse.rs`, `native.rs`, `native_tests.rs` | [42P4](42P4-half-narrow.md) |
 | 42P5 | Migration 0015's leftover tables: measure; drop now or bundle with the next migration | clerk / Haiku; implementer / Sonnet if adopted; **user approval** | S | — | `migrations/0023_*.sql` only if adopted | [42P5](42P5-history-tables.md) |
 | 42P6 | SQLite page cache and `synchronous` sweep (temporary knob) | implementer / Sonnet; clerk / Haiku sweep | S | 42P0 | `database/src/store.rs` | [42P6](42P6-sqlite-settings.md) |
 
