@@ -22,7 +22,7 @@ backed up to `.barnhouse/backups/setup/`.
 | Scope | What happens |
 |---|---|
 | `project` (default) | Adds or replaces only `mcp.servers.barnhouse` in `<workspace>/opencode.json`, creating the file if needed. Other keys, other servers and key order are kept |
-| `user` | Never writes `~/.config/opencode/opencode.json(c)`. Prints `opencode mcp add barnhouse --global -- <barnhouse> mcp serve --workspace <root>` (paths shell-quoted) for you to run. It pins the workspace `setup` ran in, which is wrong for a global config until 42C4 (workspace from the working directory) lands |
+| `user` | Never writes `~/.config/opencode/opencode.json(c)`. Prints `opencode mcp add barnhouse --global -- <barnhouse> mcp serve --workspace <root>` (paths quoted for a POSIX shell; Windows shells differ) for you to run. It pins the workspace `setup` ran in, which is wrong for a global config until 42C4 (workspace from the working directory) lands |
 | `local` | Not supported |
 
 Barnhouse never rewrites an OpenCode config it cannot round-trip. It prints the equivalent `opencode mcp add barnhouse -- …` command

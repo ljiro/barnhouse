@@ -85,13 +85,27 @@ pub fn integration_check(layout: &WorkspaceLayout) -> Option<Check> {
         Check::new(
             "integrations.agents",
             CheckStatus::Warn,
-            problems
-                .iter()
-                .map(|(p, m)| format!("{}: {m}", p.display()))
-                .collect::<Vec<_>>()
-                .join("; "),
+            problems_message(&problems),
         )
     })
+}
+
+/// One line for the doctor warning: paths and messages come from files and
+/// directory names, so flatten control characters and cap each part.
+fn problems_message(problems: &[(PathBuf, String)]) -> String {
+    use barnhouse_shared::text::{one_line, truncate_chars};
+    problems
+        .iter()
+        .map(|(p, m)| {
+            let path = p.display().to_string();
+            format!(
+                "{}: {}",
+                truncate_chars(&one_line(&path), 200),
+                truncate_chars(&one_line(m), 400)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 fn render(plan: &SetupPlan) -> String {

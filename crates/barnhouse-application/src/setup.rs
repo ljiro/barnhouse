@@ -366,7 +366,12 @@ fn edit_opencode_json(m: &mut Map<String, Value>, program: &str, workspace: &str
 
 /// Quote `s` for a POSIX shell when it needs it (single quotes, `'` as `'\''`).
 fn shell_quote(s: &str) -> String {
-    let plain = !s.is_empty()
+    // A leading `=`, `%`, `-` or `~` is special to some shells or to the
+    // program, so only a letter, digit or `/` may start an unquoted word.
+    let plain = s
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '/')
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
     if plain {
@@ -582,21 +587,21 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
     let root = layout.root();
     let home = &request.home;
     let ws = layout.root_str().to_owned();
-    if request.agent == Agent::OpenCode
-        && (request.program.to_str().is_none() || root.to_str().is_none())
-    {
+    if request.program.to_str().is_none() || root.to_str().is_none() {
         return Err(AppError::InvalidInput(
-            "the barnhouse program path and the workspace path must be valid UTF-8 for OpenCode"
-                .into(),
+            "the barnhouse program path and the workspace path must be valid UTF-8".into(),
         ));
     }
     let program = request.program.display().to_string();
     // The paths go into printed shell commands and notes: refuse control
     // characters (newlines, escape sequences) outright.
     for (what, v) in [("program", &program), ("workspace", &ws)] {
-        if v.chars().any(char::is_control) {
+        if v.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{2028}' | '\u{2029}' | '\u{feff}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        }) {
             return Err(AppError::InvalidInput(format!(
-                "the {what} path contains a control character; refusing to print or write it"
+                "the {what} path contains a control or bidirectional-formatting character; refusing to print or write it"
             )));
         }
     }

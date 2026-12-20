@@ -971,7 +971,22 @@ fn printed_commands_are_shell_quoted_and_control_characters_refused() {
     }
     assert_eq!(shell_quote("plain/path-1.x"), "plain/path-1.x");
     assert_eq!(shell_quote("a'b"), "'a'\\''b'");
-    for bad in ["/x\ny", "/x\u{1b}[31m"] {
+    for (raw, quoted) in [
+        ("=x", "'=x'"),
+        ("%1", "'%1'"),
+        ("-x", "'-x'"),
+        ("~x", "'~x'"),
+        ("", "''"),
+    ] {
+        assert_eq!(shell_quote(raw), quoted);
+    }
+    for bad in [
+        "/x\ny",
+        "/x\u{1b}[31m",
+        "/x\u{202e}y",
+        "/x\u{2028}y",
+        "/x\u{feff}y",
+    ] {
         let mut req = opencode_req(&f, Scope::Project, false);
         req.program = PathBuf::from(bad);
         assert!(
@@ -1013,4 +1028,19 @@ fn opencode_instructions_warn_when_agents_md_would_hide_claude_md() {
             .iter()
             .any(|n| n.contains("OpenCode reads CLAUDE.md"))
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn every_agent_refuses_a_non_utf8_program_path() {
+    use std::os::unix::ffi::OsStringExt;
+    let f = fixture();
+    for agent in Agent::ALL {
+        let mut req = request(&f, agent, Scope::Project, false);
+        req.program = PathBuf::from(std::ffi::OsString::from_vec(b"/opt/bin/\xff".to_vec()));
+        assert!(
+            matches!(plan(&f.layout, &req), Err(AppError::InvalidInput(_))),
+            "{agent:?}"
+        );
+    }
 }
