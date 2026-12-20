@@ -57,7 +57,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42P6 | SQLite page-cache and `synchronous` sweep | implementer / Sonnet knob; clerk / Haiku sweep | approved | 42P0 | A default changes only with the user's OK and an ADR |
 | 42C1 | `setup opencode` | implementer / Sonnet | approved | 42U2 if approved | **Security** review |
 | 42C2 | Barnhouse skill (`setup --skill`) | implementer / Sonnet; architect reviews text | approved | 42C1 | Benefit unmeasured. **Security** review |
-| 42C3 | MCP prompts (ADR 0072) | implementer / Sonnet | committed | — | **Security** review |
+| 42C3 | MCP prompts (ADR 0072) | implementer / Sonnet | done | — | **Security** review |
 | 42C4 | User-scope installs find each project's workspace (ADR 0073) | implementer / Sonnet | approved | 42C1 | Premise: each client's server working directory. **Security** review |
 | 42C5 | `readOnlyHint` on `context_compile` | scout / Haiku; janitor / Haiku if adopted | approved | — | Rule written: drop unless a client documents a behaviour |
 | 42U2 | Typed flags, completions, man pages | implementer / Sonnet | approved | 42R3 if approved | Heads the `cli.rs` and `release.yml` chains |
