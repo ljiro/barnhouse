@@ -77,7 +77,7 @@ need no workspace. [ADR 0072](../decisions/0072-mcp-prompts.md).
 | Prompt | Argument | Message |
 |---|---|---|
 | `recover` | — | Call `barnhouse_task_recover` and continue from its brief. |
-| `checkpoint` | `note` (optional) | Call `barnhouse_task_checkpoint` with summary=`"<note>"` and the next steps. Without a note: … with a summary of what is done and what is next. |
+| `checkpoint` | `note` (optional) | Call `barnhouse_task_checkpoint` with summary=`"<note>"` and next_steps. Without a note: … with a summary of what is done and next_steps for what is next. |
 | `start-task` | `task` (required) | Call `barnhouse_context_compile` with task=`"<task>"`, then read the packet before editing. |
 | `before-edit` | `path` (required) | Call `barnhouse_file_context` for path=`"<path>"` and respect its memories. |
 

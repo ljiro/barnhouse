@@ -261,12 +261,12 @@ fn gets_each_prompt_in_both_eras() {
         (
             "checkpoint",
             json!({}),
-            "Call `barnhouse_task_checkpoint` with a summary of what is done and what is next.",
+            "Call `barnhouse_task_checkpoint` with a summary of what is done and next_steps for what is next.",
         ),
         (
             "checkpoint",
             json!({ "note": "wired the \"cache\"" }),
-            "Call `barnhouse_task_checkpoint` with summary=\"wired the \\\"cache\\\"\" and the next steps.",
+            "Call `barnhouse_task_checkpoint` with summary=\"wired the \\\"cache\\\"\" and next_steps.",
         ),
         (
             "start-task",
@@ -339,6 +339,14 @@ fn prompt_errors_are_invalid_params() {
         .contains("`x`")
     );
     assert!(err(&mut s, json!({ "name": "recover", "arguments": [1] })).contains("object"));
+    // Echoed names and keys are capped.
+    let m = err(&mut s, json!({ "name": "a".repeat(5000) }));
+    assert!(m.chars().count() < 200, "{}", m.len());
+    let m = err(
+        &mut s,
+        json!({ "name": "recover", "arguments": { "a".repeat(5000): "y" } }),
+    );
+    assert!(m.chars().count() < 200, "{}", m.len());
     // An unknown name with control characters does not reach the error text.
     let m = err(&mut s, json!({ "name": "a\nb\u{1b}[31m" }));
     assert!(!m.contains('\n') && !m.contains('\u{1b}'), "{m:?}");

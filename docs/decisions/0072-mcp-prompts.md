@@ -20,6 +20,8 @@ it often did not. MCP prompts are user-controlled (spec 2025-11-25, "Prompts", r
    string, so a quote cannot end the value early and a newline cannot add a line. A blank required argument is missing.
 4. Errors are `-32602` (spec): unknown prompt, missing required argument (named), non-string value, unknown argument, non-object `arguments`.
    Before `initialize`, `prompts/*` answer `-32600` like `tools/*`.
+   Names echoed in an error (prompt, unknown argument) are flattened and cut to 64 characters.
+   The checkpoint message names the tool's fields: `summary` (the note) and `next_steps` (architect review 2026-12-20).
 5. No pagination, no `list_changed` notifications (the list is fixed). Modern-era results carry `resultType`, `ttlMs` and `cacheScope` like
    `tools/list`.
 

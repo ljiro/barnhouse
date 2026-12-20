@@ -122,7 +122,10 @@ fn text_arg(arg: &ArgDef, given: &Map<String, Value>) -> Result<Option<String>, 
 /// The `prompts/get` result body, or the `-32602` message.
 pub(crate) fn get(name: &str, arguments: Option<&Value>) -> Result<Value, String> {
     let Some(def) = PROMPTS.iter().find(|p| p.name == name) else {
-        return Err(format!("unknown prompt `{}`", one_line(name)));
+        return Err(format!(
+            "unknown prompt `{}`",
+            truncate_chars(&one_line(name), 64)
+        ));
     };
     let empty = Map::new();
     let given = match arguments {
@@ -137,7 +140,7 @@ pub(crate) fn get(name: &str, arguments: Option<&Value>) -> Result<Value, String
         return Err(format!(
             "prompt `{}` has no argument `{}`",
             def.name,
-            one_line(unknown)
+            truncate_chars(&one_line(unknown), 64)
         ));
     }
     let mut values = Vec::new();
@@ -152,11 +155,11 @@ pub(crate) fn get(name: &str, arguments: Option<&Value>) -> Result<Value, String
     let text = match (def.name, value) {
         ("recover", _) => "Call `barnhouse_task_recover` and continue from its brief.".to_owned(),
         ("checkpoint", None) => {
-            "Call `barnhouse_task_checkpoint` with a summary of what is done and what is next."
+            "Call `barnhouse_task_checkpoint` with a summary of what is done and next_steps for what is next."
                 .to_owned()
         }
         ("checkpoint", Some(note)) => {
-            format!("Call `barnhouse_task_checkpoint` with summary={note} and the next steps.")
+            format!("Call `barnhouse_task_checkpoint` with summary={note} and next_steps.")
         }
         ("start-task", Some(task)) => format!(
             "Call `barnhouse_context_compile` with task={task}, then read the packet before editing."
