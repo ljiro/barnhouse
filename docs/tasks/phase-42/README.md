@@ -1,7 +1,7 @@
 # Phase 42 — Harden, connect, measure the unexplained: task briefs
 
 **Proposed 2026-12-19.** Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) was approved by the user on 2026-12-19. 42R1, 42R2, 42U1 and 42D1 are
-**done**; **42P0 is approved and not started**. Every other task starts only on the user's go, and its status lives in
+**done**; **42P0 is done too** (2026-12-20; Wave 3 timings are unblocked). Every other task starts only on the user's go, and its status lives in
 [BOARD.md](../BOARD.md).
 
 The evidence is in [findings-2026-12-19.md](findings-2026-12-19.md), including the addendum from the Haiku scouts. **Every task below has a
@@ -104,7 +104,7 @@ The board holds status. Every task links its brief.
 | 42R2 | CI: target-split tests (fixes the stale skip filter), cache, changelog check, Node 24 | implementer / Sonnet | S | done | [42R2](42R2-ci-hygiene.md) |
 | 42U1 | `justfile` | implementer / Sonnet | S | done | [42U1](42U1-justfile.md) |
 | 42D1 | Docs truth pass | clerk / Haiku | S | done | [42D1](42D1-docs-truth.md) |
-| 42P0 | Timing harness hygiene (`--git-state`, binary sha256, p95, n runs, a stale header) | implementer / Sonnet | S | **approved** | [42P0](42P0-harness-hygiene.md) |
+| 42P0 | Timing harness hygiene (`--git-state`, binary sha256, p95, n runs, a stale header) | implementer / Sonnet | S | done | [42P0](42P0-harness-hygiene.md) |
 
 ### Wave 1b — follow-ups found 2026-12-19 (need the user's go)
 
@@ -177,7 +177,6 @@ The board holds status. Every task links its brief.
 ## Recommended order (sessions, for the user's approvals)
 
 1. **Next session:**
-   - 42P0 (approved);
    - 42D2 in the docs lane;
    - 42S1 and 42R3 if approved (42R3's run needs a separate OK).
 2. **Wave 2a** (parallel):

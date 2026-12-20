@@ -40,7 +40,7 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 ## Now
 
 Phase 42 ([README](../tasks/phase-42/README.md)). **Wave 1:** 42R1, 42R2, 42U1 and 42D1 are done and pushed (CI green on all three OSes),
-and **42P0 is approved and next**; it gates every Wave 3 timing.
+and **42P0 (timing harness hygiene) is done** (2026-12-20, `e2e60c7`); Wave 3 timings are unblocked. Nothing else is approved.
 
 On 2026-12-19, Haiku scouts re-read the code and **every Phase 42 task now has a full brief** with a premise check, a correctness bar and,
 where something is measured, a decision rule written in advance. A Sonnet orchestrator can run them without designing anything. Every task
@@ -49,7 +49,6 @@ after 42P0 needs the user's go.
 ## Next (Phase 42, in the recommended order; [README](../tasks/phase-42/README.md) has lanes, chains and agents)
 
 1. **Next session:**
-   - 42P0 timing harness (approved);
    - 42D2 docs after the release;
    - 42S1 dependency advisories and licences in CI, plus Dependabot (new);
    - 42R3 release dry run (new; the run needs an OK).
