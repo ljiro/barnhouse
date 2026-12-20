@@ -81,6 +81,11 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
         }
 
         Command::Repo(RepoCommand::Add(args)) => {
+            // Accepted (configs may use custom names), but a typo matches no files.
+            let names: Vec<String> = args.languages.clone();
+            if let Some(note) = barnhouse_application::unknown_languages_note(&names) {
+                eprintln!("warning: {note}");
+            }
             let svc = services(cli, git)?;
             let layout = &svc.layout;
             let result = svc.repositories.register(

@@ -16,7 +16,8 @@ use barnhouse_domain::ports::{
     GitError, GitInspector, OpenMode, RepositoryStore, StoreError, StoreProvider, UntrackedCache,
 };
 use barnhouse_domain::{
-    Event, EventType, GitSnapshot, Repository, RepositoryId, RepositoryStatus, WorkspaceId,
+    Event, EventType, GitSnapshot, Language, Repository, RepositoryId, RepositoryStatus,
+    WorkspaceId,
 };
 use barnhouse_shared::{Slug, Timestamp};
 use barnhouse_workspace::{PathScope, WorkspaceLayout};
@@ -708,6 +709,16 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
             checks.push(Check::new("repositories.paths", Warn, problems.join("; ")));
         }
 
+        let odd: Vec<String> = resolved
+            .iter()
+            .filter_map(|(e, _)| {
+                unknown_languages_note(&e.languages).map(|n| format!("`{}`: {n}", e.id))
+            })
+            .collect();
+        if !odd.is_empty() {
+            checks.push(Check::new("repositories.languages", Warn, odd.join("; ")));
+        }
+
         checks.push(self.untracked_cache_check(&resolved, UNTRACKED_CACHE_MIN_DIRECTORIES));
 
         let records = self
@@ -774,6 +785,29 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
         }
         checks
     }
+}
+
+/// A note for language names that are not ones Barnhouse indexes. Such names are
+/// still accepted (an existing config may use them) but match no files.
+pub fn unknown_languages_note(names: &[String]) -> Option<String> {
+    let unknown: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| Language::parse(n).is_none())
+        .collect();
+    if unknown.is_empty() {
+        return None;
+    }
+    let known: Vec<&str> = Language::ALL.iter().map(Language::as_str).collect();
+    Some(format!(
+        "unknown language {} (known: {})",
+        unknown
+            .iter()
+            .map(|n| format!("`{n}`"))
+            .collect::<Vec<_>>()
+            .join(", "),
+        known.join(", ")
+    ))
 }
 
 #[cfg(test)]

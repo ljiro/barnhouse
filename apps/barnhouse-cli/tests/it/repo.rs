@@ -222,3 +222,31 @@ fn hand_edited_config_with_traversal_is_handled() {
             .unwrap()
     );
 }
+
+#[test]
+fn an_unknown_language_name_warns_but_is_accepted_and_doctor_repeats_it() {
+    let (_tmp, root) = workspace();
+    make_repo(&root.join("r"));
+    barnhouse(&root)
+        .args(["repo", "add", "r", "--language", "typescript"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("unknown language").not());
+    make_repo(&root.join("s"));
+    barnhouse(&root)
+        .args(["repo", "add", "s", "--language", "typescrpt"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("unknown language `typescrpt`"));
+    let v = json(barnhouse(&root).arg("doctor"), 0);
+    let check = v["data"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "repositories.languages")
+        .unwrap()
+        .clone();
+    assert_eq!(check["status"], "warn");
+    assert!(check["detail"].as_str().unwrap().contains("`s`"));
+    assert!(!check["detail"].as_str().unwrap().contains("`r`"));
+}

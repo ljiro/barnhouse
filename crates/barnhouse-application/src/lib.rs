@@ -65,7 +65,7 @@ pub use memory::{
 };
 pub use repository::{
     LocalRepositoryService, RegisterRepository, RegisteredRepository, RepositoryService,
-    RepositoryView,
+    RepositoryView, unknown_languages_note,
 };
 pub use services::Services;
 pub use workspace::{
