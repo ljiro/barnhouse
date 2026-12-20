@@ -147,7 +147,7 @@ impl AppError {
         }
         match self.kind() {
             ErrorKind::Busy => Some(
-                "another Barnhouse process (an index run or `db maintain`) holds the lock; wait for it to finish (`barnhouse index status` shows a running index)",
+                "another Barnhouse process (an index run, `db maintain` or `db restore`) holds the lock; wait for it to finish (`barnhouse index status` shows a running index)",
             ),
             ErrorKind::Storage => Some(
                 "run `barnhouse doctor`; `barnhouse db restore <backup>` rolls back to a backup",
