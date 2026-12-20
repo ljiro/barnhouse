@@ -26,8 +26,12 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                     SearchTarget::Symbols
                 },
                 repositories: args.repos.clone(),
-                kinds: args.kinds.clone(),
-                languages: args.languages.clone(),
+                kinds: args.kinds.iter().map(|k| k.as_str().to_owned()).collect(),
+                languages: args
+                    .languages
+                    .iter()
+                    .map(|l| l.as_str().to_owned())
+                    .collect(),
                 path_prefix: args.path.clone(),
                 limit: args.limit,
                 cursor: args.cursor.clone(),

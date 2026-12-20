@@ -1,6 +1,150 @@
 use std::path::PathBuf;
 
+use barnhouse_application::Severity;
+use barnhouse_application::setup::{Agent, Scope};
+use barnhouse_domain::agent::TaskStatus;
+use barnhouse_domain::context::FeedbackRating;
+use barnhouse_domain::memory::{MemoryCategory, MemoryStatus, MemoryType};
+use barnhouse_domain::{Language, SymbolKind};
+use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 use clap::{Args, Parser, Subcommand};
+
+/// A value parser over a domain enum: the parser checks the words, `--help` and
+/// the completions list them, and the field holds the domain value. The domain
+/// crate stays free of clap; this only borrows its names and `parse`.
+#[derive(Clone)]
+pub struct DomainValue<T> {
+    names: Vec<&'static str>,
+    parse: fn(&str) -> Option<T>,
+}
+
+impl<T> DomainValue<T> {
+    fn new(names: impl IntoIterator<Item = &'static str>, parse: fn(&str) -> Option<T>) -> Self {
+        Self {
+            names: names.into_iter().collect(),
+            parse,
+        }
+    }
+}
+
+impl<T: Clone + Send + Sync + 'static> TypedValueParser for DomainValue<T> {
+    type Value = T;
+
+    fn parse_ref(
+        &self,
+        cmd: &clap::Command,
+        arg: Option<&clap::Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<T, clap::Error> {
+        if let Some(v) = value.to_str().and_then(self.parse) {
+            return Ok(v);
+        }
+        // Not accepted: let clap word the error ("invalid value ... [possible values: ...]").
+        match PossibleValuesParser::new(self.names.clone()).parse_ref(cmd, arg, value) {
+            Err(e) => Err(e),
+            Ok(_) => Err(cmd.clone().error(
+                clap::error::ErrorKind::InvalidValue,
+                format!("invalid value {value:?}"),
+            )),
+        }
+    }
+
+    fn possible_values(&self) -> Option<Box<dyn Iterator<Item = PossibleValue> + '_>> {
+        Some(Box::new(self.names.iter().map(|n| PossibleValue::new(*n))))
+    }
+}
+
+fn agent_values() -> DomainValue<Agent> {
+    // `claude` is accepted as an alias of `claude-code` but not listed.
+    DomainValue::new(Agent::ALL.iter().map(|a| a.as_str()), Agent::parse)
+}
+
+fn setup_scope_values() -> DomainValue<Scope> {
+    DomainValue::new(["project", "local", "user"], Scope::parse)
+}
+
+fn severity_values() -> DomainValue<Severity> {
+    DomainValue::new(["high", "medium", "low"], Severity::parse)
+}
+
+fn rating_values() -> DomainValue<FeedbackRating> {
+    DomainValue::new(
+        FeedbackRating::ALL.iter().map(FeedbackRating::as_str),
+        FeedbackRating::parse,
+    )
+}
+
+fn task_status_values() -> DomainValue<TaskStatus> {
+    DomainValue::new(
+        TaskStatus::ALL.iter().map(TaskStatus::as_str),
+        TaskStatus::parse,
+    )
+}
+
+fn memory_type_values() -> DomainValue<MemoryType> {
+    DomainValue::new(
+        MemoryType::ALL.iter().map(MemoryType::as_str),
+        MemoryType::parse,
+    )
+}
+
+fn memory_status_values() -> DomainValue<MemoryStatus> {
+    DomainValue::new(
+        MemoryStatus::ALL.iter().map(MemoryStatus::as_str),
+        MemoryStatus::parse,
+    )
+}
+
+fn memory_category_values() -> DomainValue<MemoryCategory> {
+    DomainValue::new(
+        MemoryCategory::ALL.iter().map(MemoryCategory::as_str),
+        MemoryCategory::parse,
+    )
+}
+
+fn symbol_kind_values() -> DomainValue<SymbolKind> {
+    DomainValue::new(
+        SymbolKind::ALL.iter().map(SymbolKind::as_str),
+        SymbolKind::parse,
+    )
+}
+
+fn language_values() -> DomainValue<Language> {
+    DomainValue::new(Language::ALL.iter().map(Language::as_str), Language::parse)
+}
+
+/// The kinds of memory scope (`memory propose --scope`, `memory search --scope`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ScopeKind {
+    Workspace,
+    Repository,
+    Package,
+    Task,
+    Session,
+}
+
+impl ScopeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Workspace => "workspace",
+            Self::Repository => "repository",
+            Self::Package => "package",
+            Self::Task => "task",
+            Self::Session => "session",
+        }
+    }
+}
+
+/// `eval --backends a,b`: a comma-separated priority order (spaces around names are
+/// ignored; unknown and repeated names are rejected).
+#[derive(Debug, Clone)]
+pub struct BackendOrder(pub Vec<String>);
+
+fn parse_backend_order(raw: &str) -> Result<BackendOrder, String> {
+    barnhouse_application::parse_backend_order(raw)
+        .map(BackendOrder)
+        .map_err(|e| e.to_string())
+}
 
 /// Barnhouse: local-first, multi-repository context infrastructure for coding agents.
 #[derive(Debug, Parser)]
@@ -100,8 +244,8 @@ pub enum Command {
         budget: Option<u32>,
         /// Backend priority order for this run, e.g. `codebase-memory,native`
         /// (default: `knowledge.backends`). Compare backends by running twice.
-        #[arg(long)]
-        backends: Option<String>,
+        #[arg(long, value_parser = parse_backend_order)]
+        backends: Option<BackendOrder>,
     },
     /// List knowledge backends: health, version, capabilities and the
     /// repositories each has indexed.
@@ -230,7 +374,8 @@ pub enum ContextCommand {
         /// Item key from the packet (e.g. `symbol:repo:path#Name`), or what was missing.
         item: String,
         /// useful, irrelevant or missing.
-        rating: String,
+        #[arg(value_parser = rating_values())]
+        rating: FeedbackRating,
         #[arg(long)]
         note: Option<String>,
     },
@@ -332,11 +477,12 @@ pub enum MemoryCommand {
 #[derive(Debug, Args)]
 pub struct SetupArgs {
     /// claude-code, cursor, codex or gemini.
-    pub agent: String,
+    #[arg(value_parser = agent_values())]
+    pub agent: Agent,
     /// project (workspace files to share), local (workspace, yours only; Claude Code) or
     /// user (your home directory).
-    #[arg(long, default_value = "project")]
-    pub scope: String,
+    #[arg(long, default_value = "project", value_parser = setup_scope_values())]
+    pub scope: Scope,
     /// Show the change without writing anything.
     #[arg(long, conflicts_with = "yes")]
     pub dry_run: bool,
@@ -373,8 +519,8 @@ pub struct CheckArgs {
     #[arg(long)]
     pub no_consumers: bool,
     /// Exit 15 if a finding is at least this severe: high, medium or low.
-    #[arg(long, value_name = "SEVERITY")]
-    pub fail_on: Option<String>,
+    #[arg(long, value_name = "SEVERITY", value_parser = severity_values())]
+    pub fail_on: Option<Severity>,
     /// Print Markdown (e.g. for $GITHUB_STEP_SUMMARY) instead of text; ignored with --json.
     #[arg(long)]
     pub markdown: bool,
@@ -428,18 +574,18 @@ pub struct MemoryContentArgs {
 pub struct MemoryProposeArgs {
     /// architecture_decision, technical_constraint, repository_convention, package_convention,
     /// api_contract, implementation_learning, known_bug, task_outcome, operational_knowledge.
-    #[arg(long = "type", value_name = "TYPE")]
-    pub memory_type: String,
+    #[arg(long = "type", value_name = "TYPE", value_parser = memory_type_values())]
+    pub memory_type: MemoryType,
     #[arg(long)]
     pub title: String,
     #[command(flatten)]
     pub content: MemoryContentArgs,
     /// observed (must cite indexed sources), derived, or learned.
-    #[arg(long, default_value = "learned")]
-    pub category: String,
+    #[arg(long, default_value = "learned", value_parser = memory_category_values())]
+    pub category: MemoryCategory,
     /// workspace, repository, package, task or session (inferred from the other flags).
-    #[arg(long)]
-    pub scope: Option<String>,
+    #[arg(long, value_enum)]
+    pub scope: Option<ScopeKind>,
     #[arg(long)]
     pub repo: Option<String>,
     /// Directory or file the memory applies to; `*` and `**` make it a glob.
@@ -475,8 +621,8 @@ pub struct MemoryUpdateArgs {
     pub title: Option<String>,
     #[command(flatten)]
     pub content: MemoryContentArgs,
-    #[arg(long)]
-    pub category: Option<String>,
+    #[arg(long, value_parser = memory_category_values())]
+    pub category: Option<MemoryCategory>,
     #[arg(long, conflicts_with = "clear_confidence")]
     pub confidence: Option<f64>,
     #[arg(long)]
@@ -492,18 +638,18 @@ pub struct MemoryUpdateArgs {
 pub struct MemorySearchArgs {
     /// Words to match in title and content (stemmed); empty lists everything.
     pub query: Vec<String>,
-    #[arg(long = "type", value_name = "TYPE")]
-    pub types: Vec<String>,
+    #[arg(long = "type", value_name = "TYPE", value_parser = memory_type_values())]
+    pub types: Vec<MemoryType>,
     /// proposed, approved, rejected, superseded (repeatable).
-    #[arg(long = "status", value_name = "STATUS")]
-    pub statuses: Vec<String>,
+    #[arg(long = "status", value_name = "STATUS", value_parser = memory_status_values())]
+    pub statuses: Vec<MemoryStatus>,
     /// All statuses.
     #[arg(long, conflicts_with = "statuses")]
     pub all: bool,
-    #[arg(long = "category", value_name = "CATEGORY")]
-    pub categories: Vec<String>,
-    #[arg(long = "scope", value_name = "SCOPE")]
-    pub scopes: Vec<String>,
+    #[arg(long = "category", value_name = "CATEGORY", value_parser = memory_category_values())]
+    pub categories: Vec<MemoryCategory>,
+    #[arg(long = "scope", value_name = "SCOPE", value_enum)]
+    pub scopes: Vec<ScopeKind>,
     #[arg(long = "repo", value_name = "REPO")]
     pub repos: Vec<String>,
     #[arg(long, default_value_t = 20)]
@@ -521,14 +667,14 @@ pub struct SearchArgs {
     #[arg(long)]
     pub files: bool,
     /// Symbol kind filter (repeatable), e.g. --kind class.
-    #[arg(long = "kind", value_name = "KIND")]
-    pub kinds: Vec<String>,
+    #[arg(long = "kind", value_name = "KIND", value_parser = symbol_kind_values())]
+    pub kinds: Vec<SymbolKind>,
     /// Repository filter (repeatable).
     #[arg(long = "repo", value_name = "REPO")]
     pub repos: Vec<String>,
     /// Language filter (repeatable), e.g. --language typescript.
-    #[arg(long = "language", value_name = "LANGUAGE")]
-    pub languages: Vec<String>,
+    #[arg(long = "language", value_name = "LANGUAGE", value_parser = language_values())]
+    pub languages: Vec<Language>,
     /// Repository-relative path prefix.
     #[arg(long, value_name = "PREFIX")]
     pub path: Option<String>,
@@ -679,8 +825,8 @@ pub enum TaskCommand {
     /// Open, in-progress and blocked tasks (or --status / --all).
     List {
         /// open, in_progress, blocked, done, cancelled (repeatable).
-        #[arg(long = "status", value_name = "STATUS")]
-        statuses: Vec<String>,
+        #[arg(long = "status", value_name = "STATUS", value_parser = task_status_values())]
+        statuses: Vec<TaskStatus>,
         #[arg(long, conflicts_with = "statuses")]
         all: bool,
         #[arg(long, default_value_t = 50)]
@@ -698,8 +844,8 @@ pub enum TaskCommand {
         #[arg(long)]
         description: Option<String>,
         /// open, in_progress, blocked, done, cancelled.
-        #[arg(long)]
-        status: Option<String>,
+        #[arg(long, value_parser = task_status_values())]
+        status: Option<TaskStatus>,
         #[arg(long)]
         outcome: Option<String>,
     },
@@ -798,5 +944,243 @@ mod tests {
     #[test]
     fn cli_definition_is_consistent() {
         Cli::command().debug_assert();
+    }
+
+    fn parse(args: &[&str]) -> Command {
+        let mut full = vec!["barnhouse"];
+        full.extend_from_slice(args);
+        Cli::try_parse_from(full).unwrap().command
+    }
+
+    fn rejects(args: &[&str]) -> String {
+        let mut full = vec!["barnhouse"];
+        full.extend_from_slice(args);
+        let e = Cli::try_parse_from(full).unwrap_err();
+        assert!(
+            matches!(
+                e.kind(),
+                clap::error::ErrorKind::InvalidValue | clap::error::ErrorKind::ValueValidation
+            ),
+            "{args:?}: {:?}",
+            e.kind()
+        );
+        e.to_string()
+    }
+
+    /// Every spelling that parsed by hand before still parses to the same value.
+    #[test]
+    fn every_accepted_spelling_parses_to_the_same_value() {
+        for (word, agent) in [
+            ("claude-code", Agent::ClaudeCode),
+            ("claude", Agent::ClaudeCode),
+            ("cursor", Agent::Cursor),
+            ("codex", Agent::Codex),
+            ("gemini", Agent::Gemini),
+        ] {
+            let Command::Setup(a) = parse(&["setup", word]) else {
+                panic!()
+            };
+            assert_eq!((a.agent, a.scope), (agent, Scope::Project), "{word}");
+        }
+        for (word, scope) in [
+            ("project", Scope::Project),
+            ("local", Scope::Local),
+            ("user", Scope::User),
+        ] {
+            let Command::Setup(a) = parse(&["setup", "cursor", "--scope", word]) else {
+                panic!()
+            };
+            assert_eq!(a.scope, scope, "{word}");
+        }
+        for t in MemoryType::ALL {
+            for c in MemoryCategory::ALL {
+                let Command::Memory(MemoryCommand::Propose(a)) = parse(&[
+                    "memory",
+                    "propose",
+                    "--type",
+                    t.as_str(),
+                    "--category",
+                    c.as_str(),
+                    "--title",
+                    "x",
+                ]) else {
+                    panic!()
+                };
+                assert_eq!((a.memory_type, a.category), (*t, *c));
+            }
+        }
+        let Command::Memory(MemoryCommand::Propose(a)) =
+            parse(&["memory", "propose", "--type", "known_bug", "--title", "x"])
+        else {
+            panic!()
+        };
+        assert_eq!(a.category, MemoryCategory::Learned, "default category");
+        for (word, scope) in [
+            ("workspace", ScopeKind::Workspace),
+            ("repository", ScopeKind::Repository),
+            ("package", ScopeKind::Package),
+            ("task", ScopeKind::Task),
+            ("session", ScopeKind::Session),
+        ] {
+            let Command::Memory(MemoryCommand::Propose(a)) = parse(&[
+                "memory",
+                "propose",
+                "--type",
+                "known_bug",
+                "--title",
+                "x",
+                "--scope",
+                word,
+            ]) else {
+                panic!()
+            };
+            assert_eq!(a.scope, Some(scope), "{word}");
+            let Command::Memory(MemoryCommand::Search(a)) =
+                parse(&["memory", "search", "--scope", word])
+            else {
+                panic!()
+            };
+            assert_eq!(a.scopes, [scope], "{word}");
+        }
+        for c in MemoryCategory::ALL {
+            let Command::Memory(MemoryCommand::Update(a)) =
+                parse(&["memory", "update", "id", "--category", c.as_str()])
+            else {
+                panic!()
+            };
+            assert_eq!(a.category, Some(*c));
+        }
+        for s in MemoryStatus::ALL {
+            let Command::Memory(MemoryCommand::Search(a)) =
+                parse(&["memory", "search", "--status", s.as_str()])
+            else {
+                panic!()
+            };
+            assert_eq!(a.statuses, [*s]);
+        }
+        for (word, rating) in [
+            ("useful", FeedbackRating::Useful),
+            ("irrelevant", FeedbackRating::Irrelevant),
+            ("missing", FeedbackRating::Missing),
+        ] {
+            let Command::Context(ContextCommand::Feedback { rating: r, .. }) =
+                parse(&["context", "feedback", "id", "item", word])
+            else {
+                panic!()
+            };
+            assert_eq!(r, rating, "{word}");
+        }
+        for (word, sev) in [
+            ("high", Severity::High),
+            ("medium", Severity::Medium),
+            ("low", Severity::Low),
+        ] {
+            let Command::Check(a) = parse(&["check", "--fail-on", word]) else {
+                panic!()
+            };
+            assert_eq!(a.fail_on, Some(sev), "{word}");
+        }
+        for s in TaskStatus::ALL {
+            let Command::Task(TaskCommand::List { statuses, .. }) =
+                parse(&["task", "list", "--status", s.as_str()])
+            else {
+                panic!()
+            };
+            assert_eq!(statuses, [*s]);
+            let Command::Task(TaskCommand::Update { status, .. }) =
+                parse(&["task", "update", "id", "--status", s.as_str()])
+            else {
+                panic!()
+            };
+            assert_eq!(status, Some(*s));
+        }
+        for k in SymbolKind::ALL {
+            for l in Language::ALL {
+                let Command::Search(a) = parse(&[
+                    "search",
+                    "x",
+                    "--kind",
+                    k.as_str(),
+                    "--language",
+                    l.as_str(),
+                ]) else {
+                    panic!()
+                };
+                assert_eq!((a.kinds, a.languages), (vec![*k], vec![*l]));
+            }
+        }
+        let Command::Eval { backends, .. } = parse(&["eval", "d.json", "--backends", "native"])
+        else {
+            panic!()
+        };
+        assert_eq!(backends.unwrap().0, ["native"]);
+        let Command::Eval { backends, .. } =
+            parse(&["eval", "d.json", "--backends", " codebase-memory , native "])
+        else {
+            panic!()
+        };
+        assert_eq!(backends.unwrap().0, ["codebase-memory", "native"]);
+    }
+
+    #[test]
+    fn invalid_values_are_rejected_with_the_possible_values() {
+        for (args, expected) in [
+            (&["setup", "vim"][..], "claude-code"),
+            (&["setup", "cursor", "--scope", "world"], "project"),
+            (
+                &["memory", "propose", "--type", "nope", "--title", "x"],
+                "known_bug",
+            ),
+            (
+                &[
+                    "memory",
+                    "propose",
+                    "--type",
+                    "known_bug",
+                    "--title",
+                    "x",
+                    "--category",
+                    "nope",
+                ],
+                "observed",
+            ),
+            (
+                &[
+                    "memory",
+                    "propose",
+                    "--type",
+                    "known_bug",
+                    "--title",
+                    "x",
+                    "--scope",
+                    "nope",
+                ],
+                "workspace",
+            ),
+            (
+                &["memory", "update", "id", "--category", "nope"],
+                "observed",
+            ),
+            (&["memory", "search", "--type", "nope"], "known_bug"),
+            (&["memory", "search", "--status", "nope"], "proposed"),
+            (&["memory", "search", "--category", "nope"], "observed"),
+            (&["memory", "search", "--scope", "nope"], "workspace"),
+            (&["context", "feedback", "id", "item", "nope"], "useful"),
+            (&["check", "--fail-on", "nope"], "medium"),
+            (&["task", "list", "--status", "nope"], "in_progress"),
+            (&["task", "update", "id", "--status", "nope"], "cancelled"),
+            (&["search", "x", "--kind", "nope"], "class"),
+            (&["search", "x", "--language", "nope"], "typescript"),
+            (&["eval", "d.json", "--backends", "nope"], "unknown backend"),
+            (
+                &["eval", "d.json", "--backends", "native,native"],
+                "duplicate",
+            ),
+        ] {
+            let message = rejects(args);
+            assert!(message.contains(expected), "{args:?}: {message}");
+        }
+        // Case is not folded, as before.
+        rejects(&["setup", "Cursor"]);
     }
 }

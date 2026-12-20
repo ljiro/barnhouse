@@ -5,13 +5,11 @@ use barnhouse_application::trim::{Budgeted, trim_file_context};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use barnhouse_application::{
-    AppError, AppResult, ContextService, load_dataset, parse_backend_order, run_eval,
-};
+use barnhouse_application::{AppError, AppResult, ContextService, load_dataset, run_eval};
 use barnhouse_context::render_markdown;
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_domain::RepositoryId;
-use barnhouse_domain::context::{ContextRequest, FeedbackRating};
+use barnhouse_domain::context::ContextRequest;
 use barnhouse_domain::memory::Actor;
 use barnhouse_repositories::GitCli;
 use barnhouse_shared::CancelToken;
@@ -189,16 +187,11 @@ pub fn run(
             rating,
             note,
         } => {
-            let rating = FeedbackRating::parse(rating).ok_or_else(|| {
-                AppError::InvalidInput(format!(
-                    "unknown rating `{rating}` (useful, irrelevant, missing)"
-                ))
-            })?;
             let fb = service.feedback(
                 layout,
                 id,
                 item,
-                rating,
+                *rating,
                 note.clone(),
                 &Actor::human("local-user"),
             )?;
@@ -213,21 +206,20 @@ pub fn run(
 pub fn eval(
     dataset: &Path,
     budget: Option<u32>,
-    backends: Option<&str>,
+    backends: Option<&[String]>,
     layout: &WorkspaceLayout,
     git: &GitCli,
     out: &Output,
     cancel: &CancelToken,
 ) -> AppResult<Exit> {
     let ds = load_dataset(dataset)?;
-    let order = backends.map(parse_backend_order).transpose()?;
     let report = run_eval(
         &SqliteStoreProvider,
         git,
         layout,
         &ds,
         budget,
-        order.as_deref(),
+        backends,
         cancel,
     )?;
     out.success(&report, || {

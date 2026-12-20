@@ -131,7 +131,7 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
             crate::context_commands::eval(
                 dataset,
                 *budget,
-                backends.as_deref(),
+                backends.as_ref().map(|b| b.0.as_slice()),
                 layout,
                 git,
                 out,

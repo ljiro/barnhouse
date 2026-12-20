@@ -33,14 +33,6 @@ fn short(id: &barnhouse_shared::Uid) -> String {
     s[s.len() - 8..].to_owned()
 }
 
-fn status(raw: &str) -> AppResult<TaskStatus> {
-    TaskStatus::parse(raw).ok_or_else(|| {
-        AppError::InvalidInput(format!(
-            "unknown status `{raw}` (open, in_progress, blocked, done, cancelled)"
-        ))
-    })
-}
-
 fn task_line(t: &Task, focused: bool) -> String {
     format!(
         "{}{} {:<12} {}{}",
@@ -123,10 +115,7 @@ pub fn task(cmd: &TaskCommand, services: &CliServices, out: &Output) -> AppResul
             let statuses = if *all {
                 TaskStatus::ALL.to_vec()
             } else {
-                statuses
-                    .iter()
-                    .map(|s| status(s))
-                    .collect::<AppResult<Vec<_>>>()?
+                statuses.clone()
             };
             let list = svc.list_tasks(layout, &statuses, *limit)?;
             out.success(&list, || {
@@ -198,7 +187,7 @@ pub fn task(cmd: &TaskCommand, services: &CliServices, out: &Output) -> AppResul
                 TaskChanges {
                     title: title.clone(),
                     description: description.clone(),
-                    status: new_status.as_deref().map(status).transpose()?,
+                    status: *new_status,
                     outcome: outcome.clone(),
                 },
             )?;

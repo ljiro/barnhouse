@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 
-use barnhouse_application::setup::{self, Agent, Scope, SetupPlan, SetupRequest};
+use barnhouse_application::setup::{self, SetupPlan, SetupRequest};
 use barnhouse_application::workspace::{Check, CheckStatus};
 use barnhouse_application::{AppError, AppResult};
 use barnhouse_claude_code as claude_code;
@@ -147,18 +147,7 @@ fn confirm(count: usize) -> AppResult<bool> {
 }
 
 pub fn run(args: &SetupArgs, layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
-    let agent = Agent::parse(&args.agent).ok_or_else(|| {
-        AppError::InvalidInput(format!(
-            "unknown agent `{}` (use claude-code, cursor, codex or gemini)",
-            args.agent
-        ))
-    })?;
-    let scope = Scope::parse(&args.scope).ok_or_else(|| {
-        AppError::InvalidInput(format!(
-            "unknown scope `{}` (use project, local or user)",
-            args.scope
-        ))
-    })?;
+    let (agent, scope) = (args.agent, args.scope);
     let program = match &args.program {
         Some(p) if p.is_absolute() => p.clone(),
         Some(p) => {

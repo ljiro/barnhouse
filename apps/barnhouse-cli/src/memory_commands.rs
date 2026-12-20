@@ -9,23 +9,15 @@ use barnhouse_application::{
 };
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::memory::{
-    Actor, DecisionKind, MemoryCategory, MemoryDraft, MemoryQuery, MemoryRecord, MemorySource,
-    MemoryStatus, MemoryType, SourceKind,
+    Actor, DecisionKind, MemoryDraft, MemoryQuery, MemoryRecord, MemorySource, MemoryStatus,
+    SourceKind,
 };
 use barnhouse_workspace::WorkspaceLayout;
 
-use crate::cli::{CaptureCommand, MemoryCommand, MemoryContentArgs};
+use crate::cli::{CaptureCommand, MemoryCommand, MemoryContentArgs, ScopeKind};
 use crate::commands::CliServices;
 use crate::exit::Exit;
 use crate::output::Output;
-
-fn parse<T>(value: &str, f: fn(&str) -> Option<T>, what: &str) -> AppResult<T> {
-    f(value).ok_or_else(|| AppError::InvalidInput(format!("unknown {what} `{value}`")))
-}
-
-fn parse_all<T>(values: &[String], f: fn(&str) -> Option<T>, what: &str) -> AppResult<Vec<T>> {
-    values.iter().map(|v| parse(v, f, what)).collect()
-}
 
 fn content(args: &MemoryContentArgs) -> AppResult<Option<String>> {
     match (&args.content, &args.content_file) {
@@ -176,14 +168,14 @@ pub fn run(cmd: &MemoryCommand, services: &CliServices, out: &Output) -> AppResu
             };
             let draft = MemoryDraft {
                 scope: build_scope(
-                    a.scope.as_deref(),
+                    a.scope.map(ScopeKind::as_str),
                     a.repo.as_deref(),
                     a.package_path.as_deref(),
                     a.task.as_deref(),
                     a.session.as_deref(),
                 )?,
-                memory_type: parse(&a.memory_type, MemoryType::parse, "memory type")?,
-                category: parse(&a.category, MemoryCategory::parse, "category")?,
+                memory_type: a.memory_type,
+                category: a.category,
                 title: a.title.clone(),
                 content: text,
                 confidence: a.confidence,
@@ -219,11 +211,7 @@ pub fn run(cmd: &MemoryCommand, services: &CliServices, out: &Output) -> AppResu
             let changes = MemoryChanges {
                 title: a.title.clone(),
                 content: content(&a.content)?,
-                category: a
-                    .category
-                    .as_deref()
-                    .map(|c| parse(c, MemoryCategory::parse, "category"))
-                    .transpose()?,
+                category: a.category,
                 confidence: if a.clear_confidence {
                     Some(None)
                 } else {
@@ -283,7 +271,7 @@ pub fn run(cmd: &MemoryCommand, services: &CliServices, out: &Output) -> AppResu
             let statuses = if a.all {
                 MemoryStatus::ALL.to_vec()
             } else {
-                parse_all(&a.statuses, MemoryStatus::parse, "status")?
+                a.statuses.clone()
             };
             let repositories = a
                 .repos
@@ -297,9 +285,9 @@ pub fn run(cmd: &MemoryCommand, services: &CliServices, out: &Output) -> AppResu
             let query = MemoryQuery {
                 text: (!a.query.is_empty()).then(|| a.query.join(" ")),
                 statuses,
-                types: parse_all(&a.types, MemoryType::parse, "memory type")?,
-                categories: parse_all(&a.categories, MemoryCategory::parse, "category")?,
-                scope_kinds: a.scopes.clone(),
+                types: a.types.clone(),
+                categories: a.categories.clone(),
+                scope_kinds: a.scopes.iter().map(|s| s.as_str().to_owned()).collect(),
                 repositories,
                 limit: a.limit,
                 offset: 0,

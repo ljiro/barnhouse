@@ -15,3 +15,4 @@ mod mcp;
 mod memory;
 mod repo;
 mod setup;
+mod typed_flags;

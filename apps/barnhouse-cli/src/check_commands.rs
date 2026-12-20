@@ -9,7 +9,7 @@ use barnhouse_application::changes::{
 use barnhouse_application::edit_context::Dependent;
 use barnhouse_application::{
     AppError, AppResult, CheckReport, CheckRequest, CheckService, CitedState, Finding, FindingKind,
-    LocalCheckService, Severity,
+    LocalCheckService,
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_domain::RepositoryId;
@@ -31,15 +31,7 @@ pub fn run(
     git: &GitCli,
     out: &Output,
 ) -> AppResult<Exit> {
-    let fail_on = args
-        .fail_on
-        .as_deref()
-        .map(|s| {
-            Severity::parse(s).ok_or_else(|| {
-                AppError::InvalidInput(format!("unknown severity `{s}` (use high, medium or low)"))
-            })
-        })
-        .transpose()?;
+    let fail_on = args.fail_on;
     let repositories = repository_ids(&args.repos)?;
     let report = LocalCheckService::new(SqliteStoreProvider, git.clone()).check(
         layout,
