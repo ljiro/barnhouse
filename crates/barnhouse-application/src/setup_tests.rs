@@ -759,6 +759,8 @@ fn opencode_replaces_a_stale_entry() {
         cfg["mcp"]["servers"][SERVER_NAME]["command"][0],
         "/opt/bin/barnhouse"
     );
+    // User-added keys the V2 schema allows are kept; only type and command are ours.
+    assert_eq!(cfg["mcp"]["servers"][SERVER_NAME]["disabled"], true);
 }
 
 #[test]
@@ -882,5 +884,133 @@ fn doctor_flags_an_opencode_entry_for_another_workspace() {
         problems
             .iter()
             .any(|(p, m)| p.ends_with("opencode.json") && m.contains("/elsewhere"))
+    );
+}
+
+#[test]
+fn doctor_flattens_untrusted_values_from_agent_configs() {
+    let f = fixture();
+    fs::write(
+        f.root.join("opencode.json"),
+        r#"{"mcp":{"servers":{"barnhouse":{"type":"local","command":["/x\u001b[31m\ny\u2028z","--workspace","/w\u001b\n"]}}}}"#,
+    )
+    .unwrap();
+    let problems = integration_problems(&f.layout, &f.home, &json!({}));
+    assert!(!problems.is_empty());
+    for (_, m) in &problems {
+        assert!(
+            !m.chars()
+                .any(|c| (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}'),
+            "{m:?}"
+        );
+        assert!(m.chars().count() < 400);
+    }
+}
+
+#[test]
+fn opencode_merge_keeps_user_keys_and_a_timeout_section_is_allowed() {
+    let f = fixture();
+    fs::write(
+        f.root.join("opencode.json"),
+        r#"{"mcp":{"timeout":{"startup":45000},"servers":{"barnhouse":{"cwd":".","codemode":false,"type":"local","command":["old"]}}}}"#,
+    )
+    .unwrap();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+    apply(&f.layout, &p).unwrap();
+    let cfg: Value =
+        serde_json::from_str(&fs::read_to_string(f.root.join("opencode.json")).unwrap()).unwrap();
+    let e = &cfg["mcp"]["servers"][SERVER_NAME];
+    assert_eq!(
+        (e["cwd"].as_str(), e["codemode"].as_bool()),
+        (Some("."), Some(false))
+    );
+    assert_eq!(e["command"][0], "/opt/bin/barnhouse");
+    assert_eq!(cfg["mcp"]["timeout"]["startup"], 45000);
+}
+
+#[test]
+fn opencode_remove_without_our_key_changes_nothing() {
+    let f = fixture();
+    let text = "{\"mcp\":{\"servers\":{}},  \"model\":\"a/b\"}";
+    fs::write(f.root.join("opencode.json"), text).unwrap();
+    let rm = plan(&f.layout, &opencode_req(&f, Scope::Project, true)).unwrap();
+    assert!(rm.files.is_empty());
+    assert_eq!(
+        fs::read_to_string(f.root.join("opencode.json")).unwrap(),
+        text
+    );
+}
+
+#[test]
+fn printed_commands_are_shell_quoted_and_control_characters_refused() {
+    let f = fixture();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("a b;touch x");
+    fs::create_dir_all(&root).unwrap();
+    LocalWorkspaceService::new(SqliteStoreProvider)
+        .initialize(InitializeWorkspace {
+            root: root.clone(),
+            id: Some("w".into()),
+            name: None,
+        })
+        .unwrap();
+    let layout = WorkspaceLayout::open_existing(&root).unwrap();
+    fs::write(root.join("opencode.json"), "{ // c\n}").unwrap();
+    for agent in [Agent::OpenCode, Agent::ClaudeCode] {
+        let scope = if agent == Agent::OpenCode {
+            Scope::Project
+        } else {
+            Scope::User
+        };
+        let mut req = request(&f, agent, scope, false);
+        req.program = PathBuf::from("/opt/my bin/barnhouse's");
+        let p = plan(&layout, &req).unwrap();
+        let note = p.notes.iter().find(|n| n.contains("mcp add")).unwrap();
+        assert!(note.contains(&format!("'{}'", root.display())), "{note}");
+        assert!(note.contains("'/opt/my bin/barnhouse'\\''s'"), "{note}");
+    }
+    assert_eq!(shell_quote("plain/path-1.x"), "plain/path-1.x");
+    assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+    for bad in ["/x\ny", "/x\u{1b}[31m"] {
+        let mut req = opencode_req(&f, Scope::Project, false);
+        req.program = PathBuf::from(bad);
+        assert!(
+            matches!(plan(&f.layout, &req), Err(AppError::InvalidInput(_))),
+            "{bad:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn opencode_refuses_a_non_utf8_program_path() {
+    use std::os::unix::ffi::OsStringExt;
+    let f = fixture();
+    let mut req = opencode_req(&f, Scope::Project, false);
+    req.program = PathBuf::from(std::ffi::OsString::from_vec(b"/opt/bin/\xff".to_vec()));
+    let err = plan(&f.layout, &req).unwrap_err();
+    assert!(err.to_string().contains("UTF-8"), "{err}");
+}
+
+#[test]
+fn opencode_instructions_warn_when_agents_md_would_hide_claude_md() {
+    let f = fixture();
+    fs::write(f.root.join("CLAUDE.md"), "# rules\n").unwrap();
+    let mut req = opencode_req(&f, Scope::Project, false);
+    req.instructions = Some("Use Barnhouse.".into());
+    let p = plan(&f.layout, &req).unwrap();
+    assert!(
+        p.notes
+            .iter()
+            .any(|n| n.contains("OpenCode reads CLAUDE.md only when")),
+        "{:?}",
+        p.notes
+    );
+    fs::write(f.root.join("AGENTS.md"), "# a\n").unwrap();
+    let p = plan(&f.layout, &req).unwrap();
+    assert!(
+        !p.notes
+            .iter()
+            .any(|n| n.contains("OpenCode reads CLAUDE.md"))
     );
 }

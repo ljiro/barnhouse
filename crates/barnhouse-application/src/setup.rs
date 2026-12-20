@@ -327,13 +327,16 @@ fn edit_opencode_json(m: &mut Map<String, Value>, program: &str, workspace: &str
     if remove {
         let mut now_empty = false;
         if let Some(Value::Object(mcp)) = m.get_mut("mcp") {
-            if let Some(Value::Object(servers)) = mcp.get_mut("servers") {
-                servers.shift_remove(SERVER_NAME);
+            let mut removed = false;
+            if let Some(Value::Object(servers)) = mcp.get_mut("servers")
+                && servers.shift_remove(SERVER_NAME).is_some()
+            {
+                removed = true;
                 if servers.is_empty() {
                     mcp.shift_remove("servers");
                 }
             }
-            now_empty = mcp.is_empty();
+            now_empty = removed && mcp.is_empty();
         }
         if now_empty {
             m.shift_remove("mcp");
@@ -350,10 +353,32 @@ fn edit_opencode_json(m: &mut Map<String, Value>, program: &str, workspace: &str
     };
     let mut command = vec![program.to_owned()];
     command.extend(server_args(workspace));
-    let mut entry = Map::new();
+    // Keep what the user added to an existing entry (`cwd`, `codemode`,
+    // `disabled`, ...); only `type` and `command` are Barnhouse's.
+    let mut entry = match servers.get(SERVER_NAME) {
+        Some(Value::Object(old)) => old.clone(),
+        _ => Map::new(),
+    };
     entry.insert("type".into(), json!("local"));
     entry.insert("command".into(), json!(command));
     servers.insert(SERVER_NAME.into(), Value::Object(entry));
+}
+
+/// Quote `s` for a POSIX shell when it needs it (single quotes, `'` as `'\''`).
+fn shell_quote(s: &str) -> String {
+    let plain = !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
+    if plain {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
+/// Flatten and cap text read from an untrusted config file before it is shown.
+fn shown(s: &str) -> String {
+    barnhouse_shared::text::truncate_chars(&barnhouse_shared::text::one_line(s), 200).into_owned()
 }
 
 /// Why Barnhouse must not write OpenCode's project config, or `None` when
@@ -557,7 +582,24 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
     let root = layout.root();
     let home = &request.home;
     let ws = layout.root_str().to_owned();
+    if request.agent == Agent::OpenCode
+        && (request.program.to_str().is_none() || root.to_str().is_none())
+    {
+        return Err(AppError::InvalidInput(
+            "the barnhouse program path and the workspace path must be valid UTF-8 for OpenCode"
+                .into(),
+        ));
+    }
     let program = request.program.display().to_string();
+    // The paths go into printed shell commands and notes: refuse control
+    // characters (newlines, escape sequences) outright.
+    for (what, v) in [("program", &program), ("workspace", &ws)] {
+        if v.chars().any(char::is_control) {
+            return Err(AppError::InvalidInput(format!(
+                "the {what} path contains a control character; refusing to print or write it"
+            )));
+        }
+    }
     let mut notes = Vec::new();
     let mut targets: Vec<Target> = Vec::new();
     let unsupported = |what: &str| {
@@ -567,7 +609,11 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             what
         ))
     };
-    let mcp_command = format!("{program} mcp serve --workspace {ws}");
+    let mcp_command = format!(
+        "{} mcp serve --workspace {}",
+        shell_quote(&program),
+        shell_quote(&ws)
+    );
     match (request.agent, request.scope) {
         (Agent::ClaudeCode, scope) => {
             let settings = match scope {
@@ -741,8 +787,18 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             }
             TargetKind::OpenCodeJson => {
                 let mut m = parse_json(&path, &before)?;
-                edit_opencode_json(&mut m, &program, &ws, request.remove);
-                to_json(&m)
+                let present = m
+                    .get("mcp")
+                    .and_then(|v| v.get("servers"))
+                    .and_then(|v| v.get(SERVER_NAME))
+                    .is_some();
+                if request.remove && !present {
+                    // Nothing of ours to remove: keep the file byte for byte.
+                    before.clone()
+                } else {
+                    edit_opencode_json(&mut m, &program, &ws, request.remove);
+                    to_json(&m)
+                }
             }
             TargetKind::CodexToml => {
                 edit_codex_toml(&path, &before, &program, &ws, request.remove)?
@@ -775,6 +831,17 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
                         "Claude Code reads AGENTS.md only when no CLAUDE.md exists above the working directory; creating {} stops it reading {}. Add `@AGENTS.md` to it to keep both.",
                         path.display(),
                         path.with_file_name("AGENTS.md").display()
+                    ));
+                }
+                if !request.remove
+                    && existing.is_none()
+                    && request.agent == Agent::OpenCode
+                    && path.parent().is_some_and(|d| d.join("CLAUDE.md").is_file())
+                {
+                    notes.push(format!(
+                        "OpenCode reads CLAUDE.md only when a directory has no AGENTS.md; creating {} stops it reading {}. Add its content or a pointer to it in AGENTS.md to keep both.",
+                        path.display(),
+                        path.with_file_name("CLAUDE.md").display()
                     ));
                 }
                 if !request.remove
@@ -888,7 +955,10 @@ pub fn integration_problems(
         };
         // Bare names are looked up on the agent's PATH; not checked here.
         if Path::new(&command).is_absolute() && !Path::new(&command).is_file() {
-            out.push((path.clone(), format!("program {command} does not exist")));
+            out.push((
+                path.clone(),
+                format!("program {} does not exist", shown(&command)),
+            ));
         }
         let pinned = args
             .windows(2)
@@ -898,7 +968,10 @@ pub fn integration_problems(
             && p != ws
             && path.starts_with(root)
         {
-            out.push((path, format!("serves workspace {p}, not {ws}")));
+            out.push((
+                path,
+                format!("serves workspace {}, not {}", shown(&p), shown(ws)),
+            ));
         }
     };
     let json_entry = |path: &Path| -> Option<(String, Vec<String>)> {
