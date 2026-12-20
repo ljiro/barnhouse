@@ -130,8 +130,25 @@ Per-run p50s of one binary can fall into two modes (about 175 and 290 ms on Terr
 1. **Pairing.** When both arms share a schema, use `scripts/paired-bench.py`: one clone indexed once, the binaries alternating inside every sample, with the order reversed every sample (B A, A B, B A, ...), and the starting binary rotating per run (40 samples per binary per command per run). It first checks that every binary opens the shared workspace and that the outputs match (only the packet's top-level `id`, `created_at` and `parent_id` may be masked; any other volatile path counts as a difference). When a migration separates the arms, use separate workspaces in ABBA order. Hooks mutate the repository, so they stay as separate-arm runs.
 2. **Five runs per arm**, under `caffeinate -is`, with nothing else building or benchmarking; the script records the load average at the start of each run. `paired-bench.py` strips every `BARNHOUSE_*` variable from the environment; `scale-benchmark.py` strips only `BARNHOUSE_WORKSPACE` and `BARNHOUSE_LOG`.
 3. **Warm-up.** 5 untimed calls of each command per binary after `index` and before sampling (`paired-bench.py --warmup 5`; `scale-benchmark.py` does the same in its query scenarios).
-4. **Decision.** Apply the task's rule unchanged to the per-run p50s; spread is max-min of the BEFORE per-run p50s. The median per-sample A/B ratio is a diagnostic, not a criterion.
-5. **Validity gate.** If the BEFORE per-run p50s range over more than 20% of their median, the run is noise-dominated (`invalid` in the summary; the script computes the gate for every arm, the decision uses the BEFORE arm's): the rule's default applies (DROP for 42P2); for later tasks stop and call the architect before any further run.
+4. **Decision for paired runs.** For each command and run r, let d_r = AFTER p50 − BEFORE p50 from the same run. Let D be the median of
+   d_r. Let S be the paired spread, max−min of d_r. Let M be the median of the BEFORE per-run p50s. Read a task rule's "spread" as S, not
+   as the spread of absolute p50s. A command **improves** if all N runs have d_r < 0, |D| > S, and |D| > the rule's floor (default 2%) × M.
+   It **worsens** under the same three conditions with d_r > 0. Anything else is **no change**. The median per-sample ratio, and the
+   max−min of absolute p50s ("machine-state spread"), are diagnostics only.
+5. **Validity gate for paired runs** (replaces the 20% absolute-spread gate). The brief names, before measuring, a negative-control
+   command that the change does not touch (default `search` for graph or trace changes). The run is valid only if (a) outputs are
+   identical across binaries (allow-listed masks only), and (b) the control's |D| ≤ max(1% × its M, 1 ms) and its d_r are not all one
+   sign. If the change touches every timed command, the brief names a different control or calls the architect before measuring. If the
+   run is invalid, stop and call the architect. 42P8: `paired-bench.py` prints, per command and per binary against the first one: d_r (ms
+   and % of that run's BEFORE p50), D, S, M, the count of runs faster and slower, the verdict, and, with `--control NAME`, the control
+   check (ok / FAIL with the reason). It writes the same fields to `summary.json` under `paired`, and keeps the old gate only as the
+   diagnostic `machine_state_spread_pct`.
+6. **Separate-arm runs** (a migration between the arms; hooks) keep the old rule and the 20% absolute-spread gate. If the gate trips,
+   call the architect.
+
+*History.* Items 4–6 replace the first version of this protocol (which judged paired runs by the spread of absolute per-run p50s and
+dropped 42P2 when that gate tripped). The architect amended it on 2026-12-20 after seeing the 42P2 re-run, openly: see "Architect ruling
+on the paired re-run" in `docs/tasks/phase-42/42P2-go-module-rows.md`.
 
 ## To do
 

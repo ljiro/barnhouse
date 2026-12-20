@@ -1,0 +1,103 @@
+{
+  "binaries": [
+    {
+      "path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-p2-before",
+      "sha256": "577702a7208f083453afc927f8c9e0f74eac20674024840d16297d517b317f43"
+    },
+    {
+      "path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-p2-after",
+      "sha256": "292590686dc94ea417afeb2bdce5358bf3b21d207f6a73dfd77b358cd816621c"
+    }
+  ],
+  "gate": 0.2,
+  "summary": {
+    "barnhouse-p2-before": {
+      "trace": {
+        "per_run_p50_ms": [
+          293.3,
+          173.39,
+          245.58,
+          173.49,
+          297.47
+        ],
+        "mean_ms": 236.65,
+        "spread_ms": 124.08,
+        "spread_pct_of_median": 50.5,
+        "invalid": true,
+        "median_sample_ratio_vs_first": 1.0
+      },
+      "context_compile": {
+        "per_run_p50_ms": [
+          303.18,
+          181.63,
+          254.42,
+          182.31,
+          305.49
+        ],
+        "mean_ms": 245.41,
+        "spread_ms": 123.86,
+        "spread_pct_of_median": 48.7,
+        "invalid": true,
+        "median_sample_ratio_vs_first": 1.0
+      },
+      "search": {
+        "per_run_p50_ms": [
+          153.46,
+          34.7,
+          105.04,
+          34.75,
+          154.93
+        ],
+        "mean_ms": 96.58,
+        "spread_ms": 120.23,
+        "spread_pct_of_median": 114.5,
+        "invalid": true,
+        "median_sample_ratio_vs_first": 1.0
+      }
+    },
+    "barnhouse-p2-after": {
+      "trace": {
+        "per_run_p50_ms": [
+          258.6,
+          138.68,
+          211.08,
+          139.17,
+          262.81
+        ],
+        "mean_ms": 202.07,
+        "spread_ms": 124.13,
+        "spread_pct_of_median": 58.8,
+        "invalid": true,
+        "median_sample_ratio_vs_first": 0.858
+      },
+      "context_compile": {
+        "per_run_p50_ms": [
+          268.54,
+          147.02,
+          219.61,
+          147.34,
+          270.94
+        ],
+        "mean_ms": 210.69,
+        "spread_ms": 123.92,
+        "spread_pct_of_median": 56.4,
+        "invalid": true,
+        "median_sample_ratio_vs_first": 0.8643
+      },
+      "search": {
+        "per_run_p50_ms": [
+          153.41,
+          34.71,
+          105.18,
+          34.73,
+          154.84
+        ],
+        "mean_ms": 96.57,
+        "spread_ms": 120.13,
+        "spread_pct_of_median": 114.2,
+        "invalid": true,
+        "median_sample_ratio_vs_first": 1.0
+      }
+    }
+  }
+}
