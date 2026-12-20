@@ -55,3 +55,24 @@ Phase 27 failure).
 ## Done when
 Gate green; `changelog.d/42C3.md` (Added: "MCP prompts: recover, checkpoint, start-task, before-edit"); board row `committed`. The
 orchestrator writes the ADR. The benefit is unmeasured offline; say so.
+
+## Architect review (2026-12-20)
+Accepted with one wording change. Tool names exist (`tools.rs` `tool!("barnhouse_task_recover"…)`, `…task_checkpoint`,
+`…context_compile`, `…file_context`). Argument names `summary` (required), `task` and `path` are right. The checkpoint texts said "the next
+steps" in prose, but the field is `next_steps` (`args.rs` `TaskCheckpointArgs`: `pub next_steps: Vec<String>`). Name it so the agent fills
+the field rather than folding the steps into `summary`.
+
+Change (`crates/barnhouse-mcp/src/prompts.rs` and the expected strings in `tests.rs`, ADR 0072, `MCP_TOOLS.md`):
+- `Call \`barnhouse_task_checkpoint\` with a summary of what is done and what is next.`
+  -> `Call \`barnhouse_task_checkpoint\` with a summary of what is done and next_steps for what is next.`
+- `Call \`barnhouse_task_checkpoint\` with summary={note} and the next steps.`
+  -> `Call \`barnhouse_task_checkpoint\` with summary={note} and next_steps.`
+
+Kept as implemented:
+- Other texts, titles, descriptions and `LISTED`. All are under 80 characters and match the tool descriptions.
+- Injection handling: `one_line`, the cap and JSON quoting. The arguments are typed by the user who triggers the prompt, so the author is
+  the one who receives the instruction. Framing `task` as "data" would contradict its purpose. One line plus quoting is enough to stop
+  forged extra lines or early-ended quotes.
+- Length: keep the texts short. `prompts/get` output is an uncached user turn, and the tools' descriptions already carry the detail.
+- Caps of 1,000 and 500 characters (below the checkpoint's 4,000-character `summary` limit), unknown-argument rejection (`-32602`, which
+  matches `deny_unknown_fields` on tools) and `-32600` before `initialize` (consistent with the tools path).
