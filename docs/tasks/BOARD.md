@@ -41,7 +41,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42D2 | Docs after the 0.2.0 release | clerk / Haiku | done | — | Docs lane; the orchestrator applies the `decisions/README.md` rows and moves `scripts/README.md` |
 | 42S1 | `cargo-deny` in CI and `dependabot.yml` | implementer / Sonnet | done | — | Dependabot opens PRs: the user's go. **Security** review |
 | 42R3 | Release dry run, plus one run on v0.2.0 | implementer / Sonnet; ci-watcher / Haiku | committed | 42R1 | The run starts 4 runner jobs: ask first |
-| 42Q1 | Content-search errors not dropped | implementer / Sonnet | approved | — | The premise check may close it (if `.ok()` is deliberate) |
+| 42Q1 | Content-search errors not dropped | implementer / Sonnet | committed | — | The premise check may close it (if `.ok()` is deliberate) |
 | 42Q2 | One `one_line`, one `truncate_chars` | quality / Sonnet | done | — | Keeps a threat-model promise. **Security** review |
 | 42Q3 | Windows home for `setup` and `doctor` | implementer / Sonnet | done | — | — |
 | 42Q6 | One `write_atomic`, one `io_error` | quality / Sonnet | done | — | Allowed changes: permissions kept, directory fsync |

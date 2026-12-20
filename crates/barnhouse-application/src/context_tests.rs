@@ -305,8 +305,8 @@ fn happy_path_packet_text_is_unchanged() {
     assert!(p.warnings.is_empty(), "{:?}", p.warnings);
     let md = render_markdown(&p);
     let body = &md[..md.rfind("\nPacket `").unwrap()];
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("src/context/fixtures/happy_path_body.md");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/context/fixtures/happy_path_body.md");
     if std::env::var_os("BARNHOUSE_UPDATE_FIXTURE").is_some() {
         fs::write(&path, body).unwrap();
     }

@@ -10,6 +10,7 @@ use barnhouse_domain::knowledge::{
     BackendError, Capability, Direction, FileQuery, KnowledgeBackend, NodeRef, QueryScope,
     SymbolQuery, TextQuery, TraceRequest, file_ref,
 };
+use barnhouse_shared::CancelToken;
 
 use super::{
     AFFINITY_FLOOR, CONTENT_FILES, CodeHit, Compile, EXPANSION_SOURCES, FILES_PER_TERM,
@@ -40,6 +41,114 @@ pub(super) struct Hits {
     content_scores: BTreeMap<RepositoryId, f64>,
 }
 
+/// The one line a failing content search adds to the packet's warnings.
+pub(super) const CONTENT_SEARCH_FAILED: &str =
+    "content search failed; this packet has no content matches — retry, or run `barnhouse doctor`";
+
+/// Content search over the task's words, then once per word for coverage.
+///
+/// Not having an answer is fine (no backend supports text search, or the
+/// query has no searchable words): the packet simply has no content hits.
+/// Cancellation propagates. Any other error adds [`CONTENT_SEARCH_FAILED`]
+/// once and the remaining content searches are skipped.
+#[allow(clippy::too_many_arguments)]
+fn content_stage(
+    backends: &[&dyn KnowledgeBackend],
+    words: &[String],
+    scope: &dyn Fn(u32) -> QueryScope,
+    cancel: &CancelToken,
+    hits: &mut BTreeMap<String, CodeHit>,
+    content_scores: &mut BTreeMap<RepositoryId, f64>,
+    used_backends: &mut BTreeSet<String>,
+    warnings: &mut Vec<String>,
+) -> AppResult<()> {
+    if words.is_empty() {
+        return Ok(());
+    }
+    let mut failed = false;
+    let mut content = |text: String, limit: u32| -> AppResult<Option<_>> {
+        if failed {
+            return Ok(None);
+        }
+        let tq = TextQuery {
+            text,
+            scope: scope(limit),
+        };
+        let cancelled = std::cell::Cell::new(false);
+        let answer = any_answer(backends, Capability::TextSearch, None, |b| {
+            let found = b
+                .text_search()
+                .ok_or(BackendError::Unsupported(Capability::TextSearch))
+                .and_then(|t| t.search_text(&tq, cancel));
+            match found {
+                Err(BackendError::Cancelled) => {
+                    cancelled.set(true);
+                    Err(AppError::Backend("cancelled".into()))
+                }
+                // A word the task tokenizer keeps but the index drops.
+                Err(BackendError::InvalidRequest(why)) => {
+                    tracing::debug!(%why, "content search has no searchable words");
+                    Ok(Attempt::Pass(AppError::Backend(why)))
+                }
+                other => attempt(other),
+            }
+        });
+        match answer {
+            Ok(Ok(found)) => Ok(Some(found)),
+            // Every backend passed, or none supports text search.
+            Ok(Err(_)) => Ok(None),
+            Err(_) if cancelled.get() || cancel.is_cancelled() => {
+                Err(AppError::Backend("cancelled".into()))
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "content search failed; continuing without content hits");
+                failed = true;
+                warnings.push(CONTENT_SEARCH_FAILED.to_owned());
+                Ok(None)
+            }
+        }
+    };
+    let Some((backend, page)) = content(words.join(" "), CONTENT_FILES)? else {
+        return Ok(());
+    };
+    used_backends.insert(backend.descriptor().id.to_string());
+    for (rank, ev) in page.items.into_iter().enumerate() {
+        let Some(path) = ev.path.clone() else {
+            continue;
+        };
+        let key = format!("file:{}:{path}", ev.repository_id);
+        let score = rank_score(rank);
+        *content_scores
+            .entry(ev.repository_id.clone())
+            .or_insert(0.0) += score;
+        add_hit(
+            hits,
+            key,
+            ev,
+            ItemKind::File,
+            0.9 * score,
+            1.0,
+            None,
+            "content matches the task".to_owned(),
+            false,
+        );
+    }
+    // Which task terms each of those files contains (coverage).
+    for term in words {
+        if let Some((_, page)) = content(term.clone(), CONTENT_FILES)? {
+            for ev in page.items {
+                let Some(path) = ev.path.as_deref() else {
+                    continue;
+                };
+                if let Some(h) = hits.get_mut(&format!("file:{}:{path}", ev.repository_id)) {
+                    h.terms.insert(term.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> Compile<'_, S, G> {
     /// Code candidates: symbol, file and content searches, seeds, one-hop
     /// import expansion.
@@ -53,6 +162,7 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
             set,
             cancel,
             used_backends,
+            warnings,
             ..
         } = self;
         let cancel = *cancel;
@@ -132,61 +242,16 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
 
             // Content: files whose identifiers, comments, symbol names and
             // paths match the task as a whole (BM25: rare terms count more).
-            if !terms.words.is_empty() {
-                let content = |text: String, limit: u32| {
-                    let tq = TextQuery {
-                        text,
-                        scope: scope(limit),
-                    };
-                    first_answer(backends, Capability::TextSearch, None, |b| {
-                        attempt(
-                            b.text_search()
-                                .ok_or(BackendError::Unsupported(Capability::TextSearch))
-                                .and_then(|t| t.search_text(&tq, cancel)),
-                        )
-                    })
-                    .ok()
-                };
-                if let Some((backend, page)) = content(terms.words.join(" "), CONTENT_FILES) {
-                    used_backends.insert(backend.descriptor().id.to_string());
-                    for (rank, ev) in page.items.into_iter().enumerate() {
-                        let Some(path) = ev.path.clone() else {
-                            continue;
-                        };
-                        let key = format!("file:{}:{path}", ev.repository_id);
-                        let score = rank_score(rank);
-                        *content_scores
-                            .entry(ev.repository_id.clone())
-                            .or_insert(0.0) += score;
-                        add_hit(
-                            &mut hits,
-                            key,
-                            ev,
-                            ItemKind::File,
-                            0.9 * score,
-                            1.0,
-                            None,
-                            "content matches the task".to_owned(),
-                            false,
-                        );
-                    }
-                    // Which task terms each of those files contains (coverage).
-                    for term in &terms.words {
-                        if let Some((_, page)) = content(term.clone(), CONTENT_FILES) {
-                            for ev in page.items {
-                                let Some(path) = ev.path.as_deref() else {
-                                    continue;
-                                };
-                                if let Some(h) =
-                                    hits.get_mut(&format!("file:{}:{path}", ev.repository_id))
-                                {
-                                    h.terms.insert(term.clone());
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            content_stage(
+                backends,
+                &terms.words,
+                &scope,
+                cancel,
+                &mut hits,
+                &mut content_scores,
+                used_backends,
+                warnings,
+            )?;
 
             // Seeds: explicit starting points, always included.
             if !request.seeds.is_empty() {
@@ -551,5 +616,205 @@ impl<S: crate::stores::ContextStores, G: barnhouse_domain::ports::GitInspector> 
             short_snippets,
             excluded_early,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use barnhouse_domain::knowledge::{
+        BackendBinding, BackendDescriptor, BackendFreshness, BackendHealth, BackendId,
+        BackendResult, CapabilityInfo, EvidenceClass, EvidenceFreshness, EvidenceItem, Page,
+        RepositoryRef, SourceState, TextSearch,
+    };
+
+    use super::*;
+
+    /// What the fake's `search_text` does.
+    enum Mode {
+        Ok,
+        /// A storage-like failure on every call.
+        Fail,
+        Cancelled,
+        /// `InvalidRequest` for this exact query text, `Ok` otherwise.
+        Invalid(&'static str),
+    }
+
+    struct Fake {
+        descriptor: BackendDescriptor,
+        mode: Mode,
+    }
+
+    impl Fake {
+        fn new(mode: Mode, text_search: bool) -> Self {
+            let mut capabilities = BTreeMap::new();
+            capabilities.insert(Capability::SymbolSearch, CapabilityInfo::all_languages());
+            if text_search {
+                capabilities.insert(Capability::TextSearch, CapabilityInfo::all_languages());
+            }
+            Self {
+                descriptor: BackendDescriptor {
+                    id: BackendId::new("fake").unwrap(),
+                    display_name: "Fake".into(),
+                    version: "1".into(),
+                    capabilities,
+                },
+                mode,
+            }
+        }
+    }
+
+    fn evidence(path: &str) -> EvidenceItem {
+        EvidenceItem {
+            backend: BackendId::new("fake").unwrap(),
+            backend_version: "1".into(),
+            native_ref: None,
+            repository_id: RepositoryId::new("backend").unwrap(),
+            path: Some(path.into()),
+            lines: None,
+            source_state: SourceState::Unknown,
+            evidence: EvidenceClass::Observed,
+            method: "fts".into(),
+            confidence: None,
+            freshness: EvidenceFreshness::Fresh,
+            summary: String::new(),
+        }
+    }
+
+    impl TextSearch for Fake {
+        fn search_text(&self, q: &TextQuery, _: &CancelToken) -> BackendResult<Page<EvidenceItem>> {
+            match &self.mode {
+                Mode::Fail => Err(BackendError::Backend("database is locked".into())),
+                Mode::Cancelled => Err(BackendError::Cancelled),
+                Mode::Invalid(t) if q.text == *t => Err(BackendError::InvalidRequest(
+                    "the query has no searchable words".into(),
+                )),
+                _ => Ok(Page {
+                    items: vec![evidence("src/content.ts")],
+                    next_cursor: None,
+                    total: None,
+                }),
+            }
+        }
+    }
+
+    impl KnowledgeBackend for Fake {
+        fn descriptor(&self) -> &BackendDescriptor {
+            &self.descriptor
+        }
+        fn health(&self) -> BackendHealth {
+            BackendHealth::Available
+        }
+        fn binding(&self, _: &RepositoryRef) -> BackendResult<Option<BackendBinding>> {
+            Ok(None)
+        }
+        fn freshness(&self, _: &RepositoryRef) -> BackendResult<BackendFreshness> {
+            Err(BackendError::Unsupported(Capability::SymbolSearch))
+        }
+        fn text_search(&self) -> Option<&dyn TextSearch> {
+            Some(self)
+        }
+    }
+
+    struct Run {
+        result: AppResult<()>,
+        hits: BTreeMap<String, CodeHit>,
+        warnings: Vec<String>,
+        used: BTreeSet<String>,
+    }
+
+    /// Runs the content stage over `fake` with one symbol hit already there.
+    fn run(fake: &Fake, cancel: &CancelToken) -> Run {
+        let backends: [&dyn KnowledgeBackend; 1] = [fake];
+        let mut hits = BTreeMap::new();
+        add_hit(
+            &mut hits,
+            "symbol:backend#a".into(),
+            evidence("src/a.ts"),
+            ItemKind::Symbol,
+            1.0,
+            1.0,
+            Some("alpha"),
+            "symbol search: alpha".into(),
+            false,
+        );
+        let mut scores = BTreeMap::new();
+        let mut used = BTreeSet::new();
+        let mut warnings = Vec::new();
+        let words = vec!["alpha".to_owned(), "beta".to_owned()];
+        let result = content_stage(
+            &backends,
+            &words,
+            &|limit| QueryScope {
+                limit,
+                ..QueryScope::default()
+            },
+            cancel,
+            &mut hits,
+            &mut scores,
+            &mut used,
+            &mut warnings,
+        );
+        Run {
+            result,
+            hits,
+            warnings,
+            used,
+        }
+    }
+
+    #[test]
+    fn a_failing_content_search_warns_once_and_keeps_other_hits() {
+        let r = run(&Fake::new(Mode::Fail, true), &CancelToken::new());
+        r.result.unwrap();
+        assert_eq!(r.warnings, vec![CONTENT_SEARCH_FAILED.to_owned()]);
+        assert_eq!(
+            r.hits.keys().collect::<Vec<_>>(),
+            vec!["symbol:backend#a"],
+            "the earlier hit is intact and no content hit appears"
+        );
+        assert!(r.used.is_empty());
+    }
+
+    #[test]
+    fn cancellation_propagates_without_a_warning() {
+        // By error kind, with the token still clear.
+        let r = run(&Fake::new(Mode::Cancelled, true), &CancelToken::new());
+        assert!(matches!(&r.result, Err(AppError::Backend(m)) if m == "cancelled"));
+        assert!(r.warnings.is_empty());
+        // By token, whatever the backend says.
+        let token = CancelToken::new();
+        token.cancel();
+        let r = run(&Fake::new(Mode::Fail, true), &token);
+        assert!(matches!(&r.result, Err(AppError::Backend(m)) if m == "cancelled"));
+        assert!(r.warnings.is_empty());
+    }
+
+    #[test]
+    fn no_text_search_backend_is_not_a_failure() {
+        let r = run(&Fake::new(Mode::Fail, false), &CancelToken::new());
+        r.result.unwrap();
+        assert!(r.warnings.is_empty());
+        assert_eq!(r.hits.len(), 1);
+    }
+
+    #[test]
+    fn a_term_without_searchable_words_is_not_a_failure() {
+        let r = run(&Fake::new(Mode::Invalid("beta"), true), &CancelToken::new());
+        r.result.unwrap();
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+        let content = &r.hits["file:backend:src/content.ts"];
+        assert!(content.terms.contains("alpha") && !content.terms.contains("beta"));
+        assert_eq!(r.hits.len(), 2);
+    }
+
+    #[test]
+    fn a_working_content_search_adds_hits_and_no_warning() {
+        let r = run(&Fake::new(Mode::Ok, true), &CancelToken::new());
+        r.result.unwrap();
+        assert!(r.warnings.is_empty());
+        let content = &r.hits["file:backend:src/content.ts"];
+        assert_eq!(content.terms.len(), 2);
     }
 }
