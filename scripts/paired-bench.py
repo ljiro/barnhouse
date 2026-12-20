@@ -3,6 +3,8 @@
 
 Usage: python3 -I -B scripts/paired-bench.py --barnhouse BEFORE --barnhouse AFTER [--barnhouse ...]
            --repo CLONE --target FILE --samples N --warmup 5 --runs R --out DIR [--git-state refreshed|fresh]
+           [--control search|trace|context_compile] [--floor-pct 2]
+       python3 -I -B scripts/paired-bench.py --selftest
 
 Use it whenever the binaries share a schema (no migration between them). Per run: clone --repo (`git clone --no-hardlinks`),
 `git status` once (refreshed state), create ONE workspace and index it ONCE with the first binary, check that every binary
@@ -15,9 +17,16 @@ starting binary rotates per run). Commands: `trace app:<target> --direction inco
 --json` and `search <word> --json`, where <word> is the target's file stem.
 
 Writes one JSON per run (`run-<k>.json`) into --out and prints a summary: per binary and command the per-run p50s, their
-mean and spread (max-min), the validity gate (spread > 20% of the median of the per-run p50s => invalid) and the median
-per-sample ratio against the first binary (diagnostic only). `context compile` writes a packet row and an event per call, so alternation spreads that WAL growth and checkpoint cost
-across the binaries. The validity gate is computed for every arm; the decision uses the BEFORE arm's. The environment strips
+mean and spread (max-min), the machine-state spread (diagnostic only: max-min of the BEFORE per-run p50s as % of their median) and the median
+per-sample ratio against the first binary (diagnostic only). Then, per command and per binary against the FIRST one (the BEFORE), the paired
+statistic of the timing protocol (docs/performance/README.md, items 4 and 5): d_r = this binary's per-run p50 minus the BEFORE's from the
+same run (ms and % of the BEFORE's p50), D = median of d_r, S = max-min of d_r, M = median of the BEFORE per-run p50s, runs faster/slower,
+and the verdict: `improves` if all N runs have d_r < 0, |D| > S and |D| > --floor-pct % of M; `worsens` under the same three conditions
+with d_r > 0; else `no change`. The control check (--control, default `search`) is `ok` only if outputs are identical across binaries for
+every command and the control's |D| <= max(1% of its M, 1 ms) with d_r not all one sign; otherwise `CONTROL: FAIL (reason)` (exit code stays 0:
+the clerk reports it and stops). Everything is also written to summary.json under `paired`. --selftest checks the statistic on fixed inputs
+(including the 42P2 data) and exits non-zero on a mismatch. `context compile` writes a packet row and an event per call, so alternation spreads that WAL growth and checkpoint cost
+across the binaries. The environment strips
 every `BARNHOUSE_*` variable (scale-benchmark.py strips only BARNHOUSE_WORKSPACE and BARNHOUSE_LOG). Exits 2 when two binaries have the same sha256, when a binary
 cannot open the shared workspace, or on bad arguments. Hooks mutate the repository: time them as separate-arm runs instead.
 Run under `caffeinate -is` with nothing else building or benchmarking. Smoke runs are not measurements.
@@ -33,7 +42,8 @@ import subprocess
 import sys
 import time
 
-GATE = 0.20  # spread over the median of per-run p50s above which a binary's series is invalid
+CONTROL_REL = 0.01  # the control's |D| may be at most this share of its M ...
+CONTROL_ABS_MS = 1.0  # ... or this many ms, whichever is larger
 
 
 def environment():
@@ -202,16 +212,72 @@ def one_run(args, binaries, run_index, work):
             } for b in binaries]}
 
 
-def report(docs, binaries):
+def paired_stats(before_runs, after_runs, floor_pct=2.0):
+    """Paired statistic of the timing protocol, item 4. Inputs: per-run p50s (ms) of the BEFORE and of another binary, same runs."""
+    d = [round(a - b, 4) for b, a in zip(before_runs, after_runs)]
+    pct = [100 * x / b if b else None for x, b in zip(d, before_runs)]
+    big_d, spread, m = statistics.median(d), max(d) - min(d), statistics.median(before_runs)
+    faster, slower = sum(x < 0 for x in d), sum(x > 0 for x in d)
+    strong = abs(big_d) > spread and abs(big_d) > floor_pct / 100 * m
+    verdict = "improves" if faster == len(d) and strong else "worsens" if slower == len(d) and strong else "no change"
+    return {"d_ms": d, "d_pct_of_before": [None if x is None else round(x, 2) for x in pct], "D_ms": round(big_d, 3),
+            "S_ms": round(spread, 3), "M_ms": round(m, 2), "faster_runs": faster, "slower_runs": slower, "verdict": verdict}
+
+
+def control_check(stat, outputs_identical):
+    """Item 5: (valid, reason) for one binary's statistic on the control command."""
+    reasons = []
+    if not outputs_identical:
+        reasons.append("outputs differ between binaries")
+    limit = max(CONTROL_REL * stat["M_ms"], CONTROL_ABS_MS)
+    if abs(stat["D_ms"]) > limit:
+        reasons.append(f"control |D| {abs(stat['D_ms']):.2f} ms > {limit:.2f} ms")
+    if stat["faster_runs"] == len(stat["d_ms"]) or stat["slower_runs"] == len(stat["d_ms"]):
+        reasons.append("control d_r all one sign")
+    return not reasons, "; ".join(reasons)
+
+
+def selftest():
+    before = [277.9, 173.0, 296.5, 181.1, 305.3]
+    steady = [100.0] * 5
+    cases = [  # name, before, d, expected verdict
+        ("42P2 trace", before, [-34.70, -34.71, -34.50, -34.32, -34.66], "improves"),
+        ("42P2 control search", [100.0, 98.0, 101.0, 99.0, 100.5], [-0.05, 0.01, 0.14, -0.02, -0.09], "no change"),
+        ("all positive", steady, [10.0, 10.5, 10.2, 9.9, 10.1], "worsens"),
+        ("mixed signs", steady, [-10.0, 10.0, -9.0, 11.0, -10.0], "no change"),
+        ("|D| < S", steady, [-5.0, -5.0, -9.0, -2.0, -14.0], "no change"),
+        ("|D| < 2% of M", steady, [-1.0, -1.1, -0.9, -1.0, -1.05], "no change"),
+    ]
+    bad = 0
+    for name, b, d, want in cases:
+        st = paired_stats(b, [x + y for x, y in zip(b, d)], 2.0)
+        ok = st["verdict"] == want
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: verdict {st['verdict']} (want {want}); D {st['D_ms']} S {st['S_ms']} M {st['M_ms']} "
+              f"faster {st['faster_runs']} slower {st['slower_runs']}")
+    cb = [100.0, 98.0, 101.0, 99.0, 100.5]
+    st = paired_stats(cb, [x + y for x, y in zip(cb, [-0.05, 0.01, 0.14, -0.02, -0.09])])
+    for name, stat, ident, want in [("control 42P2 search, identical", st, True, True),
+                                    ("control 42P2 search, outputs differ", st, False, False),
+                                    ("control all one sign", paired_stats(cb, [x + 0.1 for x in cb]), True, False),
+                                    ("control |D| too large", paired_stats(cb, [x + y for x, y in zip(cb, [-3.0, 3.0, 3.1, -2.9, 3.0])]), True, False)]:
+        valid, why = control_check(stat, ident)
+        ok = valid == want
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: valid {valid} (want {want}){' - ' + why if why else ''}")
+    print("selftest: " + ("FAILED" if bad else "passed"))
+    return 1 if bad else 0
+
+
+def report(docs, binaries, control, floor_pct):
     names = list(docs[0]["binaries"][0]["results"])
     summary = {}
-    print(f"\n{'binary':<28}{'command':<17}{'per-run p50 ms':<44}{'mean':>8}{'spread':>8}{'%med':>6}  gate")
+    print(f"\n{'binary':<28}{'command':<17}{'per-run p50 ms':<44}{'mean':>8}{'spread':>8}{'%med':>6}")
     for bi, b in enumerate(binaries):
         for name in names:
             p50s = [d["binaries"][bi]["results"][name]["p50_ms"] for d in docs]
             med = statistics.median(p50s)
             spread = max(p50s) - min(p50s)
-            invalid = bool(med) and spread > GATE * med
             ratios = []
             for d in docs:
                 a = d["binaries"][0]["results"][name]["samples_ms"]
@@ -220,33 +286,67 @@ def report(docs, binaries):
             ratio = statistics.median(ratios) if ratios else None
             summary.setdefault(os.path.basename(b), {})[name] = {
                 "per_run_p50_ms": p50s, "mean_ms": round(statistics.mean(p50s), 2), "spread_ms": round(spread, 2),
-                "spread_pct_of_median": round(100 * spread / med, 1) if med else None, "invalid": invalid,
+                "machine_state_spread_pct": round(100 * spread / med, 1) if med else None,
                 "median_sample_ratio_vs_first": round(ratio, 4) if ratio else None}
             print(f"{os.path.basename(b)[:27]:<28}{name:<17}{', '.join(f'{x:.1f}' for x in p50s):<44}"
                   f"{statistics.mean(p50s):>8.1f}{spread:>8.1f}{100 * spread / med if med else 0:>6.1f}  "
-                  f"{'INVALID' if invalid else 'ok'}   ratio vs first (diagnostic): "
-                  f"{'n/a' if ratio is None else format(ratio, '.3f')}")
+                  f"ratio vs first (diagnostic): {'n/a' if ratio is None else format(ratio, '.3f')}")
+    print("(%med = machine_state_spread_pct: max-min of the absolute per-run p50s as % of their median; for the first binary it is the BEFORE's; diagnostic only)")
+    identical = {name: all(d["identical"][name] for d in docs) for name in names}
+    paired = {"floor_pct": floor_pct, "control": {"command": control}, "binaries": {}}
+    print(f"\npaired against {os.path.basename(binaries[0])} (d_r = binary p50 - BEFORE p50 in the same run; floor {floor_pct}% of M)")
+    for bi in range(1, len(binaries)):
+        key = os.path.basename(binaries[bi])
+        paired["binaries"][key] = {}
+        for name in names:
+            st = paired_stats([d["binaries"][0]["results"][name]["p50_ms"] for d in docs],
+                              [d["binaries"][bi]["results"][name]["p50_ms"] for d in docs], floor_pct)
+            paired["binaries"][key][name] = st
+            dr = ", ".join(f"{x:+.2f} ({'n/a' if p is None else format(p, '+.1f')}%)" for x, p in zip(st["d_ms"], st["d_pct_of_before"]))
+            print(f"{key[:27]}  {name}: d_r ms (%): {dr}\n    D {st['D_ms']:+.2f} ms  S {st['S_ms']:.2f} ms  M {st['M_ms']:.1f} ms  "
+                  f"faster {st['faster_runs']} slower {st['slower_runs']} of {len(docs)}  VERDICT: {st['verdict']}")
+    reasons = []
+    for key, per in paired["binaries"].items():
+        ok, why = control_check(per[control], all(identical.values()))
+        if not ok:
+            reasons.append(f"{key}: {why}")
+    if not reasons and not all(identical.values()):
+        reasons.append("outputs differ between binaries")
+    valid = not reasons
+    paired["control"].update(valid=valid, reason="; ".join(reasons))
+    print(f"\ncontrol ({control}): ok" if valid else f"\nCONTROL: FAIL ({'; '.join(reasons)}) -- RUN IS INVALID: DO NOT USE THE VERDICTS; REPORT TO THE ARCHITECT")
     print("\nidentical stdout between binaries (allow-listed volatile packet fields removed where one binary differs from itself): " + ", ".join(
         f"{name}={all(d['identical'][name] for d in docs)}"
         + ("" if all(d['self_identical'][name] for d in docs) else f" (differing paths: {', '.join(docs[0]['masked_keys'][name])})")
         for name in names))
     print("load average at the start of each run: " + "; ".join(
         f"run {d['run']}: " + " ".join(f"{x:.2f}" for x in d["loadavg"]) for d in docs))
-    return summary
+    return summary, paired
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--barnhouse", action="append", required=True, metavar="BINARY",
+    parser.add_argument("--barnhouse", action="append", metavar="BINARY",
                         help="repeatable; first indexes the workspace; 2 or more")
-    parser.add_argument("--repo", required=True, metavar="CLONE", help="local clone to copy for each run")
-    parser.add_argument("--target", required=True, metavar="FILE", help="repo-relative file to trace; its stem is the query word")
+    parser.add_argument("--repo", metavar="CLONE", help="local clone to copy for each run")
+    parser.add_argument("--target", metavar="FILE", help="repo-relative file to trace; its stem is the query word")
     parser.add_argument("--samples", type=int, default=40, help="timed samples per binary per command per run")
     parser.add_argument("--warmup", type=int, default=5, help="untimed calls per command per binary")
     parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--out", required=True, metavar="DIR")
+    parser.add_argument("--out", metavar="DIR")
+    parser.add_argument("--control", default="search", metavar="NAME", help="negative-control command the change does not touch: trace, context_compile or search (default search)")
+    parser.add_argument("--floor-pct", type=float, default=2.0, help="improves/worsens needs |D| above this %% of M (default 2)")
+    parser.add_argument("--selftest", action="store_true", help="check the paired statistic on fixed inputs and exit")
     parser.add_argument("--git-state", choices=["refreshed", "fresh"], default="refreshed")
     args = parser.parse_args()
+    if args.selftest:
+        raise SystemExit(selftest())
+    if not (args.barnhouse and args.repo and args.target and args.out):
+        die("--barnhouse, --repo, --target and --out are required")
+    if args.control not in ("trace", "context_compile", "search"):
+        die(f"unknown --control {args.control!r}: use trace, context_compile or search")
+    if args.floor_pct < 0:
+        die("--floor-pct must not be negative")
     binaries = [os.path.abspath(b) for b in args.barnhouse]
     if len(binaries) < 2:
         die("need at least two --barnhouse binaries")
@@ -268,8 +368,8 @@ def main():
         json.dump(doc, open(os.path.join(out, f"run-{k + 1}.json"), "w"), indent=2)
         docs.append(doc)
         print(f"run {k + 1}/{args.runs} done (start {doc['order_start']}, identical {doc['identical']})", file=sys.stderr)
-    summary = report(docs, binaries)
-    json.dump({"binaries": [{"path": b, "sha256": s} for b, s in zip(binaries, shas)], "gate": GATE, "summary": summary},
+    summary, paired = report(docs, binaries, args.control, args.floor_pct)
+    json.dump({"binaries": [{"path": b, "sha256": s} for b, s in zip(binaries, shas)], "summary": summary, "paired": paired},
               open(os.path.join(out, "summary.json"), "w"), indent=2)
 
 
