@@ -41,3 +41,38 @@ If `.ok()` is deliberate for every error it can see, stop and report; the orches
 ## Done when
 Gate green; `changelog.d/42Q1.md` (Fixed: "a failing content search now shows a packet warning instead of silently returning fewer
 results"); board row `committed`.
+
+## Architect ruling (2026-12-20)
+
+**Decision.** Proceed. Replace `first_answer(..).ok()` in the `content` closure (`candidates.rs`, `search_hits`) with `any_answer(..)`
+plus an interception of two `BackendError` kinds inside the closure, before `attempt`. A failure adds one static line to the existing
+`## Warnings` section. No new port method, no new `AppError` variant, no change to `backends.rs` or `render.rs`.
+
+**(1) Caching.** Acceptable. The rule is "identical text above the footer for unchanged inputs"; a failed content search is a different
+outcome, exactly like the existing degraded-backend and stale warnings in the same section (`render.rs`: `if !p.warnings.is_empty() {
+.. "\n## Warnings" ..}`, rendered last before `"\nPacket `{}` · ~{} of {} tokens"`). Because the text is static, two failing compiles of
+the same task still render identically. Successful compiles push nothing, so their text is unchanged — the differential test proves it.
+
+**(2) Tolerated vs real error.** The tolerated set is exactly what `.ok()` hid on purpose:
+- every backend passed / none supports `TextSearch` → `any_answer` already returns `Ok(Err(last_pass))` ("nothing to add"); map to `None`.
+- `BackendError::InvalidRequest` from `search_text` — native returns it for `"the query has no searchable words"` (`native.rs`,
+  `if terms.is_empty() { return Err(BackendError::InvalidRequest(..)) }`). The per-term coverage loop (`content(term.clone(), ..)`) can
+  hit this for a word the task tokenizer keeps but `search_tokens` drops. Match it in the closure (`Err(BackendError::InvalidRequest(_))
+  => Ok(Attempt::Pass(..))` or return `None` directly) and `tracing::debug!` it; no warning.
+Everything else (`Unavailable`, `Timeout`, `Contract`, `Backend`, store errors) → warning + `tracing::warn!` (the error may be logged;
+it never goes into packet text) and the compile continues without content hits. Push the warning **at most once per compile** (a
+`content_failed` flag; the closure runs 1 + `terms.words.len()` times); after the first failure skip the remaining coverage calls.
+Plumbing: add `warnings` to the `let Self { .. } = self;` destructure in `search_hits` (`Compile.warnings` already reaches
+`ContextPacket.warnings`). Touches no port and no fake; existing tests are unaffected except any that asserted silent loss.
+
+**(3) Cancellation.** Yes, propagate, same as symbol search: on `Err(BackendError::Cancelled)` *or* `cancel.is_cancelled()` after any
+error, return `Err(AppError::Backend("cancelled".into()))` (the existing form at the top of the term loop). Decide on the kind/token,
+never by string-matching the message.
+
+**(4) Wording** (exact, one line, no interpolation):
+`content search failed; this packet has no content matches — retry, or run \`barnhouse doctor\``
+
+**Tests that must prove it:** (a) fake `search_text` → `BackendError::Backend(..)`: warning present exactly once, symbol/file hits
+intact; (b) `Cancelled`: compile returns the cancellation error; (c) no backend supports `TextSearch`: no warning; (d) `InvalidRequest`
+on a single coverage term: no warning, main content hits kept; (e) happy path byte-identical to a fixture captured on `main` before
+the change. Benefit to agents is unmeasured; this is a correctness fix.
