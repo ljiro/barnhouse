@@ -3,7 +3,7 @@
 
 Usage: python3 -I -B scripts/paired-bench.py --barnhouse BEFORE --barnhouse AFTER [--barnhouse ...]
            --repo CLONE --target FILE --samples N --warmup 5 --runs R --out DIR [--git-state refreshed|fresh]
-           [--control search|trace|context_compile] [--floor-pct 2]
+           [--control search|trace|context_compile|memory_search] [--floor-pct 2]
        python3 -I -B scripts/paired-bench.py --selftest
 
 Use it whenever the binaries share a schema (no migration between them). Per run: clone --repo (`git clone --no-hardlinks`),
@@ -126,6 +126,8 @@ def commands(binary, target, word):
         "trace": [binary, "trace", f"app:{target}", "--direction", "incoming", "--depth", "3", "--json"],
         "context_compile": [binary, "context", "compile", f"change how {word} works", "--json"],
         "search": [binary, "search", word, "--json"],
+        # Spawns no Git: process start + config + SQLite open (the control for changes to Git calls; 42Q4 ruling).
+        "memory_search": [binary, "memory", "search", word, "--json"],
     }
 
 
@@ -334,7 +336,7 @@ def main():
     parser.add_argument("--warmup", type=int, default=5, help="untimed calls per command per binary")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--out", metavar="DIR")
-    parser.add_argument("--control", default="search", metavar="NAME", help="negative-control command the change does not touch: trace, context_compile or search (default search)")
+    parser.add_argument("--control", default="search", metavar="NAME", help="negative-control command the change does not touch: trace, context_compile, search or memory_search (default search; memory_search spawns no Git)")
     parser.add_argument("--floor-pct", type=float, default=2.0, help="improves/worsens needs |D| above this %% of M (default 2)")
     parser.add_argument("--selftest", action="store_true", help="check the paired statistic on fixed inputs and exit")
     parser.add_argument("--git-state", choices=["refreshed", "fresh"], default="refreshed")
@@ -343,8 +345,8 @@ def main():
         raise SystemExit(selftest())
     if not (args.barnhouse and args.repo and args.target and args.out):
         die("--barnhouse, --repo, --target and --out are required")
-    if args.control not in ("trace", "context_compile", "search"):
-        die(f"unknown --control {args.control!r}: use trace, context_compile or search")
+    if args.control not in ("trace", "context_compile", "search", "memory_search"):
+        die(f"unknown --control {args.control!r}: use trace, context_compile, search or memory_search")
     if args.floor_pct < 0:
         die("--floor-pct must not be negative")
     binaries = [os.path.abspath(b) for b in args.barnhouse]
