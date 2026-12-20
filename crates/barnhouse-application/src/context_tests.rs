@@ -295,6 +295,25 @@ fn compilation_is_deterministic() {
     assert!(!body(&a).contains(&a.id.to_string()[28..]));
 }
 
+/// 42Q1 differential: the packet text above the footer for a working
+/// content search is byte-identical to what `main` rendered before the
+/// change (fixture captured on `main`; `BARNHOUSE_UPDATE_FIXTURE=1` rewrites it).
+#[test]
+fn happy_path_packet_text_is_unchanged() {
+    let f = fixture();
+    let p = compile(&f, ContextRequest::new(TASK)).unwrap();
+    assert!(p.warnings.is_empty(), "{:?}", p.warnings);
+    let md = render_markdown(&p);
+    let body = &md[..md.rfind("\nPacket `").unwrap()];
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/context/fixtures/happy_path_body.md");
+    if std::env::var_os("BARNHOUSE_UPDATE_FIXTURE").is_some() {
+        fs::write(&path, body).unwrap();
+    }
+    let want = fs::read_to_string(&path).unwrap();
+    assert_eq!(body, want);
+}
+
 /// Code cut for space is kept as signature lines, ranked with the rest; with
 /// room to spare nothing is outlined.
 #[test]
