@@ -1,0 +1,104 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "b4201f35a9d8c8353f95afbbc4400b4a3887d3ea",
+  "binary_path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-p3-after",
+  "binary_sha256": "04cfb01cd761f16dd925d8ed59fd8d2d7e4903f08e1f49681eb8cfbdd5e78871",
+  "git_state": "refreshed",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {},
+  "edit_ext": ".go",
+  "repository": {
+    "name": "terraform",
+    "head": "ff79b3b490ca06ec4acc0003212f46a0e89c9008",
+    "tracked_files": 5687,
+    "source_files": 2095,
+    "cold_index_s": 1.49,
+    "cold_index_rss_bytes": 58048512,
+    "noop_index_s": 0.183,
+    "noop_index_p95_s": 0.26,
+    "database_bytes": 73678848,
+    "wal_bytes": 0,
+    "edit_extension": ".go",
+    "edit_candidates": 2095,
+    "clean": {
+      "search": {
+        "runs": 30,
+        "p50_ms": 23.3,
+        "p95_ms": 27.4,
+        "max_ms": 33.5
+      },
+      "context_compile": {
+        "runs": 30,
+        "p50_ms": 180.3,
+        "p95_ms": 197.6,
+        "max_ms": 197.9
+      }
+    },
+    "dirty": {
+      "search": {
+        "runs": 30,
+        "p50_ms": 35.8,
+        "p95_ms": 46.7,
+        "max_ms": 59.6
+      },
+      "context_compile": {
+        "runs": 30,
+        "p50_ms": 195.1,
+        "p95_ms": 215.6,
+        "max_ms": 216.7
+      },
+      "dirty_files": 10
+    },
+    "hooks": {
+      "pre_edit": {
+        "runs": 30,
+        "p50_ms": 6.4,
+        "p95_ms": 6.6,
+        "max_ms": 7.0,
+        "with_output": 0
+      },
+      "after_edit": {
+        "runs": 30,
+        "p50_ms": 177.1,
+        "p95_ms": 191.0,
+        "max_ms": 215.9,
+        "with_output": 17
+      },
+      "first_after_edit_ms": 191.0,
+      "read": {
+        "runs": 30,
+        "p50_ms": 5.9,
+        "p95_ms": 6.4,
+        "max_ms": 6.6
+      },
+      "stderr_count": 0,
+      "stderr_examples": []
+    },
+    "rss_bytes": {
+      "noop_index": 19709952,
+      "search": 14090240,
+      "context_compile": 146915328,
+      "pre_edit_hook": 12025856,
+      "read_hook": 13533184,
+      "version": 7831552
+    },
+    "after_commit": {
+      "first_search": {
+        "runs": 5,
+        "p50_ms": 125.0,
+        "p95_ms": 125.5,
+        "max_ms": 125.5
+      },
+      "second_search": {
+        "runs": 5,
+        "p50_ms": 40.0,
+        "p95_ms": 40.4,
+        "max_ms": 40.4
+      }
+    },
+    "git_refresh_ms": 183.6
+  }
+}
