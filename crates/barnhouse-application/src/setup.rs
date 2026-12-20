@@ -11,8 +11,7 @@
 //! block into the agent's rules file between marker comments
 //! ([`setup_instructions`]); `remove` deletes only that block.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use barnhouse_shared::Timestamp;
@@ -383,10 +382,7 @@ fn read_existing(path: &Path) -> AppResult<Option<String>> {
 }
 
 fn io_error(path: &Path, source: std::io::Error) -> AppError {
-    AppError::Workspace(WorkspaceError::Io {
-        path: path.to_owned(),
-        source,
-    })
+    AppError::Workspace(WorkspaceError::io(path, source))
 }
 
 /// Where a file of `scope` lives. Workspace files must stay inside the
@@ -739,27 +735,8 @@ pub fn apply(layout: &WorkspaceLayout, plan: &SetupPlan) -> AppResult<Vec<Applie
         }
         let dir = f.path.parent().unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
-        let tmp = dir.join(format!(
-            ".{}.barnhouse-tmp-{}",
-            f.path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("file"),
-            std::process::id()
-        ));
-        let write = || -> std::io::Result<()> {
-            let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-            file.write_all(f.after.as_bytes())?;
-            file.sync_all()?;
-            if let Ok(meta) = fs::metadata(&f.path) {
-                fs::set_permissions(&tmp, meta.permissions())?;
-            }
-            fs::rename(&tmp, &f.path)
-        };
-        write().map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            io_error(&f.path, e)
-        })?;
+        barnhouse_workspace::write_atomic(&f.path, f.after.as_bytes())
+            .map_err(|e| io_error(&f.path, e))?;
         applied.push(AppliedFile {
             path: f.path.clone(),
             backup,

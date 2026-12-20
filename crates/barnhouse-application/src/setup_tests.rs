@@ -558,3 +558,83 @@ fn instructions_refuse_a_symlinked_directory_that_leaves_the_workspace() {
         assert!(err.contains("outside the workspace"), "{err}");
     }
 }
+
+/// The temporary-file body of `apply` before 42Q6, kept to compare against
+/// the shared helper.
+fn write_old(path: &Path, after: &str) -> AppResult<()> {
+    use std::io::Write as _;
+    let dir = path.parent().unwrap();
+    let tmp = dir.join(format!(".old.barnhouse-tmp-{}", std::process::id()));
+    let write = || -> std::io::Result<()> {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        file.write_all(after.as_bytes())?;
+        file.sync_all()?;
+        if let Ok(meta) = fs::metadata(path) {
+            fs::set_permissions(&tmp, meta.permissions())?;
+        }
+        fs::rename(&tmp, path)
+    };
+    write().map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        io_error(path, e)
+    })
+}
+
+#[test]
+fn apply_writes_what_the_old_body_wrote() {
+    let f = fixture();
+    let old = f.root.join("old");
+    let new = f.root.join("new");
+    fs::create_dir_all(&old).unwrap();
+    fs::create_dir_all(&new).unwrap();
+    for (i, text) in ["", "{}\n", "ünï\u{1F600}\n", &"y".repeat(50_000)]
+        .iter()
+        .enumerate()
+    {
+        let (a, b) = (old.join(format!("{i}.json")), new.join(format!("{i}.json")));
+        if i % 2 == 0 {
+            fs::write(&a, "before").unwrap();
+            fs::write(&b, "before").unwrap();
+        }
+        write_old(&a, text).unwrap();
+        barnhouse_workspace::write_atomic(&b, text.as_bytes()).unwrap();
+        assert_eq!(fs::read(&a).unwrap(), fs::read(&b).unwrap());
+    }
+    // A missing directory fails with the same error kind and path.
+    let e_old = write_old(&old.join("no/x.json"), "x").unwrap_err();
+    let e_new = barnhouse_workspace::write_atomic(&new.join("no/x.json"), b"x")
+        .map_err(|e| io_error(&new.join("no/x.json"), e))
+        .unwrap_err();
+    assert!(matches!(
+        e_old,
+        AppError::Workspace(WorkspaceError::Io { .. })
+    ));
+    assert!(matches!(
+        e_new,
+        AppError::Workspace(WorkspaceError::Io { .. })
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn apply_keeps_the_permissions_of_an_existing_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture();
+    let mcp = f.root.join(".mcp.json");
+    fs::write(&mcp, r#"{ "mcpServers": { "other": { "command": "x" } } }"#).unwrap();
+    fs::set_permissions(&mcp, fs::Permissions::from_mode(0o600)).unwrap();
+    let p = plan(
+        &f.layout,
+        &request(&f, Agent::ClaudeCode, Scope::Project, false),
+    )
+    .unwrap();
+    apply(&f.layout, &p).unwrap();
+    assert!(fs::read_to_string(&mcp).unwrap().contains("barnhouse"));
+    assert_eq!(
+        fs::metadata(&mcp).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
