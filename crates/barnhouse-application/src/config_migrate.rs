@@ -114,8 +114,5 @@ pub fn apply(
 }
 
 fn io_error(path: &Path, source: std::io::Error) -> AppError {
-    AppError::Workspace(WorkspaceError::Io {
-        path: path.to_owned(),
-        source,
-    })
+    AppError::Workspace(WorkspaceError::io(path, source))
 }

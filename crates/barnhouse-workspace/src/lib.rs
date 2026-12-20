@@ -417,25 +417,7 @@ impl WorkspaceLayout {
         if self.read_config_text()? != expected_current {
             return Err(WorkspaceError::ConcurrentModification { path });
         }
-        let tmp = self
-            .state_dir()
-            .join(format!(".config.toml.tmp-{}", std::process::id()));
-        let write = || -> std::io::Result<()> {
-            let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-            f.write_all(new_text.as_bytes())?;
-            f.sync_all()?;
-            fs::rename(&tmp, &path)?;
-            #[cfg(unix)]
-            File::open(self.state_dir())?.sync_all()?;
-            Ok(())
-        };
-        write().map_err(|source| {
-            let _ = fs::remove_file(&tmp);
-            WorkspaceError::Io {
-                path: path.clone(),
-                source,
-            }
-        })
+        write_atomic(&path, new_text.as_bytes()).map_err(|source| WorkspaceError::io(&path, source))
     }
 }
 
@@ -632,6 +614,69 @@ mod tests {
         let err = layout.replace_config(&lock, &original, "x").unwrap_err();
         assert!(matches!(err, WorkspaceError::ConcurrentModification { .. }));
         assert_eq!(layout.read_config_text().unwrap(), "version = 1\n# new\n");
+    }
+
+    #[test]
+    fn replace_config_matches_its_old_body() {
+        // The body before 42Q6, inlined.
+        fn old(layout: &WorkspaceLayout, new_text: &str) -> std::io::Result<()> {
+            let path = layout.config_path();
+            let tmp = layout
+                .state_dir()
+                .join(format!(".config.toml.tmp-{}", std::process::id()));
+            let write = || -> std::io::Result<()> {
+                let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+                f.write_all(new_text.as_bytes())?;
+                f.sync_all()?;
+                fs::rename(&tmp, &path)?;
+                #[cfg(unix)]
+                File::open(layout.state_dir())?.sync_all()?;
+                Ok(())
+            };
+            write().inspect_err(|_| {
+                let _ = fs::remove_file(&tmp);
+            })
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        let original = to_toml_string(&cfg()).unwrap();
+        layout.write_config_new(&original).unwrap();
+        let lock = layout.lock_config().unwrap();
+        let mut current = original;
+        for text in ["", "version = 1\n", "# ü\u{1F600}\n", "x = \"y\"\n"] {
+            old(&layout, "old\n").unwrap();
+            assert_eq!(layout.read_config_text().unwrap(), "old\n");
+            let before = "old\n".to_owned();
+            layout.replace_config(&lock, &before, text).unwrap();
+            assert_eq!(layout.read_config_text().unwrap(), text);
+            current = text.to_owned();
+        }
+        // A stale expectation is still refused, with the file untouched.
+        let err = layout.replace_config(&lock, "stale", "z").unwrap_err();
+        assert!(matches!(err, WorkspaceError::ConcurrentModification { .. }));
+        assert_eq!(layout.read_config_text().unwrap(), current);
+        assert_eq!(leftovers(&layout.state_dir()), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replace_config_keeps_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        let original = to_toml_string(&cfg()).unwrap();
+        layout.write_config_new(&original).unwrap();
+        fs::set_permissions(layout.config_path(), fs::Permissions::from_mode(0o600)).unwrap();
+        let lock = layout.lock_config().unwrap();
+        layout.replace_config(&lock, &original, "# new\n").unwrap();
+        let mode = fs::metadata(layout.config_path())
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
     }
 
     #[test]
