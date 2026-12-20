@@ -96,6 +96,7 @@ def environment():
 
 
 ENV = environment()
+QUERY_WARMUP = 5  # untimed calls of each query command before sampling (42P7)
 PROFILE = False
 GIT_STATE = "refreshed"
 GIT_REFRESH_MS = None
@@ -284,12 +285,14 @@ def queries(binary, ws, words, editor=None, dirty=()):
     commands = {"search": lambda w: ("search", w, "--json"),
                 "context_compile": lambda w: ("context", "compile", f"change how {w} works", "--json")}
     for name, command in commands.items():
+        for k in range(QUERY_WARMUP):  # untimed; no edits, so the dirty case starts from the same state
+            run(binary, ws, *command(words[k % len(words)]))
         times = []
         for k, word in enumerate(words):
             if editor:
                 editor.edit(dirty[k % len(dirty)])
             times.append(run(binary, ws, *command(word))[0])
-        result[name] = summary(times)
+        result[name] = dict(summary(times), warmup=QUERY_WARMUP)
     return result
 
 

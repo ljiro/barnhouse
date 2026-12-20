@@ -123,6 +123,16 @@ baseline on your own labeled tasks (see docs/api/cli.md). Datasets can be built
 from real Git history with `scripts/generate-eval-dataset.py`. Results describe
 the dataset and machine they were run on.
 
+## Timing protocol (paired runs; 42P2 ruling, 2026-12-20)
+
+Per-run p50s of one binary can fall into two modes (about 175 and 290 ms on Terraform) because machine state lasts for a whole run, so two single-arm runs cannot be compared. The protocol:
+
+1. **Pairing.** When both arms share a schema, use `scripts/paired-bench.py`: one clone indexed once, the binaries alternating B, A, B, A per sample (40 samples per binary per command per run). It first checks that every binary opens the shared workspace and that the outputs match (volatile ids and timestamps are masked). When a migration separates the arms, use separate workspaces in ABBA order. Hooks mutate the repository, so they stay as separate-arm runs.
+2. **Five runs per arm**, under `caffeinate -is`, with nothing else building or benchmarking; the script records the load average at the start of each run.
+3. **Warm-up.** 5 untimed calls of each command per binary after `index` and before sampling (`paired-bench.py --warmup 5`; `scale-benchmark.py` does the same in its query scenarios).
+4. **Decision.** Apply the task's rule unchanged to the per-run p50s; spread is max-min of the BEFORE per-run p50s. The median per-sample A/B ratio is a diagnostic, not a criterion.
+5. **Validity gate.** If the BEFORE per-run p50s range over more than 20% of their median, the run is noise-dominated (`invalid` in the summary): the rule's default applies (DROP for 42P2); for later tasks stop and call the architect before any further run.
+
 ## To do
 
 Larger fixtures, peak memory, files/s and symbols/s, more languages once
