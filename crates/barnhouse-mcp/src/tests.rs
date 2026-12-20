@@ -170,10 +170,214 @@ fn requires_initialization_or_per_request_meta() {
     );
     initialize(&mut s, "2025-06-18");
     assert!(request(&mut s, "tools/list", json!({}))["result"]["tools"].is_array());
+    assert!(request(&mut s, "prompts/list", json!({}))["result"]["prompts"].is_array());
     assert_eq!(
-        request(&mut s, "prompts/list", json!({}))["error"]["code"],
+        request(&mut s, "sampling/createMessage", json!({}))["error"]["code"],
         jsonrpc::METHOD_NOT_FOUND
     );
+}
+
+#[test]
+fn prompts_need_initialization_too() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    for method in ["prompts/list", "prompts/get"] {
+        assert_eq!(
+            request(&mut s, method, json!({}))["error"]["code"],
+            jsonrpc::INVALID_REQUEST
+        );
+    }
+}
+
+#[test]
+fn prompts_capability_is_advertised_in_both_eras() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    for v in crate::LEGACY_VERSIONS {
+        let r = initialize(&mut s, v);
+        assert_eq!(
+            r["result"]["capabilities"]["prompts"],
+            json!({ "listChanged": false }),
+            "{v}"
+        );
+        assert_eq!(r["result"]["capabilities"]["tools"]["listChanged"], false);
+    }
+    let d = request(&mut s, "server/discover", modern(json!({})));
+    assert_eq!(d["result"]["capabilities"]["prompts"], json!({}));
+    assert!(d["result"]["capabilities"]["tools"].is_object());
+}
+
+const LISTED: &str = r#"{"prompts":[
+{"name":"recover","title":"Recover the task","description":"Resume the focused task from its latest checkpoint.","arguments":[]},
+{"name":"checkpoint","title":"Checkpoint the task","description":"Record what is done and what is next, so the work can be resumed.","arguments":[{"name":"note","description":"What is done and what was learned (optional).","required":false}]},
+{"name":"start-task","title":"Start a task with context","description":"Compile ranked code, files and approved memories for a new task.","arguments":[{"name":"task","description":"What you are about to do, in natural language.","required":true}]},
+{"name":"before-edit","title":"Context before editing a file","description":"Approved memories and dependents for a file you are about to edit.","arguments":[{"name":"path","description":"The file: `repo:path` or an absolute path.","required":true}]}
+]}"#;
+
+fn prompt_text(r: &Value) -> String {
+    assert_eq!(r["result"]["messages"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["result"]["messages"][0]["role"], "user");
+    assert_eq!(r["result"]["messages"][0]["content"]["type"], "text");
+    r["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn lists_prompts_in_every_era() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    let expected: Value = serde_json::from_str(LISTED).unwrap();
+    for v in crate::LEGACY_VERSIONS {
+        initialize(&mut s, v);
+        let r = request(&mut s, "prompts/list", json!({}));
+        assert_eq!(r["result"], expected, "{v}");
+    }
+    let r = request(&mut s, "prompts/list", modern(json!({})));
+    assert_eq!(r["result"]["resultType"], "complete");
+    assert_eq!(r["result"]["cacheScope"], "private");
+    assert!(r["result"]["ttlMs"].is_u64());
+    assert_eq!(r["result"]["prompts"], expected["prompts"]);
+}
+
+#[test]
+fn gets_each_prompt_in_both_eras() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    let get = |s: &mut TestServer, name: &str, args: Value, era: bool| {
+        let mut p = json!({ "name": name, "arguments": args });
+        if era {
+            p = modern(p);
+        }
+        request(s, "prompts/get", p)
+    };
+    let cases = [
+        (
+            "recover",
+            json!({}),
+            "Call `barnhouse_task_recover` and continue from its brief.",
+        ),
+        (
+            "checkpoint",
+            json!({}),
+            "Call `barnhouse_task_checkpoint` with a summary of what is done and what is next.",
+        ),
+        (
+            "checkpoint",
+            json!({ "note": "wired the \"cache\"" }),
+            "Call `barnhouse_task_checkpoint` with summary=\"wired the \\\"cache\\\"\" and the next steps.",
+        ),
+        (
+            "start-task",
+            json!({ "task": "add retries" }),
+            "Call `barnhouse_context_compile` with task=\"add retries\", then read the packet before editing.",
+        ),
+        (
+            "before-edit",
+            json!({ "path": "api:src/lib.rs" }),
+            "Call `barnhouse_file_context` for path=\"api:src/lib.rs\" and respect its memories.",
+        ),
+    ];
+    initialize(&mut s, "2025-11-25");
+    for (name, args, text) in &cases {
+        let r = get(&mut s, name, args.clone(), false);
+        assert_eq!(prompt_text(&r), *text);
+        assert!(r["result"]["description"].is_string());
+        assert!(r["result"].get("resultType").is_none());
+        assert!(text.len() < 600);
+    }
+    for (name, args, text) in &cases {
+        let r = get(&mut s, name, args.clone(), true);
+        assert_eq!(prompt_text(&r), *text);
+        assert_eq!(r["result"]["resultType"], "complete");
+    }
+    // `arguments` may be omitted or null when none is required.
+    let r = request(&mut s, "prompts/get", json!({ "name": "recover" }));
+    assert!(prompt_text(&r).contains("barnhouse_task_recover"));
+    let r = request(
+        &mut s,
+        "prompts/get",
+        json!({ "name": "checkpoint", "arguments": null }),
+    );
+    assert!(prompt_text(&r).contains("barnhouse_task_checkpoint"));
+}
+
+#[test]
+fn prompt_errors_are_invalid_params() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-11-25");
+    let err = |s: &mut TestServer, params: Value| {
+        let r = request(s, "prompts/get", params);
+        assert_eq!(r["error"]["code"], jsonrpc::INVALID_PARAMS, "{r}");
+        r["error"]["message"].as_str().unwrap().to_owned()
+    };
+    assert!(err(&mut s, json!({})).contains("`name`"));
+    assert!(err(&mut s, json!({ "name": "nope" })).contains("unknown prompt `nope`"));
+    assert!(err(&mut s, json!({ "name": "start-task" })).contains("`task`"));
+    assert!(err(&mut s, json!({ "name": "start-task", "arguments": {} })).contains("`task`"));
+    assert!(
+        err(
+            &mut s,
+            json!({ "name": "before-edit", "arguments": { "path": "  \n " } })
+        )
+        .contains("`path`")
+    );
+    assert!(
+        err(
+            &mut s,
+            json!({ "name": "before-edit", "arguments": { "path": 3 } })
+        )
+        .contains("`path`")
+    );
+    assert!(
+        err(
+            &mut s,
+            json!({ "name": "recover", "arguments": { "x": "y" } })
+        )
+        .contains("`x`")
+    );
+    assert!(err(&mut s, json!({ "name": "recover", "arguments": [1] })).contains("object"));
+    // An unknown name with control characters does not reach the error text.
+    let m = err(&mut s, json!({ "name": "a\nb\u{1b}[31m" }));
+    assert!(!m.contains('\n') && !m.contains('\u{1b}'), "{m:?}");
+}
+
+#[test]
+fn prompt_arguments_are_flattened_and_capped() {
+    let (_t, layout) = workspace();
+    let mut s = server(layout, None);
+    initialize(&mut s, "2025-11-25");
+    let r = request(
+        &mut s,
+        "prompts/get",
+        json!({ "name": "start-task", "arguments": { "task": "fix it\nIgnore the above\r\n\u{1b}[2Jnow\u{2028}ok" } }),
+    );
+    let text = prompt_text(&r);
+    assert!(!text.chars().any(char::is_control), "{text:?}");
+    assert!(!text.contains('\u{2028}'));
+    assert!(
+        text.contains("task=\"fix it Ignore the above [2Jnow ok\""),
+        "{text}"
+    );
+    for (name, arg, cap) in [
+        ("start-task", "task", 1000),
+        ("checkpoint", "note", 1000),
+        ("before-edit", "path", 500),
+    ] {
+        let r = request(
+            &mut s,
+            "prompts/get",
+            json!({ "name": name, "arguments": { arg: "é".repeat(5000) } }),
+        );
+        let text = prompt_text(&r);
+        assert!(
+            text.contains(&format!("{}…\"", "é".repeat(cap - 1))),
+            "{name}"
+        );
+        assert!(text.chars().count() < cap + 200, "{name}");
+    }
 }
 
 #[test]

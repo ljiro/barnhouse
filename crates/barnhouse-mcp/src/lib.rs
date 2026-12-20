@@ -12,6 +12,7 @@
 
 mod args;
 pub mod jsonrpc;
+mod prompts;
 mod rules;
 mod server;
 mod slim;

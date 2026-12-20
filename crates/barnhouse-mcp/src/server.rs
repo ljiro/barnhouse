@@ -1,6 +1,6 @@
 //! MCP protocol handling: the legacy `initialize` handshake (2024-11-05 to
 //! 2025-11-25) and per-request `_meta` versioning (2026-07-28), tool
-//! listing and calls, and cancellation. Single-threaded request handling; a
+//! and prompt listing, tool calls, and cancellation. Single-threaded request handling; a
 //! reader thread only parses input and applies cancellations.
 
 use std::collections::HashSet;
@@ -15,6 +15,7 @@ use barnhouse_shared::CancelToken;
 use serde_json::{Map, Value, json};
 
 use crate::jsonrpc::{self, Incoming, Line};
+use crate::prompts;
 use crate::tools::{self, Tools};
 
 /// Per-request versions (no handshake).
@@ -243,7 +244,7 @@ where
                     id,
                     era.complete(json!({
                         "supportedVersions": supported(),
-                        "capabilities": { "tools": {} },
+                        "capabilities": { "tools": {}, "prompts": {} },
                         "instructions": self.instructions(),
                         "ttlMs": TTL_MS,
                         "cacheScope": "private",
@@ -261,7 +262,7 @@ where
                 &format!("server/discover requires `_meta` with `{META_VERSION}`"),
                 None,
             ),
-            ("tools/list" | "tools/call", None) => jsonrpc::error(
+            ("tools/list" | "tools/call" | "prompts/list" | "prompts/get", None) => jsonrpc::error(
                 id,
                 jsonrpc::INVALID_REQUEST,
                 "not initialized: send `initialize` first, or per-request `_meta` (protocol 2026-07-28)",
@@ -306,7 +307,7 @@ where
             id,
             json!({
                 "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
+                "capabilities": { "tools": { "listChanged": false }, "prompts": { "listChanged": false } },
                 "serverInfo": server_info(),
                 "instructions": self.instructions(),
             }),
@@ -334,6 +335,28 @@ where
                 jsonrpc::result(id, era.complete(result))
             }
             "tools/call" => self.call(id, params, era, client, cancel),
+            "prompts/list" => {
+                let mut result = prompts::list();
+                if era.modern {
+                    result["ttlMs"] = TTL_MS.into();
+                    result["cacheScope"] = "private".into();
+                }
+                jsonrpc::result(id, era.complete(result))
+            }
+            "prompts/get" => {
+                let Some(name) = params.get("name").and_then(Value::as_str) else {
+                    return jsonrpc::error(
+                        id,
+                        jsonrpc::INVALID_PARAMS,
+                        "prompts/get requires `name`",
+                        None,
+                    );
+                };
+                match prompts::get(name, params.get("arguments")) {
+                    Ok(result) => jsonrpc::result(id, era.complete(result)),
+                    Err(message) => jsonrpc::error(id, jsonrpc::INVALID_PARAMS, &message, None),
+                }
+            }
             _ => method_not_found(id, method),
         }
     }
