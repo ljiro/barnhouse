@@ -1,0 +1,55 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-trace 1  "barnhouse-trace " 
+.SH NAME
+barnhouse\-trace \- Trace dependencies of a file or symbol
+.SH SYNOPSIS
+\fBbarnhouse trace\fR [\fB\-\-direction\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-depth\fR] [\fB\-\-json\fR] [\fB\-\-limit\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-max\-tokens\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fITARGET\fR> 
+.SH DESCRIPTION
+Trace dependencies of a file or symbol
+.SH OPTIONS
+.TP
+\fB\-\-direction\fR \fI<DIRECTION>\fR [default: outgoing]
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+outgoing
+.IP \(bu 2
+incoming
+.IP \(bu 2
+both
+.RE
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-depth\fR \fI<DEPTH>\fR [default: 3]
+
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-limit\fR \fI<LIMIT>\fR [default: 50]
+
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-max\-tokens\fR \fI<N>\fR
+Keep only the leading (nearest) steps that fit this many tokens (estimated)
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fITARGET\fR>
+File or symbol to start from
+.SH VERSION
+v

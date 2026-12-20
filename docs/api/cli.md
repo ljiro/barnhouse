@@ -77,12 +77,41 @@ the full flags.
 | `barnhouse session list [--active] [--limit N]` | Agent sessions reported by hooks or `events ingest` |
 | `barnhouse events ingest` | Record one agent event from stdin ([agent-events.md](agent-events.md)) |
 | `barnhouse hooks claude-code run` | Claude Code hook entry point (stdin); always exits 0 ([guide](../integrations/claude-code.md)) |
+| `barnhouse completions <bash\|zsh\|fish\|powershell\|elvish>` | Print a shell completion script to stdout, e.g. `barnhouse completions zsh > ~/.zfunc/_barnhouse`. Needs no workspace. Completes subcommands, flags and the fixed values below. |
 | `barnhouse hooks claude-code settings [--program PATH]` | Print hook settings to merge into Claude Code settings; writes nothing |
 | `barnhouse mcp serve [--agent NAME]` | MCP server over stdio for coding agents (no network listener). Callers are recorded as agents: they can propose memories and record packets and feedback, never approve. See [MCP_TOOLS.md](MCP_TOOLS.md) |
-| `barnhouse doctor` | Read-only health checks, by check id: `config.valid`: configuration parses and validates; `config.deprecations`: deprecated settings in `config.toml` (warning); `layout.directories`: workspace directories exist; `layout.contained`: paths stay inside the workspace layout; `database.open`: database opens; `database.schema`: schema version is current; `database.integrity`: SQLite integrity check passes; `database.foreign_keys`: no foreign key violations; `database.fts5`: SQLite has FTS5 (warning otherwise); `database.size`: database size and reclaimable space (warning when `db maintain` would help); `workspace.record`: the workspace record matches the configuration; `git.available`: Git runs; `git.untracked_cache`: repositories with many directories use Git's untracked cache (warning with the commands to run yourself); `repositories.paths`: registered paths are reachable; `repositories.overlap`: no registered repositories overlap; `repositories.records`: database records match `config.toml` (warning); `index.coverage`: every repository has an index snapshot (warning); `integrations.agents`: agent configurations that mention Barnhouse are current (warning); `mcp.handshake`: `initialize` and `tools/list` work; `backend.codebase_memory`: the optional backend, only when it is configured (warning only). |
+| `barnhouse doctor` | Read-only health checks, by check id: `config.valid`: configuration parses and validates; `config.deprecations`: deprecated settings in `config.toml` (warning); `layout.directories`: workspace directories exist; `layout.contained`: paths stay inside the workspace layout; `database.open`: database opens; `database.schema`: schema version is current; `database.integrity`: SQLite integrity check passes; `database.foreign_keys`: no foreign key violations; `database.fts5`: SQLite has FTS5 (warning otherwise); `database.size`: database size and reclaimable space (warning when `db maintain` would help); `workspace.record`: the workspace record matches the configuration; `git.available`: Git runs; `git.untracked_cache`: repositories with many directories use Git's untracked cache (warning with the commands to run yourself); `repositories.paths`: registered paths are reachable; `repositories.languages`: language names in `[[repositories]]` that Barnhouse does not index (warning, only present when there are any); `repositories.overlap`: no registered repositories overlap; `repositories.records`: database records match `config.toml` (warning); `index.coverage`: every repository has an index snapshot (warning); `integrations.agents`: agent configurations that mention Barnhouse are current (warning); `mcp.handshake`: `initialize` and `tools/list` work; `backend.codebase_memory`: the optional backend, only when it is configured (warning only). |
 | `barnhouse db backup <DEST>` | Consistent copy of the workspace database (`VACUUM INTO`). Never overwrites; refuses destinations inside registered repositories. |
 | `barnhouse db maintain [--dry-run]` | Remove index data nothing refers to (old file versions, abandoned snapshots, removed repositories), optimize the full-text indexes and compact the database (`VACUUM`). Ends agent sessions idle for 24 hours. Memories, tasks and activity are kept; context packets, feedback, events, file changes, delivery records and sessions are deleted only by age under `[retention]` (`packet_days`, `feedback_days`, `event_days`, `file_change_days`, `delivery_days`, `session_days`; unset by default), never when tied to an open task or checkpoint. `--dry-run` reports what would be removed. |
 | `barnhouse db restore <SRC> --yes` | Replace the workspace database with a validated backup of the same workspace. Writes a pre-restore copy to `.barnhouse/state/backups/`, then applies pending migrations. Refused while an index run holds a lock (exit 11). |
+
+### Fixed-value flags
+
+These flags take a fixed set of words. The parser checks them, `--help` lists them (`[possible values: ...]`) and the completions offer
+them; an invalid value is a usage error (exit 2; under `--json` an `invalid_input` envelope). Values are case-sensitive.
+
+| Flag | Values |
+|---|---|
+| `setup <AGENT>` | `claude-code` (alias `claude`), `cursor`, `codex`, `gemini` |
+| `setup --scope` | `project` (default), `local`, `user` |
+| `memory propose --type`, `memory search --type` | the memory types |
+| `memory propose --category`, `memory update --category`, `memory search --category` | `observed`, `derived`, `learned` (`propose` defaults to `learned`) |
+| `memory propose --scope`, `memory search --scope` | `workspace`, `repository`, `package`, `task`, `session` (`search` used to ignore an unknown scope and match nothing; it is now rejected) |
+| `memory search --status` | `proposed`, `approved`, `rejected`, `superseded` |
+| `context feedback <RATING>` | `useful`, `irrelevant`, `missing` |
+| `check --fail-on` | `high`, `medium`, `low` |
+| `task list --status`, `task update --status` | `open`, `in_progress`, `blocked`, `done`, `cancelled` |
+| `search --kind`, `search --language` | the symbol kinds and the indexed languages |
+| `eval --backends` | a comma-separated order of known backends (spaces ignored; unknown and repeated names are rejected) |
+
+`repo add --language` still accepts any name (existing configs may use custom ones) but prints a warning on stderr for a name outside
+the indexed languages; `doctor` repeats it as `repositories.languages`.
+
+### Man pages
+
+`docs/man/` holds one page per command (`barnhouse.1`, `barnhouse-memory.1`, `barnhouse-memory-propose.1`, ...), generated from the
+command definitions without a binary run, and copied into each release archive as `man/`. Regenerate after changing flags:
+`BARNHOUSE_UPDATE_MAN=1 cargo test -p barnhouse-cli man`; a test fails when they are stale. The pages carry no version number.
 
 ### Memory references and sources
 

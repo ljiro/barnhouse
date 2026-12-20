@@ -103,6 +103,7 @@ jobs:
           name="barnhouse-$TAG-$TARGET"
           mkdir "$name"
           cp "target/$TARGET/release/barnhouse" LICENSE README.md THIRD_PARTY_NOTICES.md "$name/"
+          cp -R docs/man "$name/man"
           tar -czf "$name.tar.gz" "$name"
           if command -v sha256sum >/dev/null; then
             sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"

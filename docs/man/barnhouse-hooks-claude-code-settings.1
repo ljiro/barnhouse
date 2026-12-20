@@ -1,0 +1,33 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-hooks-claude-code-settings 1  "barnhouse-hooks-claude-code-settings " 
+.SH NAME
+barnhouse\-hooks\-claude\-code\-settings \- Print hook settings to merge into a Claude Code settings file (nothing is written)
+.SH SYNOPSIS
+\fBbarnhouse hooks claude\-code settings\fR [\fB\-\-program\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.SH DESCRIPTION
+Print hook settings to merge into a Claude Code settings file (nothing is written)
+.SH OPTIONS
+.TP
+\fB\-\-program\fR \fI<PATH>\fR
+Barnhouse executable to call (default: this one)
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH VERSION
+v

@@ -1,0 +1,39 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-index-refresh 1  "barnhouse-index-refresh " 
+.SH NAME
+barnhouse\-index\-refresh \- Re\-index only the given files (no directory walk), plus any paths already queued. Deleted, ignored or secret\-like paths are removed
+.SH SYNOPSIS
+\fBbarnhouse index refresh\fR [\fB\-\-repo\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-budget\-ms\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIPATH\fR] 
+.SH DESCRIPTION
+Re\-index only the given files (no directory walk), plus any paths already queued. Deleted, ignored or secret\-like paths are removed
+.SH OPTIONS
+.TP
+\fB\-\-repo\fR \fI<REPO>\fR
+Only drain these repositories\*(Aq queues (default: every repository with queued paths)
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-budget\-ms\fR \fI<MS>\fR
+Stop starting new work after this many milliseconds; the rest stays queued
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+[\fIPATH\fR]
+Files: paths inside registered repositories, or `repo:relative/path`
+.SH VERSION
+v

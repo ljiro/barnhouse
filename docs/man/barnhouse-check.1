@@ -1,0 +1,60 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-check 1  "barnhouse-check " 
+.SH NAME
+barnhouse\-check \- Report what a change touches: approved memories citing changed files and their consumers in other repositories. Report\-only unless \-\-fail\-on is given
+.SH SYNOPSIS
+\fBbarnhouse check\fR [\fB\-\-base\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-repo\fR] [\fB\-\-memories\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-no\-consumers\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-fail\-on\fR] [\fB\-\-markdown\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.SH DESCRIPTION
+Report what a change touches: approved memories citing changed files and their consumers in other repositories. Report\-only unless \-\-fail\-on is given
+.SH OPTIONS
+.TP
+\fB\-\-base\fR \fI<REV>\fR
+Compare with where the branch forked from this revision (e.g. main, origin/main); default: uncommitted changes against HEAD
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-repo\fR \fI<REPO>\fR
+Repository (repeatable; default: all registered)
+.TP
+\fB\-\-memories\fR \fI<DIR>\fR
+Also read exported memory files from this directory as approved (repeatable)
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-no\-consumers\fR
+Skip looking up consumers in other repositories
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-\-fail\-on\fR \fI<SEVERITY>\fR
+Exit 15 if a finding is at least this severe: high, medium or low
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+high
+.IP \(bu 2
+medium
+.IP \(bu 2
+low
+.RE
+.TP
+\fB\-\-markdown\fR
+Print Markdown (e.g. for $GITHUB_STEP_SUMMARY) instead of text; ignored with \-\-json
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH VERSION
+v

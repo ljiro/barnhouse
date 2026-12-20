@@ -1,0 +1,39 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-memory-capture-reviews 1  "barnhouse-memory-capture-reviews " 
+.SH NAME
+barnhouse\-memory\-capture\-reviews \- Recent pull\-request review comments, read with your `gh` login (network)
+.SH SYNOPSIS
+\fBbarnhouse memory capture reviews\fR [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-limit\fR] [\fB\-\-dry\-run\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fB\-\-repo\fR> 
+.SH DESCRIPTION
+Recent pull\-request review comments, read with your `gh` login (network)
+.SH OPTIONS
+.TP
+\fB\-\-repo\fR \fI<REPO>\fR
+
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-limit\fR \fI<LIMIT>\fR [default: 10]
+Most new proposals to create
+.TP
+\fB\-\-dry\-run\fR
+
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH VERSION
+v

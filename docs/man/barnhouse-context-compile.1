@@ -1,0 +1,63 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-context-compile 1  "barnhouse-context-compile " 
+.SH NAME
+barnhouse\-context\-compile \- Compile a context packet for a task (Markdown; \-\-json for the full packet)
+.SH SYNOPSIS
+\fBbarnhouse context compile\fR [\fB\-\-repo\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-budget\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-seed\fR] [\fB\-\-no\-memories\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-no\-code\fR] [\fB\-\-no\-dependencies\fR] [\fB\-\-task\-ref\fR] [\fB\-\-session\fR] [\fB\-\-role\fR] [\fB\-\-no\-store\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fITASK\fR> 
+.SH DESCRIPTION
+Compile a context packet for a task (Markdown; \-\-json for the full packet)
+.SH OPTIONS
+.TP
+\fB\-\-repo\fR \fI<REPO>\fR
+Restrict to repositories (repeatable)
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-budget\fR \fI<BUDGET>\fR
+Estimated\-token budget (default: context.default_token_budget)
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-seed\fR \fI<TARGET>\fR
+Known starting point (repeatable): repo:path, repo:path#Symbol, repo#Symbol
+.TP
+\fB\-\-no\-memories\fR
+
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-\-no\-code\fR
+
+.TP
+\fB\-\-no\-dependencies\fR
+Do not follow imports from the strongest code hits
+.TP
+\fB\-\-task\-ref\fR \fI<ID>\fR
+External task identifier (task\-scoped memories are included)
+.TP
+\fB\-\-session\fR \fI<ID>\fR
+Agent session identifier (session\-scoped memories are included)
+.TP
+\fB\-\-role\fR \fI<ROLE>\fR
+Recorded with the packet
+.TP
+\fB\-\-no\-store\fR
+Do not store the packet (it cannot be explained, expanded or rated afterwards)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fITASK\fR>
+Task description
+.SH VERSION
+v

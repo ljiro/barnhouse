@@ -1,0 +1,33 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-mcp-serve 1  "barnhouse-mcp-serve " 
+.SH NAME
+barnhouse\-mcp\-serve \- Serve MCP over stdin/stdout for one workspace (no network listener). Callers are recorded as agents: they can propose memories, never approve them
+.SH SYNOPSIS
+\fBbarnhouse mcp serve\fR [\fB\-\-agent\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.SH DESCRIPTION
+Serve MCP over stdin/stdout for one workspace (no network listener). Callers are recorded as agents: they can propose memories, never approve them
+.SH OPTIONS
+.TP
+\fB\-\-agent\fR \fI<NAME>\fR
+Agent name recorded on proposals and feedback (default: the client\*(Aqs reported name)
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH VERSION
+v

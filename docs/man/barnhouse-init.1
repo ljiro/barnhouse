@@ -1,0 +1,39 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-init 1  "barnhouse-init " 
+.SH NAME
+barnhouse\-init \- Initialize a new workspace (never overwrites an existing one)
+.SH SYNOPSIS
+\fBbarnhouse init\fR [\fB\-\-id\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-name\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIPATH\fR] 
+.SH DESCRIPTION
+Initialize a new workspace (never overwrites an existing one)
+.SH OPTIONS
+.TP
+\fB\-\-id\fR \fI<ID>\fR
+Workspace ID (lowercase letters, digits, \*(Aq\-\*(Aq, \*(Aq_\*(Aq). Defaults to the directory name
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-name\fR \fI<NAME>\fR
+Display name. Defaults to the directory name
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+[\fIPATH\fR]
+Directory to initialize. Defaults to \-\-workspace or the current directory
+.SH VERSION
+v

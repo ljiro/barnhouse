@@ -11,6 +11,8 @@ mod db_commands;
 mod exit;
 mod index_commands;
 mod knowledge_commands;
+#[cfg(test)]
+mod man;
 mod memory_commands;
 mod output;
 mod render;

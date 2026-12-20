@@ -1,0 +1,39 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-context-file 1  "barnhouse-context-file " 
+.SH NAME
+barnhouse\-context\-file \- Approved memories citing a file and what depends on it (importers, callers of changed symbols, HTTP clients of its routes)
+.SH SYNOPSIS
+\fBbarnhouse context file\fR [\fB\-\-no\-dependents\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-max\-tokens\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPATH\fR> 
+.SH DESCRIPTION
+Approved memories citing a file and what depends on it (importers, callers of changed symbols, HTTP clients of its routes)
+.SH OPTIONS
+.TP
+\fB\-\-no\-dependents\fR
+Memories only; skip the dependency lookup
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-max\-tokens\fR \fI<N>\fR
+Keep only the memories, then dependents, that fit this many tokens (estimated)
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPATH\fR>
+Absolute path, path relative to the current directory, or `repo:path`
+.SH VERSION
+v

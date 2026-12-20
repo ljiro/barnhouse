@@ -1,0 +1,40 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-hooks-claude-code 1  "barnhouse-hooks-claude-code " 
+.SH NAME
+barnhouse\-hooks\-claude\-code \- Claude Code hooks
+.SH SYNOPSIS
+\fBbarnhouse hooks claude\-code\fR [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Claude Code hooks
+.SH OPTIONS
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH SUBCOMMANDS
+.TP
+barnhouse\-hooks\-claude\-code\-run(1)
+Hook entry point: reads hook input on stdin. Never blocks Claude Code: problems are reported on stderr and the exit code is always 0
+.TP
+barnhouse\-hooks\-claude\-code\-settings(1)
+Print hook settings to merge into a Claude Code settings file (nothing is written)
+.TP
+barnhouse\-hooks\-claude\-code\-help(1)
+Print this message or the help of the given subcommand(s)
+.SH VERSION
+v

@@ -1,0 +1,42 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-repo-add 1  "barnhouse-repo-add " 
+.SH NAME
+barnhouse\-repo\-add \- Register a Git repository (its root is used if PATH is inside it)
+.SH SYNOPSIS
+\fBbarnhouse repo add\fR [\fB\-\-id\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-role\fR] [\fB\-\-language\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPATH\fR> 
+.SH DESCRIPTION
+Register a Git repository (its root is used if PATH is inside it)
+.SH OPTIONS
+.TP
+\fB\-\-id\fR \fI<ID>\fR
+Repository ID. Defaults to the repository directory name
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-role\fR \fI<ROLE>\fR
+Free\-form role, e.g. "api\-service"
+.TP
+\fB\-\-language\fR \fI<LANGUAGE>\fR
+Expected language (repeatable), e.g. \-\-language typescript
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPATH\fR>
+Path to the repository
+.SH VERSION
+v

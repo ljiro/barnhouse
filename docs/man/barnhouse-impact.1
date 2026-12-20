@@ -1,0 +1,48 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-impact 1  "barnhouse-impact " 
+.SH NAME
+barnhouse\-impact \- Find what depends on files or symbols (reverse dependencies)
+.SH SYNOPSIS
+\fBbarnhouse impact\fR [\fB\-\-tests\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-since\fR] [\fB\-\-depth\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-limit\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-max\-tokens\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fITARGETS\fR] 
+.SH DESCRIPTION
+Find what depends on files or symbols (reverse dependencies)
+.SH OPTIONS
+.TP
+\fB\-\-tests\fR
+List the tests affected by the working tree\*(Aqs changes, or say to run everything
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-since\fR \fI<REV>\fR
+With `\-\-tests`: compare with where the branch forked from this revision, not HEAD
+.TP
+\fB\-\-depth\fR \fI<DEPTH>\fR [default: 3]
+
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-limit\fR \fI<LIMIT>\fR [default: 50]
+
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-\-max\-tokens\fR \fI<N>\fR
+Keep only the leading (nearest) steps that fit this many tokens (estimated)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+[\fITARGETS\fR]
+Files or symbols that change (`repo:path`, `repo:path#Symbol`, `repo#Symbol`, `Symbol`); with `\-\-tests`, repository ids (default: all)
+.SH VERSION
+v

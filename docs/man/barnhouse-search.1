@@ -1,0 +1,135 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-search 1  "barnhouse-search " 
+.SH NAME
+barnhouse\-search \- Search symbols (default) or file paths across repositories
+.SH SYNOPSIS
+\fBbarnhouse search\fR [\fB\-\-files\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-kind\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-repo\fR] [\fB\-\-language\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-path\fR] [\fB\-\-limit\fR] [\fB\-\-cursor\fR] [\fB\-\-max\-tokens\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIQUERY\fR> 
+.SH DESCRIPTION
+Search symbols (default) or file paths across repositories
+.SH OPTIONS
+.TP
+\fB\-\-files\fR
+Search file paths instead of symbols
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-kind\fR \fI<KIND>\fR
+Symbol kind filter (repeatable), e.g. \-\-kind class
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+file
+.IP \(bu 2
+module
+.IP \(bu 2
+namespace
+.IP \(bu 2
+class
+.IP \(bu 2
+interface
+.IP \(bu 2
+function
+.IP \(bu 2
+method
+.IP \(bu 2
+constructor
+.IP \(bu 2
+variable
+.IP \(bu 2
+constant
+.IP \(bu 2
+type
+.IP \(bu 2
+enum
+.IP \(bu 2
+property
+.IP \(bu 2
+api_endpoint
+.RE
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-repo\fR \fI<REPO>\fR
+Repository filter (repeatable)
+.TP
+\fB\-\-language\fR \fI<LANGUAGE>\fR
+Language filter (repeatable), e.g. \-\-language typescript
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+typescript
+.IP \(bu 2
+javascript
+.IP \(bu 2
+python
+.IP \(bu 2
+go
+.IP \(bu 2
+rust
+.IP \(bu 2
+java
+.IP \(bu 2
+csharp
+.IP \(bu 2
+php
+.IP \(bu 2
+c
+.IP \(bu 2
+cpp
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.IP \(bu 2
+toml
+.IP \(bu 2
+markdown
+.IP \(bu 2
+html
+.IP \(bu 2
+css
+.IP \(bu 2
+shell
+.IP \(bu 2
+sql
+.IP \(bu 2
+other
+.RE
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-\-path\fR \fI<PREFIX>\fR
+Repository\-relative path prefix
+.TP
+\fB\-\-limit\fR \fI<LIMIT>\fR [default: 20]
+
+.TP
+\fB\-\-cursor\fR \fI<CURSOR>\fR
+Continuation cursor from a previous page
+.TP
+\fB\-\-max\-tokens\fR \fI<N>\fR
+Keep only the leading results that fit this many tokens (estimated)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIQUERY\fR>
+Search text (all words must match)
+.SH VERSION
+v

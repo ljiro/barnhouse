@@ -1,0 +1,67 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-memory-update 1  "barnhouse-memory-update " 
+.SH NAME
+barnhouse\-memory\-update \- Propose a new version of a memory. The approved version stays until the new one is approved
+.SH SYNOPSIS
+\fBbarnhouse memory update\fR [\fB\-\-title\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-content\fR] [\fB\-\-json\fR] [\fB\-\-content\-file\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-category\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-confidence\fR] [\fB\-\-clear\-confidence\fR] [\fB\-\-source\fR] [\fB\-\-author\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIID\fR> 
+.SH DESCRIPTION
+Propose a new version of a memory. The approved version stays until the new one is approved
+.SH OPTIONS
+.TP
+\fB\-\-title\fR \fI<TITLE>\fR
+
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-content\fR \fI<CONTENT>\fR
+Memory text
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-content\-file\fR \fI<PATH>\fR
+Read the memory text from a file
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-category\fR \fI<CATEGORY>\fR
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+observed
+.IP \(bu 2
+derived
+.IP \(bu 2
+learned
+.RE
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-\-confidence\fR \fI<CONFIDENCE>\fR
+
+.TP
+\fB\-\-clear\-confidence\fR
+
+.TP
+\fB\-\-source\fR \fI<SOURCE>\fR
+Replace all sources (repeatable)
+.TP
+\fB\-\-author\fR \fI<AUTHOR>\fR [default: local\-user]
+
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIID\fR>
+
+.SH VERSION
+v

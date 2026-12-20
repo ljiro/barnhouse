@@ -1,0 +1,130 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-memory-propose 1  "barnhouse-memory-propose " 
+.SH NAME
+barnhouse\-memory\-propose \- Propose a new memory (as the local user). Use \-\-approve to approve it immediately
+.SH SYNOPSIS
+\fBbarnhouse memory propose\fR [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-content\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-content\-file\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-category\fR] [\fB\-\-scope\fR] [\fB\-\-repo\fR] [\fB\-\-package\-path\fR] [\fB\-\-task\fR] [\fB\-\-session\fR] [\fB\-\-source\fR] [\fB\-\-note\fR] [\fB\-\-confidence\fR] [\fB\-\-supersedes\fR] [\fB\-\-author\fR] [\fB\-\-approve\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fB\-\-type\fR> <\fB\-\-title\fR> 
+.SH DESCRIPTION
+Propose a new memory (as the local user). Use \-\-approve to approve it immediately
+.SH OPTIONS
+.TP
+\fB\-\-type\fR \fI<TYPE>\fR
+architecture_decision, technical_constraint, repository_convention, package_convention, api_contract, implementation_learning, known_bug, task_outcome, operational_knowledge
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+architecture_decision
+.IP \(bu 2
+technical_constraint
+.IP \(bu 2
+repository_convention
+.IP \(bu 2
+package_convention
+.IP \(bu 2
+api_contract
+.IP \(bu 2
+implementation_learning
+.IP \(bu 2
+known_bug
+.IP \(bu 2
+task_outcome
+.IP \(bu 2
+operational_knowledge
+.RE
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-title\fR \fI<TITLE>\fR
+
+.TP
+\fB\-\-content\fR \fI<CONTENT>\fR
+Memory text
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-content\-file\fR \fI<PATH>\fR
+Read the memory text from a file
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-\-category\fR \fI<CATEGORY>\fR [default: learned]
+observed (must cite indexed sources), derived, or learned
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+observed
+.IP \(bu 2
+derived
+.IP \(bu 2
+learned
+.RE
+.TP
+\fB\-\-scope\fR \fI<SCOPE>\fR
+workspace, repository, package, task or session (inferred from the other flags)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+workspace
+.IP \(bu 2
+repository
+.IP \(bu 2
+package
+.IP \(bu 2
+task
+.IP \(bu 2
+session
+.RE
+.TP
+\fB\-\-repo\fR \fI<REPO>\fR
+
+.TP
+\fB\-\-package\-path\fR \fI<PATH>\fR
+Directory or file the memory applies to; `*` and `**` make it a glob
+.TP
+\fB\-\-task\fR \fI<TASK>\fR
+
+.TP
+\fB\-\-session\fR \fI<SESSION>\fR
+
+.TP
+\fB\-\-source\fR \fI<SOURCE>\fR
+Evidence (repeatable): repo:path[:start[\-end]], repo:path#Symbol, repo@commit, https://…, memory:<id>
+.TP
+\fB\-\-note\fR \fI<NOTE>\fR
+Free\-text note added as a source
+.TP
+\fB\-\-confidence\fR \fI<CONFIDENCE>\fR
+
+.TP
+\fB\-\-supersedes\fR \fI<ID>\fR
+Memory (id or lineage) this one replaces once approved
+.TP
+\fB\-\-author\fR \fI<AUTHOR>\fR [default: local\-user]
+Name recorded as the author (default: local\-user)
+.TP
+\fB\-\-approve\fR
+Approve immediately (you are the deciding human)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH VERSION
+v

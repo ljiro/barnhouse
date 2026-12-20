@@ -1,0 +1,77 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-setup 1  "barnhouse-setup " 
+.SH NAME
+barnhouse\-setup \- Add Barnhouse\*(Aqs MCP server (and Claude Code hooks) to an agent\*(Aqs configuration. Shows the exact change and writes only after you confirm; backups are kept
+.SH SYNOPSIS
+\fBbarnhouse setup\fR [\fB\-\-scope\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-yes\fR] [\fB\-\-remove\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-instructions\fR] [\fB\-\-program\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIAGENT\fR> 
+.SH DESCRIPTION
+Add Barnhouse\*(Aqs MCP server (and Claude Code hooks) to an agent\*(Aqs configuration. Shows the exact change and writes only after you confirm; backups are kept
+.SH OPTIONS
+.TP
+\fB\-\-scope\fR \fI<SCOPE>\fR [default: project]
+project (workspace files to share), local (workspace, yours only; Claude Code) or user (your home directory)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+project
+.IP \(bu 2
+local
+.IP \(bu 2
+user
+.RE
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-dry\-run\fR
+Show the change without writing anything
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-\-yes\fR
+Write without asking
+.TP
+\fB\-\-remove\fR
+Remove Barnhouse\*(Aqs entries instead (everything else is kept; also strips the instructions block when the rules file has one)
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-\-instructions\fR
+Also write a short "when to use Barnhouse" block between marker comments into the agent\*(Aqs rules file (CLAUDE.md, AGENTS.md, GEMINI.md or .cursor/rules/barnhouse.mdc). With \-\-remove, requires the block
+.TP
+\fB\-\-program\fR \fI<PATH>\fR
+Barnhouse executable agents should run (default: this one)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIAGENT\fR>
+claude\-code, cursor, codex or gemini
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+claude\-code
+.IP \(bu 2
+cursor
+.IP \(bu 2
+codex
+.IP \(bu 2
+gemini
+.RE
+.SH VERSION
+v

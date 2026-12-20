@@ -1,0 +1,55 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-task-list 1  "barnhouse-task-list " 
+.SH NAME
+barnhouse\-task\-list \- Open, in\-progress and blocked tasks (or \-\-status / \-\-all)
+.SH SYNOPSIS
+\fBbarnhouse task list\fR [\fB\-\-status\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-all\fR] [\fB\-\-json\fR] [\fB\-\-limit\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.SH DESCRIPTION
+Open, in\-progress and blocked tasks (or \-\-status / \-\-all)
+.SH OPTIONS
+.TP
+\fB\-\-status\fR \fI<STATUS>\fR
+open, in_progress, blocked, done, cancelled (repeatable)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+open
+.IP \(bu 2
+in_progress
+.IP \(bu 2
+blocked
+.IP \(bu 2
+done
+.IP \(bu 2
+cancelled
+.RE
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-all\fR
+
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-\-limit\fR \fI<LIMIT>\fR [default: 50]
+
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH VERSION
+v

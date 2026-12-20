@@ -1,6 +1,8 @@
 //! Flags that take a fixed set of words are checked by the parser: an invalid
 //! value exits 2, lists the possible values, and gives `invalid_input` with `--json`.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers
+
 use predicates::prelude::*;
 
 use crate::common::barnhouse;
@@ -111,4 +113,32 @@ fn help_lists_the_possible_values() {
         .stdout(predicate::str::contains(
             "[possible values: open, in_progress",
         ));
+}
+
+#[test]
+fn completions_print_a_script_for_every_shell_without_a_workspace() {
+    let tmp = tempfile::tempdir().unwrap();
+    for shell in ["bash", "zsh", "fish", "powershell", "elvish"] {
+        barnhouse(tmp.path())
+            .args(["completions", shell])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("context"));
+    }
+    // Completions know the typed values too.
+    barnhouse(tmp.path())
+        .args(["completions", "zsh"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("in_progress"));
+    barnhouse(tmp.path())
+        .args(["completions", "tcsh"])
+        .assert()
+        .code(2);
+}
+
+#[test]
+fn the_man_page_directory_has_the_top_page() {
+    let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/man/barnhouse.1");
+    assert!(page.is_file());
 }

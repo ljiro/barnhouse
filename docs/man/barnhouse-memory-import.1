@@ -1,0 +1,36 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH barnhouse-memory-import 1  "barnhouse-memory-import " 
+.SH NAME
+barnhouse\-memory\-import \- Read memory files as proposals (never approved automatically)
+.SH SYNOPSIS
+\fBbarnhouse memory import\fR [\fB\-\-dir\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.SH DESCRIPTION
+Read memory files as proposals (never approved automatically)
+.SH OPTIONS
+.TP
+\fB\-\-dir\fR \fI<DIR>\fR
+Source directory (default: .barnhouse\-context/memories)
+.TP
+\fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
+Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-dry\-run\fR
+Report what would be proposed without storing anything
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON on stdout
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Only print errors
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH VERSION
+v
