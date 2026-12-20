@@ -1,0 +1,39 @@
+# cargo-deny policy (Task 42S1). Run: cargo deny check
+# CI runs it in the `deny` job of .github/workflows/ci.yml.
+
+[graph]
+all-features = true
+
+[advisories]
+# RustSec database. Yanked crates warn; known vulnerabilities and unmaintained
+# crates are errors (the default for vulnerabilities).
+yanked = "warn"
+ignore = []
+
+[licenses]
+# Permissive licences only (CONTRIBUTING.md: "New dependencies must have
+# permissive licenses"). Any other licence is an error.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "Unlicense",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Upstream crates pull in duplicate versions (nix 0.31/0.32, syn 2/3); warn only.
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+# crates.io only: no git dependencies, no other registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
