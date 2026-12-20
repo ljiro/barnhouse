@@ -47,8 +47,14 @@ original is only read); pass --sizes "" to measure only that.
            time of each hook: p50 over the samples of the summed time per
            label, and the mean number of calls (`hooks.*_profile`).
 
-Pinned real repositories for the Phase 40h baseline (clone with
-`--filter=blob:none`, then check out the commit):
+Pinned real repositories for the Phase 40h baseline (make a full local clone,
+with no `--filter`, and check out the commit; `--repo` then clones that
+directory again with `git clone --no-hardlinks`, which carries over the full
+history and objects). `--git-state refreshed` (default) runs `git status
+--porcelain` once after that clone to refresh the stale index stat data and
+records its wall time as `repository.git_refresh_ms`; `fresh` skips it.
+The results JSON records `binary_path`, `binary_sha256` and `git_state`.
+Pinned commits:
   Python  django/django        56b3b1bf02099ec86c6a4ef7ed17dd674689cedd (2,943 .py)
   Go      hashicorp/terraform  ff79b3b490ca06ec4acc0003212f46a0e89c9008 (2,095 .go)
 
@@ -58,6 +64,7 @@ afterwards. OUT_JSON is rewritten after every size.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -90,6 +97,8 @@ def environment():
 
 ENV = environment()
 PROFILE = False
+GIT_STATE = "refreshed"
+GIT_REFRESH_MS = None
 EDIT_EXT = None
 ACTIVITY_ROWS = 0
 GITATTRIBUTES_FILTER = False
@@ -150,6 +159,11 @@ def profile_lines(err):
     return records, "\n".join(rest)
 
 
+def nearest_rank(xs, q):
+    xs = sorted(xs)
+    return xs[math.ceil(q * len(xs)) - 1]
+
+
 class Profile:
     """Per-label time over many runs: p50 of the per-run sum, mean calls."""
 
@@ -176,6 +190,7 @@ class Profile:
             calls = [run.get(label, (0.0, 0))[1] for run in self.runs]
             rows.append({"label": label, "depth": self.depth[label],
                          "p50_ms": round(statistics.median(sums), 2),
+                         "p95_ms": round(nearest_rank(sums, 0.95), 2),
                          "mean_calls": round(statistics.mean(calls), 2),
                          "runs_with": sum(1 for c in calls if c)})
         return rows
@@ -380,6 +395,7 @@ def measure(binary, ws, repo):
     db = os.path.join(ws, ".barnhouse", "state", "barnhouse.db")
     result = {"tracked_files": len([p for p in tracked if p]), "source_files": len(sources),
               "cold_index_s": round(cold, 2), "cold_index_rss_bytes": cold_rss, "noop_index_s": round(statistics.median(noop), 3),
+              "noop_index_p95_s": round(nearest_rank(noop, 0.95), 3),
               "database_bytes": size_of(db), "wal_bytes": size_of(db + "-wal")}
     if EDIT_EXT:
         result["edit_extension"] = EDIT_EXT
@@ -495,7 +511,12 @@ def synthetic_repo(size):
 
 def cloned_repo(source):
     def populate(repo):
+        global GIT_REFRESH_MS
         git(None, "clone", "-q", "--no-hardlinks", "--", source, repo)
+        if GIT_STATE == "refreshed":
+            start = time.perf_counter()
+            git(repo, "status", "--porcelain")
+            GIT_REFRESH_MS = round((time.perf_counter() - start) * 1000, 1)
     return populate
 
 
@@ -515,9 +536,13 @@ def main():
                         help="add `*.dat filter=lfs` and tracked .dat files to the synthetic trees")
     parser.add_argument("--activity-rows", type=int, default=0, metavar="N",
                         help="seed N rows into the activity table before the hooks run")
+    parser.add_argument("--git-state", choices=("fresh", "refreshed"), default="refreshed",
+                        help="refreshed (default): run `git status --porcelain` once after cloning --repo "
+                             "to refresh stale index stat data; fresh: leave the clone as cloned")
     args = parser.parse_args()
-    global PROFILE, EDIT_EXT, ACTIVITY_ROWS, GITATTRIBUTES_FILTER
+    global GIT_STATE, PROFILE, EDIT_EXT, ACTIVITY_ROWS, GITATTRIBUTES_FILTER
     GITATTRIBUTES_FILTER = args.gitattributes_filter
+    GIT_STATE = args.git_state
     PROFILE = args.profile
     EDIT_EXT = args.edit_ext
     ACTIVITY_ROWS = args.activity_rows
@@ -535,8 +560,11 @@ def main():
     if work:
         os.makedirs(work, exist_ok=True)
 
+    with open(binary, "rb") as f:
+        binary_sha256 = hashlib.sha256(f.read()).hexdigest()
     result = {"barnhouse": run(binary, ROOT, "--version")[1].strip(),
               "head": git(ROOT, "rev-parse", "HEAD").strip(),
+              "binary_path": binary, "binary_sha256": binary_sha256, "git_state": args.git_state,
               "platform": platform.platform(), "machine": platform.machine(),
               "cpus": os.cpu_count(), "samples": args.samples, "sizes": {}}
     if EDIT_EXT:
@@ -564,6 +592,8 @@ def main():
         measured = scenario(binary, work, "repo", args.samples, cloned_repo(source), synthetic=False)
         result["repository"] = dict(name=os.path.basename(source),
                                     head=git(source, "rev-parse", "HEAD").strip(), **measured)
+        if GIT_REFRESH_MS is not None:
+            result["repository"]["git_refresh_ms"] = GIT_REFRESH_MS
         save()
     print(json.dumps(result, indent=2))
 
