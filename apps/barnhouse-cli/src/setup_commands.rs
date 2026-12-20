@@ -24,10 +24,27 @@ pub fn this_program() -> AppResult<PathBuf> {
 }
 
 fn home() -> AppResult<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
+    pick_home(
+        std::env::var_os("HOME"),
+        std::env::var_os("USERPROFILE"),
+        cfg!(windows),
+    )
+}
+
+/// `HOME` if set and non-empty; on Windows only, else `USERPROFILE`.
+fn pick_home(
+    home: Option<std::ffi::OsString>,
+    userprofile: Option<std::ffi::OsString>,
+    windows: bool,
+) -> AppResult<PathBuf> {
+    home.filter(|h| !h.is_empty())
+        .or_else(|| userprofile.filter(|_| windows).filter(|h| !h.is_empty()))
         .map(PathBuf::from)
-        .ok_or_else(|| AppError::InvalidInput("HOME is not set".into()))
+        .ok_or_else(|| {
+            AppError::InvalidInput(
+                "home directory unknown: set HOME (or USERPROFILE on Windows)".into(),
+            )
+        })
 }
 
 /// The Claude Code hooks Barnhouse would install for this workspace.
@@ -50,7 +67,13 @@ pub fn claude_hooks(layout: &WorkspaceLayout, program: &Path) -> Value {
 /// Doctor check for agent configurations that mention Barnhouse.
 pub fn integration_check(layout: &WorkspaceLayout) -> Option<Check> {
     let program = this_program().ok()?;
-    let home = home().ok()?;
+    let Ok(home) = home() else {
+        return Some(Check::new(
+            "integrations.agents",
+            CheckStatus::Warn,
+            "home directory unknown: user-scope integrations not checked",
+        ));
+    };
     let problems = setup::integration_problems(layout, &home, &claude_hooks(layout, &program));
     Some(if problems.is_empty() {
         Check::new(
@@ -198,4 +221,40 @@ fn written(applied: &[setup::AppliedFile]) -> String {
         };
     }
     s
+}
+
+#[cfg(test)]
+mod home_tests {
+    use super::pick_home;
+    use std::ffi::OsString;
+
+    fn os(s: &str) -> Option<OsString> {
+        Some(OsString::from(s))
+    }
+
+    #[test]
+    fn home_wins_when_set() {
+        let h = pick_home(os("/h"), os("C:\\u"), true).unwrap();
+        assert_eq!(h, std::path::PathBuf::from("/h"));
+    }
+
+    #[test]
+    fn userprofile_only_on_windows() {
+        assert_eq!(
+            pick_home(None, os("C:\\u"), true).unwrap(),
+            std::path::PathBuf::from("C:\\u")
+        );
+        assert_eq!(
+            pick_home(os(""), os("C:\\u"), true).unwrap(),
+            std::path::PathBuf::from("C:\\u")
+        );
+        assert!(pick_home(None, os("C:\\u"), false).is_err());
+    }
+
+    #[test]
+    fn neither_is_an_error_with_hint() {
+        let e = pick_home(os(""), os(""), true).unwrap_err().to_string();
+        assert!(e.contains("USERPROFILE"), "{e}");
+        assert!(pick_home(None, None, false).is_err());
+    }
 }
