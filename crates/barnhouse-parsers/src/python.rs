@@ -99,11 +99,7 @@ fn collapse_ws(text: &str) -> String {
         }
         out.push_str(word);
     }
-    if out.chars().count() > MAX_SIGNATURE_CHARS {
-        out = out.chars().take(MAX_SIGNATURE_CHARS - 1).collect();
-        out.push('…');
-    }
-    out
+    barnhouse_shared::text::truncate_chars(&out, MAX_SIGNATURE_CHARS).into_owned()
 }
 
 impl Py<'_> {

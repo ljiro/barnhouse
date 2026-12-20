@@ -177,3 +177,34 @@ fn broken_source_is_counted_not_fatal() {
     assert!(x.error_count > 0);
     assert!(x.symbols.iter().any(|s| s.name == "ok"));
 }
+
+/// The pre-42Q2 body of `collapse_ws`, inlined.
+fn old_collapse_ws(text: &str) -> String {
+    let mut out = String::new();
+    for (i, word) in text.split_whitespace().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    if out.chars().count() > crate::MAX_SIGNATURE_CHARS {
+        out = out.chars().take(crate::MAX_SIGNATURE_CHARS - 1).collect();
+        out.push('…');
+    }
+    out
+}
+
+#[test]
+fn collapse_ws_matches_the_old_body() {
+    let inputs = [
+        String::new(),
+        "  a \n b\t c ".into(),
+        "é".repeat(crate::MAX_SIGNATURE_CHARS - 1),
+        "é".repeat(crate::MAX_SIGNATURE_CHARS),
+        "é".repeat(crate::MAX_SIGNATURE_CHARS + 1),
+        "日本 語\n".repeat(300),
+    ];
+    for i in &inputs {
+        assert_eq!(super::collapse_ws(i), old_collapse_ws(i), "{i:?}");
+    }
+}
