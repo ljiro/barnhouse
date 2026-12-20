@@ -26,8 +26,8 @@ pub use git::{GitRemote, GitSnapshot, WorkingTreeChanges};
 pub use index::{
     BaselineFile, ExportKind, ExtractedApiCall, ExtractedCall, ExtractedExport, ExtractedImport,
     ExtractedSymbol, Extraction, ExtractionMethod, FileStatus, ImportBinding, ImportKind,
-    IndexCounters, IndexFreshness, IndexedFile, Language, LanguageCoverage, NewSnapshot,
-    SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
+    IndexCounters, IndexFreshness, IndexedFile, Language, LanguageCoverage, LiveGitState,
+    NewSnapshot, SnapshotEntry, SnapshotStatus, SnapshotSummary, StoredFile, SymbolKind,
     classify_index_freshness,
 };
 pub use repository::{Repository, RepositoryId, RepositoryStatus};

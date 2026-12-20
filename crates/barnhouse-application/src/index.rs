@@ -1156,7 +1156,11 @@ fn freshness(
 ) -> Freshness {
     let indexed_commit = current.and_then(|c| c.commit_sha.clone());
     let head_commit = live.and_then(|g| g.head_commit.clone());
-    let (state, detail) = barnhouse_domain::classify_index_freshness(current, live, PARSER_VERSION);
+    let (state, detail) = barnhouse_domain::classify_index_freshness(
+        current,
+        live.map(barnhouse_domain::LiveGitState::from),
+        PARSER_VERSION,
+    );
     let detail = detail.to_owned();
     Freshness {
         state,

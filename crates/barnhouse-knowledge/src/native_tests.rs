@@ -66,6 +66,67 @@ impl GitInspector for FakeGit {
     }
 }
 
+/// Counts the looks at the working tree; `inspect` is the expensive one.
+struct CountingGit {
+    inspects: std::cell::Cell<u32>,
+    working_states: std::cell::Cell<u32>,
+}
+
+impl GitInspector for CountingGit {
+    fn version(&self) -> Result<String, GitError> {
+        CLEAN.version()
+    }
+    fn discover_root(&self, path: &Path) -> Result<PathBuf, GitError> {
+        CLEAN.discover_root(path)
+    }
+    fn inspect(&self, root: &Path) -> Result<GitSnapshot, GitError> {
+        self.inspects.set(self.inspects.get() + 1);
+        CLEAN.inspect(root)
+    }
+    fn working_state(
+        &self,
+        root: &Path,
+    ) -> Result<barnhouse_domain::ports::WorkingState, GitError> {
+        self.working_states.set(self.working_states.get() + 1);
+        CLEAN.working_state(root)
+    }
+    fn tracked_paths(&self, root: &Path, flagged: bool) -> Result<Vec<String>, GitError> {
+        CLEAN.tracked_paths(root, flagged)
+    }
+    fn can_hide_changes(&self, root: &Path, reported: &[String]) -> Result<bool, GitError> {
+        CLEAN.can_hide_changes(root, reported)
+    }
+    fn untracked_paths(&self, root: &Path, limit: usize) -> Result<Vec<String>, GitError> {
+        CLEAN.untracked_paths(root, limit)
+    }
+    fn changed_since(
+        &self,
+        root: &Path,
+        base: Option<&str>,
+    ) -> Result<barnhouse_domain::ports::ChangeSet, GitError> {
+        CLEAN.changed_since(root, base)
+    }
+}
+
+#[test]
+fn freshness_looks_at_the_working_tree_once_and_never_inspects() {
+    let f = fixture(true);
+    let git = CountingGit {
+        inspects: std::cell::Cell::new(0),
+        working_states: std::cell::Cell::new(0),
+    };
+    let r = RepositoryRef {
+        id: repo_id(),
+        root: f.root.clone(),
+    };
+    let b = NativeBackend::new(&f.store, &git, vec![r.clone()], PARSER_VERSION);
+    for _ in 0..3 {
+        assert_eq!(b.freshness(&r).unwrap().freshness, EvidenceFreshness::Fresh);
+    }
+    assert_eq!(git.inspects.get(), 0, "freshness must not call inspect");
+    assert_eq!(git.working_states.get(), 1, "once per repository per query");
+}
+
 const FILES: &[(&str, &str)] = &[
     (
         "src/users/service.ts",

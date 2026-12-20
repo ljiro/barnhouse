@@ -120,11 +120,37 @@ string_enum! {
     }
 }
 
+/// The part of the live Git state that [`classify_index_freshness`] reads:
+/// the HEAD commit and whether the working tree has changes.
+#[derive(Debug, Clone, Copy)]
+pub struct LiveGitState<'a> {
+    pub head_commit: Option<&'a str>,
+    pub changes: &'a crate::WorkingTreeChanges,
+}
+
+impl<'a> From<&'a crate::git::GitSnapshot> for LiveGitState<'a> {
+    fn from(g: &'a crate::git::GitSnapshot) -> Self {
+        Self {
+            head_commit: g.head_commit.as_deref(),
+            changes: &g.changes,
+        }
+    }
+}
+
+impl<'a> From<&'a crate::ports::WorkingState> for LiveGitState<'a> {
+    fn from(w: &'a crate::ports::WorkingState) -> Self {
+        Self {
+            head_commit: w.head_commit.as_deref(),
+            changes: &w.changes,
+        }
+    }
+}
+
 /// Classify a snapshot's freshness. `live` is the current Git state (`None`
 /// if it could not be inspected); `parser_version` is the running parser's.
 pub fn classify_index_freshness(
     current: Option<&SnapshotSummary>,
-    live: Option<&crate::git::GitSnapshot>,
+    live: Option<LiveGitState<'_>>,
     parser_version: &str,
 ) -> (IndexFreshness, &'static str) {
     match (current, live) {
@@ -139,7 +165,7 @@ pub fn classify_index_freshness(
                     IndexFreshness::Stale,
                     "indexed with an older parser version; re-index",
                 )
-            } else if c.commit_sha != g.head_commit {
+            } else if c.commit_sha.as_deref() != g.head_commit {
                 (IndexFreshness::Stale, "HEAD changed since indexing")
             } else if !g.changes.is_clean() || c.dirty {
                 (

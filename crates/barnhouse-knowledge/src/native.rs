@@ -501,9 +501,12 @@ impl<S: IndexStore + SearchStore, G: GitInspector> KnowledgeBackend for NativeBa
             .store
             .current_snapshot(&repository.id)
             .map_err(store_err)?;
-        let live = self.git.inspect(&repository.root).ok();
-        let (mut state, mut detail) =
-            classify_index_freshness(current.as_ref(), live.as_ref(), &self.parser_version);
+        let live = self.git.working_state(&repository.root).ok();
+        let (mut state, mut detail) = classify_index_freshness(
+            current.as_ref(),
+            live.as_ref().map(barnhouse_domain::LiveGitState::from),
+            &self.parser_version,
+        );
         if state == IndexFreshness::Dirty && self.verified.contains(&repository.id) {
             state = IndexFreshness::Fresh;
             detail = "indexed with uncommitted changes; matches the working tree";

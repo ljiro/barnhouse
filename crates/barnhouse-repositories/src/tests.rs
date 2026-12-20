@@ -1193,3 +1193,120 @@ fn for_each_tracked_path_passes_the_paths_tracked_paths_returns() {
     let all = g.tracked_paths(&repo, false).unwrap();
     assert!(all.windows(2).all(|w| w[0] < w[1]));
 }
+
+/// 42P3: the freshness label from `working_state` equals the one from
+/// `inspect`, in every working-tree state.
+#[test]
+fn freshness_labels_agree_between_inspect_and_working_state() {
+    use barnhouse_domain::ports::GitInspector;
+    use barnhouse_domain::{
+        IndexFreshness, LiveGitState, SnapshotStatus, SnapshotSummary, classify_index_freshness,
+    };
+
+    fn head(repo: &Path) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+    fn summary(commit: Option<String>, dirty: bool) -> SnapshotSummary {
+        SnapshotSummary {
+            id: barnhouse_shared::Uid::new(),
+            repository_id: barnhouse_domain::repository::RepositoryId::new("r").unwrap(),
+            commit_sha: commit,
+            branch: None,
+            dirty,
+            status: SnapshotStatus::Complete,
+            file_count: 0,
+            symbol_count: 0,
+            parser_version: "p1".into(),
+            started_at: barnhouse_shared::Timestamp::now(),
+            completed_at: None,
+            error: None,
+        }
+    }
+    // Old path: inspect -> classify. New path: working_state -> classify.
+    fn check(cli: &GitCli, repo: &Path, label: &str) -> IndexFreshness {
+        let snap = cli.inspect(repo).unwrap();
+        let ws = cli.working_state(repo).unwrap();
+        assert_eq!(snap.head_commit, ws.head_commit, "{label}: head");
+        assert_eq!(snap.changes, ws.changes, "{label}: changes");
+        let mut seen = Vec::new();
+        let heads = [
+            snap.head_commit.clone(),
+            Some("0000000000000000000000000000000000000000".to_owned()),
+            None,
+        ];
+        for indexed in heads {
+            for dirty in [false, true] {
+                for parser in ["p1", "p0"] {
+                    let c = summary(indexed.clone(), dirty);
+                    let old = classify_index_freshness(Some(&c), Some((&snap).into()), parser);
+                    let new =
+                        classify_index_freshness(Some(&c), Some(LiveGitState::from(&ws)), parser);
+                    assert_eq!(old, new, "{label}: {indexed:?} {dirty} {parser}");
+                    seen.push(old.0);
+                }
+            }
+        }
+        assert_eq!(
+            classify_index_freshness(None, Some((&snap).into()), "p1"),
+            classify_index_freshness(None, Some((&ws).into()), "p1")
+        );
+        seen[0]
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let cli = GitCli::new();
+    let quiet = cli.without_untracked_scan();
+
+    // unborn branch
+    let unborn = tmp.path().join("unborn");
+    fs::create_dir_all(&unborn).unwrap();
+    git(&unborn, &["init", "-q"]);
+    assert_eq!(cli.inspect(&unborn).unwrap().head_commit, None);
+    check(&cli, &unborn, "unborn");
+
+    let repo = tmp.path().join("repo");
+    repo_with_commit(&repo);
+    assert_eq!(check(&cli, &repo, "clean"), IndexFreshness::Fresh);
+
+    fs::write(repo.join("u.txt"), "u").unwrap();
+    assert_eq!(check(&cli, &repo, "untracked"), IndexFreshness::Dirty);
+    // Without the untracked scan the untracked file is invisible, in both.
+    assert_eq!(
+        check(&quiet, &repo, "untracked, no scan"),
+        IndexFreshness::Fresh
+    );
+    fs::remove_file(repo.join("u.txt")).unwrap();
+
+    fs::write(repo.join("a.txt"), "changed").unwrap();
+    assert_eq!(check(&cli, &repo, "modified"), IndexFreshness::Dirty);
+    git(&repo, &["add", "a.txt"]);
+    assert_eq!(check(&cli, &repo, "staged"), IndexFreshness::Dirty);
+    git(&repo, &["commit", "-q", "-m", "two"]);
+
+    // HEAD moved since indexing: the indexed commit is the old one.
+    let first = head(&repo);
+    fs::write(repo.join("b.txt"), "b").unwrap();
+    git(&repo, &["add", "b.txt"]);
+    git(&repo, &["commit", "-q", "-m", "three"]);
+    let snap = cli.inspect(&repo).unwrap();
+    let ws = cli.working_state(&repo).unwrap();
+    let c = summary(Some(first), false);
+    let old = classify_index_freshness(Some(&c), Some((&snap).into()), "p1");
+    assert_eq!(
+        old,
+        classify_index_freshness(Some(&c), Some((&ws).into()), "p1")
+    );
+    assert_eq!(old.0, IndexFreshness::Stale);
+
+    // detached HEAD
+    git(&repo, &["checkout", "-q", "--detach", "HEAD~1"]);
+    assert!(cli.inspect(&repo).unwrap().detached);
+    check(&cli, &repo, "detached");
+    check(&quiet, &repo, "detached, no scan");
+}
