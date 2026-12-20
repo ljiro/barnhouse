@@ -61,13 +61,7 @@ fn store_err(e: StoreError) -> BackendError {
 }
 
 pub(crate) fn truncate(text: String) -> String {
-    if text.chars().count() <= MAX_SUMMARY_CHARS {
-        text
-    } else {
-        let mut t: String = text.chars().take(MAX_SUMMARY_CHARS - 1).collect();
-        t.push('…');
-        t
-    }
+    barnhouse_shared::text::truncate_chars(&text, MAX_SUMMARY_CHARS).into_owned()
 }
 
 fn parse_cursor(cursor: Option<&str>) -> BackendResult<u32> {

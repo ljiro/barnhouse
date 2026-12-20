@@ -1416,3 +1416,25 @@ fn call_index_sharing_symbols_matches_a_separate_read() {
         }
     }
 }
+
+#[test]
+fn truncate_matches_the_old_body() {
+    fn old_truncate(text: String) -> String {
+        if text.chars().count() <= MAX_SUMMARY_CHARS {
+            text
+        } else {
+            let mut t: String = text.chars().take(MAX_SUMMARY_CHARS - 1).collect();
+            t.push('…');
+            t
+        }
+    }
+    for text in [
+        String::new(),
+        "é".repeat(MAX_SUMMARY_CHARS - 1),
+        "é".repeat(MAX_SUMMARY_CHARS),
+        "é".repeat(MAX_SUMMARY_CHARS + 1),
+        "日本 語 ".repeat(200),
+    ] {
+        assert_eq!(truncate(text.clone()), old_truncate(text));
+    }
+}
