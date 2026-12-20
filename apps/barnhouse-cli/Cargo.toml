@@ -26,13 +26,14 @@ barnhouse-tui.workspace = true
 barnhouse-workspace.workspace = true
 clap.workspace = true
 clap_complete.workspace = true
-clap_mangen.workspace = true
 ctrlc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+clap = { workspace = true, features = ["string"] }
+clap_mangen.workspace = true
 assert_cmd.workspace = true
 rusqlite.workspace = true
 predicates.workspace = true
