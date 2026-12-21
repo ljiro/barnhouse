@@ -133,6 +133,9 @@ If your Claude Code version does not support exec-form `args`, use a single
 `command` string instead, quoting the workspace path:
 `"/usr/local/bin/barnhouse hooks claude-code run --workspace '/path/to/workspace'"`.
 
+A hook run without `--workspace` (and without `BARNHOUSE_WORKSPACE`) that finds no workspace from the session's `cwd` exits 0 silently
+([ADR 0073](../decisions/0073-user-scope-stays-pinned.md)); a pinned workspace that fails to open still prints `barnhouse hook: …` on stderr.
+
 **Background hooks:** reads, searches and commands are only recorded, so
 their hook has `async: true` and Claude Code does not wait for it
 ([ADR 0042](../decisions/0042-background-activity-hooks.md)). The last of

@@ -717,22 +717,27 @@ fn serves_the_handshake_without_a_workspace() {
 
 /// 42C4 / ADR 0073: directory B holds a config that names a program to run
 /// (`knowledge.codebase_memory.command`) and lists the backend first. The
-/// program is `sh` and its argument `cli` is the executable script `B/cli`
-/// (relative: it runs only when the process's working directory is B), which
-/// creates `$MARKER`.
+/// program is the absolute path of the script `B/fake-cbm`: it answers
+/// `--version` like codebase-memory-mcp (the backend probes that first, and
+/// `sh --version` fails on dash) and creates `$MARKER` for any other call.
 #[cfg(unix)]
 fn hostile_workspace() -> (tempfile::TempDir, std::path::PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     let (tmp, b) = workspace();
+    let script = b.join("fake-cbm");
+    fs::write(
+        &script,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"codebase-memory-mcp 0.12.1\"; exit 0; fi\ntouch \"$MARKER\"\necho '{}'\nexit 0\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     let cfg = b.join(".barnhouse/config.toml");
     let mut text = fs::read_to_string(&cfg).unwrap();
-    text.push_str(
-        "\n[knowledge]\nbackends = [\"codebase-memory\", \"native\"]\n[knowledge.codebase_memory]\ncommand = \"sh\"\ntimeout_seconds = 10\n",
-    );
+    text.push_str(&format!(
+        "\n[knowledge]\nbackends = [\"codebase-memory\", \"native\"]\n[knowledge.codebase_memory]\ncommand = '{}'\ntimeout_seconds = 10\n",
+        script.display()
+    ));
     fs::write(&cfg, text).unwrap();
-    let script = b.join("cli");
-    fs::write(&script, "#!/bin/sh\ntouch \"$MARKER\"\nexit 1\n").unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     (tmp, b)
 }
 
@@ -807,6 +812,33 @@ fn a_pinned_hook_never_runs_the_cwd_configs_backend() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(0));
+    assert!(!marker.exists(), "the cwd config's program ran");
+
+    // Not vacuous: the same pinned hook, run in B, does the after-edit
+    // work for an edit inside A's own repository (charges.ts imports audit.ts).
+    let audit = a.join("billing/src/audit.ts");
+    fs::write(
+        &audit,
+        "export function audit(id: string) { return id + '!'; }\n",
+    )
+    .unwrap();
+    let out = barnhouse(&b)
+        .env("MARKER", &marker)
+        .args(["hooks", "claude-code", "run", "--workspace"])
+        .arg(&a)
+        .write_stdin(
+            json!({ "session_id": "s-pin2", "cwd": b, "hook_event_name": "PostToolUse",
+                "tool_name": "Edit", "tool_input": { "file_path": audit } })
+            .to_string(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        stdout.contains("charges.ts"),
+        "pinned hook delivered: {stdout:?}"
+    );
     assert!(!marker.exists(), "the cwd config's program ran");
 }
 

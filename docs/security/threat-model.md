@@ -23,7 +23,7 @@ Spec §10 lists the security requirements. Status per requirement:
 
 | Threat | Mitigation | Tests |
 |---|---|---|
-| Running an unintended program | Only `knowledge.codebase_memory.command`: an absolute path or a bare name on `PATH` (absolute `PATH` entries only); relative paths rejected by config validation and resolution; never bundled or downloaded; configured in the workspace's `config.toml`; see ADR 0073 for configs the user did not write | `programs_resolve_from_absolute_paths_or_path_only`, config tests |
+| Running an unintended program | Only `knowledge.codebase_memory.command`: an absolute path or a bare name on `PATH` (absolute `PATH` entries only); relative paths rejected by config validation and resolution; never bundled or downloaded; configured in the workspace's `config.toml`; see ADR 0073 for configs the user did not write. A `.barnhouse/config.toml` the user did not write (cloned repository, planted `/tmp/.barnhouse`) can name this program; hooks and `mcp serve` started without `--workspace` use it. Open until workspace trust (42C8) | `programs_resolve_from_absolute_paths_or_path_only`, config tests |
 | Mutating repositories or external state | Read-only allowlist (`list_projects`, `index_status`, `search_graph`, `trace_path`) checked before spawning; `persistence` refused | `only_read_only_tools_can_be_called`; end-to-end tool log check |
 | Argument injection | No shell; arguments travel as JSON in a 0600 temporary file removed after the call | `arguments_travel_in_a_file_and_the_envelope_is_returned` |
 | Hangs and resource exhaustion | Per-call timeout and cancellation kill the process; stdout capped at 8 MiB, stderr at 64 KiB | `slow_processes_time_out_and_cancellation_stops_them` |
