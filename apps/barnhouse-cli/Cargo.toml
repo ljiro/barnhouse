@@ -47,7 +47,6 @@ clap_mangen.workspace = true
 assert_cmd.workspace = true
 rusqlite.workspace = true
 predicates.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 
 [lints]
