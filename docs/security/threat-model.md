@@ -6,7 +6,7 @@ Spec §10 lists the security requirements. Status per requirement:
 |---|---|---|
 | 1 | Canonicalize paths; defend against traversal and symlink escapes | **M1–M2**: workspace and repository roots canonicalized; state dirs must resolve inside root; storage paths relative without `..`; `PathScope` rejects traversal, absolute, NUL and symlink escapes (used by indexing from M3). |
 | 2 | Scope operations to registered repositories | **Implemented**: registrations are explicit, canonical and non-overlapping; backups are refused inside repositories; the MCP server serves one workspace fixed at start and cannot register repositories |
-| 3 | Read-only mode | **Partial (M1)**: read-only store mode used by `doctor` |
+| 3 | Read-only mode | **Partial (M1)**: read-only store mode used by `doctor`; `index.freshness` reads the index and the refresh queue through a read-only connection and takes no index lock |
 | 4 | Command allowlists | **Out of scope**: Barnhouse never executes commands for agents (see TARGET_ARCHITECTURE.md) |
 | 5 | Approval for destructive ops | **Implemented for Barnhouse-owned data**: `db restore` requires `--yes` and keeps a pre-restore copy; memory approvals arrive with the memory engine. Merges are out of scope |
 | 6 | Isolated worktrees | **Out of scope**: owned by external agents |
@@ -18,6 +18,16 @@ Spec §10 lists the security requirements. Status per requirement:
 | 12b | Agent settings | **Phase 18**: written only by `barnhouse setup`, after printing the diff and a confirmation (`--yes` for scripts; refused without a terminal), with backups in `.barnhouse/backups/setup/`; only Barnhouse's own entries change; unparseable files and workspace paths escaping through symlinks are refused; `~/.claude.json` is never edited |
 | 12a | Network use | **Phase 16**: only `memory capture reviews`, on explicit request, through the user's `gh` (`gh api` GET, argument vector, no shell, prompts disabled, 60 s timeout, 16 MiB cap); reviewer identities are not stored; comment text is credential-screened before it is proposed |
 | 12 | No source upload via sync | **Not applicable yet**: no sync exists; nothing is uploaded |
+
+## Pruning automatic backups (`db maintain --prune-backups`, 42U3)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| Deleting a file Barnhouse did not write | Only exact name shapes in the known directories (`pre-migration-v<n>-to-v<n>-<stamp>.db`, `pre-restore-<stamp>.db`, run directories named by a timestamp); `db backup` files, strays and misshapen names are never counted, sized or deleted | `run_directory_stamps_have_an_exact_shape`, `a_stray_directory_does_not_displace_a_real_backup`, `misshapen_database_backup_names_are_never_listed`, `manual_backups_and_foreign_files_are_untouched` |
+| Following a symbolic link out of the backup directories | Entries and the backup directories themselves are checked with `symlink_metadata`; links are skipped, a linked directory is an error before anything is deleted | `symlinks_are_skipped_not_followed`, `a_symlinked_backup_directory_is_refused` |
+| Losing the last good backup | The newest of each kind always stays (`=0` acts as `=1`); `--dry-run` lists first; no deletion without the explicit flag | `prune_never_removes_the_newest_even_with_zero`, `dry_run_lists_and_deletes_nothing` |
+| A failure hiding what was deleted | Failures are collected, the rest goes on, the report is printed, then the exit code is non-zero | `a_failed_deletion_is_reported_and_the_rest_goes_on`, `a_failed_backup_deletion_is_printed_and_exits_nonzero` |
+| Control characters in `doctor` text | Details are flattened with `one_line` when printed | `doctor_details_are_printed_on_one_line` |
 
 ## External backend: codebase-memory-mcp (Phase 5)
 

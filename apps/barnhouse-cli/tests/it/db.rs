@@ -369,3 +369,32 @@ fn prune_backups_keeps_the_newest_two_and_doctor_reports_them() {
         .success()
         .stdout(predicate::str::contains("Deleted 1 automatic backups"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_failed_backup_deletion_is_printed_and_exits_nonzero() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_tmp, root) = workspace("prune-fail");
+    let base = root.join(".barnhouse/backups/config");
+    for s in ["2026-12-01T00-00-00-000Z", "2026-12-02T00-00-00-000Z"] {
+        write_backup(&base.join(s).join("config.toml"), 5);
+    }
+    let dir = root.join(".barnhouse/state/backups");
+    for s in ["20261201T000000000Z", "20261202T000000000Z"] {
+        write_backup(&dir.join(format!("pre-restore-{s}.db")), 5);
+    }
+    fs::set_permissions(&base, fs::Permissions::from_mode(0o555)).unwrap();
+    let locked = fs::create_dir(base.join("probe")).is_err();
+    let out = barnhouse(&root)
+        .args(["db", "maintain", "--prune-backups=1"])
+        .assert();
+    fs::set_permissions(&base, fs::Permissions::from_mode(0o755)).unwrap();
+    if !locked {
+        return; // running as root
+    }
+    let out = out.code(8);
+    let text = String::from_utf8_lossy(&out.get_output().stdout).into_owned();
+    assert!(text.contains("Deleted 1 automatic backups"), "{text}");
+    assert!(text.contains("FAILED"), "{text}");
+    assert!(!dir.join("pre-restore-20261201T000000000Z.db").exists());
+}

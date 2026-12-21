@@ -19,7 +19,7 @@ Workspace root. Defaults to the nearest workspace at or above the current direct
 Emit machine\-readable JSON on stdout
 .TP
 \fB\-\-prune\-backups\fR[=\fI<N>\fR]
-Also delete Barnhouse\*(Aqs automatic backups (pre\-migration, pre\-restore, setup, config) beyond the newest N of each kind; N defaults to 2 and the newest of a kind is always kept. Files written by `db backup` are never touched
+Also delete Barnhouse\*(Aqs automatic backups (pre\-migration, pre\-restore, setup, config) beyond the newest N of each kind; N defaults to 2 and the newest of a kind is always kept (0 acts as 1). Files written by `db backup` are never touched
 .TP
 \fB\-q\fR, \fB\-\-quiet\fR
 Only print errors
