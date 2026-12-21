@@ -1,8 +1,6 @@
 # Phase 42 — Harden, connect, measure the unexplained: task briefs
 
-**Proposed 2026-12-19.** Wave 1 (42R1, 42R2, 42U1, 42P0, 42D1) was approved by the user on 2026-12-19. 42R1, 42R2, 42U1 and 42D1 are
-**done**; **42P0 is done too** (2026-12-20; Wave 3 timings are unblocked). Every other task starts only on the user's go, and its status lives in
-[BOARD.md](../BOARD.md).
+**Proposed 2026-12-19; every approved task is done and merged to local `main` (2026-12-21).** The status of each task is in [BOARD.md](../BOARD.md); outcomes are in [ROADMAP_HISTORY.md](../../architecture/ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained). Still `proposed` (they need the user's go): 42P9, 42C8, 42U8; not scheduled: 42C6, 42C7, 42U6.
 
 The evidence is in [findings-2026-12-19.md](findings-2026-12-19.md), including the addendum from the Haiku scouts. **Every task below has a
 full brief.** The architect wrote the missing ones on 2026-12-19 from quoted scout facts, so the orchestrator never has to design.
@@ -14,7 +12,7 @@ written here, the orchestrator does not improvise: it asks the architect or the 
 **How to work:** [TEMPLATE.md](../TEMPLATE.md) (roles, brief template, working rules, merging).
 
 **Numbers**, pre-assigned so that parallel tasks cannot collide:
-- ADR **0072** → 42C3 (MCP prompts); ADR **0073** → 42C4 (workspace from the working directory); the next ADR after those is 0074.
+- ADR **0072** → 42C3 (MCP prompts); ADR **0073** → 42C4 (workspace from the working directory); 0074 went to 42P4; the next ADR is 0075.
 - Migration **0023** → 42P5, only if its rule says so.
 - Schema version 22, config version 2.
 
