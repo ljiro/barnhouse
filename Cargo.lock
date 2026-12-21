@@ -166,6 +166,7 @@ dependencies = [
  "barnhouse-observability",
  "barnhouse-repositories",
  "barnhouse-shared",
+ "barnhouse-testkit",
  "barnhouse-tui",
  "barnhouse-workspace",
  "clap",
