@@ -4,7 +4,7 @@
 .SH NAME
 barnhouse\-config\-schema \- Print the JSON Schema for config.toml: of \-\-config\-version, else of the version the workspace\*(Aqs file has, else of the current version (2)
 .SH SYNOPSIS
-\fBbarnhouse config schema\fR [\fB\-\-config\-version\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+\fBbarnhouse config schema\fR [\fB\-\-config\-version\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-install\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
 .SH DESCRIPTION
 Print the JSON Schema for config.toml: of \-\-config\-version, else of the version the workspace\*(Aqs file has, else of the current version (2)
 .SH OPTIONS
@@ -14,6 +14,9 @@ Configuration version (1 or 2)
 .TP
 \fB\-w\fR, \fB\-\-workspace\fR \fI<PATH>\fR
 Workspace root. Defaults to the nearest workspace at or above the current directory
+.TP
+\fB\-\-install\fR
+Write the current version\*(Aqs schema to .barnhouse/config.schema.json and print the `#:schema` line to add to config.toml by hand. Never edits config.toml
 .TP
 \fB\-\-json\fR
 Emit machine\-readable JSON on stdout

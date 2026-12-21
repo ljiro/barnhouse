@@ -55,16 +55,20 @@ pub fn plan(layout: &WorkspaceLayout) -> AppResult<ConfigMigration> {
             after: before.clone(),
             before,
         },
-        Some(m) => ConfigMigration {
-            path,
-            from_version: 1,
-            to_version: config::CURRENT_VERSION,
-            needed: true,
-            removed: m.removed,
-            diff: line_diff(&before, &m.text),
-            after: m.text,
-            before,
-        },
+        Some(m) => {
+            // The migrated file gets the editor directive (unless it has one).
+            let after = config::with_schema_directive(&m.text);
+            ConfigMigration {
+                path,
+                from_version: 1,
+                to_version: config::CURRENT_VERSION,
+                needed: true,
+                removed: m.removed,
+                diff: line_diff(&before, &after),
+                after,
+                before,
+            }
+        }
     })
 }
 
@@ -105,6 +109,11 @@ pub fn apply(
         format!("{}\n", plan.path.display()),
     )
     .map_err(|e| io_error(&dir, e))?;
+    // The schema copy the directive points at, before the commit point: a
+    // failure here leaves the configuration untouched.
+    let schema = config::schema_file_text(plan.to_version)
+        .ok_or_else(|| AppError::Internal("no schema for the migrated version".into()))?;
+    layout.write_schema_file(&schema)?;
     // Commit point. `replace_config` checks the contents once more.
     layout.replace_config(&lock, &plan.before, &plan.after)?;
     Ok(AppliedConfigMigration {

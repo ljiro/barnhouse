@@ -321,7 +321,27 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
             crate::config_commands::migrate(&svc.layout, *dry_run, *yes, out)
         }
 
-        Command::Config(ConfigCommand::Schema { config_version }) => {
+        Command::Config(ConfigCommand::Schema {
+            install: true,
+            config_version: _,
+        }) => {
+            let layout = locate(cli)?;
+            crate::config_commands::install_schema(&layout, out)
+        }
+
+        Command::Config(ConfigCommand::Path) => {
+            let layout = locate(cli)?;
+            crate::config_commands::path(&layout, out)
+        }
+
+        Command::Config(ConfigCommand::Validate { file }) => {
+            crate::config_commands::validate(cli, file.as_deref(), out)
+        }
+
+        Command::Config(ConfigCommand::Schema {
+            config_version,
+            install: false,
+        }) => {
             let layout = locate(cli).ok();
             let schema = crate::config_commands::schema(layout.as_ref(), *config_version)?;
             if out.is_json() {

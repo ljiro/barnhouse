@@ -34,6 +34,12 @@ Print the effective configuration (defaults applied)
 barnhouse\-config\-schema(1)
 Print the JSON Schema for config.toml: of \-\-config\-version, else of the version the workspace\*(Aqs file has, else of the current version (2)
 .TP
+barnhouse\-config\-path(1)
+Print the absolute path of the workspace\*(Aqs config.toml
+.TP
+barnhouse\-config\-validate(1)
+Check config.toml (or FILE) without opening the database. Exit 0 when valid, 3 with every diagnostic when not
+.TP
 barnhouse\-config\-migrate(1)
 Rewrite a version 1 config.toml as version 2: drops the keys that were parsed and ignored (ADR 0065), keeps everything else, shows the change and writes only after you confirm; the old file is backed up. Never runs by itself
 .TP

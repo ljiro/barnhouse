@@ -938,6 +938,19 @@ pub enum ConfigCommand {
         /// Configuration version (1 or 2).
         #[arg(long = "config-version", value_name = "N")]
         config_version: Option<u32>,
+        /// Write the current version's schema to .barnhouse/config.schema.json and print the
+        /// `#:schema` line to add to config.toml by hand. Never edits config.toml.
+        #[arg(long, conflicts_with = "config_version")]
+        install: bool,
+    },
+    /// Print the absolute path of the workspace's config.toml.
+    Path,
+    /// Check config.toml (or FILE) without opening the database. Exit 0 when valid, 3 with
+    /// every diagnostic when not.
+    Validate {
+        /// A config file to check instead of the workspace's.
+        #[arg(value_name = "FILE")]
+        file: Option<PathBuf>,
     },
     /// Rewrite a version 1 config.toml as version 2: drops the keys that were
     /// parsed and ignored (ADR 0065), keeps everything else, shows the change

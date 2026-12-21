@@ -209,6 +209,43 @@ pub fn to_toml_string(config: &Config) -> Result<String, ConfigError> {
     ))
 }
 
+/// File name of the schema copy next to `config.toml` (`.barnhouse/`).
+pub const SCHEMA_FILE: &str = "config.schema.json";
+
+/// Taplo / Even Better TOML header directive pointing at [`SCHEMA_FILE`]. A
+/// relative path, no URL: editors fetch nothing, and the schema is the one of
+/// the binary that wrote it.
+pub const SCHEMA_DIRECTIVE: &str = "#:schema ./config.schema.json";
+
+/// True when a `#:schema` directive already stands in the leading comment
+/// block (before the first key), so another one must not be added.
+pub fn has_schema_directive(text: &str) -> bool {
+    text.lines()
+        .map(str::trim_start)
+        .take_while(|l| l.is_empty() || l.starts_with('#'))
+        .any(|l| l.starts_with("#:schema"))
+}
+
+/// `text` with [`SCHEMA_DIRECTIVE`] as its first line, unless a directive is
+/// already in the header. Used for new files and by `config migrate`; no
+/// other command changes an existing `config.toml`.
+pub fn with_schema_directive(text: &str) -> String {
+    if has_schema_directive(text) {
+        text.to_owned()
+    } else {
+        format!("{SCHEMA_DIRECTIVE}\n{text}")
+    }
+}
+
+/// The schema file text for `version`: pretty JSON ending in a newline, the
+/// same bytes `barnhouse config schema --config-version <version>` prints.
+pub fn schema_file_text(version: u32) -> Option<String> {
+    let schema = schema_for_version(version)?;
+    serde_json::to_string_pretty(&schema)
+        .ok()
+        .map(|s| format!("{s}\n"))
+}
+
 /// JSON Schema for the current configuration version.
 pub fn json_schema() -> serde_json::Value {
     schema_for_version(CURRENT_VERSION).unwrap_or(serde_json::Value::Null)

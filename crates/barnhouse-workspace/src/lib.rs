@@ -204,6 +204,23 @@ impl WorkspaceLayout {
         self.state_dir().join(CONFIG_FILE)
     }
 
+    /// `.barnhouse/config.schema.json`: the schema copy editors read through
+    /// the `#:schema` directive.
+    pub fn schema_path(&self) -> PathBuf {
+        self.state_dir().join(barnhouse_config::SCHEMA_FILE)
+    }
+
+    /// Write (or replace, atomically) the schema copy. The state directory
+    /// must resolve inside the root; a symlink at the file name is replaced,
+    /// never followed. Never touches `config.toml`.
+    pub fn write_schema_file(&self, text: &str) -> Result<PathBuf, WorkspaceError> {
+        let dir = self.state_dir();
+        self.ensure_within_root(&dir)?;
+        let path = self.schema_path();
+        write_atomic(&path, text.as_bytes()).map_err(|source| WorkspaceError::io(&path, source))?;
+        Ok(path)
+    }
+
     pub fn logs_dir(&self) -> PathBuf {
         self.state_dir().join("logs")
     }

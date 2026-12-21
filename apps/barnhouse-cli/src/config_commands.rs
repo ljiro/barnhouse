@@ -1,13 +1,16 @@
-//! `barnhouse config migrate` and `config schema` (ADR 0065).
+//! `barnhouse config migrate`, `schema`, `path` and `validate` (ADR 0065, 42U5).
 
 use std::fmt::Write as _;
 use std::io::{BufRead, IsTerminal, Write as _};
+use std::path::Path;
 
 use barnhouse_application::config_migrate::{self, ConfigMigration};
 use barnhouse_application::{AppError, AppResult};
 use barnhouse_workspace::WorkspaceLayout;
 use serde_json::json;
 
+use crate::cli::Cli;
+use crate::commands::locate;
 use crate::exit::Exit;
 use crate::output::Output;
 
@@ -85,6 +88,57 @@ pub fn migrate(
     } else {
         out.raw(&note);
     }
+    Ok(Exit::Success)
+}
+
+/// `barnhouse config schema --install`: write the current version's schema to
+/// `.barnhouse/config.schema.json` and print the directive line for the user
+/// to add by hand. `config.toml` is never read for writing or changed.
+pub fn install_schema(layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+    let version = barnhouse_config::CURRENT_VERSION;
+    let text = barnhouse_config::schema_file_text(version)
+        .ok_or_else(|| AppError::Internal("no schema for the current version".into()))?;
+    let path = layout.write_schema_file(&text)?;
+    let directive = barnhouse_config::SCHEMA_DIRECTIVE;
+    out.success(
+        &json!({ "schema": path, "version": version, "directive": directive }),
+        || {
+            format!(
+                "wrote {}\nAdd this as the first line of {} (nothing was changed there):\n{directive}\n",
+                path.display(),
+                layout.config_path().display()
+            )
+        },
+    );
+    Ok(Exit::Success)
+}
+
+/// `barnhouse config path`.
+pub fn path(layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
+    let path = layout.config_path();
+    out.success(&json!({ "path": path }), || format!("{}\n", path.display()));
+    Ok(Exit::Success)
+}
+
+/// `barnhouse config validate [FILE]`: parse and validate without opening the
+/// database. Errors (invalid config: exit 3 with every diagnostic) go through
+/// the usual error path.
+pub fn validate(cli: &Cli, file: Option<&Path>, out: &Output) -> AppResult<Exit> {
+    let path = match file {
+        Some(f) => f.to_owned(),
+        None => locate(cli)?.config_path(),
+    };
+    let cfg = barnhouse_config::load(&path)?;
+    let warnings: Vec<String> = cfg.warnings().iter().map(ToString::to_string).collect();
+    if !cli.global.quiet {
+        for w in &warnings {
+            eprintln!("warning: config.toml {w}");
+        }
+    }
+    out.success(
+        &json!({ "path": path, "valid": true, "version": cfg.version, "warnings": warnings }),
+        || format!("{} is valid (version {}).\n", path.display(), cfg.version),
+    );
     Ok(Exit::Success)
 }
 

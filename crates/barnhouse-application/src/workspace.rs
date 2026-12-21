@@ -201,7 +201,11 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
                 "generated configuration failed validation: {diagnostics:?}"
             )));
         }
-        let config_text = config::to_toml_string(&cfg)?;
+        // A new file starts with the editor directive (`config show` prints
+        // `to_toml_string` alone: the directive is for the file, not for reading).
+        let config_text = config::with_schema_directive(&config::to_toml_string(&cfg)?);
+        let schema_text = config::schema_file_text(cfg.version)
+            .ok_or_else(|| AppError::Internal("no schema for the generated version".into()))?;
         let config_json =
             serde_json::to_string(&cfg).map_err(|e| AppError::Internal(e.to_string()))?;
 
@@ -263,7 +267,9 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
             }
         };
 
-        // 3. config.toml last: its presence marks the workspace initialized.
+        // 3. The schema copy the directive points at, then config.toml last:
+        // its presence marks the workspace initialized.
+        layout.write_schema_file(&schema_text)?;
         let config_path = layout.write_config_new(&config_text)?;
         tracing::info!(workspace = %workspace.id, "workspace initialized");
 
