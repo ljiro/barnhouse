@@ -1,0 +1,1118 @@
+NAME=_path defs=2 calls=5 js_word_files=0
+  def:  django/urls/conf.py:62:def _path(route, view, kwargs=None, name=None, Pattern=None):
+  def:  tests/staticfiles_tests/storage.py:32:    def _path(self, name):
+  call: django/urls/conf.py:62:def _path(route, view, kwargs=None, name=None, Pattern=None):
+  call: tests/staticfiles_tests/storage.py:32:    def _path(self, name):
+  call: tests/staticfiles_tests/storage.py:36:        return os.path.exists(self._path(name))
+  call: tests/staticfiles_tests/storage.py:39:        path = self._path(path)
+  call: tests/staticfiles_tests/storage.py:50:        name = self._path(name)
+NAME=contains defs=5 calls=33 js_word_files=10
+  def:  django/contrib/gis/gdal/geometries.py:529:    def contains(self, other):
+  def:  django/contrib/gis/geos/geometry.py:300:    def contains(self, other):
+  def:  django/contrib/gis/geos/prepared.py:26:    def contains(self, other):
+  def:  django/db/models/query.py:1536:    def contains(self, obj):
+  def:  django/utils/regex_helper.py:275:def contains(source, inst):
+  call: django/contrib/gis/gdal/geometries.py:529:    def contains(self, other):
+  call: django/contrib/gis/geos/geometry.py:300:    def contains(self, other):
+  call: django/contrib/gis/geos/prepared.py:26:    def contains(self, other):
+  call: django/db/models/query.py:1536:    def contains(self, obj):
+  call: django/db/models/query.py:1544:                "Cannot call QuerySet.contains() after .values() or .values_list()."
+  call: django/db/models/query.py:1553:                "QuerySet.contains() cannot be used on objects without a primary key."
+  call: django/utils/regex_helper.py:168:                    if contains(result[-1], Group):
+  call: django/utils/regex_helper.py:275:def contains(source, inst):
+  call: django/utils/regex_helper.py:284:            if contains(elt, inst):
+  call: tests/composite_pk/test_filter.py:252:            Comment.objects.filter(user=self.user_1).contains(self.comment_1), True
+  call: tests/gis_tests/gdal_tests/test_geom.py:595:            OGRGeometry("POINT(0 0)").contains(OGRGeometry("POINT(0 0)")), True
+  call: tests/gis_tests/gdal_tests/test_geom.py:598:            OGRGeometry("POINT(0 0)").contains(OGRGeometry("POINT(0 1)")), False
+  call: tests/gis_tests/gdal_tests/test_geom.py:631:            OGRGeometry("POINT(0 0)").contains(OGRGeometry("POINT(0 0)")), True
+  call: tests/gis_tests/gdal_tests/test_geom.py:634:            OGRGeometry("POINT(0 0)").contains(OGRGeometry("POINT(0 1)")), False
+  call: tests/gis_tests/geos_tests/test_geos.py:1491:                self.assertEqual(mpoly.contains(pnt), prep.contains(pnt))
+  call: tests/queries/test_contains.py:13:        msg = "QuerySet.contains() cannot be used on objects without a primary key."
+  call: tests/queries/test_contains.py:15:            DumbCategory.objects.contains(DumbCategory())
+  call: tests/queries/test_contains.py:20:            DumbCategory.objects.contains(object())
+  call: tests/queries/test_contains.py:23:        msg = "Cannot call QuerySet.contains() after .values() or .values_list()."
+  call: tests/queries/test_contains.py:25:            DumbCategory.objects.values_list("pk").contains(self.category)
+  call: tests/queries/test_contains.py:27:            DumbCategory.objects.values("pk").contains(self.category)
+  call: tests/queries/test_contains.py:31:            self.assertIs(DumbCategory.objects.contains(self.category), True)
+  call: tests/queries/test_contains.py:32:        # QuerySet.contains() doesn't evaluate a queryset.
+  call: tests/queries/test_contains.py:34:            self.assertIs(DumbCategory.objects.contains(self.category), True)
+  call: tests/queries/test_contains.py:43:            self.assertIs(qs.contains(self.category), True)
+  call: tests/queries/test_contains.py:44:            self.assertIs(qs.contains(self.proxy_category), True)
+  call: tests/queries/test_contains.py:45:            self.assertIs(proxy_qs.contains(self.category), True)
+  call: tests/queries/test_contains.py:46:            self.assertIs(proxy_qs.contains(self.proxy_category), True)
+  call: tests/queries/test_contains.py:50:            self.assertIs(DumbCategory.objects.contains(self.proxy_category), True)
+  call: tests/queries/test_contains.py:52:            self.assertIs(ProxyCategory.objects.contains(self.category), True)
+  call: tests/queries/test_contains.py:58:            self.assertIs(qs.contains(named_category), False)
+  call: tests/queries/test_contains.py:62:            self.assertIs(qs.contains(named_category), False)
+  call: tests/queries/test_qs_combinators.py:856:                getattr(qs, combinator)(qs).contains(obj)
+  js:   django/contrib/admin/static/admin/js/actions.js
+  js:   django/contrib/admin/static/admin/js/admin/DateTimeShortcuts.js
+  js:   django/contrib/admin/static/admin/js/admin/RelatedObjectLookups.js
+NAME=date defs=1 calls=965 js_word_files=5
+  def:  django/template/defaultfilters.py:785:def date(value, arg=None):
+  call: django/contrib/admin/filters.py:480:            today = now.date()
+  call: django/contrib/admin/templatetags/admin_list.py:419:            day = datetime.date(int(year_lookup), int(month_lookup), int(day_lookup))
+  call: django/contrib/gis/gdal/field.py:181:            return date(yy.value, mm.value, dd.value)
+  call: django/contrib/humanize/templatetags/humanize.py:193:        value = date(value.year, value.month, value.day)
+  call: django/contrib/humanize/templatetags/humanize.py:197:    today = datetime.now(tzinfo).date()
+  call: django/contrib/humanize/templatetags/humanize.py:205:    return defaultfilters.date(value, arg)
+  call: django/db/backends/base/operations.py:646:            first = datetime.date(value, 1, 1)
+  call: django/db/backends/base/operations.py:647:            second = datetime.date(value, 12, 31)
+  call: django/db/backends/base/operations.py:704:                value = value.date()
+  call: django/db/backends/base/schema.py:493:                    default = default.date()
+  call: django/db/backends/oracle/operations.py:267:            value = value.date()
+  call: django/db/backends/sqlite3/_functions.py:184:    return dt.date().isoformat()
+  call: django/db/backends/utils.py:216:        datetime.date(*map(int, s.split("-"))) if s else None
+  call: django/db/models/fields/__init__.py:1446:            lower = lower.date()
+  call: django/db/models/fields/__init__.py:1447:            upper = upper.date()
+  call: django/db/models/fields/__init__.py:1498:            value = _to_naive(value).date()
+  call: django/db/models/fields/__init__.py:1530:            return value.date()
+  call: django/db/models/fields/__init__.py:2633:            value = datetime.datetime.combine(now.date(), value)
+  call: django/db/models/functions/comparison.py:32:            template = "date(%(expressions)s)"
+  call: django/forms/fields.py:499:            return value.date()
+  call: django/forms/fields.py:505:        return datetime.datetime.strptime(value, format).date()
+  call: django/forms/widgets.py:1138:            return [value.date(), value.time()]
+  call: django/forms/widgets.py:1311:                date_value = datetime.date(int(y), int(m), int(d))
+  call: django/template/defaultfilters.py:785:def date(value, arg=None):
+  call: django/template/defaulttags.py:405:        formatted = date(datetime.now(tz=tzinfo), format_string)
+  call: django/template/defaulttags.py:1192:    Use the same format as PHP's ``date()`` function; see https://php.net/date
+  call: django/utils/dateformat.py:2:PHP date() style date formatting
+  call: django/utils/dateparse.py:79:            return datetime.date(**kw)
+  call: django/utils/formats.py:266:    if datetime.date(1, 1, 1).strftime("%Y") == "0001":
+  call: django/utils/timezone.py:197:    return localtime(value, timezone).date()
+  call: django/views/generic/dates.py:727:        return datetime.datetime.strptime(datestr, format).date()
+  call: django/views/generic/dates.py:826:            result = result.date()
+  call: scripts/pr_quality/check_pr.py:63:PR_TEMPLATE_DATE = date(2024, 3, 4)  # 3fcef50 -- PR template introduced
+  call: scripts/pr_quality/check_pr.py:64:AI_DISCLOSURE_DATE = date(2026, 1, 8)  # 4f580c4 -- AI disclosure added
+  call: scripts/pr_quality/check_pr.py:466:        created_date=created_at.date() if created_at else None,
+  call: scripts/pr_quality/check_pr.py:573:                created_date=datetime.fromisoformat(pr["created_at"]).date(),
+  call: tests/admin_views/test_autocomplete_view.py:376:        Question.objects.create(question="Question 1", posted=datetime.date(2021, 8, 9))
+  call: tests/admin_views/test_autocomplete_view.py:377:        Question.objects.create(question="Question 2", posted=datetime.date(2021, 8, 7))
+  call: tests/admin_views/test_templatetags.py:286:            datetime.date(2017, 10, 1),
+  call: tests/admin_views/test_templatetags.py:287:            datetime.date(2017, 10, 1),
+  call: tests/admin_views/test_templatetags.py:288:            datetime.date(2017, 12, 15),
+  call: tests/admin_views/test_templatetags.py:289:            datetime.date(2017, 12, 15),
+  call: tests/admin_views/test_templatetags.py:290:            datetime.date(2017, 12, 31),
+  call: tests/admin_views/test_templatetags.py:291:            datetime.date(2018, 2, 1),
+  call: tests/admin_views/tests.py:8537:        DATE = datetime.date(2000, 6, 30)
+  call: tests/admin_views/tests.py:8549:            datetime.date(2000, 6, 30),
+  call: tests/admin_views/tests.py:8550:            datetime.date(2000, 6, 15),
+  call: tests/admin_views/tests.py:8551:            datetime.date(2000, 6, 3),
+  call: tests/admin_views/tests.py:8566:            datetime.date(2000, 1, 30),
+  call: tests/admin_views/tests.py:8567:            datetime.date(2000, 3, 15),
+  call: tests/admin_views/tests.py:8568:            datetime.date(2000, 5, 3),
+  call: tests/admin_views/tests.py:8585:            datetime.date(2001, 1, 30),
+  call: tests/admin_views/tests.py:8586:            datetime.date(2003, 3, 15),
+  call: tests/admin_views/tests.py:8587:            datetime.date(2005, 5, 3),
+  call: tests/admin_views/tests.py:8624:            (datetime.date(2001, 1, 30), 0),
+  call: tests/admin_views/tests.py:8625:            (datetime.date(2003, 3, 15), 1),
+  call: tests/admin_views/tests.py:8626:            (datetime.date(2005, 5, 3), 2),
+  call: tests/aggregation/test_filter_argument.py:42:            pubdate=datetime.date(2007, 12, 6),
+  call: tests/aggregation/test_filter_argument.py:52:            pubdate=datetime.date(2008, 3, 3),
+  call: tests/aggregation/test_filter_argument.py:62:            pubdate=datetime.date(2008, 6, 23),
+  call: tests/aggregation/tests.py:114:            pubdate=datetime.date(2007, 12, 6),
+  call: tests/aggregation/tests.py:124:            pubdate=datetime.date(2008, 3, 3),
+  call: tests/aggregation/tests.py:134:            pubdate=datetime.date(2008, 6, 23),
+  call: tests/aggregation/tests.py:144:            pubdate=datetime.date(2008, 11, 3),
+  call: tests/aggregation/tests.py:154:            pubdate=datetime.date(1995, 1, 15),
+  call: tests/aggregation/tests.py:167:            pubdate=datetime.date(1991, 10, 15),
+  call: tests/aggregation/tests.py:443:                    "pubdate": datetime.date(2007, 12, 6),
+  call: tests/aggregation/tests.py:494:                    "pubdate": datetime.date(2007, 12, 6),
+  call: tests/aggregation/tests.py:746:            pubdate=datetime.date(2008, 12, 1),
+  call: tests/aggregation/tests.py:756:            pubdate=datetime.date(2008, 12, 2),
+  call: tests/aggregation/tests.py:766:            pubdate=datetime.date(2008, 12, 3),
+  call: tests/aggregation/tests.py:937:                    "earliest_book": datetime.date(1991, 10, 15),
+  call: tests/aggregation/tests.py:943:                    "earliest_book": datetime.date(1995, 1, 15),
+  call: tests/aggregation/tests.py:949:                    "earliest_book": datetime.date(2007, 12, 6),
+  call: tests/aggregation/tests.py:955:                    "earliest_book": datetime.date(2008, 3, 3),
+  call: tests/aggregation/tests.py:1035:                datetime.date(1991, 1, 1),
+  call: tests/aggregation/tests.py:1036:                datetime.date(1995, 1, 1),
+  call: tests/aggregation/tests.py:1037:                datetime.date(2007, 1, 1),
+  call: tests/aggregation/tests.py:1038:                datetime.date(2008, 1, 1),
+  call: tests/aggregation/tests.py:1779:            pubdate=datetime.date(2019, 12, 6),
+  call: tests/aggregation/tests.py:2124:        expr = Min("book__pubdate", default=datetime.date(1970, 1, 1))
+  call: tests/aggregation/tests.py:2132:                {"name": "Apress", "earliest_pubdate": datetime.date(2007, 12, 6)},
+  call: tests/aggregation/tests.py:2135:                    "earliest_pubdate": datetime.date(1970, 1, 1),
+  call: tests/aggregation/tests.py:2139:                    "earliest_pubdate": datetime.date(1991, 10, 15),
+  call: tests/aggregation/tests.py:2143:                    "earliest_pubdate": datetime.date(1995, 1, 15),
+  call: tests/aggregation/tests.py:2145:                {"name": "Sams", "earliest_pubdate": datetime.date(2008, 3, 3)},
+  call: tests/aggregation/tests.py:2156:                {"name": "Apress", "earliest_pubdate": datetime.date(2007, 12, 6)},
+  call: tests/aggregation/tests.py:2157:                {"name": "Jonno's House of Books", "earliest_pubdate": now.date()},
+  call: tests/aggregation/tests.py:2160:                    "earliest_pubdate": datetime.date(1991, 10, 15),
+  call: tests/aggregation/tests.py:2164:                    "earliest_pubdate": datetime.date(1995, 1, 15),
+  call: tests/aggregation/tests.py:2166:                {"name": "Sams", "earliest_pubdate": datetime.date(2008, 3, 3)},
+  call: tests/aggregation/tests.py:2345:                    "original_opening__date": datetime.date(1994, 4, 23),
+  call: tests/aggregation/tests.py:2350:                    "original_opening__date": datetime.date(2001, 3, 15),
+  call: tests/aggregation/tests.py:2355:                    "original_opening__date": datetime.date(1945, 4, 25),
+  call: tests/aggregation_regress/tests.py:91:            pubdate=datetime.date(2007, 12, 6),
+  call: tests/aggregation_regress/tests.py:101:            pubdate=datetime.date(2008, 3, 3),
+  call: tests/aggregation_regress/tests.py:111:            pubdate=datetime.date(2008, 6, 23),
+  call: tests/aggregation_regress/tests.py:121:            pubdate=datetime.date(2008, 11, 3),
+  call: tests/aggregation_regress/tests.py:131:            pubdate=datetime.date(1995, 1, 15),
+  call: tests/aggregation_regress/tests.py:145:            pubdate=datetime.date(1991, 10, 15),
+  call: tests/aggregation_regress/tests.py:188:            pubdate=datetime.date(2018, 11, 3),
+  call: tests/aggregation_regress/tests.py:351:            pubdate=datetime.date(2008, 3, 3),
+  call: tests/aggregation_regress/tests.py:373:            pubdate=datetime.date(2008, 3, 3),
+  call: tests/aggregation_regress/tests.py:401:                "pubdate": datetime.date(2008, 3, 3),
+  call: tests/aggregation_regress/tests.py:428:                "pubdate": datetime.date(2008, 3, 3),
+  call: tests/aggregation_regress/tests.py:700:                "pubdate": datetime.date(1995, 1, 15),
+  call: tests/aggregation_regress/tests.py:1114:                datetime.date(1995, 1, 15),
+  call: tests/aggregation_regress/tests.py:1115:                datetime.date(2007, 12, 6),
+  call: tests/annotations/tests.py:99:            pubdate=datetime.date(2007, 12, 6),
+  call: tests/annotations/tests.py:109:            pubdate=datetime.date(2008, 3, 3),
+  call: tests/annotations/tests.py:119:            pubdate=datetime.date(2008, 6, 23),
+  call: tests/annotations/tests.py:129:            pubdate=datetime.date(2008, 11, 3),
+  call: tests/annotations/tests.py:139:            pubdate=datetime.date(1995, 1, 15),
+  call: tests/annotations/tests.py:152:            pubdate=datetime.date(1991, 10, 15),
+  call: tests/annotations/tests.py:620:            constant=Value(datetime.date(2026, 1, 1), output_field=DateField())
+  call: tests/annotations/tests.py:712:            original_opening=datetime.date(2014, 3, 8),
+  call: tests/annotations/tests.py:792:            original_opening=datetime.date(2014, 3, 8),
+  call: tests/annotations/tests.py:1200:                datetime.date(1991, 10, 15),
+  call: tests/annotations/tests.py:1201:                datetime.date(2008, 3, 3),
+  call: tests/annotations/tests.py:1202:                datetime.date(2008, 6, 23),
+  call: tests/annotations/tests.py:1203:                datetime.date(2008, 11, 3),
+  call: tests/annotations/tests.py:1389:            pubdate=datetime.date(2007, 12, 6),
+  call: tests/annotations/tests.py:1399:            pubdate=datetime.date(2008, 6, 23),
+  call: tests/annotations/tests.py:1409:            pubdate=datetime.date(1995, 1, 15),
+  call: tests/annotations/tests.py:1419:            pubdate=datetime.date(1991, 10, 15),
+  call: tests/annotations/tests.py:1590:                datetime.date(1991, 10, 1),
+  call: tests/annotations/tests.py:1591:                datetime.date(1995, 1, 1),
+  call: tests/annotations/tests.py:1592:                datetime.date(2007, 12, 1),
+  call: tests/annotations/tests.py:1593:                datetime.date(2008, 6, 1),
+  call: tests/auth_tests/test_auth_backends.py:619:            date_of_birth=date(2006, 4, 25),
+  call: tests/auth_tests/test_auth_backends.py:625:            date_of_birth=date(1976, 11, 8),
+  call: tests/auth_tests/test_auth_backends.py:643:            email="test@example.com", password="test", date_of_birth=date(2006, 4, 25)
+  call: tests/auth_tests/test_auth_backends.py:646:            email="test2@example.com", password="test", date_of_birth=date(1976, 11, 8)
+  call: tests/auth_tests/test_auth_backends.py:659:            email="test@example.com", password="test", date_of_birth=date(2006, 4, 25)
+  call: tests/auth_tests/test_auth_backends.py:666:            email="test@example.com", password="test", date_of_birth=date(2006, 4, 25)
+  call: tests/auth_tests/test_forms.py:469:            date_of_birth=datetime.date(1984, 3, 5),
+  call: tests/auth_tests/test_forms.py:1142:        self.assertEqual(form.cleaned_data["date_of_birth"], datetime.date(1998, 2, 24))
+  call: tests/auth_tests/test_management.py:419:        self.assertEqual(u.date_of_birth, date(1976, 4, 1))
+  call: tests/auth_tests/test_templates.py:149:            date_of_birth=date(1986, 11, 11),
+  call: tests/auth_tests/test_views.py:511:            date_of_birth=datetime.date(1976, 11, 8),
+  call: tests/auth_tests/test_views.py:553:            date_of_birth=datetime.date(1976, 11, 8),
+  call: tests/backends/base/test_operations.py:76:        value = timezone.now().date()
+  call: tests/backends/sqlite/tests.py:355:            cursor.execute("select strftime('%s', date('now'))")
+  call: tests/backends/tests.py:57:        self.assertEqual(list(years), [datetime.date(2010, 1, 1)])
+  call: tests/custom_lookups/tests.py:240:        a1 = Author.objects.create(name="a1", birthdate=date(1981, 2, 16))
+  call: tests/custom_lookups/tests.py:241:        Author.objects.create(name="a2", birthdate=date(2012, 2, 29))
+  call: tests/custom_lookups/tests.py:317:        a1 = Author.objects.create(name="a1", birthdate=date(1981, 2, 16))
+  call: tests/custom_lookups/tests.py:318:        a2 = Author.objects.create(name="a2", birthdate=date(2012, 2, 29))
+  call: tests/custom_lookups/tests.py:319:        a3 = Author.objects.create(name="a3", birthdate=date(2012, 1, 31))
+  call: tests/custom_lookups/tests.py:320:        a4 = Author.objects.create(name="a4", birthdate=date(2012, 3, 1))
+  call: tests/custom_lookups/tests.py:323:                Author.objects.filter(birthdate__inmonth=date(2012, 1, 15)), [a3]
+  call: tests/custom_lookups/tests.py:326:                Author.objects.filter(birthdate__inmonth=date(2012, 2, 1)), [a2]
+  call: tests/custom_lookups/tests.py:329:                Author.objects.filter(birthdate__inmonth=date(1981, 2, 28)), [a1]
+  call: tests/custom_lookups/tests.py:332:                Author.objects.filter(birthdate__inmonth=date(2012, 3, 12)), [a4]
+  call: tests/custom_lookups/tests.py:335:                Author.objects.filter(birthdate__inmonth=date(2012, 4, 1)), []
+  call: tests/custom_lookups/tests.py:491:        cls.a1 = Author.objects.create(name="a1", birthdate=date(1981, 2, 16))
+  call: tests/custom_lookups/tests.py:492:        cls.a2 = Author.objects.create(name="a2", birthdate=date(2012, 2, 29))
+  call: tests/custom_lookups/tests.py:493:        cls.a3 = Author.objects.create(name="a3", birthdate=date(2012, 1, 31))
+  call: tests/custom_lookups/tests.py:494:        cls.a4 = Author.objects.create(name="a4", birthdate=date(2012, 3, 1))
+  call: tests/custom_methods/tests.py:11:            headline="Parrot programs in Python", pub_date=date(2005, 7, 27)
+  call: tests/custom_methods/tests.py:14:            headline="Beatles reunite", pub_date=date(2005, 7, 27)
+  call: tests/datatypes/tests.py:24:        d.baked_date = datetime.date(year=1938, month=6, day=4)
+  call: tests/datatypes/tests.py:32:        self.assertEqual(d2.baked_date, datetime.date(1938, 6, 4))
+  call: tests/dates/tests.py:15:            pub_date=datetime.date(2005, 7, 28),
+  call: tests/dates/tests.py:19:            pub_date=datetime.date(2010, 7, 28),
+  call: tests/dates/tests.py:23:            pub_date=datetime.date(2005, 7, 28),
+  call: tests/dates/tests.py:28:            pub_date=datetime.date(2005, 7, 28),
+  call: tests/dates/tests.py:32:            pub_date=datetime.date(2005, 7, 29),
+  call: tests/dates/tests.py:36:            pub_date=datetime.date(2010, 7, 28),
+  call: tests/dates/tests.py:40:            pub_date=datetime.date(2005, 8, 29),
+  call: tests/dates/tests.py:49:                datetime.date(2005, 1, 1),
+  call: tests/dates/tests.py:50:                datetime.date(2010, 1, 1),
+  call: tests/dates/tests.py:56:                datetime.date(2005, 7, 1),
+  call: tests/dates/tests.py:57:                datetime.date(2010, 7, 1),
+  call: tests/dates/tests.py:63:                datetime.date(2005, 7, 25),
+  call: tests/dates/tests.py:64:                datetime.date(2010, 7, 26),
+  call: tests/dates/tests.py:70:                datetime.date(2005, 7, 28),
+  call: tests/dates/tests.py:71:                datetime.date(2010, 7, 28),
+  call: tests/dates/tests.py:77:                datetime.date(2005, 7, 28),
+  call: tests/dates/tests.py:78:                datetime.date(2005, 7, 29),
+  call: tests/dates/tests.py:79:                datetime.date(2005, 8, 29),
+  call: tests/dates/tests.py:80:                datetime.date(2010, 7, 28),
+  call: tests/dates/tests.py:89:                datetime.date(2005, 7, 28),
+  call: tests/dates/tests.py:118:            Article(pub_date=pub_datetime.date(), pub_datetime=pub_datetime)
+  call: tests/dates/tests.py:129:                datetime.date(2015, 10, 21),
+  call: tests/dates/tests.py:130:                datetime.date(2015, 10, 22),
+  call: tests/dates/tests.py:136:        Article.objects.create(pub_date=datetime.date(2015, 10, 21))
+  call: tests/datetimes/tests.py:182:            published_on=dt.date(),
+  call: tests/db_functions/comparison/test_cast.py:105:        self.assertEqual(dtm.start_datetime_as_date, datetime.date(2018, 9, 28))
+  call: tests/db_functions/comparison/test_cast.py:121:        dt_value = datetime.date(2018, 9, 28)
+  call: tests/db_functions/comparison/test_cast.py:142:        self.assertEqual(fans[0]["fan_for_day"], datetime.date(2018, 9, 28))
+  call: tests/db_functions/datetime/test_extract_trunc.py:112:            start_date=start_datetime.date() if start_datetime else None,
+  call: tests/db_functions/datetime/test_extract_trunc.py:113:            end_date=end_datetime.date() if end_datetime else None,
+  call: tests/db_functions/datetime/test_extract_trunc.py:957:            truncated_start = truncate_to(start_datetime.date(), kind)
+  call: tests/db_functions/datetime/test_extract_trunc.py:958:            truncated_end = truncate_to(end_datetime.date(), kind)
+  call: tests/db_functions/datetime/test_extract_trunc.py:1040:                (start_datetime, truncate_to(start_datetime.date(), "week")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1041:                (end_datetime, truncate_to(end_datetime.date(), "week")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1135:                (start_datetime, truncate_to(start_datetime.date(), "year")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1136:                (end_datetime, truncate_to(end_datetime.date(), "year")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1184:                (start_datetime, truncate_to(start_datetime.date(), "quarter")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1185:                (last_quarter_2015, truncate_to(last_quarter_2015.date(), "quarter")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1186:                (first_quarter_2016, truncate_to(first_quarter_2016.date(), "quarter")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1187:                (end_datetime, truncate_to(end_datetime.date(), "quarter")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1243:                (start_datetime, truncate_to(start_datetime.date(), "month")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1244:                (end_datetime, truncate_to(end_datetime.date(), "month")),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1319:                (start_datetime, start_datetime.date()),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1320:                (end_datetime, end_datetime.date()),
+  call: tests/db_functions/datetime/test_extract_trunc.py:1833:        self.assertEqual(model.melb_date, melb_start_datetime.date())
+  call: tests/db_functions/datetime/test_extract_trunc.py:1834:        self.assertEqual(model.pacific_date, pacific_start_datetime.date())
+  call: tests/db_functions/datetime/test_extract_trunc.py:1873:                start_datetime.astimezone(tzinfo).date(), kind
+  call: tests/db_functions/datetime/test_extract_trunc.py:1875:            truncated_end = truncate_to(end_datetime.astimezone(tzinfo).date(), kind)
+  call: tests/db_typecasts/tests.py:12:        ("2005-08-11", datetime.date(2005, 8, 11)),
+  call: tests/db_typecasts/tests.py:13:        ("1990-01-01", datetime.date(1990, 1, 1)),
+  call: tests/expressions/tests.py:1308:            assigned=start.date(),
+  call: tests/expressions/tests.py:1311:            completed=end.date(),
+  call: tests/expressions/tests.py:1316:            assigned=start.date(),
+  call: tests/expressions/tests.py:1319:            completed=end.date(),
+  call: tests/expressions/tests.py:1905:        cls.sday = sday = datetime.date(2010, 6, 25)
+  call: tests/expressions/tests.py:1929:            completed=end.date(),
+  call: tests/expressions/tests.py:1948:            completed=end.date(),
+  call: tests/expressions/tests.py:1962:            completed=end.date(),
+  call: tests/expressions/tests.py:1977:            completed=end.date(),
+  call: tests/expressions/tests.py:1991:            completed=end.date(),
+  call: tests/expressions/tests.py:2006:            completed=end.date(),
+  call: tests/expressions/tests.py:2533:            (datetime.date(2019, 5, 15), DateField),
+  call: tests/expressions/tests.py:2562:            datetime.date(2019, 5, 15),
+  call: tests/expressions/tests.py:2633:        cls.sday = sday = datetime.date(2010, 6, 25)
+  call: tests/expressions_case/tests.py:879:                When(integer=1, then=date(2015, 1, 1)),
+  call: tests/expressions_case/tests.py:880:                When(integer=2, then=date(2015, 1, 2)),
+  call: tests/expressions_case/tests.py:886:                (1, date(2015, 1, 1)),
+  call: tests/expressions_case/tests.py:887:                (2, date(2015, 1, 2)),
+  call: tests/expressions_case/tests.py:889:                (2, date(2015, 1, 2)),
+  call: tests/expressions_window/tests.py:111:                        ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 1),
+  call: tests/expressions_window/tests.py:112:                        ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 1),
+  call: tests/expressions_window/tests.py:113:                        ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 1),
+  call: tests/expressions_window/tests.py:114:                        ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 2),
+  call: tests/expressions_window/tests.py:115:                        ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 3),
+  call: tests/expressions_window/tests.py:116:                        ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 4),
+  call: tests/expressions_window/tests.py:117:                        ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 4),
+  call: tests/expressions_window/tests.py:118:                        ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 4),
+  call: tests/expressions_window/tests.py:119:                        ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 5),
+  call: tests/expressions_window/tests.py:120:                        ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 6),
+  call: tests/expressions_window/tests.py:121:                        ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 7),
+  call: tests/expressions_window/tests.py:122:                        ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 7),
+  call: tests/expressions_window/tests.py:181:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 1),
+  call: tests/expressions_window/tests.py:182:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 1),
+  call: tests/expressions_window/tests.py:183:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 1),
+  call: tests/expressions_window/tests.py:184:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 4),
+  call: tests/expressions_window/tests.py:185:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 5),
+  call: tests/expressions_window/tests.py:186:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 6),
+  call: tests/expressions_window/tests.py:187:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 6),
+  call: tests/expressions_window/tests.py:188:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 6),
+  call: tests/expressions_window/tests.py:189:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 9),
+  call: tests/expressions_window/tests.py:190:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 10),
+  call: tests/expressions_window/tests.py:191:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 11),
+  call: tests/expressions_window/tests.py:192:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 11),
+  call: tests/expressions_window/tests.py:391:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 45000),
+  call: tests/expressions_window/tests.py:392:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 45000),
+  call: tests/expressions_window/tests.py:393:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 45000),
+  call: tests/expressions_window/tests.py:394:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 45000),
+  call: tests/expressions_window/tests.py:395:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 60000),
+  call: tests/expressions_window/tests.py:396:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 60000),
+  call: tests/expressions_window/tests.py:397:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 100000),
+  call: tests/expressions_window/tests.py:398:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 100000),
+  call: tests/expressions_window/tests.py:399:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 38000),
+  call: tests/expressions_window/tests.py:400:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 38000),
+  call: tests/expressions_window/tests.py:401:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 55000),
+  call: tests/expressions_window/tests.py:402:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 55000),
+  call: tests/expressions_window/tests.py:427:                    datetime.date(2013, 7, 1),
+  call: tests/expressions_window/tests.py:429:                    datetime.date(2013, 7, 1),
+  call: tests/expressions_window/tests.py:434:                    datetime.date(2008, 4, 1),
+  call: tests/expressions_window/tests.py:436:                    datetime.date(2008, 4, 1),
+  call: tests/expressions_window/tests.py:441:                    datetime.date(2005, 11, 1),
+  call: tests/expressions_window/tests.py:443:                    datetime.date(2005, 11, 1),
+  call: tests/expressions_window/tests.py:448:                    datetime.date(2009, 6, 1),
+  call: tests/expressions_window/tests.py:450:                    datetime.date(2009, 6, 1),
+  call: tests/expressions_window/tests.py:455:                    datetime.date(2013, 8, 1),
+  call: tests/expressions_window/tests.py:457:                    datetime.date(2013, 8, 1),
+  call: tests/expressions_window/tests.py:462:                    datetime.date(2011, 3, 1),
+  call: tests/expressions_window/tests.py:464:                    datetime.date(2011, 3, 1),
+  call: tests/expressions_window/tests.py:469:                    datetime.date(2005, 6, 1),
+  call: tests/expressions_window/tests.py:471:                    datetime.date(2005, 6, 1),
+  call: tests/expressions_window/tests.py:476:                    datetime.date(2005, 7, 1),
+  call: tests/expressions_window/tests.py:478:                    datetime.date(2005, 7, 1),
+  call: tests/expressions_window/tests.py:483:                    datetime.date(2012, 3, 1),
+  call: tests/expressions_window/tests.py:485:                    datetime.date(2012, 3, 1),
+  call: tests/expressions_window/tests.py:490:                    datetime.date(2009, 10, 1),
+  call: tests/expressions_window/tests.py:492:                    datetime.date(2009, 10, 1),
+  call: tests/expressions_window/tests.py:497:                    datetime.date(2009, 9, 1),
+  call: tests/expressions_window/tests.py:499:                    datetime.date(2009, 9, 1),
+  call: tests/expressions_window/tests.py:504:                    datetime.date(2007, 6, 1),
+  call: tests/expressions_window/tests.py:506:                    datetime.date(2007, 6, 1),
+  call: tests/expressions_window/tests.py:535:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 45000),
+  call: tests/expressions_window/tests.py:536:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 37000),
+  call: tests/expressions_window/tests.py:537:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 50000),
+  call: tests/expressions_window/tests.py:538:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), None),
+  call: tests/expressions_window/tests.py:539:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 34000),
+  call: tests/expressions_window/tests.py:540:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), None),
+  call: tests/expressions_window/tests.py:541:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 80000),
+  call: tests/expressions_window/tests.py:542:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), None),
+  call: tests/expressions_window/tests.py:543:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 40000),
+  call: tests/expressions_window/tests.py:544:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), None),
+  call: tests/expressions_window/tests.py:545:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 53000),
+  call: tests/expressions_window/tests.py:546:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), None),
+  call: tests/expressions_window/tests.py:662:                ("Jones", "Accounting", datetime.date(2005, 11, 1), 45000, None),
+  call: tests/expressions_window/tests.py:663:                ("Jenson", "Accounting", datetime.date(2008, 4, 1), 45000, 45000),
+  call: tests/expressions_window/tests.py:664:                ("Williams", "Accounting", datetime.date(2009, 6, 1), 37000, 45000),
+  call: tests/expressions_window/tests.py:665:                ("Adams", "Accounting", datetime.date(2013, 7, 1), 50000, 45000),
+  call: tests/expressions_window/tests.py:666:                ("Wilkinson", "IT", datetime.date(2011, 3, 1), 60000, None),
+  call: tests/expressions_window/tests.py:667:                ("Moore", "IT", datetime.date(2013, 8, 1), 34000, 34000),
+  call: tests/expressions_window/tests.py:668:                ("Miller", "Management", datetime.date(2005, 6, 1), 100000, None),
+  call: tests/expressions_window/tests.py:669:                ("Johnson", "Management", datetime.date(2005, 7, 1), 80000, 80000),
+  call: tests/expressions_window/tests.py:670:                ("Smith", "Marketing", datetime.date(2009, 10, 1), 38000, None),
+  call: tests/expressions_window/tests.py:671:                ("Johnson", "Marketing", datetime.date(2012, 3, 1), 40000, 40000),
+  call: tests/expressions_window/tests.py:672:                ("Smith", "Sales", datetime.date(2007, 6, 1), 55000, None),
+  call: tests/expressions_window/tests.py:673:                ("Brown", "Sales", datetime.date(2009, 9, 1), 53000, 53000),
+  call: tests/expressions_window/tests.py:701:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 45000),
+  call: tests/expressions_window/tests.py:702:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 37000),
+  call: tests/expressions_window/tests.py:703:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 50000),
+  call: tests/expressions_window/tests.py:704:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), None),
+  call: tests/expressions_window/tests.py:705:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 34000),
+  call: tests/expressions_window/tests.py:706:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), None),
+  call: tests/expressions_window/tests.py:707:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 80000),
+  call: tests/expressions_window/tests.py:708:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), None),
+  call: tests/expressions_window/tests.py:709:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 40000),
+  call: tests/expressions_window/tests.py:710:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), None),
+  call: tests/expressions_window/tests.py:711:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 53000),
+  call: tests/expressions_window/tests.py:712:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), None),
+  call: tests/expressions_window/tests.py:738:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 37000),
+  call: tests/expressions_window/tests.py:739:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 50000),
+  call: tests/expressions_window/tests.py:740:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), None),
+  call: tests/expressions_window/tests.py:741:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), None),
+  call: tests/expressions_window/tests.py:742:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), None),
+  call: tests/expressions_window/tests.py:743:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), None),
+  call: tests/expressions_window/tests.py:744:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), None),
+  call: tests/expressions_window/tests.py:745:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), None),
+  call: tests/expressions_window/tests.py:746:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), None),
+  call: tests/expressions_window/tests.py:747:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), None),
+  call: tests/expressions_window/tests.py:748:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), None),
+  call: tests/expressions_window/tests.py:749:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), None),
+  call: tests/expressions_window/tests.py:870:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 45000, 0),
+  call: tests/expressions_window/tests.py:871:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 45000, 0),
+  call: tests/expressions_window/tests.py:872:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 37000, 0),
+  call: tests/expressions_window/tests.py:873:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 50000, 0),
+  call: tests/expressions_window/tests.py:874:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 60000, 0),
+  call: tests/expressions_window/tests.py:875:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 34000, 0),
+  call: tests/expressions_window/tests.py:876:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 100000, 1),
+  call: tests/expressions_window/tests.py:877:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 100000, 0),
+  call: tests/expressions_window/tests.py:878:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 38000, 0),
+  call: tests/expressions_window/tests.py:879:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 40000, 1),
+  call: tests/expressions_window/tests.py:880:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 55000, 0),
+  call: tests/expressions_window/tests.py:881:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 53000, 0),
+  call: tests/expressions_window/tests.py:909:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 45000),
+  call: tests/expressions_window/tests.py:910:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 90000),
+  call: tests/expressions_window/tests.py:911:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 127000),
+  call: tests/expressions_window/tests.py:912:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 177000),
+  call: tests/expressions_window/tests.py:913:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 60000),
+  call: tests/expressions_window/tests.py:914:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 94000),
+  call: tests/expressions_window/tests.py:915:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 100000),
+  call: tests/expressions_window/tests.py:916:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 180000),
+  call: tests/expressions_window/tests.py:917:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 38000),
+  call: tests/expressions_window/tests.py:918:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 78000),
+  call: tests/expressions_window/tests.py:919:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 55000),
+  call: tests/expressions_window/tests.py:920:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 108000),
+  call: tests/expressions_window/tests.py:1231:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 37000),
+  call: tests/expressions_window/tests.py:1232:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 90000),
+  call: tests/expressions_window/tests.py:1233:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 90000),
+  call: tests/expressions_window/tests.py:1234:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 50000),
+  call: tests/expressions_window/tests.py:1235:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 53000),
+  call: tests/expressions_window/tests.py:1236:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 55000),
+  call: tests/expressions_window/tests.py:1237:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 40000),
+  call: tests/expressions_window/tests.py:1238:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 38000),
+  call: tests/expressions_window/tests.py:1239:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 60000),
+  call: tests/expressions_window/tests.py:1240:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 34000),
+  call: tests/expressions_window/tests.py:1241:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 100000),
+  call: tests/expressions_window/tests.py:1242:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 80000),
+  call: tests/expressions_window/tests.py:1273:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), None),
+  call: tests/expressions_window/tests.py:1274:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 82000),
+  call: tests/expressions_window/tests.py:1275:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 82000),
+  call: tests/expressions_window/tests.py:1276:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 127000),
+  call: tests/expressions_window/tests.py:1277:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), None),
+  call: tests/expressions_window/tests.py:1278:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 34000),
+  call: tests/expressions_window/tests.py:1279:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), None),
+  call: tests/expressions_window/tests.py:1280:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 80000),
+  call: tests/expressions_window/tests.py:1281:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), None),
+  call: tests/expressions_window/tests.py:1282:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 38000),
+  call: tests/expressions_window/tests.py:1283:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), None),
+  call: tests/expressions_window/tests.py:1284:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 53000),
+  call: tests/expressions_window/tests.py:1313:                ("Jones", "Accounting", 45000, datetime.date(2005, 11, 1), 165000),
+  call: tests/expressions_window/tests.py:1314:                ("Jenson", "Accounting", 45000, datetime.date(2008, 4, 1), 165000),
+  call: tests/expressions_window/tests.py:1315:                ("Williams", "Accounting", 37000, datetime.date(2009, 6, 1), 165000),
+  call: tests/expressions_window/tests.py:1316:                ("Adams", "Accounting", 50000, datetime.date(2013, 7, 1), 130000),
+  call: tests/expressions_window/tests.py:1317:                ("Wilkinson", "IT", 60000, datetime.date(2011, 3, 1), 194000),
+  call: tests/expressions_window/tests.py:1318:                ("Moore", "IT", 34000, datetime.date(2013, 8, 1), 194000),
+  call: tests/expressions_window/tests.py:1319:                ("Miller", "Management", 100000, datetime.date(2005, 6, 1), 194000),
+  call: tests/expressions_window/tests.py:1320:                ("Johnson", "Management", 80000, datetime.date(2005, 7, 1), 130000),
+  call: tests/expressions_window/tests.py:1321:                ("Smith", "Marketing", 38000, datetime.date(2009, 10, 1), 165000),
+  call: tests/expressions_window/tests.py:1322:                ("Johnson", "Marketing", 40000, datetime.date(2012, 3, 1), 148000),
+  call: tests/expressions_window/tests.py:1323:                ("Smith", "Sales", 55000, datetime.date(2007, 6, 1), 148000),
+  call: tests/expressions_window/tests.py:1324:                ("Brown", "Sales", 53000, datetime.date(2009, 9, 1), 148000),
+  call: tests/expressions_window/tests.py:1355:                ("Adams", "Accounting", datetime.date(2005, 11, 1)),
+  call: tests/expressions_window/tests.py:1356:                ("Jenson", "Accounting", datetime.date(2005, 11, 1)),
+  call: tests/expressions_window/tests.py:1357:                ("Jones", "Accounting", datetime.date(2005, 11, 1)),
+  call: tests/expressions_window/tests.py:1358:                ("Williams", "Accounting", datetime.date(2005, 11, 1)),
+  call: tests/expressions_window/tests.py:1359:                ("Moore", "IT", datetime.date(2011, 3, 1)),
+  call: tests/expressions_window/tests.py:1360:                ("Wilkinson", "IT", datetime.date(2011, 3, 1)),
+  call: tests/expressions_window/tests.py:1361:                ("Johnson", "Management", datetime.date(2005, 6, 1)),
+  call: tests/expressions_window/tests.py:1362:                ("Miller", "Management", datetime.date(2005, 6, 1)),
+  call: tests/expressions_window/tests.py:1363:                ("Johnson", "Marketing", datetime.date(2009, 10, 1)),
+  call: tests/expressions_window/tests.py:1364:                ("Smith", "Marketing", datetime.date(2009, 10, 1)),
+  call: tests/expressions_window/tests.py:1365:                ("Brown", "Sales", datetime.date(2007, 6, 1)),
+  call: tests/expressions_window/tests.py:1366:                ("Smith", "Sales", datetime.date(2007, 6, 1)),
+  call: tests/expressions_window/tests.py:1393:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 80000),
+  call: tests/expressions_window/tests.py:1394:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 72500),
+  call: tests/expressions_window/tests.py:1395:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 67500),
+  call: tests/expressions_window/tests.py:1396:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 45000),
+  call: tests/expressions_window/tests.py:1397:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 46000),
+  call: tests/expressions_window/tests.py:1398:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 49000),
+  call: tests/expressions_window/tests.py:1399:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 37500),
+  call: tests/expressions_window/tests.py:1400:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 56500),
+  call: tests/expressions_window/tests.py:1401:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 39000),
+  call: tests/expressions_window/tests.py:1402:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 55000),
+  call: tests/expressions_window/tests.py:1403:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 37000),
+  call: tests/expressions_window/tests.py:1404:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 50000),
+  call: tests/expressions_window/tests.py:1431:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 80000),
+  call: tests/expressions_window/tests.py:1432:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 72500),
+  call: tests/expressions_window/tests.py:1433:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 67500),
+  call: tests/expressions_window/tests.py:1434:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 45000),
+  call: tests/expressions_window/tests.py:1435:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 46000),
+  call: tests/expressions_window/tests.py:1436:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 49000),
+  call: tests/expressions_window/tests.py:1437:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 37500),
+  call: tests/expressions_window/tests.py:1438:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 56500),
+  call: tests/expressions_window/tests.py:1439:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 39000),
+  call: tests/expressions_window/tests.py:1440:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 55000),
+  call: tests/expressions_window/tests.py:1441:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 37000),
+  call: tests/expressions_window/tests.py:1442:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 50000),
+  call: tests/expressions_window/tests.py:1469:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 180000),
+  call: tests/expressions_window/tests.py:1470:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 225000),
+  call: tests/expressions_window/tests.py:1471:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 180000),
+  call: tests/expressions_window/tests.py:1472:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 145000),
+  call: tests/expressions_window/tests.py:1473:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 137000),
+  call: tests/expressions_window/tests.py:1474:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 135000),
+  call: tests/expressions_window/tests.py:1475:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 128000),
+  call: tests/expressions_window/tests.py:1476:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 151000),
+  call: tests/expressions_window/tests.py:1477:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 138000),
+  call: tests/expressions_window/tests.py:1478:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 150000),
+  call: tests/expressions_window/tests.py:1479:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 124000),
+  call: tests/expressions_window/tests.py:1480:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 84000),
+  call: tests/expressions_window/tests.py:1509:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 180000),
+  call: tests/expressions_window/tests.py:1510:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 225000),
+  call: tests/expressions_window/tests.py:1511:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 180000),
+  call: tests/expressions_window/tests.py:1512:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 145000),
+  call: tests/expressions_window/tests.py:1513:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 137000),
+  call: tests/expressions_window/tests.py:1514:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 135000),
+  call: tests/expressions_window/tests.py:1515:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 128000),
+  call: tests/expressions_window/tests.py:1516:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 151000),
+  call: tests/expressions_window/tests.py:1517:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 138000),
+  call: tests/expressions_window/tests.py:1518:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 150000),
+  call: tests/expressions_window/tests.py:1519:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 124000),
+  call: tests/expressions_window/tests.py:1520:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 84000),
+  call: tests/expressions_window/tests.py:1576:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 280000),
+  call: tests/expressions_window/tests.py:1577:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 325000),
+  call: tests/expressions_window/tests.py:1578:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 362000),
+  call: tests/expressions_window/tests.py:1579:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 415000),
+  call: tests/expressions_window/tests.py:1580:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 453000),
+  call: tests/expressions_window/tests.py:1581:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 513000),
+  call: tests/expressions_window/tests.py:1582:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 553000),
+  call: tests/expressions_window/tests.py:1583:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 603000),
+  call: tests/expressions_window/tests.py:1584:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 637000),
+  call: tests/expressions_window/tests.py:1585:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 637000),
+  call: tests/expressions_window/tests.py:1586:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 637000),
+  call: tests/expressions_window/tests.py:1587:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 637000),
+  call: tests/expressions_window/tests.py:1615:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), None),
+  call: tests/expressions_window/tests.py:1616:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 100000),
+  call: tests/expressions_window/tests.py:1617:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 180000),
+  call: tests/expressions_window/tests.py:1618:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 125000),
+  call: tests/expressions_window/tests.py:1619:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 100000),
+  call: tests/expressions_window/tests.py:1620:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 100000),
+  call: tests/expressions_window/tests.py:1621:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 82000),
+  call: tests/expressions_window/tests.py:1622:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 90000),
+  call: tests/expressions_window/tests.py:1623:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 91000),
+  call: tests/expressions_window/tests.py:1624:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 98000),
+  call: tests/expressions_window/tests.py:1625:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 100000),
+  call: tests/expressions_window/tests.py:1626:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), 90000),
+  call: tests/expressions_window/tests.py:1654:                ("Miller", 100000, "Management", datetime.date(2005, 6, 1), 125000),
+  call: tests/expressions_window/tests.py:1655:                ("Johnson", 80000, "Management", datetime.date(2005, 7, 1), 100000),
+  call: tests/expressions_window/tests.py:1656:                ("Jones", 45000, "Accounting", datetime.date(2005, 11, 1), 100000),
+  call: tests/expressions_window/tests.py:1657:                ("Smith", 55000, "Sales", datetime.date(2007, 6, 1), 82000),
+  call: tests/expressions_window/tests.py:1658:                ("Jenson", 45000, "Accounting", datetime.date(2008, 4, 1), 90000),
+  call: tests/expressions_window/tests.py:1659:                ("Williams", 37000, "Accounting", datetime.date(2009, 6, 1), 91000),
+  call: tests/expressions_window/tests.py:1660:                ("Brown", 53000, "Sales", datetime.date(2009, 9, 1), 98000),
+  call: tests/expressions_window/tests.py:1661:                ("Smith", 38000, "Marketing", datetime.date(2009, 10, 1), 100000),
+  call: tests/expressions_window/tests.py:1662:                ("Wilkinson", 60000, "IT", datetime.date(2011, 3, 1), 90000),
+  call: tests/expressions_window/tests.py:1663:                ("Johnson", 40000, "Marketing", datetime.date(2012, 3, 1), 84000),
+  call: tests/expressions_window/tests.py:1664:                ("Adams", 50000, "Accounting", datetime.date(2013, 7, 1), 34000),
+  call: tests/expressions_window/tests.py:1665:                ("Moore", 34000, "IT", datetime.date(2013, 8, 1), None),
+  call: tests/expressions_window/tests.py:1731:                hire_date=datetime.date(2007, 7, 1),
+  call: tests/filtered_relation/tests.py:1112:        cls.sales_date1 = date(2020, 7, 6)
+  call: tests/filtered_relation/tests.py:1113:        cls.sales_date2 = date(2020, 7, 7)
+  call: tests/foreign_object/test_forms.py:30:        self.assertEqual(a2.pub_date, datetime.date(2013, 1, 1))
+  call: tests/forms_tests/field_tests/test_datefield.py:18:        self.assertEqual(a.cleaned_data["mydate"], date(2008, 4, 1))
+  call: tests/forms_tests/field_tests/test_datefield.py:29:        self.assertEqual(b.cleaned_data["mydate"], date(2008, 4, 1))
+  call: tests/forms_tests/field_tests/test_datefield.py:64:            initial={"mydate": date(2008, 4, 1)},
+  call: tests/forms_tests/field_tests/test_datefield.py:74:            initial={"mydate": date(2008, 4, 1)},
+  call: tests/forms_tests/field_tests/test_datefield.py:87:                "initial-mydate": HiddenInput().format_value(date(2008, 4, 1)),
+  call: tests/forms_tests/field_tests/test_datefield.py:89:            initial={"mydate": date(2008, 4, 1)},
+  call: tests/forms_tests/field_tests/test_datefield.py:98:                "initial-mydate": HiddenInput().format_value(date(2008, 4, 1)),
+  call: tests/forms_tests/field_tests/test_datefield.py:100:            initial={"mydate": date(2008, 4, 1)},
+  call: tests/forms_tests/field_tests/test_datefield.py:109:                "initial-mydate": HiddenInput().format_value(date(2008, 4, 1)),
+  call: tests/forms_tests/field_tests/test_datefield.py:111:            initial={"mydate": date(2008, 4, 22)},
+  call: tests/forms_tests/field_tests/test_datefield.py:120:                "initial-mydate": HiddenInput().format_value(date(2008, 4, 22)),
+  call: tests/forms_tests/field_tests/test_datefield.py:122:            initial={"mydate": date(2008, 4, 1)},
+  call: tests/forms_tests/field_tests/test_datefield.py:142:        self.assertEqual(date(2006, 10, 25), f.clean(date(2006, 10, 25)))
+  call: tests/forms_tests/field_tests/test_datefield.py:143:        self.assertEqual(date(2006, 10, 25), f.clean(datetime(2006, 10, 25, 14, 30)))
+  call: tests/forms_tests/field_tests/test_datefield.py:145:            date(2006, 10, 25), f.clean(datetime(2006, 10, 25, 14, 30, 59))
+  call: tests/forms_tests/field_tests/test_datefield.py:148:            date(2006, 10, 25), f.clean(datetime(2006, 10, 25, 14, 30, 59, 200))
+  call: tests/forms_tests/field_tests/test_datefield.py:150:        self.assertEqual(date(2006, 10, 25), f.clean("2006-10-25"))
+  call: tests/forms_tests/field_tests/test_datefield.py:151:        self.assertEqual(date(2006, 10, 25), f.clean("10/25/2006"))
+  call: tests/forms_tests/field_tests/test_datefield.py:152:        self.assertEqual(date(2006, 10, 25), f.clean("10/25/06"))
+  call: tests/forms_tests/field_tests/test_datefield.py:153:        self.assertEqual(date(2006, 10, 25), f.clean("Oct 25 2006"))
+  call: tests/forms_tests/field_tests/test_datefield.py:154:        self.assertEqual(date(2006, 10, 25), f.clean("October 25 2006"))
+  call: tests/forms_tests/field_tests/test_datefield.py:155:        self.assertEqual(date(2006, 10, 25), f.clean("October 25, 2006"))
+  call: tests/forms_tests/field_tests/test_datefield.py:156:        self.assertEqual(date(2006, 10, 25), f.clean("25 October 2006"))
+  call: tests/forms_tests/field_tests/test_datefield.py:157:        self.assertEqual(date(2006, 10, 25), f.clean("25 October, 2006"))
+  call: tests/forms_tests/field_tests/test_datefield.py:178:        self.assertEqual(date(2006, 10, 25), f.clean(date(2006, 10, 25)))
+  call: tests/forms_tests/field_tests/test_datefield.py:179:        self.assertEqual(date(2006, 10, 25), f.clean(datetime(2006, 10, 25, 14, 30)))
+  call: tests/forms_tests/field_tests/test_datefield.py:180:        self.assertEqual(date(2006, 10, 25), f.clean("2006 10 25"))
+  call: tests/forms_tests/field_tests/test_datefield.py:191:        self.assertEqual(date(2006, 10, 25), f.clean(" 10/25/2006 "))
+  call: tests/forms_tests/field_tests/test_datefield.py:192:        self.assertEqual(date(2006, 10, 25), f.clean(" 10/25/06 "))
+  call: tests/forms_tests/field_tests/test_datefield.py:193:        self.assertEqual(date(2006, 10, 25), f.clean(" Oct 25   2006 "))
+  call: tests/forms_tests/field_tests/test_datefield.py:194:        self.assertEqual(date(2006, 10, 25), f.clean(" October  25 2006 "))
+  call: tests/forms_tests/field_tests/test_datefield.py:195:        self.assertEqual(date(2006, 10, 25), f.clean(" October 25, 2006 "))
+  call: tests/forms_tests/field_tests/test_datefield.py:196:        self.assertEqual(date(2006, 10, 25), f.clean(" 25 October 2006 "))
+  call: tests/forms_tests/field_tests/test_datefield.py:209:        d = date(2007, 9, 17)
+  call: tests/forms_tests/field_tests/test_datetimefield.py:12:            (date(2006, 10, 25), datetime(2006, 10, 25, 0, 0)),
+  call: tests/forms_tests/field_tests/test_datetimefield.py:87:                    (date(2006, 10, 25), datetime(2006, 10, 25, 0, 0)),
+  call: tests/forms_tests/field_tests/test_splitdatetimefield.py:15:            f.clean([datetime.date(2006, 1, 10), datetime.time(7, 30)]),
+  call: tests/forms_tests/field_tests/test_splitdatetimefield.py:36:            f.clean([datetime.date(2006, 1, 10), datetime.time(7, 30)]),
+  call: tests/forms_tests/models.py:24:    def_date = models.DateField(default=datetime.date(1980, 1, 1))
+  call: tests/forms_tests/tests/test_forms.py:106:        self.assertEqual(p.cleaned_data["birthday"], datetime.date(1940, 10, 9))
+  call: tests/forms_tests/tests/test_forms.py:442:        self.assertEqual(p.cleaned_data["birthday"], datetime.date(1940, 10, 9))
+  call: tests/forms_tests/tests/test_forms.py:1228:            birthday = DateField(disabled=True, initial=datetime.date(1974, 8, 16))
+  call: tests/forms_tests/tests/test_forms.py:1233:            {"name": "John Doe"}, initial={"birthday": datetime.date(1974, 8, 16)}
+  call: tests/forms_tests/tests/test_forms.py:1240:                {"birthday": datetime.date(1974, 8, 16), "name": "John Doe"},
+  call: tests/forms_tests/tests/test_forms.py:1245:        f1 = PersonForm(data, initial={"birthday": datetime.date(1974, 8, 16)})
+  call: tests/forms_tests/tests/test_forms.py:1251:                {"birthday": datetime.date(1974, 8, 16), "name": "John Doe"},
+  call: tests/forms_tests/tests/test_forms.py:1256:        f1 = PersonForm(data, initial={"birthday": datetime.date(1974, 8, 16)})
+  call: tests/forms_tests/tests/test_forms.py:1260:            self.assertEqual(form["birthday"].value(), datetime.date(1974, 8, 16))
+  call: tests/forms_tests/tests/test_forms.py:2809:            birthday = DateField(initial=datetime.date(1974, 8, 16))
+  call: tests/forms_tests/tests/test_forms.py:3463:        self.assertEqual(p.cleaned_data["birthday"], datetime.date(1940, 10, 9))
+  call: tests/forms_tests/tests/test_forms.py:3503:        self.assertEqual(p1.cleaned_data["birthday"], datetime.date(1940, 10, 9))
+  call: tests/forms_tests/tests/test_forms.py:3508:        self.assertEqual(p2.cleaned_data["birthday"], datetime.date(1943, 12, 8))
+  call: tests/forms_tests/tests/test_forms.py:3550:        self.assertEqual(p.cleaned_data["birthday"], datetime.date(1940, 10, 9))
+  call: tests/forms_tests/tests/test_input_formats.py:351:        self.assertEqual(f.clean("2010-12-21"), date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:355:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:363:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:378:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:386:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:408:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:416:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:438:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:446:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:469:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:477:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:492:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:500:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:520:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:528:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:548:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:556:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:573:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:581:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:599:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:607:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:625:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:633:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:651:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/test_input_formats.py:659:        self.assertEqual(result, date(2010, 12, 21))
+  call: tests/forms_tests/tests/tests.py:293:            DefaultsForm().fields["def_date"].initial, datetime.date(1980, 1, 1)
+  call: tests/forms_tests/tests/tests.py:303:            name="instance value", def_date=datetime.date(1969, 4, 4), value=12
+  call: tests/forms_tests/tests/tests.py:307:        self.assertEqual(instance_form.initial["def_date"], datetime.date(1969, 4, 4))
+  call: tests/forms_tests/tests/tests.py:320:            {"name": "Hello", "value": 99, "def_date": datetime.date(1999, 3, 2)}
+  call: tests/forms_tests/tests/tests.py:327:        self.assertEqual(obj.def_date, datetime.date(1999, 3, 2))
+  call: tests/forms_tests/widget_tests/test_dateinput.py:18:        d = date(2007, 9, 17)
+  call: tests/forms_tests/widget_tests/test_dateinput.py:30:            date(2007, 9, 17),
+  call: tests/forms_tests/widget_tests/test_dateinput.py:49:        d = date(2007, 9, 17)
+  call: tests/forms_tests/widget_tests/test_dateinput.py:60:            date(2007, 9, 17),
+  call: tests/forms_tests/widget_tests/test_selectdatewidget.py:187:            self.widget.render("mydate", date(2010, 4, 15)),
+  call: tests/forms_tests/widget_tests/test_splitdatetimewidget.py:42:            [date(2006, 1, 10), time(7, 30)],
+  call: tests/generic_views/test_dates.py:32:            name="2066", slug="2066", pages=800, pubdate=datetime.date(2008, 10, 1)
+  call: tests/generic_views/test_dates.py:39:            pubdate=datetime.date(2006, 5, 1),
+  call: tests/generic_views/test_dates.py:167:        _make_books(5, base_date=datetime.date(2011, 12, 25))
+  call: tests/generic_views/test_dates.py:177:            name="Zebras for Dummies", pages=600, pubdate=datetime.date(2007, 5, 1)
+  call: tests/generic_views/test_dates.py:192:            name="Zebras for Dummies", pages=600, pubdate=datetime.date(2007, 5, 1)
+  call: tests/generic_views/test_dates.py:216:        self.assertEqual(list(res.context["date_list"]), [datetime.date(2008, 10, 1)])
+  call: tests/generic_views/test_dates.py:217:        self.assertEqual(res.context["year"], datetime.date(2008, 1, 1))
+  call: tests/generic_views/test_dates.py:222:        self.assertEqual(res.context["previous_year"], datetime.date(2006, 1, 1))
+  call: tests/generic_views/test_dates.py:227:        self.assertEqual(list(res.context["date_list"]), [datetime.date(2006, 5, 1)])
+  call: tests/generic_views/test_dates.py:248:        self.assertEqual(res.context["next_year"], datetime.date(2000, 1, 1))
+  call: tests/generic_views/test_dates.py:249:        self.assertEqual(res.context["previous_year"], datetime.date(1998, 1, 1))
+  call: tests/generic_views/test_dates.py:255:            name="The New New Testement", pages=600, pubdate=datetime.date(year, 1, 1)
+  call: tests/generic_views/test_dates.py:266:        self.assertEqual(list(res.context["date_list"]), [datetime.date(year, 1, 1)])
+  call: tests/generic_views/test_dates.py:285:            name="Zebras for Dummies", pages=600, pubdate=datetime.date(2006, 9, 1)
+  call: tests/generic_views/test_dates.py:291:            [datetime.date(2006, 5, 1), datetime.date(2006, 9, 1)],
+  call: tests/generic_views/test_dates.py:305:            name="Zebras for Dummies", pages=300, pubdate=datetime.date(2006, 9, 1)
+  call: tests/generic_views/test_dates.py:308:            name="Hunting Hippos", pages=400, pubdate=datetime.date(2006, 3, 1)
+  call: tests/generic_views/test_dates.py:315:                datetime.date(2006, 3, 1),
+  call: tests/generic_views/test_dates.py:316:                datetime.date(2006, 5, 1),
+  call: tests/generic_views/test_dates.py:317:                datetime.date(2006, 9, 1),
+  call: tests/generic_views/test_dates.py:355:        _make_books(10, base_date=datetime.date(2011, 12, 25))
+  call: tests/generic_views/test_dates.py:375:        self.assertEqual(kwargs["year"], datetime.date(2008, 1, 1))
+  call: tests/generic_views/test_dates.py:391:        self.assertEqual(list(res.context["date_list"]), [datetime.date(2008, 10, 1)])
+  call: tests/generic_views/test_dates.py:394:            list(Book.objects.filter(pubdate=datetime.date(2008, 10, 1))),
+  call: tests/generic_views/test_dates.py:396:        self.assertEqual(res.context["month"], datetime.date(2008, 10, 1))
+  call: tests/generic_views/test_dates.py:400:        self.assertEqual(res.context["previous_month"], datetime.date(2006, 5, 1))
+  call: tests/generic_views/test_dates.py:412:        self.assertEqual(res.context["month"], datetime.date(2000, 1, 1))
+  call: tests/generic_views/test_dates.py:416:        self.assertEqual(res.context["next_month"], datetime.date(2000, 2, 1))
+  call: tests/generic_views/test_dates.py:417:        self.assertEqual(res.context["previous_month"], datetime.date(1999, 12, 1))
+  call: tests/generic_views/test_dates.py:444:        self.assertEqual(res.context["previous_month"], datetime.date(2008, 10, 1))
+  call: tests/generic_views/test_dates.py:451:        self.assertEqual(res.context["previous_month"], datetime.date(2006, 5, 1))
+  call: tests/generic_views/test_dates.py:477:            datetime.date(2010, month, day) for month, day in ((9, 1), (10, 2), (11, 3))
+  call: tests/generic_views/test_dates.py:485:        self.assertEqual(res.context["previous_month"], datetime.date(2010, 10, 1))
+  call: tests/generic_views/test_dates.py:489:        self.assertEqual(res.context["previous_month"], datetime.date(2010, 10, 1))
+  call: tests/generic_views/test_dates.py:494:        self.assertEqual(res.context["previous_month"], datetime.date(2010, 9, 1))
+  call: tests/generic_views/test_dates.py:504:        oct1 = datetime.date(2008, 10, 1)
+  call: tests/generic_views/test_dates.py:536:        _make_books(10, base_date=datetime.date(2011, 12, 25))
+  call: tests/generic_views/test_dates.py:551:            Book.objects.get(pubdate=datetime.date(2008, 10, 1)),
+  call: tests/generic_views/test_dates.py:553:        self.assertEqual(res.context["week"], datetime.date(2008, 9, 28))
+  call: tests/generic_views/test_dates.py:557:        self.assertEqual(res.context["previous_week"], datetime.date(2006, 4, 30))
+  call: tests/generic_views/test_dates.py:568:        self.assertEqual(res.context["week"], datetime.date(2008, 3, 23))
+  call: tests/generic_views/test_dates.py:571:        self.assertEqual(res.context["next_week"], datetime.date(2008, 3, 30))
+  call: tests/generic_views/test_dates.py:572:        self.assertEqual(res.context["previous_week"], datetime.date(2008, 3, 16))
+  call: tests/generic_views/test_dates.py:587:        future = datetime.date(datetime.date.today().year + 1, 1, 7)
+  call: tests/generic_views/test_dates.py:602:        self.assertEqual(res.context["previous_week"], datetime.date(2008, 9, 28))
+  call: tests/generic_views/test_dates.py:609:        self.assertEqual(res.context["previous_week"], datetime.date(2006, 4, 30))
+  call: tests/generic_views/test_dates.py:612:        week_start = datetime.date(2008, 9, 28)
+  call: tests/generic_views/test_dates.py:634:        self.assertEqual(res.context["week"], datetime.date(2008, 9, 28))
+  call: tests/generic_views/test_dates.py:638:        self.assertEqual(res.context["week"], datetime.date(2008, 9, 29))
+  call: tests/generic_views/test_dates.py:646:            [Book.objects.get(pubdate=datetime.date(2008, 10, 1))],
+  call: tests/generic_views/test_dates.py:648:        self.assertEqual(res.context["week"], datetime.date(2008, 9, 29))
+  call: tests/generic_views/test_dates.py:685:            list(Book.objects.filter(pubdate=datetime.date(2008, 10, 1))),
+  call: tests/generic_views/test_dates.py:687:        self.assertEqual(res.context["day"], datetime.date(2008, 10, 1))
+  call: tests/generic_views/test_dates.py:691:        self.assertEqual(res.context["previous_day"], datetime.date(2006, 5, 1))
+  call: tests/generic_views/test_dates.py:702:        self.assertEqual(res.context["day"], datetime.date(2000, 1, 1))
+  call: tests/generic_views/test_dates.py:706:        self.assertEqual(res.context["next_day"], datetime.date(2000, 1, 2))
+  call: tests/generic_views/test_dates.py:707:        self.assertEqual(res.context["previous_day"], datetime.date(1999, 12, 31))
+  call: tests/generic_views/test_dates.py:734:        self.assertEqual(res.context["previous_day"], datetime.date(2008, 10, 1))
+  call: tests/generic_views/test_dates.py:740:        self.assertEqual(res.context["previous_day"], datetime.date(2006, 5, 1))
+  call: tests/generic_views/test_dates.py:872:        Book.objects.create(name="a", slug="a", pages=1, pubdate=datetime.date(1, 1, 1))
+  call: tests/generic_views/test_dates.py:873:        Book.objects.create(name="b", slug="b", pages=1, pubdate=datetime.date(1, 1, 7))
+  call: tests/generic_views/test_detail.py:25:            name="2066", slug="2066", pages=800, pubdate=datetime.date(2008, 10, 1)
+  call: tests/generic_views/test_detail.py:32:            pubdate=datetime.date(2006, 5, 1),
+  call: tests/generic_views/test_list.py:22:            name="2066", slug="2066", pages=800, pubdate=datetime.date(2008, 10, 1)
+  call: tests/generic_views/test_list.py:29:            pubdate=datetime.date(2006, 5, 1),
+  call: tests/generic_views/test_list.py:239:            name="Zebras for Dummies", pages=800, pubdate=datetime.date(2006, 9, 1)
+  call: tests/get_or_create/tests.py:31:            first_name="John", last_name="Lennon", birthday=date(1940, 10, 9)
+  call: tests/get_or_create/tests.py:38:            defaults={"birthday": date(1940, 10, 9)},
+  call: tests/get_or_create/tests.py:47:            defaults={"birthday": date(1943, 2, 25)},
+  call: tests/get_or_create/tests.py:60:            defaults={"birthday": date(1943, 2, 25)},
+  call: tests/get_or_create/tests.py:65:            defaults={"birthday": date(1943, 2, 25)},
+  call: tests/get_or_create/tests.py:166:                "birthday": date(1943, 2, 25),
+  call: tests/get_or_create/tests.py:177:                "birthday": date(1943, 2, 25),
+  call: tests/get_or_create/tests.py:190:            defaults={"last_name": "Harrison", "birthday": lambda: date(1943, 2, 25)},
+  call: tests/get_or_create/tests.py:193:        self.assertEqual(date(1943, 2, 25), obj.birthday)
+  call: tests/get_or_create/tests.py:298:            first_name="John", last_name="Lennon", birthday=date(1940, 10, 9)
+  call: tests/get_or_create/tests.py:303:            defaults={"birthday": date(1940, 10, 10)},
+  call: tests/get_or_create/tests.py:308:        self.assertEqual(p.birthday, date(1940, 10, 10))
+  call: tests/get_or_create/tests.py:314:            defaults={"birthday": date(1940, 10, 10)},
+  call: tests/get_or_create/tests.py:319:        self.assertEqual(p.birthday, date(1940, 10, 10))
+  call: tests/get_or_create/tests.py:325:            create_defaults={"birthday": date(1940, 10, 10)},
+  call: tests/get_or_create/tests.py:326:            defaults={"birthday": date(1950, 2, 2)},
+  call: tests/get_or_create/tests.py:329:        self.assertEqual(p.birthday, date(1940, 10, 10))
+  call: tests/get_or_create/tests.py:335:            create_defaults={"birthday": date(1940, 10, 10)},
+  call: tests/get_or_create/tests.py:336:            defaults={"birthday": date(1950, 2, 2)},
+  call: tests/get_or_create/tests.py:339:        self.assertEqual(p.birthday, date(1950, 2, 2))
+  call: tests/get_or_create/tests.py:480:                "birthday": date(1943, 2, 25),
+  call: tests/get_or_create/tests.py:491:                "birthday": date(1943, 2, 25),
+  call: tests/get_or_create/tests.py:508:                "birthday": date(1943, 2, 25),
+  call: tests/get_or_create/tests.py:519:                "birthday": date(1943, 2, 25),
+  call: tests/get_or_create/tests.py:530:            defaults={"birthday": lambda: date(1943, 2, 25)},
+  call: tests/get_or_create/tests.py:533:        self.assertEqual(obj.birthday, date(1943, 2, 25))
+  call: tests/get_or_create/tests.py:540:            create_defaults={"birthday": lambda: date(1943, 2, 25)},
+  call: tests/get_or_create/tests.py:543:        self.assertEqual(obj.birthday, date(1943, 2, 25))
+  call: tests/get_or_create/tests.py:549:            birthday=date(1942, 2, 25),
+  call: tests/get_or_create/tests.py:561:            first_name="John", last_name="Lennon", birthday=date(1940, 10, 9)
+  call: tests/get_or_create/tests.py:638:            return date(1940, 10, 10)
+  call: tests/get_or_create/tests.py:656:            first_name="John", last_name="Lennon", birthday=date(1940, 10, 9)
+  call: tests/get_or_create/tests.py:706:            return date(1940, 10, 10)
+  call: tests/get_or_create/tests.py:731:            first_name="John", last_name="Lennon", birthday=date(1940, 10, 9)
+  call: tests/get_or_create/tests.py:756:        self.assertEqual(updated_person.birthday, date(1940, 10, 10))
+  call: tests/gis_tests/layermap/tests.py:392:            HasNulls.objects.filter(datetime__lt=datetime.date(1994, 8, 15)).count(), 1
+  call: tests/humanize_tests/tests.py:463:        someday_result = defaultfilters.date(someday)
+  call: tests/i18n/tests.py:568:        self.d = datetime.date(2009, 12, 31)
+  call: tests/i18n/tests.py:585:        some_date = datetime.date(2017, 10, 14)
+  call: tests/i18n/tests.py:727:            self.assertEqual("1 abril de 2009", date_format(datetime.date(2009, 4, 1)))
+  call: tests/i18n/tests.py:771:                    datetime.date(2009, 12, 31), form3.cleaned_data["date_field"]
+  call: tests/i18n/tests.py:839:                    datetime.date(2009, 12, 31), form4.cleaned_data["date_field"]
+  call: tests/i18n/tests.py:859:                datetime.date(2009, 12, 31), form5.cleaned_data["date_field"]
+  call: tests/i18n/tests.py:925:                    "mydate", datetime.date(2009, 12, 31)
+  call: tests/i18n/tests.py:997:                    "mydate", datetime.date(2009, 12, 31)
+  call: tests/i18n/tests.py:1076:                datetime.date(2009, 12, 31), form5.cleaned_data["date_field"]
+  call: tests/i18n/tests.py:1094:                datetime.date(2009, 12, 31), form6.cleaned_data["date_field"]
+  call: tests/i18n/tests.py:1160:                    "mydate", datetime.date(2009, 12, 31)
+  call: tests/i18n/tests.py:1201:                date_format(datetime.date(2009, 12, 11), "MONTH_DAY_FORMAT"),
+  call: tests/i18n/tests.py:1265:            (datetime.date(1, 1, 1), "0001-01-01"),
+  call: tests/i18n/tests.py:1275:            dt = datetime.date(year, 1, 1)
+  call: tests/i18n/tests.py:1287:        dt = datetime.date(1, 1, 1)
+  call: tests/i18n/tests.py:1303:            dt = datetime.date(year, 1, 1)
+  call: tests/i18n/tests.py:1417:            {"int": 1455, "float": 3.14, "date": datetime.date(2016, 12, 31)}
+  call: tests/invalid_models_tests/test_ordinary_fields.py:518:            field_d = models.DateField(default=now().date())
+  call: tests/invalid_models_tests/test_ordinary_fields.py:563:            field_d = models.DateTimeField(default=now().date())
+  call: tests/m2m_recursive/tests.py:79:                "first_meet": datetime.date(2013, 1, 5),
+  call: tests/m2m_recursive/tests.py:87:                "first_meet": datetime.date(2015, 6, 15),
+  call: tests/m2m_recursive/tests.py:106:                "first_meet": datetime.date(2013, 1, 5),
+  call: tests/m2m_recursive/tests.py:130:                "first_meet": datetime.date(2013, 1, 5),
+  call: tests/m2m_through/tests.py:463:        date_friended = date(2017, 1, 3)
+  call: tests/m2m_through/tests.py:475:        date_friended_add = date(2013, 1, 5)
+  call: tests/many_to_one/tests.py:50:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:66:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:75:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:84:            headline="John's second story", pub_date=datetime.date(2005, 7, 29)
+  call: tests/many_to_one/tests.py:91:            headline="Paul's story", pub_date=datetime.date(2006, 1, 17)
+  call: tests/many_to_one/tests.py:126:            headline="John's second story", pub_date=datetime.date(2005, 7, 29)
+  call: tests/many_to_one/tests.py:129:            headline="Paul's story", pub_date=datetime.date(2006, 1, 17)
+  call: tests/many_to_one/tests.py:170:            headline="John's second story", pub_date=datetime.date(2005, 7, 29)
+  call: tests/many_to_one/tests.py:173:            headline="Paul's story", pub_date=datetime.date(2006, 1, 17)
+  call: tests/many_to_one/tests.py:239:            pub_date=datetime.date(2005, 7, 29),
+  call: tests/many_to_one/tests.py:243:            pub_date=datetime.date(2006, 1, 17),
+  call: tests/many_to_one/tests.py:336:            pub_date=datetime.date(2005, 7, 29),
+  call: tests/many_to_one/tests.py:340:            pub_date=datetime.date(2006, 1, 17),
+  call: tests/many_to_one/tests.py:364:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:369:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:467:            headline="First", pub_date=datetime.date(1980, 4, 23), reporter=r1
+  call: tests/many_to_one/tests.py:470:            headline="Second", pub_date=datetime.date(1980, 4, 23), reporter=r2
+  call: tests/many_to_one/tests.py:474:            [datetime.date(1980, 4, 23), datetime.date(2005, 7, 27)],
+  call: tests/many_to_one/tests.py:478:            [datetime.date(1980, 4, 1), datetime.date(2005, 7, 1)],
+  call: tests/many_to_one/tests.py:482:            [datetime.date(1980, 1, 1), datetime.date(2005, 1, 1)],
+  call: tests/many_to_one/tests.py:488:            pub_date=datetime.date(2005, 7, 29),
+  call: tests/many_to_one/tests.py:492:            pub_date=datetime.date(2006, 1, 17),
+  call: tests/many_to_one/tests.py:496:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:501:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:529:            pub_date=datetime.date(2011, 5, 7),
+  call: tests/many_to_one/tests.py:544:            pub_date=datetime.date(2011, 5, 7),
+  call: tests/many_to_one/tests.py:557:                    reporter_id=self.r2.id, pub_date=datetime.date(2011, 5, 7)
+  call: tests/many_to_one/tests.py:583:        reporter.article_set.create(headline=lazy, pub_date=datetime.date(2011, 6, 10))
+  call: tests/many_to_one/tests.py:947:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:986:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:1008:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/many_to_one/tests.py:1027:            pub_date=datetime.date(2005, 7, 27),
+  call: tests/migrations/test_writer.py:507:            ("datetime.date(1969, 7, 20)", {"import datetime"}),
+  call: tests/migrations/test_writer.py:527:            "(datetime.date(1969, 7, 20), 'First date'), "
+  call: tests/migrations/test_writer.py:528:            "(datetime.date(1969, 11, 19), 'Second date')], "
+  call: tests/migrations/test_writer.py:529:            "default=datetime.date(1969, 11, 19))",
+  call: tests/migrations/test_writer.py:910:            frozendict(created=datetime.date(2026, 1, 1)),
+  call: tests/migrations/test_writer.py:912:                "frozendict({'created': datetime.date(2026, 1, 1)})",
+  call: tests/model_fields/test_datetimefield.py:31:        dat = datetime.date(2014, 3, 12)
+  call: tests/model_fields/test_datetimefield.py:43:        d = datetime.date(2014, 3, 12)
+  call: tests/model_fields/test_datetimefield.py:56:        d = datetime.date(2014, 3, 12)
+  call: tests/model_fields/test_datetimefield.py:81:        self.assertEqual(datetime.date(2008, 10, 10), f.clean("2008-10-10", None))
+  call: tests/model_forms/test_modelchoicefield.py:292:            pub_date=datetime.date(1988, 1, 4),
+  call: tests/model_forms/tests.py:916:        self.assertEqual(m2.date_published, datetime.date(2010, 1, 1))
+  call: tests/model_forms/tests.py:1274:            posted=datetime.date(2008, 9, 3),
+  call: tests/model_forms/tests.py:1343:            posted=datetime.date(2008, 9, 3),
+  call: tests/model_forms/tests.py:1389:            posted=datetime.date(2008, 9, 3),
+  call: tests/model_forms/tests.py:1454:            posted=datetime.date(2008, 9, 3),
+  call: tests/model_forms/tests.py:1569:            pub_date=datetime.date(1988, 1, 4),
+  call: tests/model_forms/tests.py:1766:            pub_date=datetime.date(1988, 1, 4),
+  call: tests/model_forms/tests.py:1835:            pub_date=datetime.date(1988, 1, 4),
+  call: tests/model_forms/tests.py:2346:            pub_date=datetime.date(1988, 1, 4),
+  call: tests/model_forms/tests.py:2461:            title="Pravda", date_published=datetime.date(1991, 8, 22)
+  call: tests/model_forms/tests.py:2480:            title="Pravda", date_published=datetime.date(1991, 8, 22)
+  call: tests/model_regress/tests.py:99:            [datetime.date(1999, 1, 1)],
+  call: tests/model_regress/tests.py:105:                datetime.date(1999, 12, 31),
+  call: tests/model_regress/tests.py:106:                datetime.date(1998, 12, 31),
+  call: tests/model_regress/tests.py:114:                datetime.date(1998, 12, 31),
+  call: tests/model_regress/tests.py:122:                datetime.date(1999, 12, 31),
+  call: tests/model_regress/tests.py:123:                datetime.date(1998, 12, 31),
+  call: tests/model_regress/tests.py:131:                datetime.date(1999, 12, 31),
+  call: tests/model_regress/tests.py:132:                datetime.date(1998, 12, 31),
+  call: tests/model_regress/tests.py:140:                datetime.date(1998, 12, 31),
+  call: tests/model_regress/tests.py:149:                datetime.date(1, 3, 3),
+  call: tests/model_regress/tests.py:156:                datetime.date(1, 3, 3),
+  call: tests/model_regress/tests.py:167:        self.assertEqual(p.when, datetime.date(1999, 1, 1))
+  call: tests/modeladmin/tests.py:50:            sign_date=date(1965, 1, 1),
+  call: tests/modeladmin/tests.py:680:            name="The Beatles", bio="", sign_date=date(1962, 1, 1)
+  call: tests/modeladmin/tests.py:966:            sign_date=date(1962, 1, 1),
+  call: tests/modeladmin/tests.py:971:            sign_date=date(1975, 1, 1),
+  call: tests/modeladmin/tests.py:1225:        band = Band(name="The Doors", bio="", sign_date=date(1965, 1, 1))
+  call: tests/multiple_database/tests.py:37:        Book.objects.create(title="Pro Django", published=datetime.date(2008, 12, 16))
+  call: tests/multiple_database/tests.py:42:        dive.published = datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:71:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:77:        dive.published = datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:102:        dive = Book(title="Dive into Python", published=datetime.date(2009, 5, 4))
+  call: tests/multiple_database/tests.py:117:            title="Dive Into Python", published=datetime.date(1957, 10, 12)
+  call: tests/multiple_database/tests.py:126:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:129:        dive = Book.objects.using("other").get(published=datetime.date(2009, 5, 4))
+  call: tests/multiple_database/tests.py:132:            Book.objects.using("default").get(published=datetime.date(2009, 5, 4))
+  call: tests/multiple_database/tests.py:146:        self.assertEqual(dive.published, datetime.date(2009, 5, 4))
+  call: tests/multiple_database/tests.py:164:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:171:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:239:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:336:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:345:            title="Greasemonkey Hacks", published=datetime.date(2005, 11, 1)
+  call: tests/multiple_database/tests.py:407:            title="Dive into HTML5", published=datetime.date(2020, 1, 1)
+  call: tests/multiple_database/tests.py:433:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:440:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:487:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:517:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:548:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:555:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:620:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:630:            title="Dive into HTML5", published=datetime.date(2010, 3, 15)
+  call: tests/multiple_database/tests.py:699:            title="Dive into Water", published=datetime.date(2010, 3, 15)
+  call: tests/multiple_database/tests.py:733:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:739:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:979:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:985:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1010:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1013:            title="Temp", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1122:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1128:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1205:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1230:        Book.objects.create(title="Pro Django", published=datetime.date(2008, 12, 16))
+  call: tests/multiple_database/tests.py:1232:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1235:            title="Learning Python", published=datetime.date(2008, 7, 16)
+  call: tests/multiple_database/tests.py:1244:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1263:            published=datetime.date(2009, 5, 4),
+  call: tests/multiple_database/tests.py:1306:            published=datetime.date(2009, 5, 4),
+  call: tests/multiple_database/tests.py:1311:            published=datetime.date(2009, 5, 4),
+  call: tests/multiple_database/tests.py:1315:            title="Dive into Water", published=datetime.date(2009, 5, 4), extra_arg=True
+  call: tests/multiple_database/tests.py:1318:            title="Dive into Water", published=datetime.date(2009, 5, 4), extra_arg=True
+  call: tests/multiple_database/tests.py:1325:            title="Test title other", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1328:            title="Test title default", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1428:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1462:            published=datetime.date(2008, 12, 16),
+  call: tests/multiple_database/tests.py:1469:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1504:            title="Dive Into Python", defaults={"published": datetime.date(2009, 5, 4)}
+  call: tests/multiple_database/tests.py:1525:            published=datetime.date(2009, 5, 4),
+  call: tests/multiple_database/tests.py:1542:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1549:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1614:        html5 = Book(title="Dive into HTML5", published=datetime.date(2010, 3, 15))
+  call: tests/multiple_database/tests.py:1633:            title="Dive into Water", published=datetime.date(2001, 1, 1), editor=mark
+  call: tests/multiple_database/tests.py:1650:            title="Dive into Cheesecake", published=datetime.date(2010, 3, 15)
+  call: tests/multiple_database/tests.py:1658:            published=datetime.date(2010, 3, 15),
+  call: tests/multiple_database/tests.py:1663:            title="Dive into Puddles", published=datetime.date(2010, 3, 15)
+  call: tests/multiple_database/tests.py:1671:            pk=1, title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1677:            pk=2, title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1804:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1813:            title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:1884:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1905:            published=datetime.date(2008, 12, 16),
+  call: tests/multiple_database/tests.py:1918:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1931:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1938:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:1951:            published=datetime.date(2009, 5, 4),
+  call: tests/multiple_database/tests.py:1971:            published=datetime.date(2009, 5, 4),
+  call: tests/multiple_database/tests.py:1975:        self.assertEqual(b.published, datetime.date(2009, 5, 4))
+  call: tests/multiple_database/tests.py:1981:            datetime.date(2009, 5, 4),
+  call: tests/multiple_database/tests.py:2134:                title="Dive into Python", published=datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:2212:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2271:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2281:        dive.published = datetime.date(2009, 5, 4)
+  call: tests/multiple_database/tests.py:2289:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2301:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2323:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2452:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2465:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2479:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2493:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2506:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2520:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2534:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2547:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2561:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2574:        Book.objects.create(title="Pro Django", published=datetime.date(2008, 12, 16))
+  call: tests/multiple_database/tests.py:2588:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/multiple_database/tests.py:2602:            title="Pro Django", published=datetime.date(2008, 12, 16)
+  call: tests/postgres_tests/test_aggregates.py:416:            datespan=(datetimes[0].date(), datetimes[1].date()),
+  call: tests/postgres_tests/test_aggregates.py:423:            datespan=(datetimes[1].date(), datetimes[2].date()),
+  call: tests/postgres_tests/test_aggregates.py:430:            datespan=(datetimes[0].date(), datetimes[2].date()),
+  call: tests/postgres_tests/test_array.py:115:            dates=[timezone.now().date()],
+  call: tests/postgres_tests/test_array.py:770:        cls.dates = [now.date()]
+  call: tests/postgres_tests/test_constraints.py:112:        date_1 = datetime.date(2016, 1, 1)
+  call: tests/postgres_tests/test_constraints.py:113:        date_2 = datetime.date(2016, 1, 4)
+  call: tests/postgres_tests/test_constraints.py:766:            datespan=DateRange(datetimes[0].date(), datetimes[1].date()),
+  call: tests/postgres_tests/test_constraints.py:773:            datespan=DateRange(datetimes[1].date(), datetimes[3].date()),
+  call: tests/postgres_tests/test_constraints.py:779:            datespan=DateRange(datetimes[3].date(), datetimes[4].date()),
+  call: tests/postgres_tests/test_constraints.py:788:                datespan=(datetimes[1].date(), datetimes[2].date()),
+  call: tests/postgres_tests/test_constraints.py:801:                datespan=(datetimes[1].date(), datetimes[2].date()),
+  call: tests/postgres_tests/test_constraints.py:808:                datespan=(datetimes[1].date(), datetimes[1].date()),
+  call: tests/postgres_tests/test_constraints.py:816:                datespan=(datetimes[3].date(), datetimes[4].date()),
+  call: tests/postgres_tests/test_constraints.py:829:                datespan=(datetimes[1].date(), datetimes[2].date()),
+  call: tests/postgres_tests/test_constraints.py:839:                datespan=(datetimes[1].date(), datetimes[2].date()),
+  call: tests/postgres_tests/test_constraints.py:850:                datespan=(datetimes[1].date(), datetimes[2].date()),
+  call: tests/postgres_tests/test_ranges.py:105:            dates=DateRange(now.date() - datetime.timedelta(days=1), now.date()),
+  call: tests/postgres_tests/test_ranges.py:201:            datetime.date(year=2016, month=1, day=1),
+  call: tests/postgres_tests/test_ranges.py:202:            datetime.date(year=2016, month=1, day=2),
+  call: tests/postgres_tests/test_ranges.py:203:            datetime.date(year=2016, month=1, day=3),
+  call: tests/postgres_tests/test_ranges.py:204:            datetime.date(year=2016, month=1, day=4),
+  call: tests/postgres_tests/test_ranges.py:205:            datetime.date(year=2016, month=2, day=2),
+  call: tests/postgres_tests/test_ranges.py:206:            datetime.date(year=2016, month=2, day=3),
+  call: tests/postgres_tests/test_ranges.py:586:    lower_date = datetime.date(2014, 1, 1)
+  call: tests/postgres_tests/test_ranges.py:587:    upper_date = datetime.date(2014, 2, 2)
+  call: tests/postgres_tests/test_ranges.py:697:        lower = datetime.date(2014, 1, 1)
+  call: tests/postgres_tests/test_ranges.py:698:        upper = datetime.date(2014, 2, 2)
+  call: tests/postgres_tests/test_ranges.py:918:        self.assertEqual(value, DateRange(None, datetime.date(2013, 4, 9)))
+  call: tests/postgres_tests/test_ranges.py:945:        self.assertEqual(value, DateRange(datetime.date(1976, 4, 16), None))
+  call: tests/queryset_pickle/tests.py:283:        m2mmodel = M2MModel.objects.create(added=datetime.date(2020, 1, 1))
+  call: tests/raw_query/tests.py:24:            first_name="Joe", last_name="Smith", dob=date(1950, 9, 20)
+  call: tests/raw_query/tests.py:27:            first_name="Jill", last_name="Doe", dob=date(1920, 4, 2)
+  call: tests/raw_query/tests.py:30:            first_name="Bob", last_name="Smith", dob=date(1986, 1, 25)
+  call: tests/raw_query/tests.py:33:            first_name="Bill", last_name="Jones", dob=date(1932, 5, 10)
+  call: tests/raw_query/tests.py:385:            first_name="Wesley", last_name="Chun", dob=date(1962, 10, 28)
+  call: tests/reserved_names/tests.py:10:        day1 = datetime.date(2005, 1, 1)
+  call: tests/reserved_names/tests.py:21:        day2 = datetime.date(2006, 2, 2)
+  call: tests/reserved_names/tests.py:33:        day1 = datetime.date(2005, 1, 1)
+  call: tests/reserved_names/tests.py:46:        day2 = datetime.date(2006, 2, 2)
+  call: tests/reserved_names/tests.py:67:        self.assertEqual(v.where, datetime.date(year=2005, month=1, day=1))
+  call: tests/reserved_names/tests.py:75:                datetime.date(2005, 1, 1),
+  call: tests/reserved_names/tests.py:76:                datetime.date(2006, 1, 1),
+  call: tests/schema/tests.py:5647:            now.date(),
+  call: tests/schema/tests.py:5648:            cast_function=lambda x: x.date(),
+  call: tests/schema/tests.py:5657:            now.date(),
+  call: tests/schema/tests.py:5658:            cast_function=lambda x: x.date(),
+  call: tests/serializers/test_data.py:272:    (data_obj, 20, DateData, datetime.date(2006, 6, 16)),
+  call: tests/serializers/test_data.py:366:    (pk_obj, 620, DatePKData, datetime.date(2006, 6, 16)),
+  call: tests/sitemaps_tests/urls/http.py:95:    lastmod = date(2013, 3, 13)
+  call: tests/template_tests/filter_tests/test_add.py:48:            "add07", {"d": date(2000, 1, 1), "t": timedelta(10)}
+  call: tests/template_tests/filter_tests/test_date.py:83:        self.assertEqual(date(datetime(2005, 12, 29), "d F Y"), "29 December 2005")
+  call: tests/template_tests/filter_tests/test_date.py:86:        self.assertEqual(date(""), "")
+  call: tests/template_tests/filter_tests/test_date.py:87:        self.assertEqual(date(None), "")
+  call: tests/template_tests/filter_tests/test_date.py:90:        self.assertEqual(date(datetime(2005, 12, 29), r"jS \o\f F"), "29th of December")
+  call: tests/template_tests/syntax_tests/test_regroup.py:77:                    {"at": date(2012, 2, 14)},
+  call: tests/template_tests/syntax_tests/test_regroup.py:78:                    {"at": date(2012, 2, 28)},
+  call: tests/template_tests/syntax_tests/test_regroup.py:79:                    {"at": date(2012, 7, 4)},
+  call: tests/timezones/tests.py:298:        day = datetime.date(2011, 9, 1)
+  call: tests/timezones/tests.py:327:        dt = datetime.date(2011, 9, 1)
+  call: tests/timezones/tests.py:335:        dt = datetime.date(2011, 9, 1)
+  call: tests/timezones/tests.py:413:                Event.objects.filter(dt__date=event_datetime.date()).first(), event
+  call: tests/timezones/tests.py:421:                Event.objects.filter(dt__date=datetime.date(2016, 1, 1)).first(), event
+  call: tests/timezones/tests.py:661:        day = datetime.date(2011, 9, 1)
+  call: tests/timezones/tests.py:1384:        self.assertContains(response, e.dt.astimezone(EAT).date().isoformat())
+  call: tests/timezones/tests.py:1395:        self.assertContains(response, e.dt.astimezone(ICT).date().isoformat())
+  call: tests/utils_tests/test_dateformat.py:18:        d = date(2009, 5, 16)
+  call: tests/utils_tests/test_dateformat.py:199:        my_birthday = date(1984, 8, 7)
+  call: tests/utils_tests/test_dateformat.py:240:        dt = date(2022, 7, 1)
+  call: tests/utils_tests/test_dateformat.py:263:                dt = date(1970, 1, day)
+  call: tests/utils_tests/test_dateparse.py:16:        self.assertEqual(parse_date("2012-04-23"), date(2012, 4, 23))
+  call: tests/utils_tests/test_dateparse.py:17:        self.assertEqual(parse_date("2012-4-9"), date(2012, 4, 9))
+  call: tests/utils_tests/test_dateparse.py:18:        self.assertEqual(parse_date("20120423"), date(2012, 4, 23))
+  call: tests/utils_tests/test_feedgenerator.py:21:                "http://example.org/foo/bar#headline", datetime.date(2004, 10, 25)
+  call: tests/utils_tests/test_feedgenerator.py:65:            feedgenerator.rfc2822_date(datetime.date(2008, 11, 14)),
+  call: tests/utils_tests/test_feedgenerator.py:96:            feedgenerator.rfc3339_date(datetime.date(2008, 11, 14)),
+  call: tests/utils_tests/test_timesince.py:156:        start_date = datetime.date(2016, 12, 25)
+  call: tests/utils_tests/test_timesince.py:161:        t = datetime.date(2016, 12, 31)
+  call: tests/utils_tests/test_timesince.py:169:                start = datetime.date(year, 1, 30)
+  call: tests/utils_tests/test_timesince.py:171:                end = datetime.date(year, 3, 13)
+  call: tests/utils_tests/test_timezone.py:37:            timezone.localdate(aware, timezone=EAT), datetime.date(2014, 12, 31)
+  call: tests/utils_tests/test_timezone.py:40:            self.assertEqual(timezone.localdate(aware), datetime.date(2014, 12, 31))
+  call: tests/utils_tests/test_timezone.py:44:                timezone.localdate(timezone=EAT), datetime.date(2014, 12, 31)
+  call: tests/utils_tests/test_timezone.py:47:                self.assertEqual(timezone.localdate(), datetime.date(2014, 12, 31))
+  call: tests/validation/test_unique.py:194:            posted=datetime.date(2008, 9, 3),
+  call: tests/validation/test_unique.py:196:        p = Post(title="Django 1.0 is released", posted=datetime.date(2008, 9, 3))
+  call: tests/validation/test_unique.py:205:        p = Post(title="Work on Django 1.1 begins", posted=datetime.date(2008, 9, 3))
+  call: tests/validation/test_unique.py:244:            posted=datetime.date(2008, 9, 3),
+  js:   django/contrib/admin/static/admin/js/admin/DateTimeShortcuts.js
+  js:   django/contrib/admin/static/admin/js/calendar.js
+  js:   django/contrib/admin/static/admin/js/core.js
+NAME=tag defs=3 calls=69 js_word_files=5
+  def:  django/forms/boundfield.py:354:    def tag(self, wrap_label=False):
+  def:  django/template/library.py:29:    def tag(self, name=None, compile_function=None):
+  def:  django/test/utils.py:1033:def tag(*tags):
+  call: django/contrib/admin/templatetags/admin_list.py:76:@register.tag(name="pagination")
+  call: django/contrib/admin/templatetags/admin_list.py:367:@register.tag(name="result_list")
+  call: django/contrib/admin/templatetags/admin_list.py:488:@register.tag(name="date_hierarchy")
+  call: django/contrib/admin/templatetags/admin_list.py:513:@register.tag(name="search_form")
+  call: django/contrib/admin/templatetags/admin_list.py:546:@register.tag(name="admin_actions")
+  call: django/contrib/admin/templatetags/admin_list.py:553:@register.tag(name="change_list_object_tools")
+  call: django/contrib/admin/templatetags/admin_modify.py:51:@register.tag(name="prepopulated_fields_js")
+  call: django/contrib/admin/templatetags/admin_modify.py:116:@register.tag(name="submit_row")
+  call: django/contrib/admin/templatetags/admin_modify.py:123:@register.tag(name="change_form_object_tools")
+  call: django/contrib/admin/templatetags/admin_modify.py:155:@register.tag(name="change_form_admin_actions")
+  call: django/forms/boundfield.py:352:        return self.tag(wrap_label=True)
+  call: django/forms/boundfield.py:354:    def tag(self, wrap_label=False):
+  call: django/template/defaulttags.py:726:@register.tag("filter")
+  call: django/template/defaulttags.py:813:@register.tag("for")
+  call: django/template/defaulttags.py:938:@register.tag("if")
+  call: django/template/defaulttags.py:1214:@register.tag(name="partialdef")
+  call: django/template/defaulttags.py:1278:@register.tag(name="partial")
+  call: django/template/defaulttags.py:1663:@register.tag("with")
+  call: django/template/library.py:29:    def tag(self, name=None, compile_function=None):
+  call: django/template/library.py:31:            # @register.tag()
+  call: django/template/library.py:38:                # @register.tag('somename') or @register.tag(name='somename')
+  call: django/template/library.py:40:                    return self.tag(name, func)
+  call: django/template/library.py:44:            # register.tag('somename', somefunc)
+  call: django/template/library.py:154:            self.tag(function_name, compile_func)
+  call: django/template/library.py:242:            self.tag(function_name, compile_func)
+  call: django/template/library.py:307:            self.tag(function_name, compile_func)
+  call: django/template/loader_tags.py:214:@register.tag("block")
+  call: django/template/loader_tags.py:291:@register.tag("extends")
+  call: django/template/loader_tags.py:315:@register.tag("include")
+  call: django/templatetags/cache.py:58:@register.tag("cache")
+  call: django/templatetags/i18n.py:218:@register.tag("get_available_languages")
+  call: django/templatetags/i18n.py:242:@register.tag("get_language_info")
+  call: django/templatetags/i18n.py:265:@register.tag("get_language_info_list")
+  call: django/templatetags/i18n.py:313:@register.tag("get_current_language")
+  call: django/templatetags/i18n.py:335:@register.tag("get_current_language_bidi")
+  call: django/templatetags/i18n.py:358:@register.tag("translate")
+  call: django/templatetags/i18n.py:359:@register.tag("trans")
+  call: django/templatetags/i18n.py:456:@register.tag("blocktranslate")
+  call: django/templatetags/i18n.py:457:@register.tag("blocktrans")
+  call: django/templatetags/l10n.py:39:@register.tag("localize")
+  call: django/templatetags/static.py:155:@register.tag("static")
+  call: django/templatetags/tz.py:135:@register.tag("localtime")
+  call: django/templatetags/tz.py:157:@register.tag("timezone")
+  call: django/templatetags/tz.py:181:@register.tag("get_current_timezone")
+  call: django/test/runner.py:1036:                    "Including test tag(s): %s." % ", ".join(sorted(self.tags)),
+  call: django/test/runner.py:1041:                    "Excluding test tag(s): %s." % ", ".join(sorted(self.exclude_tags)),
+  call: django/test/utils.py:1033:def tag(*tags):
+  call: tests/forms_tests/tests/test_forms.py:1002:            fields[0].tag(),
+  call: tests/forms_tests/tests/test_forms.py:1014:            fields[1].tag(),
+  call: tests/forms_tests/tests/test_forms.py:1039:        self.assertHTMLEqual(fields[0].tag(), '<option value="john">John</option>')
+  call: tests/playwright_tests/base.py:86:@tag("playwright")
+  call: tests/template_tests/templatetags/custom.py:325:@register.tag("counter")
+  call: tests/template_tests/templatetags/custom.py:340:@register.tag("extra_data")
+  call: tests/template_tests/templatetags/testtags.py:19:register.tag("other_echo", echo)
+  call: tests/template_tests/test_library.py:202:        @self.library.tag()
+  call: tests/template_tests/test_library.py:209:        @self.library.tag("name")
+  call: tests/template_tests/test_library.py:216:        @self.library.tag(name="name")
+  call: tests/template_tests/test_library.py:226:        self.library.tag("name", func)
+  call: tests/template_tests/test_library.py:232:            self.library.tag(None, "")
+  call: tests/test_runner/test_discover_runner.py:534:            self.assertIn("Including test tag(s): bar, foo.\n", stdout.getvalue())
+  call: tests/test_runner/test_discover_runner.py:540:            self.assertIn("Excluding test tag(s): bar, foo.\n", stdout.getvalue())
+  call: tests/test_runner_apps/tagged/tests.py:6:@tag("slow")
+  call: tests/test_runner_apps/tagged/tests.py:8:    @tag("fast")
+  call: tests/test_runner_apps/tagged/tests.py:12:    @tag("fast", "core")
+  call: tests/test_runner_apps/tagged/tests_inheritance.py:6:@tag("foo")
+  call: tests/test_runner_apps/tagged/tests_inheritance.py:15:    @tag("baz")
+  call: tests/test_runner_apps/tagged/tests_inheritance.py:20:@tag("bar")
+  call: tests/test_runner_apps/tagged/tests_inheritance.py:25:    @tag("baz")
+  call: tests/test_runner_apps/tagged/tests_syntax_error.py:6:@tag('syntax_error')
+  js:   django/contrib/admin/static/admin/js/vendor/jquery/jquery.js
+  js:   django/contrib/admin/static/admin/js/vendor/select2/select2.full.js
+  js:   django/contrib/admin/static/admin/js/vendor/select2/select2.full.min.js
+NAME=title defs=2 calls=16 js_word_files=9
+  def:  django/template/defaultfilters.py:299:def title(value):
+  def:  tests/syndication_tests/feeds.py:87:    def title(self):
+  call: django/apps/config.py:42:            self.verbose_name = self.label.title()
+  call: django/core/management/commands/inspectdb.py:343:        return re.sub(r"[^a-zA-Z0-9]", "", table_name.title())
+  call: django/core/management/commands/makemessages.py:452:                            territory = territory.title()
+  call: django/core/management/templates.py:141:        camel_case_value = "".join(x for x in name.title() if x != "_")
+  call: django/db/models/enums.py:25:                label = key.replace("_", " ").title()
+  call: django/http/request.py:553:        return header.replace("_", "-").title()
+  call: django/template/defaultfilters.py:299:def title(value):
+  call: django/template/defaultfilters.py:301:    t = re.sub("([a-z])'([A-Z])", lambda m: m[0].lower(), value.title())
+  call: django/utils/dateformat.py:253:        return MONTHS_3[self.data.month].title()
+  call: django/utils/translation/__init__.py:241:    country = country.title() if len(country) > 2 else country.upper()
+  call: tests/admin_views/tests.py:3707:        articles = Article._meta.verbose_name_plural.title()
+  call: tests/admin_views/tests.py:3708:        sections = Section._meta.verbose_name_plural.title()
+  call: tests/syndication_tests/feeds.py:87:    def title(self):
+  call: tests/template_tests/filter_tests/test_title.py:21:        self.assertEqual(title("a nice title, isn't it?"), "A Nice Title, Isn't It?")
+  call: tests/template_tests/filter_tests/test_title.py:24:        self.assertEqual(title("discoth\xe8que"), "Discoth\xe8que")
+  call: tests/template_tests/filter_tests/test_title.py:27:        self.assertEqual(title(123), "123")
+  js:   django/contrib/admin/static/admin/js/SelectBox.js
+  js:   django/contrib/admin/static/admin/js/SelectFilter2.js
+  js:   django/contrib/admin/static/admin/js/admin/DateTimeShortcuts.js

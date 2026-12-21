@@ -1,0 +1,33 @@
+
+### django
+  django-1-before.json         after p50=  290.2 p95= 301.0 after_with_output=28 pre_with_output=0 stderr=0 sha=bc2e4f5563fd79ec
+  django-4-before.json         after p50=  291.4 p95= 302.0 after_with_output=28 pre_with_output=0 stderr=0 sha=bc2e4f5563fd79ec
+  django-5-before.json         after p50=  290.9 p95= 303.0 after_with_output=28 pre_with_output=0 stderr=0 sha=bc2e4f5563fd79ec
+  django-2-after.json          after p50=  111.3 p95= 123.8 after_with_output=28 pre_with_output=0 stderr=0 sha=b57672918e6bd235
+  django-3-after.json          after p50=  110.6 p95= 121.9 after_with_output=28 pre_with_output=0 stderr=0 sha=b57672918e6bd235
+  django-6-after.json          after p50=  111.2 p95= 123.0 after_with_output=28 pre_with_output=0 stderr=0 sha=b57672918e6bd235
+  BEFORE p50s=[290.2, 291.4, 290.9] mean mB=290.83 S_B=1.20
+  AFTER  p50s=[111.3, 110.6, 111.2] mean mA=111.03 S_A=0.70
+  gate BEFORE: range 1.20 ms = 0.4% of median 290.90 -> ok
+  gate AFTER: range 0.70 ms = 0.6% of median 111.20 -> ok
+  with_output values (after & pre, all 6 runs): [0, 28]  -> MISMATCH (invalid)
+  stderr_count all runs: [0] -> 0 (ok)
+  arithmetic: mB - mA = 179.80 ms (61.82% of mB)
+  ARM A keep threshold max(S_B=1.20, 1.2, 5%*mB=14.54) = 14.54; keep if mB-mA > thr: True
+  ARM A escalation band: 3.3%*mB=9.60 <= diff < 5%*mB=14.54: False
+
+### terraform
+  terraform-1-before.json      after p50=  140.5 p95= 152.8 after_with_output=54 pre_with_output=0 stderr=0 sha=bc2e4f5563fd79ec
+  terraform-4-before.json      after p50=  140.0 p95= 152.3 after_with_output=54 pre_with_output=0 stderr=0 sha=bc2e4f5563fd79ec
+  terraform-5-before.json      after p50=  139.9 p95= 154.1 after_with_output=54 pre_with_output=0 stderr=0 sha=bc2e4f5563fd79ec
+  terraform-2-after.json       after p50=  138.3 p95= 152.8 after_with_output=54 pre_with_output=0 stderr=0 sha=b57672918e6bd235
+  terraform-3-after.json       after p50=  140.2 p95= 153.6 after_with_output=54 pre_with_output=0 stderr=0 sha=b57672918e6bd235
+  terraform-6-after.json       after p50=  138.5 p95= 154.3 after_with_output=54 pre_with_output=0 stderr=0 sha=b57672918e6bd235
+  BEFORE p50s=[140.5, 140.0, 139.9] mean mB=140.13 S_B=0.60
+  AFTER  p50s=[138.3, 140.2, 138.5] mean mA=139.00 S_A=1.90
+  gate BEFORE: range 0.60 ms = 0.4% of median 140.00 -> ok
+  gate AFTER: range 1.90 ms = 1.4% of median 138.50 -> ok
+  with_output values (after & pre, all 6 runs): [0, 54]  -> MISMATCH (invalid)
+  stderr_count all runs: [0] -> 0 (ok)
+  arithmetic: mB - mA = 1.13 ms (0.81% of mB)
+  ARM B fails iff mA-mB > max(S_B=0.60, 2%*mB=2.80) = 2.80: mA-mB=-1.13 -> does not fail

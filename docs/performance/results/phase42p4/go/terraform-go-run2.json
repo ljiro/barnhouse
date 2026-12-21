@@ -1,0 +1,308 @@
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "43680802eca914c11252041159d226e6ef99f427",
+  "binary_path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-42P4-go/release/barnhouse",
+  "binary_sha256": "8ea8d19fb9e5ecbec2147e8797995599528ba16023bbc5baf141bc70353562a5",
+  "git_state": "refreshed",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 90,
+  "sizes": {},
+  "edit_ext": ".go",
+  "repository": {
+    "name": "terraform",
+    "head": "ff79b3b490ca06ec4acc0003212f46a0e89c9008",
+    "tracked_files": 5687,
+    "source_files": 2095,
+    "cold_index_s": 1.6,
+    "cold_index_rss_bytes": 59195392,
+    "noop_index_s": 0.279,
+    "noop_index_p95_s": 0.375,
+    "database_bytes": 73646080,
+    "wal_bytes": 0,
+    "edit_extension": ".go",
+    "edit_candidates": 2095,
+    "clean": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 144.8,
+        "p95_ms": 150.6,
+        "max_ms": 155.2,
+        "warmup": 5
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 266.6,
+        "p95_ms": 288.2,
+        "max_ms": 298.8,
+        "warmup": 5
+      }
+    },
+    "dirty": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 150.5,
+        "p95_ms": 165.6,
+        "max_ms": 172.0,
+        "warmup": 5
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 279.9,
+        "p95_ms": 307.1,
+        "max_ms": 310.1,
+        "warmup": 5
+      },
+      "dirty_files": 10
+    },
+    "hooks": {
+      "pre_edit": {
+        "runs": 90,
+        "p50_ms": 6.4,
+        "p95_ms": 7.6,
+        "max_ms": 8.4,
+        "with_output": 0
+      },
+      "after_edit": {
+        "runs": 90,
+        "p50_ms": 142.2,
+        "p95_ms": 160.8,
+        "max_ms": 203.7,
+        "with_output": 54
+      },
+      "first_after_edit_ms": 168.2,
+      "read": {
+        "runs": 90,
+        "p50_ms": 6.0,
+        "p95_ms": 6.9,
+        "max_ms": 9.5
+      },
+      "stderr_count": 0,
+      "stderr_examples": [],
+      "pre_edit_profile": [
+        {
+          "label": "config.load deliver",
+          "depth": 0,
+          "p50_ms": 0.03,
+          "p95_ms": 0.04,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load locate",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.03,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load compute",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.02,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "db.open compute#1",
+          "depth": 0,
+          "p50_ms": 0.47,
+          "p95_ms": 0.52,
+          "mean_calls": 1,
+          "runs_with": 90
+        }
+      ],
+      "after_edit_profile": [
+        {
+          "label": "git rev-parse --is-bare-repository --show-toplevel",
+          "depth": 1,
+          "p50_ms": 3.34,
+          "p95_ms": 4.12,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "git status --porcelain=v2 --branch",
+          "depth": 1,
+          "p50_ms": 50.55,
+          "p95_ms": 55.11,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "refresh",
+          "depth": 0,
+          "p50_ms": 62.64,
+          "p95_ms": 73.75,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load deliver",
+          "depth": 0,
+          "p50_ms": 0.04,
+          "p95_ms": 0.05,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load locate",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.02,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "config.load compute",
+          "depth": 0,
+          "p50_ms": 0.02,
+          "p95_ms": 0.02,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "db.open compute#1",
+          "depth": 0,
+          "p50_ms": 0.46,
+          "p95_ms": 0.52,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "git ls-files -z --",
+          "depth": 1,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 0.01,
+          "runs_with": 1
+        },
+        {
+          "label": "git var -l",
+          "depth": 1,
+          "p50_ms": 4.94,
+          "p95_ms": 5.36,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "git ls-files -v -z",
+          "depth": 1,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 0.01,
+          "runs_with": 1
+        },
+        {
+          "label": "impact.narrow",
+          "depth": 1,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "graph.read_files_imports",
+          "depth": 1,
+          "p50_ms": 11.95,
+          "p95_ms": 12.72,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "graph.go_modules",
+          "depth": 2,
+          "p50_ms": 0.93,
+          "p95_ms": 1.09,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "graph.resolve",
+          "depth": 2,
+          "p50_ms": 36.77,
+          "p95_ms": 40.33,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "build_graph",
+          "depth": 1,
+          "p50_ms": 37.95,
+          "p95_ms": 41.7,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "impact.traverse",
+          "depth": 1,
+          "p50_ms": 0.01,
+          "p95_ms": 0.11,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "impact.total",
+          "depth": 0,
+          "p50_ms": 70.0,
+          "p95_ms": 77.2,
+          "mean_calls": 1,
+          "runs_with": 90
+        },
+        {
+          "label": "render.after_edit",
+          "depth": 0,
+          "p50_ms": 0.01,
+          "p95_ms": 0.04,
+          "mean_calls": 0.6,
+          "runs_with": 54
+        },
+        {
+          "label": "render.after_edit_count",
+          "depth": 0,
+          "p50_ms": 0.0,
+          "p95_ms": 0.0,
+          "mean_calls": 0.6,
+          "runs_with": 54
+        },
+        {
+          "label": "db.open give",
+          "depth": 0,
+          "p50_ms": 0.57,
+          "p95_ms": 0.67,
+          "mean_calls": 0.6,
+          "runs_with": 54
+        }
+      ],
+      "after_edit_profile_counts": {
+        "graph.resolve_edges": 126827.0
+      },
+      "read_profile": []
+    },
+    "rss_bytes": {
+      "noop_index": 20086784,
+      "search": 14450688,
+      "context_compile": 131874816,
+      "pre_edit_hook": 12042240,
+      "read_hook": 13484032,
+      "version": 7864320
+    },
+    "after_commit": {
+      "first_search": {
+        "runs": 5,
+        "p50_ms": 117.6,
+        "p95_ms": 118.5,
+        "max_ms": 118.5
+      },
+      "second_search": {
+        "runs": 5,
+        "p50_ms": 39.9,
+        "p95_ms": 41.6,
+        "max_ms": 41.6
+      }
+    },
+    "git_refresh_ms": 175.1
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "django": {
+    "before": [
+      {
+        "file": "django-1-before.json",
+        "after_p50": 290.2,
+        "after_p95": 301.0,
+        "after_with_output": 28,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "bc2e4f5563fd79ec"
+      },
+      {
+        "file": "django-4-before.json",
+        "after_p50": 291.4,
+        "after_p95": 302.0,
+        "after_with_output": 28,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "bc2e4f5563fd79ec"
+      },
+      {
+        "file": "django-5-before.json",
+        "after_p50": 290.9,
+        "after_p95": 303.0,
+        "after_with_output": 28,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "bc2e4f5563fd79ec"
+      }
+    ],
+    "after": [
+      {
+        "file": "django-2-after.json",
+        "after_p50": 111.3,
+        "after_p95": 123.8,
+        "after_with_output": 28,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "b57672918e6bd235"
+      },
+      {
+        "file": "django-3-after.json",
+        "after_p50": 110.6,
+        "after_p95": 121.9,
+        "after_with_output": 28,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "b57672918e6bd235"
+      },
+      {
+        "file": "django-6-after.json",
+        "after_p50": 111.2,
+        "after_p95": 123.0,
+        "after_with_output": 28,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "b57672918e6bd235"
+      }
+    ]
+  },
+  "terraform": {
+    "before": [
+      {
+        "file": "terraform-1-before.json",
+        "after_p50": 140.5,
+        "after_p95": 152.8,
+        "after_with_output": 54,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "bc2e4f5563fd79ec"
+      },
+      {
+        "file": "terraform-4-before.json",
+        "after_p50": 140.0,
+        "after_p95": 152.3,
+        "after_with_output": 54,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "bc2e4f5563fd79ec"
+      },
+      {
+        "file": "terraform-5-before.json",
+        "after_p50": 139.9,
+        "after_p95": 154.1,
+        "after_with_output": 54,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "bc2e4f5563fd79ec"
+      }
+    ],
+    "after": [
+      {
+        "file": "terraform-2-after.json",
+        "after_p50": 138.3,
+        "after_p95": 152.8,
+        "after_with_output": 54,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "b57672918e6bd235"
+      },
+      {
+        "file": "terraform-3-after.json",
+        "after_p50": 140.2,
+        "after_p95": 153.6,
+        "after_with_output": 54,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "b57672918e6bd235"
+      },
+      {
+        "file": "terraform-6-after.json",
+        "after_p50": 138.5,
+        "after_p95": 154.3,
+        "after_with_output": 54,
+        "pre_with_output": 0,
+        "stderr_count": 0,
+        "binary_sha": "b57672918e6bd235"
+      }
+    ]
+  }
+}

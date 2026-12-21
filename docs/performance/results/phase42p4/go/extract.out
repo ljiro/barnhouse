@@ -1,0 +1,25 @@
+== terraform .go run1  file=terraform-go-run1.json  head=ff79b3b490  binary_sha=8ea8d19fb9e5ecbe
+   after_edit p50 = 143.3 ms  p95 = 156.9  with_output = 54  stderr_count = 0
+   build_graph p50 = 38.04 ms (depth 1)
+   graph.go_modules p50 = 0.94 ms ; graph.resolve p50 = 36.8 ms (sum 37.74)
+   graph.read_files_imports p50 = 12.02 ms ; refresh p50 = 62.46 ms ; impact.total p50 = 70.38 ms
+   COUNT graph.resolve_edges (mean per run) = {'graph.resolve_edges': 126827.0}
+   build_graph share of hook p50 = 38.04 / 143.3 = 26.5%
+== terraform .go run2  file=terraform-go-run2.json  head=ff79b3b490  binary_sha=8ea8d19fb9e5ecbe
+   after_edit p50 = 142.2 ms  p95 = 160.8  with_output = 54  stderr_count = 0
+   build_graph p50 = 37.95 ms (depth 1)
+   graph.go_modules p50 = 0.93 ms ; graph.resolve p50 = 36.77 ms (sum 37.7)
+   graph.read_files_imports p50 = 11.95 ms ; refresh p50 = 62.64 ms ; impact.total p50 = 70.0 ms
+   COUNT graph.resolve_edges (mean per run) = {'graph.resolve_edges': 126827.0}
+   build_graph share of hook p50 = 37.95 / 142.2 = 26.7%
+== django .py run1 (diagnostic)  file=django-py-run1.json  head=56b3b1bf02  binary_sha=8ea8d19fb9e5ecbe
+   after_edit p50 = 110.7 ms  p95 = 126.3  with_output = 28  stderr_count = 0
+   build_graph p50 = 13.22 ms (depth 2)
+   graph.go_modules p50 = None ms ; graph.resolve p50 = 4.62 ms (sum 4.62)
+   graph.read_files_imports p50 = 10.52 ms ; refresh p50 = 70.44 ms ; impact.total p50 = 32.41 ms
+   COUNT graph.resolve_edges (mean per run) = {'graph.resolve_edges': 0.0}
+   build_graph share of hook p50 = 13.22 / 110.7 = 11.9%
+
+Part 1 band for terraform .go run1: 26.5% -> 20-30%: escalate with the numbers
+Part 1 band for terraform .go run2: 26.7% -> 20-30%: escalate with the numbers
+Part 1 band for django .py run1 (diagnostic): 11.9% -> <20%: record and close

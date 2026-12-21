@@ -1,0 +1,1216 @@
+   Compiling libc v0.2.191
+   Compiling allocator-api2 v0.2.22
+   Compiling regex-automata v0.4.19
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling tracing-core v0.1.36
+   Compiling log v0.4.35
+   Compiling rustix v1.1.6
+   Compiling strsim v0.11.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling heck v0.5.0
+   Compiling hashbrown v0.17.2
+   Compiling ident_case v1.0.1
+   Compiling cfg_aliases v0.2.2
+   Compiling unicode-width v0.2.3
+   Compiling utf8parse v0.2.2
+   Compiling either v1.19.0
+   Compiling castaway v0.2.4
+   Compiling static_assertions v1.1.0
+   Compiling signal-hook v0.3.18
+   Compiling itertools v0.14.0
+   Compiling ryu v1.0.23
+   Compiling parking_lot_core v0.9.12
+   Compiling indexmap v2.14.2
+   Compiling hashlink v0.12.2
+   Compiling lru v0.18.5
+   Compiling rusqlite v0.43.0
+   Compiling compact_str v0.9.1
+   Compiling convert_case v0.10.0
+   Compiling serde_json v1.0.157
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling scopeguard v1.2.0
+   Compiling indoc v2.0.8
+   Compiling critical-section v1.2.0
+   Compiling unicode-truncate v2.0.1
+   Compiling lock_api v0.4.14
+   Compiling num_threads v0.1.8
+   Compiling getrandom v0.4.3
+   Compiling wait-timeout v0.2.1
+   Compiling errno v0.3.15
+   Compiling time v0.3.55
+   Compiling uuid v1.29.3
+   Compiling regex v1.13.2
+   Compiling serde_derive_internals v0.30.0
+   Compiling tree-sitter v0.27.2
+   Compiling bstr v1.14.0
+   Compiling darling_core v0.24.1
+   Compiling signal-hook-registry v1.4.8
+   Compiling globset v0.4.22
+   Compiling mio v1.2.5
+   Compiling ignore v0.4.35
+   Compiling lazy_static v1.5.1
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.230
+   Compiling tracing-attributes v0.1.31
+   Compiling tempfile v3.27.0
+   Compiling ref-cast-impl v1.0.27
+   Compiling schemars_derive v1.2.3
+   Compiling strum_macros v0.28.0
+   Compiling derive_more-impl v2.1.1
+   Compiling ref-cast v1.0.27
+   Compiling thiserror v2.0.21
+   Compiling anstyle v1.0.14
+   Compiling tracing v0.1.44
+   Compiling litrs v1.1.0
+   Compiling derive_more v2.1.1
+   Compiling signal-hook-mio v0.2.5
+   Compiling sharded-slab v0.1.7
+   Compiling darling_macro v0.24.1
+   Compiling kasuari v0.4.13
+   Compiling parking_lot v0.12.5
+   Compiling matchers v0.2.0
+   Compiling nix v0.31.4
+   Compiling darling v0.24.1
+   Compiling document-features v0.2.12
+   Compiling tracing-log v0.2.0
+   Compiling line-clipping v0.3.8
+   Compiling thread_local v1.1.10
+   Compiling nu-ansi-term v0.50.3
+   Compiling strum v0.28.0
+   Compiling anstyle-parse v1.0.0
+   Compiling colorchoice v1.0.5
+   Compiling autocfg v1.5.1
+   Compiling anstyle-query v1.1.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling objc2 v0.6.5
+   Compiling clap_lex v1.1.2
+   Compiling crossterm v0.29.0
+   Compiling objc2-encode v4.1.0
+   Compiling anstream v1.0.0
+   Compiling serde v1.0.230
+   Compiling instability v0.3.14
+   Compiling clap_derive v4.6.9
+   Compiling num-traits v0.2.19
+   Compiling clap_builder v4.6.10
+   Compiling nix v0.32.0
+   Compiling ratatui-core v0.1.2
+   Compiling predicates-core v1.0.10
+   Compiling barnhouse-shared v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-shared)
+   Compiling schemars v1.2.3
+   Compiling tracing-serde v0.2.0
+   Compiling tracing-subscriber v0.3.23
+   Compiling barnhouse-domain v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-domain)
+   Compiling ratatui-widgets v0.3.2
+   Compiling ratatui-crossterm v0.1.2
+   Compiling rustyline v19.0.0
+   Compiling clap v4.6.10
+   Compiling block2 v0.6.2
+   Compiling float-cmp v0.10.0
+   Compiling dispatch2 v0.3.1
+   Compiling assert_cmd v2.2.2
+   Compiling barnhouse-config v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-config)
+   Compiling barnhouse-observability v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-observability)
+   Compiling normalize-line-endings v0.3.0
+   Compiling difflib v0.4.0
+   Compiling termtree v0.5.1
+   Compiling predicates-tree v1.0.13
+   Compiling predicates v3.1.4
+   Compiling ratatui-macros v0.7.2
+   Compiling ratatui v0.30.2
+   Compiling ctrlc v3.5.3
+   Compiling clap_complete v4.6.12
+   Compiling roff v1.1.1
+   Compiling barnhouse-workspace v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-workspace)
+   Compiling clap_mangen v0.3.4
+   Compiling barnhouse-parsers v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-parsers)
+   Compiling barnhouse-database v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-database)
+   Compiling barnhouse-context v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-context)
+   Compiling barnhouse-knowledge v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-knowledge)
+   Compiling barnhouse-repositories v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-repositories)
+   Compiling barnhouse-claude-code v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-claude-code)
+   Compiling barnhouse-indexer v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-indexer)
+   Compiling barnhouse-application v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-application)
+   Compiling barnhouse-mcp v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-mcp)
+   Compiling barnhouse-tui v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/crates/barnhouse-tui)
+   Compiling barnhouse-cli v0.2.0 (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/wt-e012767/apps/barnhouse-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.26s
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-application/06dd464c8c6a5dca/out/barnhouse_application-06dd464c8c6a5dca)
+
+running 229 tests
+test affected::tests::what_the_graph_cannot_answer_runs_everything ... ok
+test affected::tests::go_packages_and_python_packages_share_tests ... ok
+test affected::tests::follows_importers_transitively_to_tests ... ok
+test affected::tests::documentation_files_do_not_force_everything ... ok
+test affected::tests::too_many_tests_count_as_truncated ... ok
+test agent::tests::orientation_names_repositories_and_flags_unindexed_ones ... ok
+test agent::tests::locate_reports_nested_files_with_forward_slashes ... ok
+test activity::tests::targets_never_keep_control_characters ... ok
+test activity::tests::inputs_are_bounded_and_screened ... ok
+test agent::tests::old_activity_is_pruned_on_write ... ok
+test agent::tests::task_input_is_validated ... ok
+test agent::tests::briefs_list_task_scoped_memories ... ok
+test agent::tests::activity_is_pruned_to_the_configured_cap ... ok
+test agent::tests::task_lifecycle_and_focus ... ok
+test agent::tests::concurrent_first_events_of_a_session_are_all_recorded ... ok
+test agent::tests::ingest_builds_an_activity_timeline ... ok
+test agent::tests::idle_sessions_expire_at_the_next_session_start_and_revive_on_any_event ... ok
+test agent::tests::sessions_attribute_file_changes_to_the_focused_task ... ok
+test agent::tests::work_without_a_focused_task_is_still_recorded ... ok
+test changes::tests::an_unchanged_reindex_reports_nothing ... ok
+test changes::tests::cancelled_trace_is_reported_as_incomplete ... ok
+test check::tests::shorten_matches_the_old_body_and_flattens_escapes ... ok
+test changes::tests::a_type_whose_declaration_changed_is_reported_with_its_member ... ok
+test context::candidates::tests::a_failing_content_search_warns_once_and_keeps_other_hits ... ok
+test context::candidates::tests::a_failing_main_query_warns_once_and_skips_the_coverage_calls ... ok
+test context::candidates::tests::a_later_coverage_failure_warns_once_skips_the_rest_and_keeps_main_hits ... ok
+test context::candidates::tests::a_term_without_searchable_words_is_not_a_failure ... ok
+test context::candidates::tests::a_working_content_search_adds_hits_and_no_warning ... ok
+test context::candidates::tests::cancellation_propagates_without_a_warning ... ok
+test context::candidates::tests::no_text_search_backend_is_not_a_failure ... ok
+test check::tests::a_bad_base_is_reported_per_repository ... ok
+test changes::tests::a_released_index_is_not_compared ... ok
+test changes::tests::changes_after_refreshes_describe_the_last_refresh ... ok
+test changes::tests::removed_files_and_unregistered_repositories ... ok
+test check::tests::memory_files_count_as_approved_and_deletions_are_reported ... ok
+test context::tests::dataset_validation ... ok
+test changes::tests::symbol_level_changes_and_their_dependents ... ok
+test agent::tests::reads_racing_the_session_end_leave_it_ended ... ok
+test context::tests::early_stop_is_on_by_default_and_only_trims_the_tail ... ok
+test check::tests::reports_cited_memories_and_consumers_of_a_branch ... ok
+test context::tests::an_ambiguous_task_ref_lists_the_candidates ... ok
+test context::tests::budget_is_enforced_with_exclusions_and_mandatory_items ... ok
+test context::tests::content_terms_affinity_and_tests_shape_ranking ... ok
+test context::tests::compiles_a_bounded_source_backed_packet ... ok
+test context::tests::compilation_is_deterministic ... ok
+test context::tests::evaluation_compares_against_the_grep_baseline ... ok
+test context::tests::expand_and_feedback ... ok
+test context::tests::a_short_task_ref_resolves_to_the_full_task_id ... ok
+test context::tests::happy_path_packet_text_is_unchanged ... ok
+test context::tests::invalid_requests ... ok
+test context::tests::include_flags_and_seeds ... ok
+test context::tests::items_that_do_not_fit_are_kept_as_signatures ... ok
+test edit_context::render::tests::memory_line_has_no_control_characters ... ok
+test edit_context::render::tests::shorten_flattens_non_whitespace_controls ... ok
+test edit_context::render::tests::truncation_matches_the_old_bodies ... ok
+test context::tests::not_included_heading_names_the_tool ... ok
+test context::tests::memory_index_lists_non_binding_memories_in_one_line ... ok
+test context::tests::memory_index_breaks_score_ties_by_delivery_count ... ok
+test context::tests::package_memories_need_code_from_their_package ... ok
+test edit_context::tests::after_edit_keeps_symbol_names_on_one_line ... ok
+test edit_context::tests::after_edit_prefixes_only_other_repositories ... ok
+test edit_context::tests::after_edit_says_inferred_once_per_label_when_all_are ... ok
+test context::tests::memory_scoping_and_staleness ... ok
+test context::tests::one_repository_is_named_once_and_freshness_once ... ok
+test context::tests::removed_keys_leave_packets_unchanged ... ok
+test edit_context::tests::a_half_typed_edit_removes_nothing ... ok
+test edit_context::tests::compaction_notes_keep_titles_and_paths_on_one_line ... ok
+test edit_context::tests::after_edit_gives_dependents_of_changed_symbols_and_records_activity ... ok
+test edit_context::tests::hook_values_are_made_single_line_and_normal_ones_kept ... ok
+test edit_context::tests::compaction_notes_name_what_the_session_was_given ... ok
+test edit_context::tests::after_edit_header_is_bounded_and_dependents_still_shown ... ok
+test edit_context::tests::edit_time_context_can_be_disabled ... ok
+test edit_context::tests::before_edit_gives_memories_once_unless_they_change ... ok
+test context::tests::rendered_packets_fit_their_budget ... ok
+test edit_context::tests::a_subagent_is_given_what_its_parent_already_got ... ok
+test edit_context::tests::package_memories_are_given_before_editing_their_files ... ok
+test error::tests::conflict_maps_to_already_exists ... ok
+test error::tests::hints_are_static_single_line_and_only_where_designed ... ok
+test error::tests::other_store_errors_and_missing_database_map_to_storage ... ok
+test error::tests::record_not_found_maps_to_not_found_with_context ... ok
+test edit_context::tests::memories_are_given_again_after_compaction ... ok
+test edit_context::tests::file_context_lists_citing_memories_and_dependents ... ok
+test edit_context::tests::moved_and_reexported_code_is_not_removed ... ok
+test edit_context::tests::moved_dependent_lines_are_not_new ... ok
+test edit_context::tests::prompt_context_is_off_by_default_and_never_stores_the_prompt ... ok
+test edit_context::tests::removed_functions_are_matched_to_imports_and_calls_only ... ok
+test graph::tests::repository_graph_from_the_map ... ok
+test graph::tests::neighbourhood_of_a_file_lists_imports_and_importers ... ok
+test edit_context::tests::route_clients_match_the_workspace_map ... ok
+test graph::tests::neighbourhood_of_a_method_has_both_sides ... ok
+test index::tests::an_edit_refresh_keeps_the_stored_remote_and_index_updates_it ... ok
+test index::tests::cancellation_skips_remaining_repositories ... ok
+test index::tests::branch_switch_reindexes_branch_content ... ok
+test edit_context::tests::dependents_lists_are_capped_per_session ... ok
+warning: in the working copy of 'src/index.ts', CRLF will be replaced by LF the next time Git touches it
+test index::tests::freshness_tracks_commits_and_dirty_trees ... ok
+test index::tests::line_ending_conversion_keeps_the_fast_check_and_hides_no_content ... ok
+test index::tests::missing_repository_is_skipped_and_others_continue ... ok
+test index::tests::refresh_defers_to_the_lock_holder_and_keeps_the_queue ... ok
+test index::tests::indexes_all_repositories_and_reports_fresh ... ok
+test index::tests::refresh_after_head_moved_runs_an_incremental_full_index ... ok
+test index::tests::index_waits_for_a_short_lock_holder ... ok
+test index::tests::refresh_with_an_exhausted_budget_leaves_paths_queued ... ok
+test index::tests::refresh_reindexes_reported_paths_and_empties_the_queue ... ok
+test index::tests::second_run_is_incremental ... ok
+test context::tests::incremental_and_fresh_indexes_compile_the_same_packets ... ok
+test index::tests::status_reports_cancelled_latest_run ... ok
+test index::tests::sync_catches_the_revert_of_a_file_indexed_while_dirty ... ok
+test index::tests::status_compares_the_index_with_the_working_tree ... ok
+test index::tests::sync_checks_only_what_git_cannot_vouch_for ... ok
+test index::tests::sync_picks_up_edits_new_files_and_deletions_made_without_hooks ... ok
+warning: adding embedded git repository: modules/lib
+hint: You've added another git repository inside your current repository.
+hint: Clones of the outer repository will not contain the contents of
+hint: the embedded repository and will not know how to obtain it.
+hint: If you meant to add a submodule, use:
+hint:
+hint: 	git submodule add <url> modules/lib
+hint:
+hint: If you added this path by mistake, you can remove it from the
+hint: index with:
+hint:
+hint: 	git rm --cached modules/lib
+hint:
+hint: See "git help submodule" for more information.
+hint: Disable this message with "git config set advice.addEmbeddedRepo false"
+test index::tests::sync_checks_every_file_when_git_cannot_say_which_files_attributes_reach ... ok
+test index::tests::sync_stops_checking_when_out_of_time_or_cancelled ... ok
+test index::tests::sync_sees_changes_to_indexed_files_git_ignores ... ok
+test index::tests::unknown_repository_is_not_found ... ok
+test index::tests::sync_sees_changes_to_indexed_files_of_a_submodule_without_git_data ... ok
+test index::tests::sync_walks_after_head_moved_and_skips_unindexed_repositories ... ok
+test index::tests::sync_sees_changes_git_status_hides ... ok
+test knowledge::tests::a_bare_or_absolute_path_traces_like_repo_path ... ok
+test knowledge::tests::a_path_is_as_weak_as_its_weakest_hop ... ok
+test knowledge::tests::parses_paths_without_a_repository ... ok
+test knowledge::tests::parses_targets ... ok
+test knowledge::tests::a_short_name_in_two_places_lists_exact_ids ... ok
+test knowledge::tests::a_budget_keeps_leading_results_and_pages_on_from_them ... ok
+test index::tests::sync_checks_the_files_attributes_can_hide_a_change_in ... ok
+test knowledge::tests::ambiguous_names_list_the_likeliest_first ... ok
+test knowledge::tests::a_short_name_resolves_when_unambiguous ... ok
+test map::tests::evidence_is_bounded ... ok
+test map::tests::links_packages_and_http_calls_across_repositories ... ok
+test map::tests::links_python_packages_across_repositories ... ok
+test map::tests::package_names_from_specifiers ... ok
+test memory::capture::tests::adr_status_and_review_filters ... ok
+test knowledge::tests::invalid_filters_are_rejected ... ok
+test memory::capture::tests::credential_sections_are_skipped ... ok
+test knowledge::tests::unindexed_workspace_reports_degraded_backend ... ok
+test memory::capture::tests::sections_ignore_fenced_headings ... ok
+test memory::quality::tests::different_repositories_never_relate ... ok
+test memory::quality::tests::irrelevant_needs_three_ratings_and_more_irrelevant_than_useful ... ok
+test memory::quality::tests::labelled_pairs ... ok
+test memory::quality::tests::lint_is_advice ... ok
+test memory::quality::tests::never_delivered_needs_an_old_enough_approved_memory ... ok
+test memory::quality::tests::nothing_is_never_delivered_where_nothing_is_tracked ... ok
+test memory::quality::tests::usage_findings_leave_the_report_clean ... ok
+test knowledge::tests::lookup_trace_and_impact ... ok
+test knowledge::tests::queries_refresh_changed_files_and_count_verified_edits_as_fresh ... ok
+test knowledge::tests::stale_evidence_is_flagged ... ok
+test memory::capture::tests::documents_become_proposals_once ... ok
+test knowledge::tests::search_spans_repositories_with_provenance ... ok
+test knowledge::tests::lookup_and_impact_still_find_new_untracked_files ... ok
+test memory::capture::tests::review_comments_become_bounded_proposals ... ok
+test knowledge::tests::search_leaves_new_untracked_files_to_the_next_index_but_sees_tracked_edits ... ok
+test memory::share::tests::default_directory_and_check_mode ... ok
+test memory::share::tests::write_file_keeps_permissions ... ok
+test memory::share::tests::write_file_matches_its_old_body ... ok
+test memory::share::tests::duplicates_secrets_and_malformed_files ... ok
+test memory::share::tests::export_is_deterministic_and_round_trips ... ok
+test memory::share::tests::edited_files_become_proposed_changes_and_are_not_overwritten ... ok
+test memory::tests::parses_sources_and_scopes ... ok
+test memory::share::tests::glob_package_scopes_survive_export_and_import ... ok
+test memory::share::tests::refuses_operational_state_and_symlinks ... ok
+test memory::share::tests::dry_run_stores_nothing ... ok
+test memory::share::tests::prune_removes_only_known_files ... ok
+test memory::tests::agent_proposals_need_human_approval ... ok
+test memory::tests::multi_word_search_falls_back_to_any_word_with_a_note ... ok
+test memory::tests::observed_memories_cite_indexed_sources ... ok
+test repository::tests::directory_count_counts_each_ancestor_once ... ok
+test memory::tests::proposals_and_updates_carry_hints_and_lint ... ok
+test memory::tests::rejects_unregistered_scopes_and_secrets ... ok
+test memory::share::tests::import_creates_proposals_that_keep_their_identity ... ok
+test memory::tests::unknown_and_short_references ... ok
+test memory::tests::superseding_another_memory_and_rejecting ... ok
+test repository::tests::detects_branch_switch_on_refresh ... ok
+test memory::tests::updates_create_new_versions_and_detect_conflicts ... ok
+test repository::tests::doctor_flags_overlapping_config_entries ... ok
+test repository::tests::doctor_hints_at_the_untracked_cache_for_many_directories_and_never_changes_git ... ok
+test repository::tests::registers_external_repository_with_absolute_path ... ok
+test memory::tests::verification_detects_changed_sources ... ok
+test repository::tests::rejects_non_git_and_missing_paths ... ok
+test repository::tests::registers_repository_inside_workspace_with_relative_path ... ok
+test repository::tests::registration_preserves_config_comments_and_user_changes ... ok
+test repository::tests::list_reports_missing_and_not_git_and_reconciles_manual_edits ... ok
+test repository::tests::status_of_unknown_repository_is_not_found ... ok
+test repository::tests::rejects_duplicates_and_overlaps ... ok
+test setup::tests::diffs_show_changes_with_context ... ok
+test repository::tests::rejects_repository_containing_workspace ... ok
+test setup::tests::apply_keeps_the_permissions_of_an_existing_file ... ok
+test setup::tests::apply_writes_what_the_old_body_wrote ... ok
+test repository::tests::subdirectory_registers_repository_root_with_warning ... ok
+test setup::tests::doctor_finds_stale_integrations ... ok
+test setup::tests::claude_code_project_setup_keeps_other_settings_and_is_undone ... ok
+test setup::tests::doctor_flags_an_opencode_entry_for_another_workspace ... ok
+test repository::tests::unregister_keeps_files_and_history ... ok
+test repository::tests::the_untracked_cache_hint_goes_away_once_the_user_enables_it ... ok
+test setup::tests::doctor_flattens_untrusted_values_from_agent_configs ... ok
+test setup::tests::every_agent_refuses_a_non_utf8_program_path ... ok
+test setup::tests::opencode_agent_parses ... ok
+test setup::tests::instructions_notes_warn_about_claude_agents_md_and_codex_override ... ok
+test setup::tests::instructions_refuse_unsupported_scopes ... ok
+test setup::tests::instructions_refuse_a_symlinked_directory_that_leaves_the_workspace ... ok
+test setup::tests::instructions_refuse_large_files_and_broken_markers ... ok
+test setup::tests::instructions_add_then_remove_restores_the_file_and_deletes_what_setup_created ... ok
+test setup::tests::instructions_keep_text_outside_the_markers_byte_for_byte ... ok
+test setup::tests::opencode_dry_run_plan_has_a_diff_and_writes_nothing ... ok
+test repository::tests::registers_five_independent_repositories ... ok
+test setup::tests::opencode_instructions_warn_when_agents_md_would_hide_claude_md ... ok
+test setup::tests::opencode_jsonc_is_never_rewritten_and_the_command_is_printed ... ok
+test setup::tests::opencode_refuses_a_non_utf8_program_path ... ok
+test setup::tests::opencode_merge_keeps_user_keys_and_a_timeout_section_is_allowed ... ok
+test setup::tests::opencode_project_setup_creates_missing_file_and_is_undone ... ok
+test setup::tests::opencode_project_setup_keeps_other_servers_and_keys_in_order ... ok
+test setup::tests::instructions_go_to_each_agents_rules_file ... ok
+test trim::tests::keeps_whole_items_and_always_the_fixed_text ... ok
+test index::tests::concurrent_index_of_same_repository_is_refused ... ok
+test setup::tests::opencode_instructions_block_goes_into_agents_md ... ok
+test setup::tests::opencode_remove_without_our_key_changes_nothing ... ok
+test workspace::tests::initialize_rejects_invalid_id ... ok
+test setup::tests::opencode_user_scope_prints_and_never_writes ... ok
+test setup::tests::opencode_replaces_a_stale_entry ... ok
+test workspace::tests::initialize_refuses_db_belonging_to_another_workspace ... ok
+test setup::tests::refuses_unparseable_files_escapes_and_concurrent_edits ... ok
+test workspace::tests::initialize_creates_layout_config_and_record ... ok
+test setup::tests::other_agents_and_scopes ... ok
+test workspace::tests::initialize_refuses_existing_workspace_without_modifying_it ... ok
+test setup::tests::printed_commands_are_shell_quoted_and_control_characters_refused ... ok
+test workspace::tests::initialize_resumes_after_interrupted_run ... ok
+test workspace::tests::validate_reports_missing_database_without_creating_it ... ok
+test workspace::tests::validate_reports_invalid_config ... ok
+test workspace::tests::validate_warns_when_workspace_moved ... ok
+test workspace::tests::nested_workspace_produces_warning ... ok
+test setup::tests::opencode_other_config_files_and_v1_shape_print_the_command ... ok
+
+test result: ok. 229 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.75s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-claude-code/47a64751a11fbefd/out/barnhouse_claude_code-47a64751a11fbefd)
+
+running 8 tests
+test tests::session_start_and_end ... ok
+test tests::edits_and_prompts_request_context_without_reading_the_prompt ... ok
+test tests::stop_is_translated_unless_already_continuing ... ok
+test tests::other_events_and_tools_are_ignored ... ok
+test tests::file_tools_report_paths_only ... ok
+test tests::reads_searches_and_commands_carry_no_content ... ok
+test tests::subagent_hooks_carry_their_agent_id ... ok
+test tests::outputs ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-cli/e3eeba289e7acec4/out/barnhouse-e3eeba289e7acec4)
+
+running 12 tests
+test setup_commands::home_tests::userprofile_only_on_windows ... ok
+test setup_commands::home_tests::home_wins_when_set ... ok
+test setup_commands::home_tests::neither_is_an_error_with_hint ... ok
+test setup_commands::home_tests::problems_message_flattens_paths_and_messages ... ok
+test output::tests::hinted_errors_render_in_both_modes_and_others_do_not ... ok
+test cli::tests::cli_definition_is_consistent ... ok
+test cli::tests::invalid_values_are_rejected_with_the_possible_values ... ok
+test man::tests::pages_do_not_carry_the_version ... ok
+test man::tests::committed_man_pages_are_current ... ok
+test tests::the_hook_shares_one_git_status_across_its_services ... ok
+test tests::other_commands_always_ask_git ... ok
+test cli::tests::every_accepted_spelling_parses_to_the_same_value ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/concurrency.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-cli/fd4ce422da635171/out/concurrency-fd4ce422da635171)
+
+running 9 tests
+test refresh_skips_queued_edits_of_removed_repositories ... ok
+test a_refresh_out_of_budget_records_what_it_left_queued ... ok
+test no_diagnostic_file_is_written_without_the_variable ... ok
+test many_mcp_servers_at_once ... ok
+test db_maintain_refreshes_edits_deferred_to_it ... ok
+test many_sessions_hooks_at_once ... ok
+test hooks_mcp_servers_and_an_index_run_together ... ok
+test db_maintain_runs_alongside_hooks_mcp_servers_and_an_index ... ok
+test a_commit_landing_while_hooks_mcp_servers_and_an_index_run_ends_indexed ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.27s
+
+     Running tests/it/main.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-cli/e98fa218edd16239/out/it-e98fa218edd16239)
+
+running 99 tests
+test agent::hooks_fail_open ... ok
+test cli::argument_errors_use_the_json_envelope_with_json ... ok
+test cli::config_schema_is_printed ... ok
+test agent::generic_events_and_settings ... ok
+test cli::doctor_detects_missing_database_without_recreating_it ... ok
+test agent::stop_hook_nudges_once_when_enabled ... ok
+test agent::pre_compact_names_what_to_keep ... ok
+test cli::init_defaults_id_from_directory_name ... ok
+test cli::invalid_id_exits_2 ... ok
+test agent::activity_combines_hooks_and_mcp_calls ... ok
+test agent::edits_reported_by_hooks_are_searchable_immediately ... ok
+test cli::invalid_config_exits_3_with_diagnostics ... ok
+test cli::logs_go_to_stderr_not_stdout ... ok
+test cli::outside_workspace_exits_4 ... ok
+test cli::init_status_doctor_config_round_trip ... ok
+test cli::usage_error_exits_2 ... ok
+test cli::newer_config_version_is_rejected ... ok
+test cli::legacy_config_sections_warn_but_keep_working ... ok
+test cli::version_and_help ... ok
+test agent::claude_code_hooks_carry_work_across_compaction ... ok
+test agent::hooks_give_context_around_edits_once ... ok
+test agent::session_start_orientation_without_a_focused_task ... ok
+test cli::quiet_suppresses_human_output ... ok
+test cli::reinit_exits_5_and_preserves_config ... ok
+test config::dry_run_shows_the_diff_and_writes_nothing ... ok
+test config::init_writes_version_2_without_removed_keys ... ok
+test config::doctor_hints_at_migrate_for_a_version_1_file_with_removed_keys ... ok
+test cli::workspace_flag_and_env_select_workspace ... ok
+test cli::doctor_reports_unindexed_repositories_and_the_mcp_handshake ... ok
+test config::schema_follows_the_version_in_use_or_the_argument ... ok
+test config::a_broken_file_is_refused_and_left_alone ... ok
+test config::version_2_with_a_removed_key_points_to_migrate ... ok
+test config::without_a_terminal_it_asks_for_yes ... ok
+test config::yes_backs_up_then_writes_and_the_result_loads ... ok
+test agent::a_subagent_is_given_the_context_its_parent_got ... ok
+test db::backup_refuses_to_write_inside_a_repository ... ok
+test db::backup_writes_a_copy_and_never_overwrites ... ok
+test codebase_memory::a_missing_executable_leaves_native_working ... ok
+test db::restore_refuses_while_indexing ... ok
+test db::maintain_releases_removed_repositories_and_doctor_reports_size ... ok
+test db::restore_refuses_other_workspaces_and_invalid_files ... ok
+test db::restore_requires_confirmation_and_round_trips ... ok
+test index::index_error_codes ... ok
+test codebase_memory::codebase_memory_serves_its_repositories_and_native_the_rest ... ok
+test context::expand_adds_budget_and_links_parent ... ok
+test context::unstored_packets_match_and_cannot_be_explained ... ok
+test context::error_codes ... ok
+test context::eval_reports_metrics_for_both_systems ... ok
+test index::refresh_reindexes_given_files_only ... ok
+test context::acceptance_offline_cross_repository_context_and_memory ... ok
+test index::first_index_leaves_the_hook_lookup_indexes_in_place ... ok
+test index::quiet_and_json_keep_stdout_clean ... ok
+test index::skipped_repository_does_not_fail_the_run ... ok
+test index::acceptance_index_five_repositories ... ok
+test index::selected_repositories_and_staleness ... ok
+test index::watch_reindexes_changes_until_stopped ... ok
+test map::shell_reads_piped_commands_and_ui_needs_a_terminal ... ok
+test knowledge::acceptance_cross_repository_search_trace_and_impact ... ok
+test map::maps_package_and_http_links_between_repositories ... ok
+test knowledge::file_search_kind_filter_and_paging ... ok
+test knowledge::error_codes ... ok
+test mcp::serves_the_handshake_without_a_workspace ... ok
+test knowledge::human_output_is_readable ... ok
+test map::python_repositories_are_indexed_traced_and_mapped ... ok
+test mcp::an_agent_session_over_stdio ... ok
+test mcp::serves_per_request_versioning_and_an_agent_override ... ok
+test knowledge::queries_refresh_after_new_commits_unless_disabled ... ok
+test knowledge::impact_tests_lists_affected_tests_or_says_run_everything ... ok
+test mcp::older_clients_get_the_slimmed_json_as_text ... ok
+test memory::audit_reports_and_fails_only_with_strict ... ok
+test mcp::tool_calls_are_attributed_to_the_hook_session ... ok
+test memory::changes_between_indexes ... ok
+test memory::error_codes ... ok
+test memory::capture_docs_and_reviews_as_proposals ... ok
+test memory::propose_approve_search_and_persist_across_processes ... ok
+test mcp::merged_tools_and_their_old_names ... ok
+test memory::reject_and_content_file ... ok
+test memory::graph_text_dot_and_json ... ok
+test memory::check_reports_memories_on_changed_files ... ok
+test repo::hand_edited_config_with_traversal_is_handled ... ok
+test memory::updates_are_proposals_until_approved ... ok
+test memory::export_check_and_import_between_workspaces ... ok
+test memory::verify_marks_changed_sources_stale ... ok
+test repo::repo_add_error_codes ... ok
+test repo::missing_repository_shows_problem_and_doctor_warns ... ok
+test repo::remote_credentials_are_never_printed ... ok
+test typed_flags::help_lists_the_possible_values ... ok
+test repo::an_unknown_language_name_warns_but_is_accepted_and_doctor_repeats_it ... ok
+test typed_flags::the_man_page_directory_has_the_top_page ... ok
+test typed_flags::the_setup_agent_alias_still_parses ... ok
+test repo::repo_remove_preserves_files ... ok
+test typed_flags::completions_print_a_script_for_every_shell_without_a_workspace ... ok
+test typed_flags::invalid_values_give_the_invalid_input_envelope_with_json ... ok
+test typed_flags::invalid_values_exit_2_in_human_mode ... ok
+test setup::setup_instructions_show_write_and_remove_only_the_block ... ok
+test setup::older_claude_code_hooks_are_reported_updated_and_removed ... ok
+test setup::setup_shows_writes_and_removes ... ok
+test repo::acceptance_register_five_repositories_and_inspect ... ok
+test index::ctrl_c_cancels_and_preserves_previous_snapshot ... ok
+
+test result: ok. 99 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.96s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-config/5d3041f0efc0c1ac/out/barnhouse_config-5d3041f0efc0c1ac)
+
+running 35 tests
+test edit::tests::add_refuses_to_build_on_invalid_config ... ok
+test tests::codebase_memory_settings_without_enabling_warn ... ok
+test tests::collects_all_semantic_errors ... ok
+test tests::activity_limits_are_optional_and_bounded ... ok
+test edit::tests::add_replaces_empty_inline_array ... ok
+test edit::tests::add_rejects_duplicates_via_validation ... ok
+test tests::default_config_round_trips ... ok
+test tests::incremental_false_warns ... ok
+test edit::tests::add_preserves_comments_and_validates ... ok
+test tests::config_with_repositories_round_trips ... ok
+test tests::knowledge_backends_are_validated ... ok
+test tests::memory_index_defaults_off_and_parses ... ok
+test edit::tests::remove_entry_and_drop_empty_array ... ok
+test tests::migration_refuses_files_that_do_not_load ... ok
+test tests::migration_of_inline_tables_and_idempotence ... ok
+test tests::minimal_config_gets_safe_defaults ... ok
+test tests::missing_version_is_reported ... ok
+test tests::legacy_sections_parse_with_warnings ... ok
+test tests::new_configs_have_no_warnings_or_legacy_sections ... ok
+test tests::newer_version_is_rejected_with_upgrade_hint ... ok
+test tests::non_integer_version_is_rejected ... ok
+test tests::ranking_defaults_follow_adr_0036 ... ok
+test tests::ranking_weights_are_validated ... ok
+test tests::storage_mode_must_be_known ... ok
+test tests::syntax_errors_are_reported ... ok
+test tests::parses_specification_example ... ok
+test tests::unknown_keys_are_rejected ... ok
+test tests::migration_removes_only_the_removed_keys ... ok
+test tests::version_2_rejects_every_removed_key_with_the_migrate_hint ... ok
+test tests::version_1_still_loads_every_removed_key ... ok
+test tests::removed_context_keys_load_and_warn ... ok
+test tests::committed_configuration_reference_is_current ... ok
+test tests::committed_json_schema_is_current ... ok
+test tests::version_2_schema_lacks_the_removed_keys ... ok
+test tests::migrated_file_equals_the_original_effective_configuration ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-context/44612d2555064403/out/barnhouse_context-44612d2555064403)
+
+running 20 tests
+test select::tests::early_stop_ends_below_a_share_of_the_top_score_after_the_minimum ... ok
+test render::tests::reasons_sharing_a_label_are_merged ... ok
+test select::tests::a_long_symbol_that_does_not_fit_is_shortened_before_lower_ones_fill_in ... ok
+test render::tests::long_titles_are_cut_on_a_character_boundary ... ok
+test select::tests::a_covering_symbol_ranks_where_its_file_did ... ok
+test recovery::tests::renders_all_sections ... ok
+test select::tests::early_stop_keeps_mandatory_items ... ok
+test metrics::tests::metrics_on_known_rankings ... ok
+test select::tests::deduplicates_files_and_nested_symbols ... ok
+test select::tests::enclosing_symbols_of_included_ones_are_duplicates ... ok
+test select::tests::mandatory_items_survive_the_budget ... ok
+test select::tests::merges_repeated_candidates ... ok
+test select::tests::one_pass_combines_a_file_with_its_best_symbol ... ok
+test select::tests::one_pass_never_keeps_a_file_beside_its_symbol ... ok
+test select::tests::ranks_and_fills_budget_deterministically ... ok
+test terms::tests::extracts_words_and_identifiers ... ok
+test terms::tests::splits_camel_case_and_acronyms ... ok
+test tokens::tests::estimates ... ok
+test terms::tests::bounded_and_deduplicated ... ok
+test recovery::tests::stays_within_the_limit ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-database/0bb3e48c11d7d71c/out/barnhouse_database-0bb3e48c11d7d71c)
+
+running 106 tests
+test agent_store::tests::delivery_agents_migration_keeps_existing_rows_as_the_main_agent ... ok
+test agent_store::tests::a_touch_only_hook_adds_an_unknown_session ... ok
+test agent_store::tests::deliveries_are_per_session_and_replaced ... ok
+test agent_store::tests::deliveries_are_per_agent_of_a_session ... ok
+test agent_store::tests::a_session_that_changed_since_the_plan_is_not_written ... ok
+test agent_store::tests::activity_is_listed_newest_first_and_pruned ... ok
+test agent_store::tests::a_failing_hook_write_leaves_nothing_behind ... ok
+test agent_store::tests::focus_is_one_task_per_workspace ... ok
+test agent_store::tests::checkpoints_newest_first ... ok
+test backup::tests::failed_backup_blocks_migration ... ok
+test agent_store::tests::hooks_enforce_the_activity_count_cap_only_every_256_rows ... ok
+test agent_store::tests::idle_sessions_expire_and_are_not_attributed_to_a_reused_process ... ok
+test agent_store::tests::sessions_are_found_by_client_process ... ok
+test agent_store::tests::sessions_and_file_changes ... ok
+test agent_store::tests::tasks_round_trip_and_update ... ok
+test backup::tests::fresh_database_needs_no_backup ... ok
+test backup::tests::backup_is_consistent_and_never_overwrites ... ok
+test agent_store::tests::one_hook_transaction_stores_what_the_separate_calls_do ... ok
+test backup::tests::pre_migration_backup_preserves_old_version ... ok
+test backup::tests::migration_14_keeps_search_rows_of_current_files_only ... ok
+test context_store::tests::feedback_round_trip ... ok
+test backup::tests::inspect_backup_rejects_invalid_sources ... ok
+test context_store::tests::memory_usage_counts_deliveries_and_ratings_per_workspace ... ok
+test context_store::tests::packets_round_trip_without_snippets ... ok
+test diag::tests::a_quick_transaction_records_nothing ... ok
+test index_store::tests::a_full_run_owns_its_file_list ... ok
+test index_store::tests::a_failed_refresh_changes_nothing ... ok
+test backup::tests::restore_round_trip_keeps_pre_restore_copy ... ok
+test backup::tests::restoring_an_older_backup_migrates_it ... ok
+test index_store::tests::a_repository_unregistered_during_indexing_stays_out_of_the_search_index ... ok
+test index_store::tests::a_full_run_after_refreshes_keeps_the_last_state_whole ... ok
+test index_store::tests::abandoned_snapshot_keeps_current_and_feeds_baseline ... ok
+test index_store::tests::begin_marks_stale_running_snapshots_interrupted ... ok
+test index_store::tests::bulk_load_is_skipped_when_another_repository_has_data ... ok
+test index_store::tests::bulk_load_builds_the_hook_indexes_after_the_first_index ... ok
+test index_store::tests::bulk_load_leaves_a_populated_database_alone_and_heals_missing_indexes ... ok
+test index_store::tests::current_versions_excludes_newer_incomplete_work ... ok
+test diag::tests::a_busy_timeout_and_the_wait_are_recorded ... ok
+test index_store::tests::failed_consistency_check_never_completes ... ok
+test index_store::tests::prune_history_cost_by_index_jobs_rows ... ignored, measurement, not a check
+test index_store::tests::identical_file_version_is_not_duplicated ... ok
+test index_store::tests::a_targeted_refresh_on_a_database_upgraded_from_schema_17_matches_a_fresh_index ... ok
+test index_store::tests::incremental_snapshot_reuses_and_prunes ... ok
+test diag::tests::a_long_hold_is_recorded_only_with_diagnostics_on ... ok
+test index_store::tests::previous_snapshot_keeps_the_prior_file_version ... ok
+test index_store::tests::refresh_queue_never_drops_a_newer_request ... ok
+test index_store::tests::refresh_changes_the_list_in_place_and_keeps_one_previous_state ... ok
+test index_store::tests::refresh_of_an_unregistered_repository_keeps_the_full_text_index_empty ... ok
+test index_store::tests::history_pruning_keeps_the_snapshot_that_owns_a_live_list ... ok
+test index_store::tests::maintenance_keeps_what_a_refresh_still_reads ... ok
+test index_store::tests::refresh_takes_a_repeated_path_once ... ok
+test index_store::tests::maintenance_releases_removed_repositories_only ... ok
+test index_store::tests::snapshot_round_trip_and_atomic_switch ... ok
+test index_store::tests::unregistering_leaves_the_search_index_and_registering_returns ... ok
+test index_store::tests::upserting_without_a_searchability_change_skips_the_search_sync ... ok
+test memory_store::tests::any_word_search_returns_partial_matches_ranked_by_rarity ... ok
+test memory_store::tests::approval_supersedes_previous_version ... ok
+test memory_store::tests::at_most_one_approved_version_per_lineage ... ok
+test memory_store::tests::rejection_and_cross_lineage_supersession ... ok
+test memory_store::tests::memories_citing_a_file_or_its_symbols ... ok
+test memory_store::tests::round_trip_with_sources ... ok
+test migrations::tests::failed_migration_rolls_back ... ok
+test index_store::tests::snapshot_history_is_bounded_without_breaking_provenance ... ok
+test migrations::tests::detects_modified_migration ... ok
+test migrations::tests::migrations_are_contiguous_and_ordered ... ok
+test memory_store::tests::unknown_repository_scope_is_rejected ... ok
+test memory_store::tests::versions_are_immutable_and_never_deleted ... ok
+test memory_store::tests::search_filters_and_short_ids ... ok
+test memory_store::tests::stale_proposals_cannot_be_approved ... ok
+test migrations::tests::every_foreign_key_child_column_is_indexed ... ok
+test migrations::tests::migration_21_backfills_the_stem_the_indexer_stores ... ok
+test migrations::tests::migrate_is_idempotent ... ok
+test migrations::tests::upgrades_from_older_schema_version ... ok
+test migrations::tests::rejects_newer_schema ... ok
+test search_store::tests::api_calls_round_trip ... ok
+test search_store::tests::calls_named_searches_by_callee_and_tolerates_no_names ... ok
+test retention::tests::nothing_is_deleted_unless_set ... ok
+test search_store::tests::calls_symbols_and_import_bindings_of_the_current_snapshot ... ok
+test retention::tests::old_feedback_frees_its_packet_except_for_open_tasks ... ok
+test search_store::tests::content_search_ranks_files_by_their_terms ... ok
+test search_store::tests::endpoints_and_api_calls_of_the_current_snapshot ... ok
+test retention::tests::tied_records_are_kept_and_a_dry_run_only_counts ... ok
+test search_store::tests::file_search_lookup_and_listings ... ok
+test search_store::tests::filters_by_kind_repository_language_and_path ... ok
+test search_store::tests::fts_syntax_cannot_be_injected ... ok
+test search_store::tests::go_modules_equal_the_filtered_current_symbols ... ok
+test search_store::tests::imports_matching_finds_relative_imports_by_last_segment_stem ... ok
+test store::tests::connection_pragmas_are_applied ... ok
+test search_store::tests::substring_search_ranks_exact_names_first ... ok
+test search_store::tests::multiple_terms_short_terms_and_paging ... ok
+test store::tests::existing_only_does_not_create ... ok
+test store::tests::create_and_get_workspace_round_trip ... ok
+test search_store::tests::only_current_snapshots_are_searched_and_fts_stays_consistent ... ok
+test search_store::tests::equal_symbol_hits_are_ordered_by_location_not_insertion ... ok
+test store::tests::data_survives_reopen ... ok
+test store::tests::duplicate_workspace_is_conflict_and_atomic ... ok
+test store::tests::failed_repository_upsert_writes_no_event ... ok
+test store::tests::foreign_keys_are_enforced ... ok
+test store::tests::opening_a_current_database_does_not_wait_for_the_write_lock ... ok
+test store::tests::read_only_store_reads_but_cannot_write ... ok
+test search_store::tests::incremental_and_fresh_indexes_search_identically ... ok
+test store::tests::repository_upsert_round_trip_preserves_created_at ... ok
+test store::tests::registered_paths_are_unique_but_unregistered_rows_may_share ... ok
+test search_store::tests::content_search_candidates_are_current_files_only ... ok
+test backup::tests::committed_schema_fixtures_migrate_with_data_intact ... ok
+test maintenance_race_tests::searches_survive_vacuum_and_optimize_in_a_loop ... ok
+
+test result: ok. 105 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 11.98s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-domain/26e120c6ea75a718/out/barnhouse_domain-26e120c6ea75a718)
+
+running 38 tests
+test api::tests::matches_parameters_and_literals ... ok
+test context::tests::weighted_score ... ok
+test agent::tests::event_wire_format ... ok
+test event::tests::event_type_string_round_trip ... ok
+test agent::tests::read_and_tool_events ... ok
+test index::tests::string_enums_round_trip ... ok
+test index::tests::serde_matches_as_str ... ok
+test agent::tests::event_validation ... ok
+test api::tests::normalizes_routes ... ok
+test knowledge::tests::consistent_backend_passes_contract_check ... ok
+test knowledge::tests::every_capability_has_an_accessor_mapping ... ok
+test knowledge::tests::inconsistent_backend_is_reported ... ok
+test knowledge::tests::evidence_contract_violations ... ok
+test knowledge::tests::language_support_and_routing ... ok
+test knowledge::tests::request_bounds ... ok
+test knowledge::tests::node_labels_are_short_references ... ok
+test knowledge::tests::symbol_refs_round_trip ... ok
+test knowledge::tests::search_returns_provenance_rich_evidence ... ok
+test knowledge::tests::unsupported_capabilities_are_absent_not_stubbed ... ok
+test memory::tests::package_scope_covers_its_directory_only ... ok
+test knowledge::tests::wire_format_is_stable ... ok
+test memory::tests::package_scope_globs ... ok
+test activity::tests::summaries_flatten_control_characters ... ok
+test agent::tests::text_checks ... ok
+test memory::tests::category_source_requirements ... ok
+test memory::tests::scope_validation ... ok
+test memory::tests::source_validation ... ok
+test memory::tests::wire_names_are_stable ... ok
+test repository::tests::status_round_trip ... ok
+test memory::tests::valid_learned_memory ... ok
+test workspace::tests::id_uses_slug_rules ... ok
+test search::token_tests::identifiers_split_into_parts ... ok
+test search::token_tests::random_looking_tokens_are_dropped ... ok
+test memory::tests::bounds_and_blank_fields ... ok
+test activity::tests::summaries_are_bounded_and_screened ... ok
+test context::tests::request_validation ... ok
+test memory::tests::rejects_secrets ... ok
+test activity::tests::summarize_matches_the_old_body_on_inputs_without_other_controls ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-indexer/e4df328a870c9edb/out/barnhouse_indexer-e4df328a870c9edb)
+
+running 40 tests
+test discovery::tests::report_entries_visited_for_one_requested_path ... ignored, reports counts; builds a 100,000-file tree
+test discovery::tests::reports_size_and_mtime ... ok
+test discovery::tests::never_follows_symlinks ... ok
+test discovery::tests::excludes_secret_files_without_reading_them ... ok
+test discovery::tests::restricted_discovery_falls_back_for_a_worktree_root ... ok
+test discovery::tests::honors_gitignore_and_configured_names ... ok
+test path_set::tests::empty_and_single ... ok
+test discovery::tests::restricted_discovery_reports_files_in_the_walks_order ... ok
+test path_set::tests::from_iter_keeps_every_path ... ok
+test discovery::tests::restricted_discovery_stops_when_cancelled ... ok
+test discovery::tests::skips_nested_repositories ... ok
+test discovery::tests::restricted_walk_reports_only_requested_paths_under_the_same_rules ... ok
+test discovery::tests::stops_when_cancelled ... ok
+test path_set::tests::matches_a_hash_set_on_random_paths ... ok
+test pipeline::tests::a_cancelled_in_place_walk_keeps_the_current_snapshot ... ok
+test pipeline::tests::an_in_place_walk_counts_what_it_read_and_what_it_left ... ok
+test pipeline::tests::a_walk_that_must_read_many_files_writes_a_new_list ... ok
+test pipeline::tests::an_in_place_walk_marks_files_git_now_vouches_for ... ok
+test pipeline::tests::an_in_place_walk_may_describe_another_commit ... ok
+test pipeline::tests::cancellation_preserves_last_good_snapshot_and_resumes ... ok
+test pipeline::tests::full_rebuild_ignores_baseline ... ok
+test pipeline::tests::deletions_and_renames ... ok
+test pipeline::tests::ignore_rule_changes_take_effect ... ok
+test discovery::tests::restricted_discovery_matches_the_walk_with_a_global_excludes_file ... ok
+test pipeline::tests::indexes_repository_and_persists_extraction ... ok
+test pipeline::tests::missing_root_is_an_error_and_leaves_no_snapshot ... ok
+test pipeline::tests::a_refreshed_index_matches_a_fresh_one ... ok
+test pipeline::tests::modification_is_detected_even_with_same_size_and_mtime ... ok
+test pipeline::tests::parser_version_change_forces_reparse ... ok
+test pipeline::tests::recent_mtimes_are_rehashed_but_still_reused ... ok
+test pipeline::tests::refresh_applies_discovery_rules_to_requested_paths ... ok
+test pipeline::tests::refresh_reparses_only_requested_paths ... ok
+test pipeline::tests::refresh_unchanged_file_reuses_its_version ... ok
+test pipeline::tests::an_in_place_walk_gives_what_a_full_run_and_a_fresh_index_give ... ok
+test pipeline::tests::refresh_without_a_snapshot_or_when_cancelled_keeps_current ... ok
+test pipeline::tests::single_worker_produces_same_result ... ok
+test pipeline::tests::syntax_errors_are_recorded_not_fatal ... ok
+test pipeline::tests::unchanged_files_are_reused_without_reparsing ... ok
+test discovery::tests::restricted_discovery_matches_the_walk_without_a_git_directory ... ok
+test discovery::tests::restricted_discovery_matches_the_walk_in_a_git_repository ... ok
+
+test result: ok. 39 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.38s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-knowledge/f425e82dfc9b28f4/out/barnhouse_knowledge-f425e82dfc9b28f4)
+
+running 55 tests
+test cbm::tests::fake_backend_reports_windows_roots_like_codebase_memory ... ok
+test calls::tests::incoming_and_class_members ... ok
+test calls::tests::resolves_by_scope_import_and_receiver ... ok
+test calls::tests::by_path_outgoing_matches_the_scan ... ok
+test cbm::tests::qualified_names_map_to_file_relative_names ... ok
+test cbm::tests::advertised_capabilities_match_implementations ... ok
+test cbm::tests::freshness_follows_the_codebase_memory_verdict ... ok
+test cbm::tests::only_read_only_tools_can_be_called ... ok
+test cbm::tests::lookup_matches_exact_file_relative_names ... ok
+test cbm::tests::repositories_bind_by_root_directory ... ok
+test cbm::tests::search_maps_rows_to_backend_neutral_evidence ... ok
+test cbm::tests::versions_parse ... ok
+test cbm::tests::traces_carry_resolution_class_and_confidence ... ok
+test cbm::tests::unsupported_filters_and_unbound_repositories_are_reported ... ok
+test cbm::tests::snippets_are_read_from_the_working_tree ... ok
+test cbm::tests::envelopes_are_parsed_and_errors_classified ... ok
+test cbm::tests::version_gates_health ... ok
+test native::tests::descriptor_matches_implementation ... ok
+test native::tests::freshness_looks_at_the_working_tree_once_and_never_inspects ... ok
+test native::tests::coverage_reports_gaps_and_rejects_traversal ... ok
+test native::tests::file_search_and_exact_lookup ... ok
+test native::tests::go_graph_is_equal_with_the_module_query_and_with_all_symbols ... ok
+test native::tests::go_packages_imports_and_calls ... ok
+test cbm::tests::cli::programs_resolve_from_absolute_paths_or_path_only ... ok
+test cbm::tests::cli::arguments_travel_in_a_file_and_the_envelope_is_returned ... ok
+test native::tests::half_narrow_falls_back_to_the_full_index ... ok
+test native::tests::call_index_sharing_symbols_matches_a_separate_read ... ok
+test native::tests::half_narrow_runs_and_never_fills_the_call_cache ... ok
+test native::tests::heuristic_endpoints_are_marked_inferred ... ok
+test native::tests::incoming_trace_and_impact_find_transitive_importers ... ok
+test cbm::tests::cli::slow_processes_time_out_and_cancellation_stops_them ... ok
+test cbm::tests::cli::failures_report_a_bounded_screened_message ... ok
+test native::tests::replaced_rows_match_the_quadratic_scan ... ok
+test native::tests::health_binding_and_freshness_follow_the_index ... ok
+test native::tests::outgoing_trace_resolves_relative_imports_and_reports_packages ... ok
+test native::tests::python_imports_symbols_and_calls ... ok
+test native::tests::snippets_are_bounded_scoped_and_freshness_checked ... ok
+test native::tests::truncate_matches_the_old_body ... ok
+test native::tests::prepared_file_traces_match_the_whole_repository ... ok
+test resolve::tests::classifies_specifiers ... ok
+test resolve::tests::maps_js_specifiers_to_typescript_sources ... ok
+test resolve::tests::never_escapes_the_repository_root_or_resolves_non_relative ... ok
+test resolve::tests::resolves_go_import_paths ... ok
+test resolve::tests::resolves_python_imports ... ok
+test resolve::tests::resolves_with_extension_probing_and_index_files ... ok
+test native::tests::snippets_never_follow_symlinks_out_of_the_repository ... ok
+test resolve::tests::suffix_map_matches_the_scan_on_fixtures_and_generated_inputs ... ok
+test native::tests::symbol_search_returns_valid_provenance_and_pages ... ok
+test native::tests::text_search_ranks_files_by_content_terms ... ok
+test native::tests::unlabelled_impact_differs_only_in_freshness ... ok
+test native::tests::narrowed_impact_matches_the_whole_repository ... ok
+test native::tests::half_narrow_impact_is_byte_identical_to_the_full_index ... ok
+test native::tests::half_narrow_matches_on_an_incrementally_updated_index ... ok
+test native::tests::narrowed_impact_matches_on_generated_trees ... ok
+test cbm::transport::differential::matches_the_old_runner_case_by_case ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.10s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-mcp/c993461f0893e6ab/out/barnhouse_mcp-c993461f0893e6ab)
+
+running 45 tests
+test terse::tests::symbol_name_is_not_repeated ... ok
+test slim::tests::trace_steps_drop_what_the_step_says_and_notes_unless_useful ... ok
+test slim::tests::provenance_once_per_repository_and_no_defaults ... ok
+test args::tests::ranges_move_from_descriptions_to_bounds ... ok
+test terse::tests::evidence_lines_and_footer ... ok
+test terse::tests::memories_keep_what_agents_use ... ok
+test terse::tests::tasks_as_text ... ok
+test rules::tests::rules_are_short_and_name_only_real_tools ... ok
+test rules::tests::rules_name_the_tools_the_server_instructions_name ... ok
+test args::tests::schemas_carry_no_nullable_unions_formats_or_empty_defaults ... ok
+test tests::bounded_line_reads ... ok
+test tests::classifies_messages ... ok
+test tests::cancels_the_request_in_flight ... ok
+test terse::tests::trace_steps_as_lines ... ok
+test args::tests::every_tool_schema_reads_cleanly ... ok
+test tests::gets_each_prompt_in_both_eras ... ok
+test tests::lists_prompts_in_every_era ... ok
+test tests::instructions_and_descriptions_fit_their_limits ... ok
+test tests::agent_identity ... ok
+test tests::oversized_results_are_refused_not_cut ... ok
+test tests::agents_propose_and_cannot_self_approve ... ok
+test tests::negotiates_handshake_versions ... ok
+test tests::old_names_of_merged_tools_are_unknown ... ok
+test tests::prompt_arguments_are_flattened_and_capped ... ok
+test tests::default_status_lists_repository_ids_in_both_eras ... ok
+test tests::agents_track_tasks_and_checkpoints ... ok
+test tests::file_context_hint_names_the_mcp_tool_when_dependents_are_cut ... ok
+test tests::prompt_errors_are_invalid_params ... ok
+test tests::prompts_capability_is_advertised_in_both_eras ... ok
+test tests::prompts_need_initialization_too ... ok
+test tests::requires_initialization_or_per_request_meta ... ok
+test tests::never_indexed_repositories_are_flagged ... ok
+test tests::serves_per_request_versioning ... ok
+test tests::tool_catalogue_is_well_formed_and_excludes_human_operations ... ok
+test tests::max_tokens_trims_file_context ... ok
+test tests::stdio_loop_answers_in_order_and_honours_cancellation ... ok
+test tests::structured_content_only_from_2025_06_18 ... ok
+test tests::tool_call_errors ... ok
+test tests::single_strings_are_accepted_where_lists_are_expected ... ok
+test tests::tool_calls_are_recorded_on_the_activity_timeline ... ok
+test tests::trace_limit_hint_is_on_the_footer ... ok
+test tests::task_update_applies_changes_before_starting ... ok
+test tests::unknown_values_name_the_valid_ones ... ok
+test tests::terse_search_text_drops_what_the_line_already_says ... ok
+test tests::max_tokens_trims_text_and_structured_content_alike ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-observability/2cbe9064e6271291/out/barnhouse_observability-2cbe9064e6271291)
+
+running 2 tests
+test tests::verbosity_from_flags ... ok
+test tests::init_twice_does_not_panic ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-parsers/338024f189229a0c/out/barnhouse_parsers-338024f189229a0c)
+
+running 30 tests
+test detect::tests::detects_common_languages ... ok
+test ecma::tests::extracts_javascript_and_commonjs ... ok
+test ecma::tests::records_class_and_interface_heritage ... ok
+test ecma::tests::content_hash_tracks_symbol_text ... ok
+test ecma::tests::extracts_http_client_calls ... ok
+test ecma::tests::records_call_sites_with_callers ... ok
+test ecma::tests::parses_tsx_and_jsx ... ok
+test ecma::tests::search_terms_come_from_identifiers_and_comments_only ... ok
+test ecma::tests::recovers_from_syntax_errors ... ok
+test ecma::tests::detects_http_endpoints_heuristically ... ok
+test ecma::tests::unsupported_languages_return_none ... ok
+test ecma::tests::extracts_typescript_imports ... ok
+test ecma::tests::extracts_typescript_exports ... ok
+test ecma::tests::extracts_typescript_symbols ... ok
+test go::tests::go_mod_names_the_module ... ok
+test go::tests::collapse_ws_matches_the_old_body ... ok
+test ecma::tests::signatures_are_bounded ... ok
+test python::tests::broken_source_is_counted_not_fatal ... ok
+test go::tests::call_sites_are_attributed ... ok
+test go::tests::routes_and_http_calls ... ok
+test go::tests::imports_bind_package_names ... ok
+test python::tests::collapse_ws_matches_the_old_body ... ok
+test go::tests::symbols_methods_and_types ... ok
+test python::tests::imports_relative_absolute_and_aliased ... ok
+test python::tests::call_sites_are_attributed_to_their_enclosing_symbol ... ok
+test python::tests::routes_and_http_calls ... ok
+test python::tests::symbols_with_kinds_and_signatures ... ok
+test python::tests::terms_include_docstrings_and_comments_but_not_other_strings ... ok
+test python::tests::symbol_name_is_the_last_qualified_segment ... ok
+test ecma::tests::symbol_name_is_the_last_qualified_segment ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-repositories/3f6ce2a200f2ca89/out/barnhouse_repositories-3f6ce2a200f2ca89)
+
+running 50 tests
+test attributes::tests::only_conversions_that_can_hide_content_count ... ok
+test gh::tests::parses_comments_without_identities ... ok
+test porcelain::tests::parses_clean_branch_with_upstream ... ok
+test porcelain::tests::counts_changes_and_skips_rename_origin ... ok
+test porcelain::tests::parses_initial_and_detached ... ok
+test porcelain::tests::rejects_garbage ... ok
+test tests::a_shared_status_never_answers_a_look_with_the_other_scan_mode ... ok
+test tests::a_reused_status_answers_one_further_call_only ... ok
+test tests::a_basic_inspection_leaves_out_the_remotes_and_the_default_branch ... ok
+test tests::a_status_without_the_untracked_scan_reports_tracked_changes_only ... ok
+test tests::a_timed_out_git_is_killed_and_the_error_comes_back_promptly ... ok
+test tests::attribute_reach_ignores_a_damaged_cache_file ... ok
+test tests::attribute_reach_is_nothing_without_conversions_and_for_line_endings ... ok
+test tests::attribute_reach_is_everything_when_the_attributes_cannot_be_vouched_for ... ok
+test tests::bare_repository_is_rejected ... ok
+test tests::attribute_reach_sees_private_and_global_attribute_files ... ok
+test tests::attribute_reach_is_the_files_a_conversion_attribute_covers ... ok
+test tests::attribute_reach_cache_follows_every_attributes_source ... ok
+test tests::discovers_root_from_subdirectory ... ok
+test tests::flag_cache_answers_without_git_while_the_index_is_unchanged ... ok
+test gh::tests::runs_gh_api_without_a_shell ... ok
+test tests::changes_since_the_fork_point_include_the_working_tree ... ok
+test tests::flag_cache_ignores_damage_and_unsupported_layouts ... ok
+test tests::flag_cache_key_is_hashed_once_where_status_is_reused ... ok
+test tests::flag_cache_follows_the_index ... ok
+test tests::index_extension_scan_needs_a_signature_with_a_size_that_fits ... ok
+test tests::flag_cache_sees_attributes_added_to_the_index_and_edited_files ... ok
+test tests::inspection_does_not_modify_the_repository ... ok
+test tests::for_each_tracked_path_passes_the_paths_tracked_paths_returns ... ok
+
+running 1 test
+test tests::inspects_empty_repository ... ok
+test tests::inherited_git_environment_does_not_redirect_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 49 filtered out; finished in 0.03s
+
+test tests::inherited_git_environment_does_not_redirect_calls ... ok
+test tests::missing_executable_is_reported ... ok
+test tests::non_repository_is_reported ... ok
+test tests::inspects_branch_changes_and_redacted_remotes ... ok
+test tests::lists_untracked_files_excluding_ignored_ones ... ok
+test tests::option_like_revisions_are_refused_without_side_effects ... ok
+test tests::attribute_reach_sees_the_xdg_attributes_file ... ok
+test tests::attribute_reach_is_asked_once_per_index_and_attributes_state ... ok
+test tests::option_like_paths_are_not_options ... ok
+test tests::repository_fsmonitor_config_is_not_executed ... ok
+test tests::version_is_reported ... ok
+test tests::sharing_keeps_the_once_rule_of_a_reusing_inspector ... ok
+test tests::reports_the_untracked_cache_state_without_changing_the_repository ... ok
+test tests::freshness_labels_agree_between_inspect_and_working_state ... ok
+atest tests::partial_clones_never_fetch_missing_objects ... ok
+test tests::sub_second_timeouts_are_reported_in_milliseconds ... ok
+test gh::tests::output_over_the_cap_is_drained_and_reported_as_too_large ... ok
+test tests::differential_run::run_matches_the_old_body ... ok
+test tests::a_shared_status_answers_every_look_while_it_is_young ... ok
+test gh::tests::matches_the_old_body_on_every_non_overflowing_case ... ok
+
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-shared/31cf4631d34561dd/out/barnhouse_shared-31cf4631d34561dd)
+
+running 36 tests
+test cancel::tests::clones_share_state ... ok
+test id::tests::round_trips_through_string ... ok
+test id::tests::ids_are_unique_and_ordered ... ok
+test paths::tests::secret_name_rules ... ok
+test paths::tests::relative_path_rules ... ok
+test hints::tests::none_registered ... ok
+test process::tests::a_missing_program_is_a_spawn_error_with_its_kind ... ok
+test hints::tests::lists_sorted_and_suggests ... ok
+test hints::tests::caps_the_list ... ok
+test redact::tests::leaves_safe_urls_untouched ... ok
+test redact::tests::strips_https_userinfo ... ok
+test redact::tests::strips_password_only_for_other_schemes ... ok
+test process::tests::normal_exit_returns_status_and_both_streams ... ok
+test process::tests::unbounded_keeps_everything ... ok
+test slug::tests::accepts_valid_slugs ... ok
+test slug::tests::display_honours_width ... ok
+test slug::tests::rejects_invalid_slugs ... ok
+test slug::tests::suggests_from_directory_names ... ok
+test text::tests::one_line_flattens_control_characters ... ok
+test text::tests::truncate_counts_chars_and_includes_the_ellipsis ... ok
+test timestamp::tests::lexical_order_matches_chronological_order ... ok
+test process::tests::oversize_stderr_is_truncated_and_drained ... ok
+test timestamp::tests::normalizes_offsets_to_utc ... ok
+test timestamp::tests::minus_days ... ok
+test timestamp::tests::rejects_garbage ... ok
+test timestamp::tests::serde_uses_string_form ... ok
+test timestamp::tests::round_trips_through_rfc3339 ... ok
+test workspace_name::tests::name_is_trimmed_and_validated ... ok
+test secrets::tests::all_patterns_compile ... ok
+test secrets::tests::ignores_ordinary_engineering_text ... ok
+test process::tests::oversize_output_is_drained_without_a_broken_pipe ... ok
+test secrets::tests::detects_common_credentials ... ok
+test process::tests::exact_limit_is_not_truncated_and_one_more_byte_is ... ok
+test process::tests::cancellation_kills_promptly ... ok
+test process::tests::timeout_also_applies_to_a_cancellable_wait ... ok
+test process::tests::timeout_kills_and_reaps ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-tui/7715ede54d8e60b1/out/barnhouse_tui-7715ede54d8e60b1)
+
+running 7 tests
+test tests::ansi_rendering ... ok
+test tests::batch_mode_prints_results_without_a_prompt ... ok
+test tests::shell_shows_activity_and_packets ... ok
+test tests::activity_is_live_and_packets_can_be_opened ... ok
+test tests::shell_commands ... ok
+test tests::graph_view_navigates_neighbourhoods ... ok
+test tests::dashboard_views_and_actions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running unittests src/lib.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-workspace/645bf7f031d2175e/out/barnhouse_workspace-645bf7f031d2175e)
+
+running 21 tests
+test tests::discover_fails_outside_a_workspace ... ok
+test tests::refuses_symlinked_state_dir_escaping_root ... ok
+test scope::tests::relative_round_trip ... ok
+test scope::tests::rejects_traversal_absolute_nul_and_empty ... ok
+test scope::tests::resolves_existing_and_new_paths ... ok
+test tests::root_must_be_a_directory ... ok
+test scope::tests::rejects_symlink_escapes_but_allows_internal_symlinks ... ok
+test tests::create_dirs_builds_layout_and_is_idempotent ... ok
+test tests::config_lock_is_exclusive ... ok
+test tests::write_atomic_failure_removes_temp_and_keeps_old_file ... ok
+test tests::index_lock_is_per_repository_and_exclusive ... ok
+test tests::temp_file_is_restrictive_before_any_data_is_written ... ok
+test tests::write_atomic_failed_rename_removes_temp_and_keeps_directory ... ok
+test tests::discover_walks_up_from_subdirectories ... ok
+test tests::config_is_never_overwritten ... ok
+test tests::write_atomic_creates_and_replaces ... ok
+test tests::write_atomic_never_touches_a_file_it_did_not_create ... ok
+test tests::replace_config_is_atomic_and_detects_concurrent_edits ... ok
+test tests::write_atomic_keeps_permissions ... ok
+test tests::replace_config_keeps_permissions ... ok
+test tests::replace_config_matches_its_old_body ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+   Doc-tests barnhouse_application
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_claude_code
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_config
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_context
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_database
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_domain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_indexer
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_knowledge
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_mcp
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_observability
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_parsers
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_repositories
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_shared
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_tui
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests barnhouse_workspace
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/concurrency.rs (/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-p4-tests/debug/build/barnhouse-cli/fd4ce422da635171/out/concurrency-fd4ce422da635171)
+
+running 9 tests
+test a_commit_landing_while_hooks_mcp_servers_and_an_index_run_ends_indexed ... ok
+test a_refresh_out_of_budget_records_what_it_left_queued ... ok
+test db_maintain_refreshes_edits_deferred_to_it ... ok
+test db_maintain_runs_alongside_hooks_mcp_servers_and_an_index ... ok
+test hooks_mcp_servers_and_an_index_run_together ... ok
+test many_mcp_servers_at_once ... ok
+test many_sessions_hooks_at_once ... ok
+test no_diagnostic_file_is_written_without_the_variable ... ok
+test refresh_skips_queued_edits_of_removed_repositories ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.89s
+
+WS_DONE

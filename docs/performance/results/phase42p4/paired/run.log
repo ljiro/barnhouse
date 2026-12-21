@@ -1,0 +1,39 @@
+run 1/5 done (start bh-before, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True, 'impact_common': True, 'impact_rare': True})
+run 2/5 done (start bh-after, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True, 'impact_common': True, 'impact_rare': True})
+run 3/5 done (start bh-before, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True, 'impact_common': True, 'impact_rare': True})
+run 4/5 done (start bh-after, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True, 'impact_common': True, 'impact_rare': True})
+run 5/5 done (start bh-before, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True, 'impact_common': True, 'impact_rare': True})
+
+binary                      command          per-run p50 ms                                  mean  spread  %med
+bh-before                   trace            211.5, 283.4, 159.4, 283.9, 234.6              234.5   124.4  53.0  ratio vs first (diagnostic): 1.000
+bh-before                   context_compile  220.7, 291.7, 167.4, 292.0, 242.5              242.9   124.6  51.4  ratio vs first (diagnostic): 1.000
+bh-before                   search           138.4, 206.9, 84.5, 208.4, 159.3               159.5   123.9  77.8  ratio vs first (diagnostic): 1.000
+bh-before                   memory_search    4.7, 4.7, 4.7, 4.7, 4.7                          4.7     0.0   1.1  ratio vs first (diagnostic): 1.000
+bh-before                   impact_common    393.4, 462.6, 340.2, 464.0, 414.7              415.0   123.8  29.8  ratio vs first (diagnostic): 1.000
+bh-before                   impact_rare      393.3, 462.4, 338.9, 463.4, 413.8              414.3   124.5  30.1  ratio vs first (diagnostic): 1.000
+bh-after                    trace            211.6, 283.6, 159.2, 283.6, 234.4              234.5   124.4  53.1  ratio vs first (diagnostic): 0.999
+bh-after                    context_compile  220.6, 291.8, 167.0, 291.7, 242.1              242.6   124.8  51.5  ratio vs first (diagnostic): 1.000
+bh-after                    search           138.2, 207.7, 84.7, 208.5, 159.4               159.7   123.8  77.7  ratio vs first (diagnostic): 1.001
+bh-after                    memory_search    4.6, 4.7, 4.7, 4.6, 4.7                          4.7     0.1   2.1  ratio vs first (diagnostic): 0.999
+bh-after                    impact_common    398.0, 466.4, 344.0, 468.9, 418.7              419.2   124.9  29.8  ratio vs first (diagnostic): 1.010
+bh-after                    impact_rare      213.3, 283.9, 159.5, 284.0, 234.5              235.0   124.5  53.1  ratio vs first (diagnostic): 0.566
+(%med = machine_state_spread_pct: max-min of the absolute per-run p50s as % of their median; for the first binary it is the BEFORE's; diagnostic only)
+
+paired against bh-before (d_r = binary p50 - BEFORE p50 in the same run; floor 2.0% of M)
+bh-after  trace: d_r ms (%): +0.07 (+0.0%), +0.24 (+0.1%), -0.21 (-0.1%), -0.22 (-0.1%), -0.12 (-0.1%)
+    D -0.12 ms  S 0.46 ms  M 234.6 ms  faster 3 slower 2 of 5  VERDICT: no change
+bh-after  context_compile: d_r ms (%): -0.08 (-0.0%), +0.06 (+0.0%), -0.39 (-0.2%), -0.33 (-0.1%), -0.42 (-0.2%)
+    D -0.33 ms  S 0.48 ms  M 242.5 ms  faster 4 slower 1 of 5  VERDICT: no change
+bh-after  search: d_r ms (%): -0.22 (-0.2%), +0.86 (+0.4%), +0.14 (+0.2%), +0.05 (+0.0%), +0.13 (+0.1%)
+    D +0.13 ms  S 1.08 ms  M 159.3 ms  faster 1 slower 4 of 5  VERDICT: no change
+bh-after  memory_search: d_r ms (%): -0.10 (-2.1%), +0.02 (+0.4%), +0.00 (+0.0%), -0.08 (-1.7%), +0.02 (+0.4%)
+    D +0.00 ms  S 0.12 ms  M 4.7 ms  faster 2 slower 2 of 5  VERDICT: no change
+bh-after  impact_common: d_r ms (%): +4.61 (+1.2%), +3.87 (+0.8%), +3.78 (+1.1%), +4.89 (+1.1%), +3.97 (+1.0%)
+    D +3.97 ms  S 1.11 ms  M 414.7 ms  faster 0 slower 5 of 5  VERDICT: no change
+bh-after  impact_rare: d_r ms (%): -180.03 (-45.8%), -178.50 (-38.6%), -179.40 (-52.9%), -179.37 (-38.7%), -179.34 (-43.3%)
+    D -179.37 ms  S 1.53 ms  M 413.8 ms  faster 5 slower 0 of 5  VERDICT: improves
+
+control (search): ok
+
+identical stdout between binaries (allow-listed volatile packet fields removed where one binary differs from itself): trace=True, context_compile=True (differing paths: $.data.created_at, $.data.id), search=True, memory_search=True, impact_common=True, impact_rare=True
+load average at the start of each run: run 1: 1.72 1.96 3.40; run 2: 1.86 1.86 3.16; run 3: 1.50 1.69 2.87; run 4: 1.60 1.71 2.75; run 5: 1.23 1.48 2.48
