@@ -118,3 +118,84 @@ before choosing a different fix).
 
 ## Uncertain
 Common-name cost (arms C/D answer it); whether TS/JS satisfy the name invariant (test 5); the post-42P2 Go split (Part 1).
+
+## Architect ruling on the timing protocol (2026-12-21)
+Written before any 42P4 measurement. It maps Part 3 onto `docs/performance/README.md` items 1–6 and replaces Part 3's "2 runs each",
+"30 runs" and the instrumented after-run. Thresholds stay as written, except two openly marked tightenings (steps 3 and 6). Names:
+**BEFORE** = `fca1284`, **AFTER** = `e012767`. Arms A–D are the brief's arms; they are not the binaries.
+
+**Deviation accepted.** `half_narrow` takes the half path only when every key **and** every candidate call is Python
+(`traverse.rs`: `keys.iter().any(|k| !is_python(&k.path))` and `calls.iter().any(|c| !is_python(&c.path))` → `None`). This is narrower
+than the design (TS keys with Python callers no longer get it), but it only falls back to the full index, so identity holds. Its cost: a
+Python key whose bare name is also called from a `.js` file pays the named read **and** the full build. Django has JS, so step 4 times
+that case.
+
+1. **Binaries.** `just before-binary fca1284 $SCRATCH/bin/bh-before` and `just before-binary e012767 $SCRATCH/bin/bh-after` (`$SCRATCH` =
+   the session scratchpad). Then `just same-binary` on the two. It must say "different binaries". Record both sha256 values in the report.
+2. **Clones** (full clones, not blobless). Put each in its own empty directory under `$SCRATCH/bench-cache/`. Run
+   `git clone https://github.com/django/django.git $SCRATCH/bench-cache/django`, then in that directory (shell `workdir`, never `git -C`)
+   `git checkout --detach 56b3b1bf02099ec86c6a4ef7ed17dd674689cedd`. Do the same for `https://github.com/hashicorp/terraform.git` →
+   `$SCRATCH/bench-cache/terraform`, `ff79b3b490ca06ec4acc0003212f46a0e89c9008`. Check `git rev-parse HEAD` in each against these SHAs.
+   If either check fails, stop.
+3. **Hooks, arms A and B (separate-arm, item 6).** Use 3 runs per binary per repository, in the order BEFORE AFTER AFTER BEFORE BEFORE
+   AFTER, all under `caffeinate -is` with nothing else running:
+   `python3 -I -B scripts/scale-benchmark.py --barnhouse <bin> --out <file>.json --sizes '' --repo <clone> --edit-ext <ext>
+   --git-state refreshed --samples 90`. Arm A: Django, `.py`. Arm B: Terraform, `.go`. Do all 6 Django runs, then all 6 Terraform runs.
+   Per repository, take each binary's 3 per-run `after_edit` p50s. mB and mA are their means, and S_B = max−min of the BEFORE p50s.
+   - **Arm A keeps** iff mB − mA > max(S_B, 1.2 ms, 5% × mB). **Escalate** (no rerun) if 3.3% × mB ≤ mB − mA < 5% × mB. Anything else
+     **fails** arm A.
+   - **Arm B fails** iff mA − mB > max(S_B, 2% × mB). (Arm B does not reach the call index: a `.go` comment edit changes no symbol.
+     It is a guard on the shared path, not a test of the half path.)
+   - **Gate (tightened, openly):** a repository's run is invalid if the BEFORE **or** the AFTER per-run p50s range over more than 20% of
+     their median. Item 6 gates only one arm. Here the keep claim rests on the AFTER runs, and a two-mode AFTER (see item 1's 175/290 ms)
+     could fake a 5% gain.
+   - **Hook output:** `after_edit.with_output` and `pre_edit.with_output` must be equal in all 6 runs of a repository, and
+     `stderr_count` must be 0 in all of them. (The files are picked deterministically by `spread`, so the counts are comparable.) If not,
+     the run is invalid. This checks only that each hook produced output. Byte identity of the text rests on tests 1–4 (differential
+     `analyze_impact`), which must be green on `e012767` before timing. The timing does not prove it.
+4. **`impact`, arms C and D (paired, items 1, 4 and 5).** Both binaries share schema 0021+, so use `paired-bench.py`. **Tooling (an
+   implementer, its own commit before timing, "Add --impact to paired-bench (42P4 timing ruling)"):** add a repeatable option `--impact
+   LABEL=PATH#QUALIFIED`, where LABEL matches `[a-z0-9_]+` and is unique, and the value contains `#`. Each option adds a command
+   `impact_<LABEL>` = `[binary, "impact", f"app:{spec}", "--depth", "1", "--json"]` to `commands()`. It goes through the existing
+   self-identity, cross-binary identity, warm-up, alternation, `paired_stats` and `summary.json`, with no special case. `--control` still
+   accepts only the four built-in names. The existing four commands' argv stay byte-identical. `--selftest` gains a parse check of one
+   `--impact` value and must pass. If `impact … --json` errors on the shared workspace (for example "not defined"), stop and call the
+   architect.
+   - **Arm D symbol (clerk, before any timing, recorded in the report):** a Django function or method `NAME` that meets all of these.
+     `git grep -nw "def NAME"` shows exactly one definition, in a `.py` file. `git grep -nw "NAME("` shows 1–3 call sites, all in `.py`
+     files. `git grep -lw NAME -- '*.js'` is empty. Record the command outputs.
+   - **Arm C classification (diagnostic, recorded before timing):** the output of `git grep -lE '\.get\(' -- '*.js' | wc -l`. If it is
+     nonzero, arm C is the mixed-caller fallback case: expect the full path plus a wasted named read. If it is zero, also add a third
+     command `--impact mixed=<PATH#QUALIFIED>`: a Python function with a single definition whose bare name is also called in a Django
+     `.js` file (chosen the same way as arm D and recorded). Judge it like C and D. This adds a guard arm. It only tightens the rule.
+   - **Run:** `caffeinate -is python3 -I -B scripts/paired-bench.py --barnhouse bh-before --barnhouse bh-after --repo
+     $SCRATCH/bench-cache/django --target django/db/models/query.py --impact common=django/db/models/query.py#QuerySet.get --impact
+     rare=<arm D spec> --samples 40 --warmup 5 --runs 5 --control search --floor-pct 2 --out <dir>`.
+   - **Control: `search`**, the item-5 default. Neither path of the change is in search. It spawns Git and reads SQLite like `impact`
+     does (the full path, `fallback`/C, may run Git; the half path runs none). This matters only within one binary, because both binaries
+     take the same path for the same command. `memory_search` is a diagnostic here.
+   - **Arms C, D (and `mixed`) fail** iff the verdict is `worsens` at floor 2%: all 5 d_r > 0, D > S, D > 2% × M. As in 42Q4, this
+     equals rule (2)'s "no more than spread and 2%". `improves` is reported and not required. `trace` and `context_compile` are
+     diagnostics only, but their outputs must still be identical, because the control check needs every command identical.
+5. **Instrumented after-run of A: dropped from the gate.** It explained time and never decided anything. It is folded into step 7
+   (same rebased patch), so no separate rebase is done for it. Until then the report says "attribution: unmeasured".
+6. **Verdict.** **KEEP** iff all of these hold: arm A keeps (step 3), arm B does not fail (step 3), C, D (and `mixed`) do not fail
+   (step 4), and tests 1–6 are green on `e012767`. **DROP** (revert `e012767` alone, delete the code) if any of them fails, except in
+   the escalation band of step 3. **Invalid, giving no verdict, stop and call the architect with the numbers, no rerun first:** the
+   paired control check FAILs; any command's outputs differ, or a self-difference falls outside the allow-listed masks; paired-bench exits
+   2; a hook gate trips (20% range, `with_output` mismatch, stderr) or a clone SHA does not match. The clerk reports to the orchestrator,
+   and the orchestrator calls the architect.
+7. **Part 1 (Go `build_graph` after 42P2).** This is a separate step after step 6's verdict is recorded. It is not conditional on arm B,
+   because arm B's comment edit cannot show the split and the Go path is the same in both binaries. Run it next in the timing lane,
+   because Part 1 is a precondition for any Go task. **Implementer:** in a scratch worktree off current `main` (record the commit), apply
+   `docs/performance/results/phase42p1/hook-breakdown.patch` and resolve conflicts by hand (42P2 and 42P4 moved code). Add a span
+   `graph.go_modules` around the `current_go_modules` call and a span `graph.resolve` around the import-row loop in `graph_reading`. Write
+   the edge count as a stderr line `COUNT\tgraph.resolve_edges\t<n>`, never as `PROF`. Extend `scale-benchmark.py`'s `profile_lines` so
+   that it collects `COUNT\t` lines separately (mean per label under `*_profile.counts`) and keeps them out of `stderr_count`. Commit the
+   script change. Save the rebased patch as `docs/performance/results/phase42p4/go-graph.patch`. Build with `CARGO_TARGET_DIR` in the
+   worktree and record the sha256. **Clerk:** Terraform `--edit-ext .go --git-state refreshed --samples 90 --profile`, 2 runs. Then 1
+   Django `.py` run with the same flags (step 5's attribution, diagnostic). Apply Part 1's Go rule as written (≥30% / 20–30% / <20%).
+
+**Uncertain:** whether `get` in Django takes the fallback (step 4 classifies it by grep, which approximates the parser's callee
+extraction). The time of the named read on the fallback is unmeasured until arm C runs. TS/JS keys are now always on the full path. That
+is not a regression against `fca1284`, but the design's TS benefit is unclaimed.
