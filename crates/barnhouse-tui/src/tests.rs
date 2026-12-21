@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use barnhouse_application::{
     AgentService, IndexRequest, IndexService, InitializeWorkspace, LocalIndexService,
@@ -24,28 +23,9 @@ use crate::Services;
 use crate::dashboard::{App, Mode};
 use crate::shell::{Outcome, execute, run_batch};
 use crate::views;
+use barnhouse_testkit::git;
 
 type S = Services<SqliteStoreProvider, GitCli>;
-
-fn git(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
-        .args([
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
 
 struct Fx {
     _tmp: tempfile::TempDir,

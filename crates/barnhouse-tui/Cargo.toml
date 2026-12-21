@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+barnhouse-testkit.workspace = true
 barnhouse-database.workspace = true
 barnhouse-repositories.workspace = true
 tempfile.workspace = true

@@ -342,6 +342,7 @@ dependencies = [
  "barnhouse-domain",
  "barnhouse-repositories",
  "barnhouse-shared",
+ "barnhouse-testkit",
  "barnhouse-workspace",
  "ratatui",
  "rustyline",
