@@ -41,19 +41,32 @@ Download one from the [GitHub releases](https://github.com/ljiro/barnhouse/relea
 then verify and unpack it (replace `<tag>` and `<target>`):
 
 ```sh
-shasum -a 256 -c SHA256SUMS --ignore-missing      # checks the archives you downloaded
-gh attestation verify barnhouse-<tag>-<target>.tar.gz --repo ljiro/barnhouse
+shasum -a 256 -c SHA256SUMS --ignore-missing      # or: grep <archive> SHA256SUMS | shasum -a 256 -c -
+gh attestation verify barnhouse-<tag>-<target>.tar.gz \
+  --repo ljiro/barnhouse --signer-workflow ljiro/barnhouse/.github/workflows/release.yml
 tar -xzf barnhouse-<tag>-<target>.tar.gz
 ```
 
+The checksum only catches a corrupted download (`SHA256SUMS` comes from the
+same release); the attestation is the authenticity check: it shows the archive
+was built by this repository's release workflow.
+
 The binaries are **not code-signed or notarised**. On macOS, Gatekeeper
 quarantines a downloaded binary; after verifying it, run
-`xattr -d com.apple.quarantine ./barnhouse`.
+`xattr -d com.apple.quarantine barnhouse-<tag>-<target>/barnhouse`.
 
 With Homebrew, see [packaging/homebrew](packaging/homebrew/README.md) (the
 formula is attached to each release; there is no automatic tap yet).
-`cargo binstall` does not work: it reads crate metadata from crates.io, and
-Barnhouse is not published there.
+
+With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), which
+downloads the release archive for your platform:
+
+```sh
+cargo binstall --git https://github.com/ljiro/barnhouse --tag vX.Y.Z barnhouse-cli
+```
+
+A plain `cargo binstall barnhouse-cli` looks the crate up on crates.io and does
+not work: Barnhouse is not published there.
 
 From source, with the Rust toolchain pinned in `rust-toolchain.toml`
 (installed automatically by `rustup`):

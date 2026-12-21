@@ -8,6 +8,15 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+# cargo-binstall: Barnhouse is not on crates.io, so it is installed with
+# `cargo binstall --git <repo> --tag vX.Y.Z barnhouse-cli`. The template
+# matches the release archive layout built by release.yml:
+# barnhouse-<tag>-<target>.tar.gz holding barnhouse-<tag>-<target>/barnhouse.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/barnhouse-v{ version }-{ target }.tar.gz"
+bin-dir = "barnhouse-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
 [[bin]]
 name = "barnhouse"
 path = "src/main.rs"

@@ -36,7 +36,9 @@ draft before rerunning: the job refuses to run while a draft exists.
 
 Before creating the draft, the job attests the four archives (`actions/attest`, build provenance; needs `id-token: write` and
 `attestations: write`). A dry run skips it. Anyone can check an archive with
-`gh attestation verify <archive> --repo ljiro/barnhouse`. Attestation has not run yet: the first tag after 42U7 is its first test.
+`gh attestation verify <archive> --repo ljiro/barnhouse --signer-workflow ljiro/barnhouse/.github/workflows/release.yml`.
+Attestation has not run yet: the first tag after 42U7 is its first test. If `gh release create` fails after the attest step, the
+attestations stay for archives nobody published; that is harmless, and a rerun builds new archives with new digests.
 
 Then check the draft (four archives, `SHA256SUMS`, `barnhouse.rb`) and publish it by hand.
 

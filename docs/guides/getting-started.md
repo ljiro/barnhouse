@@ -12,17 +12,22 @@ Download an archive for your platform from the
 your `PATH`:
 
 ```sh
-shasum -a 256 -c SHA256SUMS --ignore-missing
-gh attestation verify barnhouse-<tag>-<target>.tar.gz --repo ljiro/barnhouse
+shasum -a 256 -c SHA256SUMS --ignore-missing   # or: grep <archive> SHA256SUMS | shasum -a 256 -c -
+gh attestation verify barnhouse-<tag>-<target>.tar.gz \
+  --repo ljiro/barnhouse --signer-workflow ljiro/barnhouse/.github/workflows/release.yml
 tar -xzf barnhouse-<tag>-<target>.tar.gz
 cp barnhouse-<tag>-<target>/barnhouse ~/.local/bin/   # or anywhere on PATH
 ```
 
+The checksum only catches a corrupted download (`SHA256SUMS` comes from the same release); the attestation is the authenticity
+check.
+
 The binaries are not code-signed or notarised. On macOS, after verifying, remove the quarantine flag Gatekeeper puts on downloads:
 `xattr -d com.apple.quarantine ~/.local/bin/barnhouse`.
 
-Homebrew: see [packaging/homebrew/README.md](../../packaging/homebrew/README.md). `cargo binstall` is not supported (Barnhouse is
-not on crates.io).
+Homebrew: see [packaging/homebrew/README.md](../../packaging/homebrew/README.md). With cargo-binstall:
+`cargo binstall --git https://github.com/ljiro/barnhouse --tag vX.Y.Z barnhouse-cli` (a plain `cargo binstall barnhouse-cli` looks
+on crates.io, where Barnhouse is not published, and does not work).
 
 Or build from source: this requires Git on `PATH` and [rustup](https://rustup.rs) (the pinned toolchain installs itself).
 
