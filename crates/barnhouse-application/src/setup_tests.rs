@@ -1044,3 +1044,220 @@ fn every_agent_refuses_a_non_utf8_program_path() {
         );
     }
 }
+
+// --- 42C4 (ADR 0073): user scope pins no workspace where the client starts
+// --- the server in the project; project and local scope always pin.
+
+/// `args` of the barnhouse MCP entry in a JSON file under `mcpServers`.
+fn mcp_args(path: &std::path::Path) -> Vec<String> {
+    read(path)["mcpServers"][SERVER_NAME]["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn pinned(args: &[String], ws: &str) -> bool {
+    args.windows(2).any(|w| w[0] == "--workspace" && w[1] == ws)
+}
+
+#[test]
+fn user_scope_pins_nothing_for_gemini_and_pins_for_cursor_and_codex() {
+    let f = fixture();
+    let ws = f.layout.root_str();
+
+    run(&f, &request(&f, Agent::Gemini, Scope::User, false));
+    let args = mcp_args(&f.home.join(".gemini/settings.json"));
+    assert_eq!(args, ["mcp", "serve"]);
+
+    run(&f, &request(&f, Agent::Cursor, Scope::User, false));
+    assert!(pinned(&mcp_args(&f.home.join(".cursor/mcp.json")), ws));
+
+    run(&f, &request(&f, Agent::Codex, Scope::User, false));
+    let t: toml::Table = fs::read_to_string(f.home.join(".codex/config.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let args: Vec<String> = t["mcp_servers"][SERVER_NAME]["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    assert!(pinned(&args, ws), "{args:?}");
+}
+
+#[test]
+fn project_scope_still_pins_every_client() {
+    let f = fixture();
+    let ws = f.layout.root_str();
+    for (agent, rel) in [
+        (Agent::Cursor, ".cursor/mcp.json"),
+        (Agent::Gemini, ".gemini/settings.json"),
+    ] {
+        run(&f, &request(&f, agent, Scope::Project, false));
+        assert!(pinned(&mcp_args(&f.root.join(rel)), ws), "{agent:?}");
+    }
+    run(&f, &request(&f, Agent::OpenCode, Scope::Project, false));
+    let cfg = read(&f.root.join("opencode.json"));
+    let cmd = cfg["mcp"]["servers"][SERVER_NAME]["command"]
+        .as_array()
+        .unwrap();
+    assert_eq!(cmd[cmd.len() - 2], "--workspace");
+    assert_eq!(cmd[cmd.len() - 1], ws);
+    run(&f, &request(&f, Agent::Codex, Scope::Project, false));
+    let text = fs::read_to_string(f.root.join(".codex/config.toml")).unwrap();
+    assert!(text.contains("--workspace"), "{text}");
+    // Claude Code: project hooks and the printed local command pin it too.
+    run(&f, &request(&f, Agent::ClaudeCode, Scope::Project, false));
+    let s = read(&f.root.join(".claude/settings.json"));
+    assert!(s.to_string().contains("--workspace"), "{s}");
+    let p = plan(
+        &f.layout,
+        &request(&f, Agent::ClaudeCode, Scope::Local, false),
+    )
+    .unwrap();
+    assert!(
+        p.notes
+            .iter()
+            .any(|n| n.contains("claude mcp add --scope local") && n.contains("--workspace")),
+        "{:?}",
+        p.notes
+    );
+}
+
+#[test]
+fn claude_code_user_scope_hooks_pin_nothing_but_the_printed_mcp_command_does() {
+    let f = fixture();
+    let ws = f.layout.root_str().to_owned();
+    run(&f, &request(&f, Agent::ClaudeCode, Scope::User, false));
+    let s = read(&f.home.join(".claude/settings.json"));
+    let text = s.to_string();
+    assert!(!text.contains("--workspace"), "{text}");
+    // The other handler arguments are intact.
+    assert_eq!(
+        s["hooks"]["SessionStart"][0]["hooks"][0]["args"],
+        json!(["hooks", "claude-code", "run"])
+    );
+    let p = plan(
+        &f.layout,
+        &request(&f, Agent::ClaudeCode, Scope::User, false),
+    )
+    .unwrap();
+    assert!(p.files.is_empty(), "idempotent: {:?}", p.files);
+    // Claude Code does not document the working directory of a user-scope
+    // MCP server, so the printed command keeps the pin (ADR 0073).
+    assert!(
+        p.notes
+            .iter()
+            .any(|n| n.starts_with("Add the MCP server with:")
+                && n.contains(&format!("--workspace {ws}"))),
+        "{:?}",
+        p.notes
+    );
+    // The same plan for project scope keeps pinning the hooks.
+    let p = plan(
+        &f.layout,
+        &request(&f, Agent::ClaudeCode, Scope::Project, false),
+    )
+    .unwrap();
+    assert!(p.files[0].after.contains("--workspace"));
+}
+
+#[test]
+fn opencode_user_scope_printed_command_pins_nothing() {
+    let f = fixture();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::User, false)).unwrap();
+    let cmd = p
+        .notes
+        .iter()
+        .find(|n| n.contains("opencode mcp add"))
+        .unwrap();
+    assert!(
+        cmd.ends_with("opencode mcp add barnhouse --global -- /opt/bin/barnhouse mcp serve"),
+        "{cmd}"
+    );
+    assert!(!cmd.contains("--workspace"), "{cmd}");
+    // Project scope prints the pinned command when it cannot write the file.
+    fs::write(f.root.join("opencode.jsonc"), "{}").unwrap();
+    let p = plan(&f.layout, &opencode_req(&f, Scope::Project, false)).unwrap();
+    assert!(
+        p.notes
+            .iter()
+            .any(|n| n.contains("opencode mcp add") && n.contains("--workspace")),
+        "{:?}",
+        p.notes
+    );
+}
+
+#[test]
+fn doctor_warns_about_user_scope_pins_but_not_about_unpinned_or_cursor_entries() {
+    let f = fixture();
+    let hooks = request(&f, Agent::ClaudeCode, Scope::Project, false).claude_hooks;
+    let ws = f.layout.root_str();
+    // /opt/bin/barnhouse does not exist on the test machine: not what is tested.
+    let problems_of = || -> Vec<(PathBuf, String)> {
+        integration_problems(&f.layout, &f.home, &hooks)
+            .into_iter()
+            .filter(|(_, m)| !m.contains("does not exist"))
+            .collect()
+    };
+    let fix = |agent: &str| format!("re-run `barnhouse setup {agent} --scope user`");
+
+    // Current user-scope setup: nothing to report.
+    run(&f, &request(&f, Agent::ClaudeCode, Scope::User, false));
+    run(&f, &request(&f, Agent::Gemini, Scope::User, false));
+    run(&f, &request(&f, Agent::Cursor, Scope::User, false));
+    run(&f, &request(&f, Agent::Codex, Scope::User, false));
+    let problems = problems_of();
+    assert!(problems.is_empty(), "{problems:?}");
+
+    // Entries written before 42C4 (pinned): a warning with the fix, for the
+    // agents whose user scope is now unpinned. Cursor's pin is intended.
+    fs::write(
+        f.home.join(".gemini/settings.json"),
+        json!({"mcpServers": {"barnhouse": {"command": "barnhouse",
+            "args": ["mcp", "serve", "--workspace", ws]}}})
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        f.home.join(".claude/settings.json"),
+        json!({ "hooks": hooks }).to_string(),
+    )
+    .unwrap();
+    let problems = problems_of();
+    let text: Vec<String> = problems
+        .iter()
+        .map(|(p, m)| format!("{}: {m}", p.display()))
+        .collect();
+    assert_eq!(problems.len(), 2, "{text:?}");
+    assert!(
+        text.iter().any(|t| t.contains(".gemini")
+            && t.contains(&format!("pins workspace {ws}"))
+            && t.contains(&fix("gemini"))),
+        "{text:?}"
+    );
+    assert!(
+        text.iter().any(|t| t.contains(".claude")
+            && t.contains("pins workspace")
+            && t.contains(&fix("claude-code"))),
+        "{text:?}"
+    );
+    // A pinned value from a file is shown on one line.
+    fs::write(
+        f.home.join(".gemini/settings.json"),
+        json!({"mcpServers": {"barnhouse": {"command": "barnhouse",
+            "args": ["mcp", "serve", "--workspace", "/w\n\u{1b}[31mx"]}}})
+        .to_string(),
+    )
+    .unwrap();
+    let problems = problems_of();
+    assert!(
+        problems
+            .iter()
+            .all(|(_, m)| !m.chars().any(|c| c.is_control())),
+        "{problems:?}"
+    );
+}

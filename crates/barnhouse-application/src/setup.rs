@@ -223,18 +223,65 @@ fn to_json(m: &Map<String, Value>) -> String {
     s
 }
 
-fn server_args(workspace: &str) -> Vec<String> {
-    ["mcp", "serve", "--workspace", workspace]
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
+/// Arguments of the MCP server entry. `workspace` is `None` when the entry
+/// is not pinned (ADR 0073): the server then finds the workspace from the
+/// directory the client starts it in.
+fn server_args(workspace: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = ["mcp", "serve"].into_iter().map(str::to_owned).collect();
+    if let Some(w) = workspace {
+        args.extend(["--workspace".to_owned(), w.to_owned()]);
+    }
+    args
+}
+
+/// The workspace an MCP server entry pins, or `None` when it pins nothing.
+///
+/// Project and local files live in the workspace, so they always pin it.
+/// User scope pins nothing for the clients documented to start a stdio
+/// server in the project directory (OpenCode, Gemini CLI); Claude Code,
+/// Cursor and Codex do not document that, so their user-scope MCP entries
+/// keep the pin (ADR 0073).
+fn mcp_pin(agent: Agent, scope: Scope, workspace: &str) -> Option<&str> {
+    if scope == Scope::User && matches!(agent, Agent::OpenCode | Agent::Gemini) {
+        None
+    } else {
+        Some(workspace)
+    }
+}
+
+/// `hooks` without the `--workspace <path>` pair in every handler's `args`:
+/// user-scope hooks find the workspace from the hook input's `cwd`.
+fn unpin_hooks(hooks: &Value) -> Value {
+    let mut hooks = hooks.clone();
+    let Value::Object(events) = &mut hooks else {
+        return hooks;
+    };
+    for groups in events.values_mut() {
+        let Some(groups) = groups.as_array_mut() else {
+            continue;
+        };
+        for g in groups {
+            let Some(handlers) = g.get_mut("hooks").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for h in handlers {
+                if let Some(args) = h.get_mut("args").and_then(Value::as_array_mut)
+                    && let Some(i) = args.iter().position(|a| a == "--workspace")
+                {
+                    let end = (i + 2).min(args.len());
+                    args.drain(i..end);
+                }
+            }
+        }
+    }
+    hooks
 }
 
 /// Add or remove `mcpServers.barnhouse` in a JSON settings object.
 fn edit_mcp_json(
     m: &mut Map<String, Value>,
     program: &str,
-    workspace: &str,
+    workspace: Option<&str>,
     remove: bool,
     extra: &[(&str, Value)],
 ) {
@@ -269,7 +316,7 @@ fn edit_codex_toml(
     path: &Path,
     text: &str,
     program: &str,
-    workspace: &str,
+    workspace: Option<&str>,
     remove: bool,
 ) -> AppResult<String> {
     let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| {
@@ -323,7 +370,12 @@ fn opencode_mcp_is_v2(mcp: &Value) -> bool {
 
 /// Add or remove `mcp.servers.barnhouse` in an OpenCode `opencode.json`
 /// (V2 shape). The caller has checked the shape with [`opencode_mcp_is_v2`].
-fn edit_opencode_json(m: &mut Map<String, Value>, program: &str, workspace: &str, remove: bool) {
+fn edit_opencode_json(
+    m: &mut Map<String, Value>,
+    program: &str,
+    workspace: Option<&str>,
+    remove: bool,
+) {
     if remove {
         let mut now_empty = false;
         if let Some(Value::Object(mcp)) = m.get_mut("mcp") {
@@ -614,11 +666,29 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             what
         ))
     };
-    let mcp_command = format!(
-        "{} mcp serve --workspace {}",
-        shell_quote(&program),
-        shell_quote(&ws)
-    );
+    let pin = mcp_pin(request.agent, request.scope, &ws);
+    let mcp_command = match pin {
+        Some(w) => format!(
+            "{} mcp serve --workspace {}",
+            shell_quote(&program),
+            shell_quote(w)
+        ),
+        None => format!("{} mcp serve", shell_quote(&program)),
+    };
+    if request.scope == Scope::User && !request.remove {
+        notes.push(if pin.is_none() {
+            format!(
+                "User scope pins no workspace: {} finds each project's own Barnhouse workspace from the directory it starts in; a project without one is skipped.",
+                request.agent.as_str()
+            )
+        } else {
+            format!(
+                "{} does not document where it starts MCP servers for user scope, so the MCP entry stays pinned to {}; use --scope project in other workspaces.",
+                request.agent.as_str(),
+                shown(&ws)
+            )
+        });
+    }
     match (request.agent, request.scope) {
         (Agent::ClaudeCode, scope) => {
             let settings = match scope {
@@ -765,19 +835,24 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
         let after = match &t.kind {
             TargetKind::McpJson(extra) => {
                 let mut m = parse_json(&path, &before)?;
-                edit_mcp_json(&mut m, &program, &ws, request.remove, extra);
+                edit_mcp_json(&mut m, &program, pin, request.remove, extra);
                 to_json(&m)
             }
             TargetKind::ClaudeHooks => {
                 let mut m = parse_json(&path, &before)?;
                 strip_hooks(&mut m);
                 if !request.remove {
+                    // User-scope hooks pin nothing: Claude Code passes the
+                    // session's `cwd` in every hook input (ADR 0073).
+                    let wanted = if request.scope == Scope::User {
+                        unpin_hooks(&request.claude_hooks)
+                    } else {
+                        request.claude_hooks.clone()
+                    };
                     let hooks = m
                         .entry("hooks")
                         .or_insert_with(|| Value::Object(Map::new()));
-                    if let (Value::Object(hooks), Value::Object(new)) =
-                        (hooks, &request.claude_hooks)
-                    {
+                    if let (Value::Object(hooks), Value::Object(new)) = (hooks, &wanted) {
                         for (event, groups) in new {
                             let slot = hooks
                                 .entry(event.clone())
@@ -801,12 +876,12 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
                     // Nothing of ours to remove: keep the file byte for byte.
                     before.clone()
                 } else {
-                    edit_opencode_json(&mut m, &program, &ws, request.remove);
+                    edit_opencode_json(&mut m, &program, pin, request.remove);
                     to_json(&m)
                 }
             }
             TargetKind::CodexToml => {
-                edit_codex_toml(&path, &before, &program, &ws, request.remove)?
+                edit_codex_toml(&path, &before, &program, pin, request.remove)?
             }
             TargetKind::Instructions { front } => {
                 let body = if request.remove {
@@ -943,6 +1018,15 @@ pub fn apply(layout: &WorkspaceLayout, plan: &SetupPlan) -> AppResult<Vec<Applie
     Ok(applied)
 }
 
+/// The `doctor` warning for a user-scope entry that pins a workspace
+/// (written before ADR 0073). `pinned` comes from a file: flatten and cap it.
+fn pin_warning(pinned: &str, agent: &str) -> String {
+    format!(
+        "pins workspace {}, so every project uses it; re-run `barnhouse setup {agent} --scope user`",
+        shown(pinned)
+    )
+}
+
 /// What an agent configuration currently says about Barnhouse, for
 /// `doctor`: (file, problem) pairs for entries that point at a missing
 /// program or another workspace, or Claude Code hooks that are out of date.
@@ -954,31 +1038,36 @@ pub fn integration_problems(
     let root = layout.root();
     let ws = layout.root_str();
     let mut out = Vec::new();
-    let mut check_server = |path: PathBuf, entry: Option<(String, Vec<String>)>| {
-        let Some((command, args)) = entry else {
-            return;
+    // `unpinned_agent`: a user-scope file of an agent whose entry setup now
+    // writes without `--workspace`; a pin there is from an older setup.
+    let mut check_server =
+        |path: PathBuf, entry: Option<(String, Vec<String>)>, unpinned_agent: Option<&str>| {
+            let Some((command, args)) = entry else {
+                return;
+            };
+            // Bare names are looked up on the agent's PATH; not checked here.
+            if Path::new(&command).is_absolute() && !Path::new(&command).is_file() {
+                out.push((
+                    path.clone(),
+                    format!("program {} does not exist", shown(&command)),
+                ));
+            }
+            let pinned = args
+                .windows(2)
+                .find(|w| w[0] == "--workspace")
+                .map(|w| w[1].clone());
+            if let (Some(p), Some(agent)) = (&pinned, unpinned_agent) {
+                out.push((path, pin_warning(p, agent)));
+            } else if let Some(p) = pinned
+                && p != ws
+                && path.starts_with(root)
+            {
+                out.push((
+                    path,
+                    format!("serves workspace {}, not {}", shown(&p), shown(ws)),
+                ));
+            }
         };
-        // Bare names are looked up on the agent's PATH; not checked here.
-        if Path::new(&command).is_absolute() && !Path::new(&command).is_file() {
-            out.push((
-                path.clone(),
-                format!("program {} does not exist", shown(&command)),
-            ));
-        }
-        let pinned = args
-            .windows(2)
-            .find(|w| w[0] == "--workspace")
-            .map(|w| w[1].clone());
-        if let Some(p) = pinned
-            && p != ws
-            && path.starts_with(root)
-        {
-            out.push((
-                path,
-                format!("serves workspace {}, not {}", shown(&p), shown(ws)),
-            ));
-        }
-    };
     let json_entry = |path: &Path| -> Option<(String, Vec<String>)> {
         let text = fs::read_to_string(path).ok()?;
         let v: Value = serde_json::from_str(&text).ok()?;
@@ -996,15 +1085,15 @@ pub fn integration_problems(
                 .unwrap_or_default(),
         ))
     };
-    for p in [
-        root.join(".mcp.json"),
-        root.join(".cursor/mcp.json"),
-        root.join(".gemini/settings.json"),
-        home.join(".cursor/mcp.json"),
-        home.join(".gemini/settings.json"),
+    for (p, unpinned_agent) in [
+        (root.join(".mcp.json"), None),
+        (root.join(".cursor/mcp.json"), None),
+        (root.join(".gemini/settings.json"), None),
+        (home.join(".cursor/mcp.json"), None),
+        (home.join(".gemini/settings.json"), Some("gemini")),
     ] {
         let entry = json_entry(&p);
-        check_server(p, entry);
+        check_server(p, entry, unpinned_agent);
     }
     for p in [
         root.join(".codex/config.toml"),
@@ -1028,7 +1117,7 @@ pub fn integration_problems(
                         .unwrap_or_default(),
                 ))
             });
-        check_server(p, entry);
+        check_server(p, entry, None);
     }
     // OpenCode: `mcp.servers.barnhouse.command` is one array.
     let opencode_entry = root.join("opencode.json");
@@ -1049,13 +1138,20 @@ pub fn integration_problems(
             let (first, rest) = c.split_first()?;
             Some((first.clone(), rest.to_vec()))
         });
-    check_server(opencode_entry, entry);
-    // Claude Code hooks: present handlers must match what setup would write.
-    for p in [
-        root.join(".claude/settings.json"),
-        root.join(".claude/settings.local.json"),
-        home.join(".claude/settings.json"),
+    check_server(opencode_entry, entry, None);
+    // Claude Code hooks: present handlers must match what setup would write
+    // (user scope: without `--workspace`).
+    let expected_user_hooks = unpin_hooks(expected_hooks);
+    for (p, user) in [
+        (root.join(".claude/settings.json"), false),
+        (root.join(".claude/settings.local.json"), false),
+        (home.join(".claude/settings.json"), true),
     ] {
+        let expected_hooks = if user {
+            &expected_user_hooks
+        } else {
+            expected_hooks
+        };
         let Ok(text) = fs::read_to_string(&p) else {
             continue;
         };
@@ -1094,9 +1190,33 @@ pub fn integration_problems(
                 .iter()
                 .all(|(e, g)| want.get(*e).and_then(Value::as_array) == Some(g));
         if !up_to_date {
+            // A user-scope hook that still pins a workspace is from before
+            // ADR 0073: it works, but for that one workspace only.
+            let pinned = if user {
+                installed
+                    .iter()
+                    .flat_map(|(_, g)| g)
+                    .filter_map(|g| g.get("hooks")?.as_array())
+                    .flatten()
+                    .filter(|h| is_barnhouse_handler(h))
+                    .filter_map(|h| h.get("args")?.as_array())
+                    .find_map(|a| {
+                        a.windows(2)
+                            .find(|w| w[0] == "--workspace")
+                            .and_then(|w| w[1].as_str().map(str::to_owned))
+                    })
+            } else {
+                None
+            };
             out.push((
                 p.clone(),
-                "Barnhouse hooks are out of date; run `barnhouse setup claude-code` again".into(),
+                match pinned {
+                    Some(w) => pin_warning(&w, "claude-code"),
+                    None => {
+                        "Barnhouse hooks are out of date; run `barnhouse setup claude-code` again"
+                            .into()
+                    }
+                },
             ));
         }
     }

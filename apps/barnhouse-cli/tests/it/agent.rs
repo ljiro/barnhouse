@@ -216,6 +216,92 @@ fn hooks_fail_open() {
         .unwrap();
     assert_eq!(out.status.code(), Some(0));
     assert!(out.stdout.is_empty());
+    assert!(out.stderr.is_empty(), "{:?}", out.stderr);
+}
+
+/// 42C4: an unpinned (user-scope) hook run from `process_cwd` with the
+/// session directory `input_cwd` in its input.
+fn unpinned_hook(process_cwd: &Path, input_cwd: &Path) -> (String, String, Option<i32>) {
+    let out = barnhouse(process_cwd)
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(
+            json!({ "session_id": "u1", "cwd": input_cwd, "hook_event_name": "SessionStart",
+                "source": "startup" })
+            .to_string(),
+        )
+        .output()
+        .unwrap();
+    (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+        out.status.code(),
+    )
+}
+
+#[test]
+fn unpinned_hook_finds_the_workspace_from_the_input_cwd() {
+    let (_tmp, root) = workspace();
+    // The process runs somewhere else entirely; only the input names the project.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (stdout, stderr, code) = unpinned_hook(elsewhere.path(), &root.join("api"));
+    assert_eq!((stderr.as_str(), code), ("", Some(0)));
+    let ctx: Value = serde_json::from_str(&stdout).unwrap();
+    assert!(
+        ctx["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .contains("Barnhouse indexes 1 repository: api"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn unpinned_hook_outside_any_workspace_is_silent() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (stdout, stderr, code) = unpinned_hook(tmp.path(), tmp.path());
+    assert_eq!((stdout.as_str(), stderr.as_str(), code), ("", "", Some(0)));
+    // The input names a directory that is gone: that is still an error worth
+    // showing, not a project without Barnhouse.
+    let gone = tmp.path().join("gone");
+    let (stdout, stderr, code) = unpinned_hook(tmp.path(), &gone);
+    assert_eq!((stdout.as_str(), code), ("", Some(0)));
+    assert!(stderr.starts_with("barnhouse hook:"), "{stderr}");
+}
+
+#[test]
+fn a_pinned_workspace_that_fails_to_open_keeps_the_message() {
+    let (_tmp, root) = workspace();
+    let not_a_workspace = tempfile::tempdir().unwrap();
+    // `--workspace` pins: the input `cwd` (a real workspace) is not consulted.
+    let out = barnhouse(&root)
+        .args(["hooks", "claude-code", "run", "--workspace"])
+        .arg(not_a_workspace.path())
+        .write_stdin(
+            json!({ "session_id": "p1", "cwd": root, "hook_event_name": "SessionStart" })
+                .to_string(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.starts_with("barnhouse hook:"), "{stderr}");
+    // The environment variable pins the same way.
+    let out = barnhouse(&root)
+        .env("BARNHOUSE_WORKSPACE", not_a_workspace.path())
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(
+            json!({ "session_id": "p2", "cwd": root, "hook_event_name": "SessionStart" })
+                .to_string(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .starts_with("barnhouse hook:")
+    );
 }
 
 #[test]

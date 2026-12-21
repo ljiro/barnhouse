@@ -398,8 +398,15 @@ fn run_hook(workspace: Option<&Path>, git: &GitCli) -> Result<(), String> {
         None => std::env::current_dir().map_err(|e| e.to_string())?,
     };
     let layout = match workspace {
+        // Pinned (`--workspace` or `BARNHOUSE_WORKSPACE`): a workspace that
+        // fails to open is an error worth showing.
         Some(w) => WorkspaceLayout::open_existing(w),
-        None => WorkspaceLayout::discover(&start),
+        // Nothing pinned (user-scope hooks, ADR 0073): a project without a
+        // Barnhouse workspace is normal, so the hook stays silent.
+        None => match WorkspaceLayout::discover(&start) {
+            Err(barnhouse_workspace::WorkspaceError::NotFound { .. }) => return Ok(()),
+            found => found,
+        },
     }
     .map_err(|e| e.to_string())?;
     let services = Services::new(layout, SqliteStoreProvider, git.clone());
