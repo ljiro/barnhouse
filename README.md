@@ -34,15 +34,33 @@ Requires Git on `PATH`.
 
 ## Install
 
-Release archives for macOS and Linux (with `SHA256SUMS` and a Homebrew
-formula) are built by [`release.yml`](.github/workflows/release.yml) when a
-version tag is pushed; see [packaging/homebrew](packaging/homebrew/README.md).
+Release archives for macOS and Linux (with `SHA256SUMS`, build provenance
+and a Homebrew formula) are built by
+[`release.yml`](.github/workflows/release.yml) when a version tag is pushed.
+Download one from the [GitHub releases](https://github.com/ljiro/barnhouse/releases),
+then verify and unpack it (replace `<tag>` and `<target>`):
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing      # checks the archives you downloaded
+gh attestation verify barnhouse-<tag>-<target>.tar.gz --repo ljiro/barnhouse
+tar -xzf barnhouse-<tag>-<target>.tar.gz
+```
+
+The binaries are **not code-signed or notarised**. On macOS, Gatekeeper
+quarantines a downloaded binary; after verifying it, run
+`xattr -d com.apple.quarantine ./barnhouse`.
+
+With Homebrew, see [packaging/homebrew](packaging/homebrew/README.md) (the
+formula is attached to each release; there is no automatic tap yet).
+`cargo binstall` does not work: it reads crate metadata from crates.io, and
+Barnhouse is not published there.
+
 From source, with the Rust toolchain pinned in `rust-toolchain.toml`
 (installed automatically by `rustup`):
 
 ```sh
-cargo build --release
-./target/release/barnhouse            # in a terminal: what to do next
+cargo install --locked --path apps/barnhouse-cli   # installs `barnhouse` into ~/.cargo/bin
+barnhouse                                           # in a terminal: what to do next
 ```
 
 Connect an agent with `barnhouse setup claude-code` (also `cursor`, `codex`,

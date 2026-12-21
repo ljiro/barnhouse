@@ -123,6 +123,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # Build provenance (actions/attest): id-token mints the signing
+      # certificate, attestations stores the attestation.
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -170,6 +174,15 @@ jobs:
         run: |
           cat dist/*.sha256 > dist/SHA256SUMS
           python3 -I packaging/homebrew/formula.py "$TAG" dist/SHA256SUMS > dist/barnhouse.rb
+      # Build provenance for the four archives. Skipped on a dry run: a dry
+      # run rebuilds the archives and must not attest binaries nobody will
+      # download. Verify with: gh attestation verify <archive> --repo ljiro/barnhouse
+      # actions/attest v4.2.2, pinned by commit.
+      - name: Attest build provenance of the archives
+        if: ${{ env.DRY_RUN != 'true' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/*.tar.gz
       - name: Upload the dry-run files
         if: ${{ env.DRY_RUN == 'true' }}
         uses: actions/upload-artifact@v7

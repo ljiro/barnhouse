@@ -34,6 +34,10 @@ that failed in a build has not created a draft yet.
 If the `release` job itself fails after `gh release create` has made a draft (for example an asset upload failed), delete that partial
 draft before rerunning: the job refuses to run while a draft exists.
 
+Before creating the draft, the job attests the four archives (`actions/attest`, build provenance; needs `id-token: write` and
+`attestations: write`). A dry run skips it. Anyone can check an archive with
+`gh attestation verify <archive> --repo ljiro/barnhouse`. Attestation has not run yet: the first tag after 42U7 is its first test.
+
 Then check the draft (four archives, `SHA256SUMS`, `barnhouse.rb`) and publish it by hand.
 
 ## Dry run

@@ -24,6 +24,7 @@ version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
+repository = "https://github.com/ljiro/barnhouse"
 publish = false
 
 [workspace.dependencies]

@@ -8,14 +8,27 @@ repositories.
 ## 1. Install
 
 Download an archive for your platform from the
-[GitHub releases](https://github.com/ljiro/barnhouse/releases), check it against `SHA256SUMS`, and put `barnhouse` on your
-`PATH`. Or build it: this requires Git on `PATH` and
-[rustup](https://rustup.rs) (the pinned toolchain installs itself).
+[GitHub releases](https://github.com/ljiro/barnhouse/releases) together with `SHA256SUMS`, verify it, and put `barnhouse` on
+your `PATH`:
 
 ```sh
-cargo build --release
-cp target/release/barnhouse ~/.local/bin/   # or anywhere on PATH
-cargo clean                                  # optional: build output is several GB
+shasum -a 256 -c SHA256SUMS --ignore-missing
+gh attestation verify barnhouse-<tag>-<target>.tar.gz --repo ljiro/barnhouse
+tar -xzf barnhouse-<tag>-<target>.tar.gz
+cp barnhouse-<tag>-<target>/barnhouse ~/.local/bin/   # or anywhere on PATH
+```
+
+The binaries are not code-signed or notarised. On macOS, after verifying, remove the quarantine flag Gatekeeper puts on downloads:
+`xattr -d com.apple.quarantine ~/.local/bin/barnhouse`.
+
+Homebrew: see [packaging/homebrew/README.md](../../packaging/homebrew/README.md). `cargo binstall` is not supported (Barnhouse is
+not on crates.io).
+
+Or build from source: this requires Git on `PATH` and [rustup](https://rustup.rs) (the pinned toolchain installs itself).
+
+```sh
+cargo install --locked --path apps/barnhouse-cli   # installs into ~/.cargo/bin
+cargo clean                                         # optional: build output is several GB
 ```
 
 ## 2. Create a workspace and register repositories
