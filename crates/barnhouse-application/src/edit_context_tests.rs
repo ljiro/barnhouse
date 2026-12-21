@@ -1,6 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
 use barnhouse_database::{SqliteStore, SqliteStoreProvider};
 use barnhouse_domain::map::{LinkKind, RepositoryLink};
@@ -18,26 +17,7 @@ use crate::index::{IndexRequest, IndexService, LocalIndexService, RefreshRequest
 use crate::memory::{LocalMemoryService, MemoryService, parse_source};
 use crate::repository::{LocalRepositoryService, RegisterRepository, RepositoryService};
 use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
-
-pub(crate) fn git(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
-        .args([
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
+pub(crate) use barnhouse_testkit::git;
 
 pub(crate) struct Fx {
     _tmp: tempfile::TempDir,
