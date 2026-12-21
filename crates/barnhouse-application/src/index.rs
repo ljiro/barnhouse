@@ -786,7 +786,10 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
     /// until the queue is empty; after releasing it, look once more, because
     /// a path queued while the lock was held was left for this holder.
     /// Returns why it stopped, for [`log_left_queued`].
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "takes more arguments than clippy allows; kept from the original allow"
+    )]
     fn drain(
         &self,
         layout: &WorkspaceLayout,
@@ -906,7 +909,10 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
     }
 
     /// See [`IndexService::sync`].
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "takes more arguments than clippy allows; kept from the original allow"
+    )]
     fn sync_one(
         &self,
         layout: &WorkspaceLayout,

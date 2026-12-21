@@ -208,7 +208,10 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         ))
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "takes more arguments than clippy allows; kept from the original allow"
+    )]
     pub(super) fn call_step(
         &self,
         snapshot: &SnapshotRef,
@@ -266,7 +269,10 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
     }
 
     /// Breadth-first call traversal from symbols.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "takes more arguments than clippy allows; kept from the original allow"
+    )]
     pub(super) fn call_trace(
         &self,
         (graph, index): (&ImportGraph, &CallIndex),
@@ -429,7 +435,10 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
     }
 
     /// Breadth-first traversal from `starts`, bounded by depth and limit.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "takes more arguments than clippy allows; kept from the original allow"
+    )]
     pub(super) fn traverse(
         &self,
         graph: &ImportGraph,

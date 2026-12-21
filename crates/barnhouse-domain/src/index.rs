@@ -364,7 +364,10 @@ pub struct IndexedFile {
 // Entries are written in batches of 256, so the size gap between variants
 // costs at most a few tens of KB per batch; boxing `New` would only add
 // allocations.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one variant is much larger; kept from the original allow"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum SnapshotEntry {
     /// Unchanged since a baseline file version.

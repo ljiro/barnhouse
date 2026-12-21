@@ -408,7 +408,10 @@ impl GitCli {
     /// path; `None` where something cannot be vouched for (a tracked file
     /// missing or unreadable, a path that is not UTF-8): callers then
     /// assume attributes can hide changes anywhere.
-    #[allow(clippy::type_complexity)]
+    #[expect(
+        clippy::type_complexity,
+        reason = "the return type is complex; kept from the original allow"
+    )]
     fn attribute_texts(
         &self,
         root: &Path,

@@ -206,7 +206,10 @@ struct CodeHit {
     mandatory: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "takes more arguments than clippy allows; kept from the original allow"
+)]
 fn add_hit(
     hits: &mut BTreeMap<String, CodeHit>,
     key: String,

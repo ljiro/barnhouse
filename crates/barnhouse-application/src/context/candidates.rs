@@ -51,7 +51,10 @@ pub(super) const CONTENT_SEARCH_FAILED: &str =
 /// query has no searchable words): the packet simply has no content hits.
 /// Cancellation propagates. Any other error adds [`CONTENT_SEARCH_FAILED`]
 /// once and the remaining content searches are skipped.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "takes more arguments than clippy allows; kept from the original allow"
+)]
 fn content_stage(
     backends: &[&dyn KnowledgeBackend],
     words: &[String],

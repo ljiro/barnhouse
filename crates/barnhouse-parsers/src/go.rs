@@ -179,7 +179,6 @@ impl Go<'_> {
         node.utf8_text(self.src).unwrap_or_default()
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn push_symbol(
         &mut self,
         node: Node<'_>,

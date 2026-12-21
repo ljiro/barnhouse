@@ -266,7 +266,10 @@ fn shorten(text: &str, max: usize) -> String {
 impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector + Clone>
     CheckService for LocalCheckService<P, G>
 {
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the function is longer than clippy allows; kept from the original allow"
+    )]
     fn check(
         &self,
         layout: &WorkspaceLayout,

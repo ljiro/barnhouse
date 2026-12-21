@@ -241,7 +241,6 @@ pub fn index_repository<S: IndexStore>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run<S: IndexStore>(
     store: &S,
     root: &Path,
