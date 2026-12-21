@@ -4,7 +4,7 @@ What works today, by subsystem of the [target architecture](TARGET_ARCHITECTURE.
 "Implemented" means covered by automated tests in this repository. This file
 replaces the original M1–M12 roadmap (`docs/milestones.md`).
 
-Last updated: 2026-12-18 (Phase 41: 41a, 41b Part 2, 41l; schema version 22, configuration version 2, ADR 0067) · test count 2026-12-19: 746 passed, 2 ignored (CI run 50469254850, Linux).
+Last updated: 2026-12-21 (Phase 42: hardening, connectors and quality of life merged; schema version 22, configuration version 2, ADRs through 0074) · test count 2026-12-21: 910 passed, 2 ignored (local gate, macOS).
 
 ## A. Repository Intelligence — implemented (TypeScript/JavaScript, Python, Go)
 
@@ -219,10 +219,18 @@ refresh and the freshness labels of a query; 100,000 files: search 266 → 155
 ms clean and 730 → 506 ms dirty (p50), compile dirty 862 → 748 ms. No
 parallel stats: the profile showed no stat cost to parallelise.
 
+Phase 42 (**done** locally, 2026-12-21; not yet pushed): release and CI hardening (draft detection, `dry_run`, `cargo-deny`, provenance
+step, `justfile`); one bounded subprocess runner (`barnhouse_shared::process::run_bounded`, 42Q4); one `one_line` and one `write_atomic`;
+half-narrow Python impact for the after-edit hook (ADR 0074; Django hook 290.8 → 111.0 ms in the benchmark's best case); `setup opencode`,
+`setup --skill`, MCP prompts (ADR 0072), `context_compile` advertising `readOnlyHint: true`; completions and man pages, error hints,
+`doctor` freshness/backups/Git-version checks, `db maintain --prune-backups`, `config path|validate|schema --install` and the `#:schema`
+directive; `barnhouse-testkit` for test Git helpers. User-scope installs stay pinned to a workspace (ADR 0073; workspace trust is a
+proposed task). Offline timing only; whether agents use the connectors is unmeasured. Details: [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained).
+
 Phase status and what is proposed next: [ROADMAP.md](ROADMAP.md) (33
-dropped; 34–35 and 37–41 approved and done, with the exceptions in the
+dropped; 34–35 and 37–42 approved and done, with the exceptions in the
 phase table of [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md); 36 needs a live A/B
-budget; release 0.2.0 waits on the user's decision).
+budget; release 0.2.0 is published).
 
 ## Interfaces
 

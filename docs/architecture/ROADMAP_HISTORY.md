@@ -1198,3 +1198,37 @@ unless they cite a measurement. Briefs for Sonnet/Haiku agents: [docs/tasks/phas
   3. performance: measure the Python/Go hook first, with a decision rule written in 42P1
   4. connectors: `setup opencode`, a skill, MCP prompts, workspace from the working directory
   5. quality of life: completions, `doctor`, error hints, config schema, install
+
+**Outcome (2026-12-21).** Every approved task is merged to local `main`; the last full gate is 910 passed, 2 ignored, concurrency 5 of 5.
+Task status is in [BOARD.md](../tasks/BOARD.md); ADRs 0072 (MCP prompts), 0073 (user-scope installs stay pinned) and 0074 (half-narrow
+Python impact) came out of it.
+- **Release and CI (done):** 42R1 (release survives missing runners; draft detection by `gh release list`), 42R2, 42R3 (`dry_run`; the v0.2.0 dry
+  run passed, builds are not byte-reproducible), 42S1/42S2 (`cargo-deny`, Dependabot, lock-only advisory fixes), 42U1 (`justfile`), 42U7
+  (provenance with `actions/attest`, `repository` metadata, binstall metadata, install docs; **never exercised on GitHub**).
+- **Correctness and safety (done):** 42Q1 (content-search failure warns), 42Q2 (one `one_line`; a threat-model promise kept), 42Q3 (Windows
+  home), 42Q4 (one bounded subprocess runner; the Git port was **kept**: paired `search` no change, hook −0.9% and −0.5%, no gain claimed),
+  42Q5 (mechanical sweep; two items skipped by their own rules), 42Q6 (one `write_atomic`), 42Q7 (`barnhouse-testkit`).
+- **Performance (measured):**
+  - **42P1** broke the Django hook down (call-index build 57.7%), which opened 42P4.
+  - **42P2** (Go module rows) kept under the amended paired protocol; **42P3** (freshness from `working_state`) kept, not slower.
+  - **42P4** half-narrow Python impact **kept** (ADR 0074): Django hook 290.8 → 111.0 ms (−61.8%) in the benchmark's best case (an edit to a
+    name nobody calls); `QuerySet.get` +1.0% (a name that JS also calls pays a wasted read; below the 2% floor); a rarely called name −43%;
+    Terraform flat.
+  - **42P4 Part 1 (Go):** post-42P2 `build_graph` is 26.6% of the Terraform hook (`graph.resolve` 36.8 ms, 126,827 edges): the architect opened
+    **42P9** (share import rows across edges), `proposed`.
+  - **42P5:** migration 0015's leftover tables are 40,960 bytes (0.05% of the Django database): no migration; one line in MIGRATION_PLAN.
+  - **42P6:** page cache 4/8/16 MiB and `synchronous=NORMAL` all rejected (cold index +2.7% / cold RSS +82% / +147%; hook −0.5% / +0.4% against
+    5%); the knob branch is not merged.
+  - **Timing protocol amended openly** (paired runs, `--control`, `--impact`, separate-arm 20% gate): see `docs/performance/README.md`.
+- **Connectors (done):** 42C1 (`setup opencode`), 42C2 (skill via `setup --skill`; architect edited the text), 42C3 (MCP prompts), 42C4 (**reduced
+  scope**: the security review found that unpinning user scope lets a cloned repository's `.barnhouse/config.toml` run a program through
+  `knowledge.codebase_memory.command`; user scope stays pinned, ADR 0073, workspace trust is **42C8**, `proposed`), 42C5 (`context_compile`
+  advertises `readOnlyHint: true` because Claude Code documents parallel read-only calls).
+- **Quality of life (done):** 42U2 (typed flags, completions, man pages), 42U3 (`doctor` freshness/backups/Git version, `db maintain
+  --prune-backups` with two security rounds), 42U4 (error hints), 42U5 (`#:schema`, `config path`, `config validate`).
+- **Found, not scheduled:** 42U8 (a read-only open of an older schema fails with a raw SQL error), 42P9, 42C8, the generic error renderer does
+  not flatten text (toml errors quote source lines), `run_bounded` grandchild pipe hang, signature `collapse_ws`.
+- **What reviews caught:** every task with a security or reviewer pass had a real finding (e.g. 42C4's config-driven program run, 42U3's
+  over-broad backup name match, 42U5's unbounded `validate` read). Reviewer claims were verified against the code before acting.
+- **Not measured:** whether agents use any of this; the connectors' benefit is unmeasured (the live A/B is on hold).
+

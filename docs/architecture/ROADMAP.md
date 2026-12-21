@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. It is short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (proposals, decisions, measurements) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-20 (Waves 1, 1b and 2a done and pushed; the v0.2.0 release dry run passed).
+Last revised 2026-12-21 (Phase 42 merged locally; push pending).
 
 ## Direction
 
@@ -39,48 +39,33 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 
 ## Now
 
-Phase 42 ([README](../tasks/phase-42/README.md)). **Done and pushed through `022c80c`** (2026-12-20; CI green on all four jobs):
-- Wave 1: 42R1, 42R2, 42U1, 42D1, 42P0 (timing harness hygiene; Wave 3 timings are unblocked).
-- Wave 1b: 42D2 (docs after the release), 42S1 (`cargo-deny` in CI and Dependabot), 42S2 (`serde_json` advisories), 42R3 (the `dry_run`
-  input; the v0.2.0 dry run passed, run 50598840225).
-- Wave 2a: 42Q1 (content-search failure warns), 42Q2 (one `one_line`; the threat-model promise is kept), 42Q3 (Windows home), 42Q6 (one
-  `write_atomic`).
+Phase 42 ([README](../tasks/phase-42/README.md)): **every approved task is merged to local `main`** (2026-12-21; last gate 910 passed, 2
+ignored, concurrency 5 of 5). `origin/main` is at `022c80c`, so the work is **not pushed**: the push needs the user's go. Dependabot PR #1
+(7 cargo updates, CI green) is open and unmerged. The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducible (see
+`docs/operations/releasing.md`).
 
-Nothing else is approved; every task after this needs the user's go. Dependabot PR #1 (7 cargo updates, CI green) is open and unmerged.
-The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducible (see `docs/operations/releasing.md`).
+Results in one line each (details in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained)): the
+Python after-edit hook is 61.8% faster on Django in the benchmark's best case (ADR 0074); the Git, `gh` and codebase-memory processes share one
+bounded runner; `setup opencode`, a skill and MCP prompts exist; user-scope installs stay pinned (ADR 0073); `doctor` checks freshness and
+backups; page-cache and `synchronous` changes were rejected; no migration is needed for 0015's leftover tables.
 
-## Next (Phase 42, in the recommended order; [README](../tasks/phase-42/README.md) has lanes, chains and agents)
+## Next (all need the user's go; briefs exist or are noted)
 
-1. **Open follow-ups from Wave 2a:**
-   - signature `collapse_ws` (Go, Python, ECMAScript) uses `split_whitespace` only; trace whether signatures reach packets or MCP text;
+1. **Push** the local commits, then watch the first CI run on `main` (expected: the test totals of the last gate) and decide Dependabot PR #1.
+2. **42P9 Go import fan-out** (`proposed`, brief by the architect): `graph.resolve` is 36.8 ms of a 142 ms Terraform hook.
+3. **42C8 workspace trust** (`proposed`, needs an architect design and a security review): a per-user trust record and an owner check on the
+   config; it is what lets user-scope installs find each project's workspace (ADR 0073).
+4. **42U8** (`proposed`): a read-only open of an older schema says what to do instead of a raw SQL error.
+5. **Follow-ups found, not scheduled:**
+   - the generic error renderer does not flatten error text (toml errors quote source lines);
+   - `run_bounded`: a grandchild that keeps a pipe open can hang the reader join; `gh` failure stderr is not flattened or capped; Windows
+     `cmd /C` runner tests;
+   - signature `collapse_ws` (Go, Python, ECMAScript) uses `split_whitespace` only: trace whether signatures reach packets or MCP text;
    - a compile-level test that a content-search warning reaches `## Warnings`;
-   - from the 42Q4 security review (both exist on `main` too, not regressions): a grandchild that keeps a pipe open after the child
-     exits can hang the reader join (`process.rs`; give the readers a post-exit grace deadline); `gh` failure stderr is not flattened
-     or capped where it is rendered (`gh.rs`); Windows `cmd /C` runner tests;
-   - the Windows CI test step's 212 s was not reproduced (86 s on the next run): leave it.
-2. **Wave 2b:** 42Q4 (one bounded subprocess runner; needs 42P0 and a timing slot), then 42Q5 and 42Q7 last.
-3. **Wave 3, measure first:**
-   - 42P1 breaks down the Python/Go hook (about 250 ms unexplained on Django). Its rule opens or drops 42P4.
-   - 42P3: freshness labels from one `git status` instead of three Git processes.
-   - 42P2: Go module rows.
-   - 42Q4: one bounded subprocess runner, with a bounded `gh` reap.
-   - 42P5: migration 0015's tables. Drop now only if they are big; otherwise bundle with the next migration.
-   - 42P6: SQLite page cache and `synchronous`.
-4. **Wave 4, connectors** (benefits unmeasured offline):
-   - 42C3 MCP prompts (ADR 0072);
-   - 42C1 `setup opencode`;
-   - 42C2 a skill;
-   - 42C4 per-project workspaces for user-scope installs (ADR 0073);
-   - 42C5 `readOnlyHint` on `context_compile` (done: Claude Code documents parallel read-only calls).
-5. **Wave 5, quality of life:**
-   - 42U2 typed flags, completions, man pages;
-   - 42U4 error hints;
-   - 42U5 `#:schema`, `config path` and `config validate`;
-   - 42U3 `doctor` freshness, backups, Git version;
-   - 42U7 install path.
-6. **Last:**
-   - 42Q5 mechanical sweep;
-   - 42Q7 test kit (alone).
+   - the run-level timing bimodality in Git-spawning commands (cause unknown; matters for every freshness claim);
+   - not exercised on GitHub: the attest step, `gh attestation verify`, a binstall install, creating a draft release, Windows `setup`.
+6. **User actions:** delete the merged `phase-42-*` branches (and `phase-42-42P4-go`, `phase-42-42P6`, the unmerged measurement branches); enable
+   Dependabot alerts; the Homebrew tap is still 0.1.0 (take the sums from the PUBLISHED v0.2.0 `SHA256SUMS`); back up `.opencode/`.
 
 ## Later
 
@@ -97,14 +82,14 @@ The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducibl
 
 ## Open decisions (the user's)
 
-1. Approve Phase 42 tasks after Wave 1 (Wave 2 is the recommended next block).
+1. Push the Phase 42 commits; approve 42P9, 42C8 and 42U8 (or drop them).
 2. Check `setup --instructions`' Cursor `.mdc` output against a real Cursor install.
 3. Still open since Phase 39:
    - an after-edit hook without the repository-wide sync (ADR 0041)
    - Codex hooks
    - 37e via `updatedToolOutput`
 4. A budget for the live A/B: an API key, or headless Claude Code under a subscription with a cap.
-5. Go-only narrowing of `build_graph` (41d): superseded by 42P1's breakdown.
+5. Go-only narrowing of `build_graph` (41d): superseded by 42P1's breakdown and now by 42P9.
 
 ## How work is done (summary; details in [TEMPLATE.md](../tasks/TEMPLATE.md))
 
