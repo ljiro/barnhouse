@@ -24,7 +24,7 @@ CHANGELOG disagree, the CHANGELOG is right. 0.2.0 was released 2026-12-18 (tag `
    files a query must check itself; 0018 lets a refresh change the current
    file list in place; 0019 two lookup indexes; 0020 per-agent deliveries (a subagent is given what its parent already got); 0021 an index on `symbol_calls.callee` and a stored specifier stem on imports; 0022 restores the symbols index that 0021 dropped ([ADR 0064](../decisions/0064-foreign-key-child-indexes.md)). Details and timings:
    [database operations](../operations/database.md).
-   Plan for disk: the upgraded database is about 10% larger than the 0.1.0 one (530.9 MB to 585.0 MB for the synthetic 100,000-file tree), and each migration or restore leaves a database-sized copy under `.barnhouse/state/backups/`. Delete those copies once you no longer need to roll back.
+   Plan for disk: the upgraded database is about 10% larger than the 0.1.0 one (530.9 MB to 585.0 MB for the synthetic 100,000-file tree), and each migration or restore leaves a database-sized copy under `.barnhouse/state/backups/`. `barnhouse doctor` (`backups.size`) warns when the copies outgrow the database; once you no longer need to roll back, run `barnhouse db maintain --prune-backups` (add `--dry-run` to list them first), which keeps the newest two of each kind.
 2. **Run `barnhouse setup claude-code` again** (with the same `--scope`)
    and accept the diff. Read, search and command hooks now run in the
    background (`async`). `barnhouse doctor` reports hooks that are out of
