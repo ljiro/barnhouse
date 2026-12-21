@@ -21,7 +21,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use barnhouse_config as config;
-use barnhouse_workspace::{WorkspaceError, WorkspaceLayout};
+use barnhouse_workspace::WorkspaceLayout;
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
