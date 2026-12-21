@@ -87,6 +87,9 @@ triggers re-extraction). Until then search reports "not indexed".
   symbols).
 - `events.task_id` has no FK; a nullable FK column will be added alongside
   `tasks` rather than altering the existing column.
+- The history objects of migration 0015 (`history_state`, `history_commits`, `history_commit_files`, `history_fts`) and their indexes (0019)
+  stay: drop them in the next migration needed for any other reason. Measured 2026-12-21 (42P5): 40,960 bytes, 0.050% of the upgraded Django
+  database, below the 5% / 10 MB rule; a migration for them alone would cost every user a database-sized backup (69.4 MB on Django).
 
 ### Rollback
 

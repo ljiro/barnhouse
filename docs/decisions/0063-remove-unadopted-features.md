@@ -62,6 +62,11 @@ No migration. The history tables of migration 0015 (`history_state`,
 still compacts them. A future migration may drop them once the release has
 shipped; until then a rollback to 0.1.0 still finds the schema it expects.
 
+**Measured 2026-12-21 (42P5).** On the Django benchmark database upgraded from 0.1.0 (default configuration), the history objects take 40,960
+bytes, 0.050% of the database (81,932,288 bytes); with `context.similar_commits = true` they take 1,314,816 bytes (1.575%). Both are below
+the rule's thresholds (5% or 10 MB), so no migration is written for them alone; they go with the next migration needed for another reason.
+Report: `docs/performance/phase42p5-history-tables-2026-12-21.md`.
+
 ## Evidence the default output is unchanged
 
 Built a release binary at `c4ffe1f` ("before") and one at the removal
