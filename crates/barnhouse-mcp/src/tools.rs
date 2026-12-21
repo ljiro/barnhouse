@@ -40,6 +40,11 @@ pub enum Access {
     /// Records proposals, packets or feedback in the Barnhouse database.
     /// Never touches repositories, configuration or approved memories.
     Record,
+    /// Reads workspace state and stores the result (the compiled packet) as
+    /// Barnhouse's own record, so `expand`, `explain` and `feedback` can refer
+    /// to it. Advertised as read-only: nothing outside the Barnhouse database
+    /// changes, and the packet is not the caller's input.
+    ReadStoring,
 }
 
 #[derive(Debug)]
@@ -62,7 +67,7 @@ const ALWAYS_LOAD: [&str; 4] = [
 
 impl ToolDef {
     pub fn to_json(&self) -> Value {
-        let read = self.access == Access::Read;
+        let read = matches!(self.access, Access::Read | Access::ReadStoring);
         // The title is given once, at the top level.
         let mut annotations = json!({
             "readOnlyHint": read,
@@ -70,6 +75,11 @@ impl ToolDef {
         });
         if !read {
             annotations["destructiveHint"] = false.into();
+            annotations["idempotentHint"] = false.into();
+        } else if self.access == Access::ReadStoring {
+            // Each call stores a new packet, so it is not idempotent.
+            // `destructiveHint` is meaningful only when `readOnlyHint` is
+            // false (MCP spec), so it is omitted here.
             annotations["idempotentHint"] = false.into();
         }
         let mut v = json!({
@@ -169,7 +179,7 @@ pub static TOOLS: &[ToolDef] = &[
     tool!(
         "barnhouse_context_compile",
         "Compile task context",
-        Record,
+        ReadStoring,
         ContextCompileArgs,
         "For a new task or an unfamiliar area: ranked code with snippets, related files and approved engineering memory within a token budget. Stored for explain, expand and feedback."
     ),

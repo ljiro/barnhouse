@@ -465,13 +465,36 @@ fn tool_catalogue_is_well_formed_and_excludes_human_operations() {
         assert_eq!(schema["type"], "object", "{}", t.name);
         assert_eq!(schema["additionalProperties"], false, "{}", t.name);
         assert!(schema.get("$schema").is_none());
+        // Compile is the one read-only tool that stores its result (42C5):
+        // read-only, not idempotent, no destructiveHint. Every other tool is
+        // read-only exactly when its access is Read.
+        let storing = t.name == "barnhouse_context_compile";
+        assert_eq!(
+            t.access == crate::Access::ReadStoring,
+            storing,
+            "only compile is ReadStoring: {}",
+            t.name
+        );
         assert_eq!(
             j["annotations"]["readOnlyHint"],
-            t.access == crate::Access::Read
+            matches!(t.access, crate::Access::Read | crate::Access::ReadStoring),
+            "{}",
+            t.name
         );
         assert_eq!(j["annotations"]["openWorldHint"], false);
-        if t.access != crate::Access::Read {
-            assert_eq!(j["annotations"]["destructiveHint"], false);
+        match t.access {
+            crate::Access::Record => {
+                assert_eq!(j["annotations"]["destructiveHint"], false);
+                assert_eq!(j["annotations"]["idempotentHint"], false);
+            }
+            crate::Access::ReadStoring => {
+                assert_eq!(j["annotations"]["idempotentHint"], false);
+                assert!(j["annotations"].get("destructiveHint").is_none());
+            }
+            crate::Access::Read => {
+                assert!(j["annotations"].get("destructiveHint").is_none());
+                assert!(j["annotations"].get("idempotentHint").is_none());
+            }
         }
         let props = schema["properties"].as_object();
         for p in props.into_iter().flat_map(|p| p.values()) {

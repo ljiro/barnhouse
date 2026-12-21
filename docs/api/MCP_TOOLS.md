@@ -102,15 +102,21 @@ target, the number of results, the context packet handed over, timing and
 whether it failed. Nothing else from arguments or results is kept, and entries
 are deleted after 14 days or beyond 50,000 entries (configurable with
 `[activity] retention_days` and `max_entries`). Recording never affects the call. Read-only tools
-keep `readOnlyHint: true`: the timeline entry is Barnhouse's own audit record.
+keep `readOnlyHint: true`: the timeline entry is Barnhouse's own audit record. So does
+`barnhouse_context_compile`: the packet it stores joins the timeline as Barnhouse's own record (clients such as Claude Code run
+read-only calls in parallel and Gemini CLI policies can match on the hint).
 
 ## Tools
 
 Arguments are JSON objects; unknown fields are rejected. The input schemas
 returned by `tools/list` are generated from the same types that parse the
-arguments. *Access*: **read** reads workspace state; **record** adds
-records to the Barnhouse database (proposals, packets, feedback) and never
-changes repositories, configuration or approved memories.
+arguments. *Access*: **read** reads workspace state; **read + stores**
+(`barnhouse_context_compile` only) reads workspace state and stores the packet
+as Barnhouse's own record, so `context_expand`, `explain` and
+`context_feedback` can refer to it by id, and advertises `readOnlyHint: true`
+(with `idempotentHint: false`); **record** adds records to the Barnhouse
+database (proposals, packet expansions, feedback) and never changes
+repositories, configuration or approved memories.
 
 | Tool | Access | Arguments (required in bold) | Result |
 |---|---|---|---|
@@ -123,7 +129,7 @@ changes repositories, configuration or approved memories.
 | `barnhouse_memory_get` | read | **id** | memory with sources and history |
 | `barnhouse_memory_propose` | record | **memory_type**, **title**, **content**, category (`learned`), scope, repository, package_path, task, session, sources, note, confidence, supersedes | the new **proposed** memory, authored by the agent |
 | `barnhouse_memory_update` | record | **id**, title, content, category, confidence, clear_confidence, sources | a new **proposed** version; the approved version stays in force |
-| `barnhouse_context_compile` | record | **task**, repositories, token_budget, seeds, include_code / include_memories / include_dependencies (true), task_ref, session_ref, agent_role | Markdown packet; `structuredContent`: packet id, tokens, item keys, warnings |
+| `barnhouse_context_compile` | read + stores | **task**, repositories, token_budget, seeds, include_code / include_memories / include_dependencies (true), task_ref, session_ref, agent_role | Markdown packet; `structuredContent`: packet id, tokens, item keys, warnings |
 | `barnhouse_context_expand` | record | **packet_id**, extra_tokens | expanded packet (as compile) plus `added` keys |
 | `barnhouse_context_explain` | read | **packet_id** | scores, reasons, exclusions, feedback |
 | `barnhouse_task_list` | read | statuses (open, in_progress, blocked), limit (20) | `{items, focused_task_id}` |

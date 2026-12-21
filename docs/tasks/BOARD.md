@@ -63,7 +63,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42C3 | MCP prompts (ADR 0072) | implementer / Sonnet | done | — | **Security** review |
 | 42C4 | User-scope installs find each project's workspace (ADR 0073) | implementer / Sonnet | done | 42C1 | Reduced scope: user scope stays pinned (ADR 0073); workspace trust deferred (42C8, proposed). Only the silent unpinned hook shipped. Security blocker found and fixed by the architect's ruling (cwd config could run a program); gate on merged main 850 passed, concurrency 5 of 5 |
 | 42C8 | Workspace trust (per-user trust record, owner check; unpins user scope) | architect design, then implementer + security / Sonnet | proposed | 42C4 | Size M. Needs the user's go. Acceptance: the unpinned proof tests in the 42C4 ruling; inverts the `*_documented_gap` controls |
-| 42C5 | `readOnlyHint` on `context_compile` | scout / Haiku; janitor / Haiku if adopted | approved | — | Rule written: drop unless a client documents a behaviour |
+| 42C5 | `readOnlyHint` on `context_compile` | scout / Haiku; janitor / Haiku if adopted | committed | — | Claude Code documents parallel read-only calls, Gemini CLI policy matches the hint: compile is `ReadStoring` (`readOnlyHint: true`) |
 | 42U2 | Typed flags, completions, man pages | implementer / Sonnet | done | 42R3 if approved | Heads the `cli.rs` and `release.yml` chains |
 | 42U3 | `doctor` gaps; `db maintain --prune-backups` | implementer / Sonnet | approved | 42U2, 42C4 | — |
 | 42U4 | Error hints per kind | implementer / Sonnet | done | — | — |
