@@ -22,7 +22,7 @@ backed up to `.barnhouse/backups/setup/`.
 | Scope | What happens |
 |---|---|
 | `project` (default) | Adds or replaces only `mcp.servers.barnhouse` in `<workspace>/opencode.json`, creating the file if needed. Other keys, other servers and key order are kept |
-| `user` | Never writes `~/.config/opencode/opencode.json(c)`. Prints `opencode mcp add barnhouse --global -- <barnhouse> mcp serve` (paths quoted for a POSIX shell; Windows shells differ) for you to run. It pins no workspace: OpenCode starts a local server in each project's directory, and Barnhouse finds that project's workspace from there ([ADR 0073](../decisions/0073-user-scope-finds-the-project-workspace.md)); a project without a Barnhouse workspace answers tool calls with how to set one up |
+| `user` | Never writes `~/.config/opencode/opencode.json(c)`. Prints `opencode mcp add barnhouse --global -- <barnhouse> mcp serve --workspace <root>` (paths quoted for a POSIX shell; Windows shells differ) for you to run. It pins the workspace `setup` ran in; user scope stays pinned at every agent until workspaces are trusted ([ADR 0073](../decisions/0073-user-scope-stays-pinned.md)) |
 | `local` | Not supported |
 
 Barnhouse never rewrites an OpenCode config it cannot round-trip. It prints the equivalent `opencode mcp add barnhouse -- …` command
@@ -51,7 +51,7 @@ names a missing program or another workspace.
 
 An existing `barnhouse` entry is merged: your `cwd`, `codemode`, `disabled` and other keys are kept, and only `type` and `command` are overwritten. `--remove` with no `barnhouse` entry leaves the file untouched. `setup` refuses a program or workspace path that is not valid UTF-8 or contains control characters.
 
-`cwd` is left out: OpenCode starts a local server in the project directory by default (its MCP docs, read 2026-12-21), and the project-scope entry pins `--workspace` to its own workspace
+`cwd` is left out: OpenCode starts a local server in the workspace by default, and `--workspace` pins Barnhouse to its own workspace
 anyway. By hand, the same snippet works in `opencode.json(c)`; `opencode mcp add barnhouse -- barnhouse mcp serve --workspace <root>`
 writes it for you. Under OpenCode's default Code Mode, tools are grouped as `tools.barnhouse.<tool>`; add `"codemode": false` to the
 entry to list them directly.

@@ -55,14 +55,7 @@ always exits 0 and reports problems on stderr.
 2. Let Barnhouse add the MCP server and hooks: `barnhouse setup claude-code`
    shows the exact change to `.mcp.json` and `.claude/settings.json`, writes
    only after you confirm, keeps a backup, and `--remove` undoes it
-   (`--scope local` or `user` for the other settings files). Project and
-   local scope pin `--workspace` in the hooks; user scope pins nothing, so the
-   hooks in `~/.claude/settings.json` find each project's workspace from the
-   `cwd` Claude Code sends and stay silent in a project without one
-   ([ADR 0073](../decisions/0073-user-scope-finds-the-project-workspace.md)).
-   The MCP server of `--scope user` is added by `claude mcp add`, which
-   `setup` prints with the workspace pinned: Claude Code does not document
-   where it starts a user-scope server. Or do it by
+   (`--scope local` or `user` for the other settings files). Or do it by
    hand: print the hook settings (nothing is written):
 
    ```sh

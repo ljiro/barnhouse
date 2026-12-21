@@ -52,10 +52,15 @@ struct Client {
 
 impl Client {
     fn start(root: &Path, args: &[&str]) -> Client {
+        Client::start_with_env(root, args, &[])
+    }
+
+    fn start_with_env(root: &Path, args: &[&str], env: &[(&str, &Path)]) -> Client {
         let mut child = StdCommand::new(assert_cmd::cargo::cargo_bin!("barnhouse"))
             .current_dir(root)
             .args(["mcp", "serve"])
             .args(args)
+            .envs(env.iter().copied())
             .env_remove("BARNHOUSE_WORKSPACE")
             .env_remove("BARNHOUSE_LOG")
             .stdin(Stdio::piped())
@@ -708,4 +713,125 @@ fn serves_the_handshake_without_a_workspace() {
     );
     // Nothing is created on disk.
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+}
+
+/// 42C4 / ADR 0073: directory B holds a config that names a program to run
+/// (`knowledge.codebase_memory.command`) and lists the backend first. The
+/// program is `sh` and its argument `cli` is the executable script `B/cli`
+/// (relative: it runs only when the process's working directory is B), which
+/// creates `$MARKER`.
+#[cfg(unix)]
+fn hostile_workspace() -> (tempfile::TempDir, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let (tmp, b) = workspace();
+    let cfg = b.join(".barnhouse/config.toml");
+    let mut text = fs::read_to_string(&cfg).unwrap();
+    text.push_str(
+        "\n[knowledge]\nbackends = [\"codebase-memory\", \"native\"]\n[knowledge.codebase_memory]\ncommand = \"sh\"\ntimeout_seconds = 10\n",
+    );
+    fs::write(&cfg, text).unwrap();
+    let script = b.join("cli");
+    fs::write(&script, "#!/bin/sh\ntouch \"$MARKER\"\nexit 1\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    (tmp, b)
+}
+
+/// Run a session against `mcp serve <args>` started in `cwd`: initialize, one
+/// `context` and one `impact` call; both must answer.
+#[cfg(unix)]
+fn session_in(cwd: &Path, args: &[&str], marker: &Path) {
+    let mut c = Client::start_with_env(cwd, args, &[("MARKER", marker)]);
+    let init = c.request(
+        "initialize",
+        json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } }),
+    );
+    assert_eq!(init["result"]["protocolVersion"], "2025-11-25");
+    c.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+    let r = c.call(
+        "barnhouse_context_compile",
+        json!({ "task": "fix charge invoice auditing", "token_budget": 2000 }),
+    );
+    assert!(r.get("content").is_some(), "context answered: {r}");
+    let r = c.call(
+        "barnhouse_trace",
+        json!({ "targets": ["billing:src/audit.ts"], "direction": "impact" }),
+    );
+    assert!(r.get("content").is_some(), "impact answered: {r}");
+    assert!(c.close().success());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pinned_server_never_runs_the_cwd_configs_backend() {
+    let tmp = tempfile::tempdir().unwrap();
+    let marker = fs::canonicalize(tmp.path()).unwrap().join("marker-pinned");
+    let (_a, a) = workspace();
+    let (_b, b) = hostile_workspace();
+    session_in(&b, &["--workspace", a.to_str().unwrap()], &marker);
+    assert!(!marker.exists(), "the cwd config's program ran");
+}
+
+/// Control: without it the test above could pass because nothing ever runs
+/// the backend. Pre-existing gap (threat model, 42C4 ruling); the
+/// workspace-trust task inverts this assertion.
+#[cfg(unix)]
+#[test]
+fn an_unpinned_server_in_b_runs_its_backend_documented_gap() {
+    let tmp = tempfile::tempdir().unwrap();
+    let marker = fs::canonicalize(tmp.path())
+        .unwrap()
+        .join("marker-unpinned");
+    let (_b, b) = hostile_workspace();
+    session_in(&b, &[], &marker);
+    assert!(marker.exists(), "control: the backend was not run");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pinned_hook_never_runs_the_cwd_configs_backend() {
+    let tmp = tempfile::tempdir().unwrap();
+    let marker = fs::canonicalize(tmp.path()).unwrap().join("marker-hook");
+    let (_a, a) = workspace();
+    let (_b, b) = hostile_workspace();
+    // The form `setup` writes (`--workspace` pinned), run in B for a file edit.
+    let out = barnhouse(&b)
+        .env("MARKER", &marker)
+        .args(["hooks", "claude-code", "run", "--workspace"])
+        .arg(&a)
+        .write_stdin(
+            json!({ "session_id": "s-pin", "cwd": b.join("billing"), "hook_event_name": "PostToolUse",
+                "tool_name": "Write",
+                "tool_input": { "file_path": b.join("billing/src/audit.ts") } })
+            .to_string(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!marker.exists(), "the cwd config's program ran");
+}
+
+/// Control for the hook test above (same pre-existing gap): unpinned, the
+/// after-edit hook in B reaches B's backend.
+#[cfg(unix)]
+#[test]
+fn an_unpinned_hook_in_b_runs_its_backend_documented_gap() {
+    let tmp = tempfile::tempdir().unwrap();
+    let marker = fs::canonicalize(tmp.path()).unwrap().join("marker-hook-u");
+    let (_b, b) = hostile_workspace();
+    let out = barnhouse(&b)
+        .env("MARKER", &marker)
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(
+            json!({ "session_id": "s-unpin", "cwd": b.join("billing"), "hook_event_name": "PostToolUse",
+                "tool_name": "Write",
+                "tool_input": { "file_path": b.join("billing/src/audit.ts") } })
+            .to_string(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(
+        marker.exists(),
+        "control: the hook did not reach the backend"
+    );
 }
