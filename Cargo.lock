@@ -326,6 +326,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "barnhouse-testkit"
+version = "0.2.0"
+
+[[package]]
 name = "barnhouse-tui"
 version = "0.2.0"
 dependencies = [
