@@ -52,3 +52,16 @@ auto-approval, availability in plan or read-only modes, parallel execution. Quot
 
 ## Done when
 The scout's table with sources is in the report, the rule's outcome is applied, and the board row is set (`done` or `dropped`).
+
+## Scout report (2026-12-21, Haiku `scout`; decisive claims checked against the code by the orchestrator)
+| Client | Documents a `readOnlyHint` behaviour? | Source |
+|---|---|---|
+| Claude Code | **Yes:** "`readOnlyHint`: the tool changes nothing. Claude Code also runs the tool's calls in parallel with other read-only calls." No permission-prompt behaviour documented | https://code.claude.com/docs/en/mcp |
+| Gemini CLI | A user-written policy rule can match it (`toolAnnotations = { readOnlyHint = true }`); nothing automatic | https://geminicli.com/docs/reference/policy-engine/ |
+| Codex | `default_tools_approval_mode = "writes"` "prompts for tools that aren't marked read-only"; the annotation is not named | https://developers.openai.com/codex/mcp |
+| Cursor (page titled Grok Build), OpenCode, VS Code / Copilot | not documented | cursor.com/docs/context/mcp, opencode.ai/docs/mcp-servers, code.visualstudio.com/docs/copilot/customization/mcp-servers |
+| MCP spec | `readOnlyHint`: "If true, the tool does not modify its environment"; `destructiveHint` is meaningful only when `readOnlyHint == false`; clients MUST treat annotations as untrusted unless from trusted servers | modelcontextprotocol.io/specification/2025-06-18 |
+
+Outcome: the rule's second branch applies on Claude Code's parallel-call sentence alone (one client suffices). Compile stores a packet row; the
+server handles requests one at a time per process, ids are UUIDv7, each persist is one IMMEDIATE transaction, so parallel calls are safe.
+Prompt-skipping by Gemini policies or Codex's `writes` mode is the user's choice and is not claimed as a benefit. Agent benefit: unmeasured.

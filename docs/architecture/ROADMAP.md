@@ -71,7 +71,7 @@ The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducibl
    - 42C1 `setup opencode`;
    - 42C2 a skill;
    - 42C4 per-project workspaces for user-scope installs (ADR 0073);
-   - 42C5 `readOnlyHint` (rule: drop unless a client documents a behaviour).
+   - 42C5 `readOnlyHint` on `context_compile` (done: Claude Code documents parallel read-only calls).
 5. **Wave 5, quality of life:**
    - 42U2 typed flags, completions, man pages;
    - 42U4 error hints;

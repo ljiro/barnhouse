@@ -28,6 +28,9 @@ were only logged to stderr, and reads were not reported at all.
    affect the call. Read-only tools therefore write this one audit record;
    their `readOnlyHint` stays true because nothing the client acts on
    changes.
+   *(42C5, 2026-12-21: `barnhouse_context_compile` also stores the packet
+   it compiles, in Barnhouse's own database, and now advertises
+   `readOnlyHint: true` as well; see `docs/api/MCP_TOOLS.md`.)*
 4. **Hooks**: the Claude Code adapter additionally listens to `Read`
    (`FILES_READ`, path only), `Grep`/`Glob` (`TOOL_USED` with the directory
    searched, never the pattern) and `Bash` (`TOOL_USED`, no command text).
