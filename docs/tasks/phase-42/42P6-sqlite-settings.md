@@ -55,3 +55,45 @@ Two things were never measured:
 
 ## Done when
 The report is written, the knob is removed, any adopted default has its ADR and the user's OK, and the board row is `measured` or `done`.
+
+## Architect ruling on the gate trip (2026-12-21)
+
+**Decision.** The four REJECT verdicts stand, and 42P6 closes as **measured, no change**. Do not re-run anything and do not run CN. Remove
+the knob (delete branch `phase-42-42P6`, commit `243d565`; nothing merged). The five Django rows that failed the gate (no-op index,
+search and context compile, clean and dirty) are **invalid and diagnostic only**. No verdict uses them.
+
+**Why the verdicts stand despite the gate.** Protocol item 6 makes a run with a tripped gate invalid as evidence *for* a change. Here
+every verdict is a rejection, and each one rests on a clause measured on a metric whose A0 spread is far below 20%:
+- C4: cold index (100k) +2.7% against the required 8% (A0 spread 9.9%; the gain is inside the default arm's noise). This is not near
+  the threshold: 1.5× short of 8% would be ≥ 5.3%.
+- C8: cold RSS +82%. C16: cold RSS +147% and no-op RSS +34%. The limit is 10%. RSS spreads are 0.2–0.7%, and RSS grows monotonically
+  with cache size (39 → 64 → 87 MB), so the cache knob did take effect.
+- N: after-edit p50 −0.5% at 100k (A0 spread 0.2%) and +0.4% on Django (A0 spread 0.4%), against the required +5%. Not near the
+  threshold (that would be ≥ 3.3%). Unit test `tuning_set_is_applied_to_read_write_only` in `243d565` reads back `synchronous = 1`
+  (NORMAL), so the null result is not a knob that failed to apply.
+
+The invalid rows feed only the "nothing else worse" clauses. Those clauses can only add a failure, never remove one, so no value in the
+invalid rows can turn a REJECT into an adopt. The NEAR flags (C4 cold RSS 12.5%; C8 no-op RSS 14.4% and cold index 10.4%) do not
+decide any verdict, because each of those arms fails another clause by a wide margin.
+
+**CN is not needed.** Adopting CN means adopting its cache size. The cold-index pick (C16) fails both RSS clauses by 3–15×. The only cache
+inside the no-op RSS limit (C4) fails cold index and cold RSS. N leaves RSS unchanged (−0.1% / −1.7%) and does not speed up the hook. So
+no CN arm can meet the cache rule. This is an inference from deterministic RSS data, not a CN measurement; record it that way.
+
+**Report corrections** (`docs/performance/phase42p6-sqlite-settings-2026-12-21.md`; the N column used only r1 and r2; `r3-N-100k.json` and
+`analysis.md` have r3). None of them changes a verdict.
+- 100k table header: `N r1, r2 (mean)` → `N r1, r2, r3 (mean)`. Cells: cold index `21.10, 20.16, 21.33 (20.86)`; cold RSS
+  `35.21, 35.13, 33.05 (34.46)`; no-op RSS `54.41, 54.44, 54.46 (54.44)`; after-edit `143.3, 145.8, 144.5 (144.5)`; search
+  `88.1, 89.6, 89.0 (88.9)`; context compile `279.1, 282.6, 281.1 (280.9)`.
+- Django table, N means: cold index 1.80; cold RSS 52.53; after-edit 110.9; no-op 0.280; search 128.9; context compile 215.0.
+- Arithmetic row N: cold index `100k +2.2%, Django +0.4%` (was +3.3% / −0.7%); cold RSS `−1.7%` (was +0.3%). The after-edit figures
+  (−0.5% / +0.4%) and no-op RSS (−0.1%) were already right.
+- Status line: replace it with "Closed: measured, no change (architect ruling 2026-12-21). Django query and no-op rows are invalid
+  (gate tripped) and diagnostic only."
+- Line 16 ("Not confirmed"): add "Unit test `tuning_set_is_applied_to_read_write_only` (knob commit `243d565`) reads the PRAGMAs back.
+  The cache arms' RSS also scales with size."
+- Sign conventions: the report uses improvement = (A0 − arm)/A0. `analysis.md` prints the hook change as (arm − A0)/A0 ("100k +0.5%").
+  Both describe the same 0.5% slowdown; add one line saying so.
+
+**Uncertain or unmeasured:** CN; cache sizes between 2 and 4 MiB (C4 already exceeds cold RSS +10%, so smaller sizes would gain less
+than C4's 2.7%); the durability of NORMAL (moot); Django query latency under these knobs (invalid here).

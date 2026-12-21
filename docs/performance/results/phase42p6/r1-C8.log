@@ -1,0 +1,220 @@
+== r1-C8  env: [BARNHOUSE_SQLITE_CACHE_KIB=8192]  sha256=8a793003ad911d855e2c3718c2e621ddb76ce91dd6ea30e2f476c26ac395054c
+uptime before 100k: 16:20  up  4:17, 2 users, load averages: 3.34 4.59 5.38
+== 100000 files
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "aae94690252938ac51a70306c0eb8739f217c89a",
+  "binary_path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-42P6/release/barnhouse",
+  "binary_sha256": "8a793003ad911d855e2c3718c2e621ddb76ce91dd6ea30e2f476c26ac395054c",
+  "git_state": "refreshed",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 30,
+  "sizes": {
+    "100000": {
+      "tracked_files": 100000,
+      "source_files": 100000,
+      "cold_index_s": 19.09,
+      "cold_index_rss_bytes": 63717376,
+      "noop_index_s": 0.426,
+      "noop_index_p95_s": 0.454,
+      "database_bytes": 582807552,
+      "wal_bytes": 0,
+      "clean": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 89.4,
+          "p95_ms": 89.9,
+          "max_ms": 90.3,
+          "warmup": 5
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 281.4,
+          "p95_ms": 285.6,
+          "max_ms": 285.7,
+          "warmup": 5
+        }
+      },
+      "dirty": {
+        "search": {
+          "runs": 30,
+          "p50_ms": 99.0,
+          "p95_ms": 108.0,
+          "max_ms": 114.0,
+          "warmup": 5
+        },
+        "context_compile": {
+          "runs": 30,
+          "p50_ms": 297.1,
+          "p95_ms": 302.6,
+          "max_ms": 305.7,
+          "warmup": 5
+        },
+        "dirty_files": 10
+      },
+      "hooks": {
+        "pre_edit": {
+          "runs": 30,
+          "p50_ms": 6.3,
+          "p95_ms": 6.7,
+          "max_ms": 7.4,
+          "with_output": 0
+        },
+        "after_edit": {
+          "runs": 30,
+          "p50_ms": 143.9,
+          "p95_ms": 156.5,
+          "max_ms": 179.5,
+          "with_output": 21
+        },
+        "first_after_edit_ms": 179.5,
+        "read": {
+          "runs": 30,
+          "p50_ms": 6.0,
+          "p95_ms": 6.3,
+          "max_ms": 6.4
+        },
+        "stderr_count": 0,
+        "stderr_examples": []
+      },
+      "rss_bytes": {
+        "noop_index": 62275584,
+        "search": 30605312,
+        "context_compile": 36306944,
+        "pre_edit_hook": 12124160,
+        "read_hook": 13565952,
+        "version": 7864320
+      },
+      "after_commit": {
+        "first_search": {
+          "runs": 5,
+          "p50_ms": 391.4,
+          "p95_ms": 398.2,
+          "max_ms": 398.2
+        },
+        "second_search": {
+          "runs": 5,
+          "p50_ms": 118.6,
+          "p95_ms": 120.1,
+          "max_ms": 120.1
+        }
+      }
+    }
+  }
+}
+rc=0 wall_100k_s=107
+uptime before django: 16:22  up  4:18, 2 users, load averages: 4.37 4.58 5.28
+== repository
+{
+  "barnhouse": "barnhouse 0.2.0",
+  "head": "aae94690252938ac51a70306c0eb8739f217c89a",
+  "binary_path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/f970f893-e290-47cf-9e0a-865be8e6dd2b/scratchpad/target-42P6/release/barnhouse",
+  "binary_sha256": "8a793003ad911d855e2c3718c2e621ddb76ce91dd6ea30e2f476c26ac395054c",
+  "git_state": "refreshed",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "cpus": 10,
+  "samples": 90,
+  "sizes": {},
+  "edit_ext": ".py",
+  "repository": {
+    "name": "django",
+    "head": "56b3b1bf02099ec86c6a4ef7ed17dd674689cedd",
+    "tracked_files": 7109,
+    "source_files": 3054,
+    "cold_index_s": 1.69,
+    "cold_index_rss_bytes": 72876032,
+    "noop_index_s": 0.237,
+    "noop_index_p95_s": 0.358,
+    "database_bytes": 82575360,
+    "wal_bytes": 0,
+    "edit_extension": ".py",
+    "edit_candidates": 2943,
+    "clean": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 90.7,
+        "p95_ms": 98.8,
+        "max_ms": 99.5,
+        "warmup": 5
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 176.2,
+        "p95_ms": 200.9,
+        "max_ms": 206.3,
+        "warmup": 5
+      }
+    },
+    "dirty": {
+      "search": {
+        "runs": 90,
+        "p50_ms": 103.5,
+        "p95_ms": 120.2,
+        "max_ms": 129.3,
+        "warmup": 5
+      },
+      "context_compile": {
+        "runs": 90,
+        "p50_ms": 189.4,
+        "p95_ms": 224.7,
+        "max_ms": 234.9,
+        "warmup": 5
+      },
+      "dirty_files": 10
+    },
+    "hooks": {
+      "pre_edit": {
+        "runs": 90,
+        "p50_ms": 6.4,
+        "p95_ms": 6.8,
+        "max_ms": 7.0,
+        "with_output": 0
+      },
+      "after_edit": {
+        "runs": 90,
+        "p50_ms": 110.9,
+        "p95_ms": 122.8,
+        "max_ms": 126.9,
+        "with_output": 28
+      },
+      "first_after_edit_ms": 126.5,
+      "read": {
+        "runs": 90,
+        "p50_ms": 6.1,
+        "p95_ms": 6.5,
+        "max_ms": 6.6
+      },
+      "stderr_count": 0,
+      "stderr_examples": []
+    },
+    "rss_bytes": {
+      "noop_index": 22495232,
+      "search": 16465920,
+      "context_compile": 42663936,
+      "pre_edit_hook": 12222464,
+      "read_hook": 13631488,
+      "version": 7897088
+    },
+    "after_commit": {
+      "first_search": {
+        "runs": 5,
+        "p50_ms": 127.5,
+        "p95_ms": 128.0,
+        "max_ms": 128.0
+      },
+      "second_search": {
+        "runs": 5,
+        "p50_ms": 36.1,
+        "p95_ms": 38.8,
+        "max_ms": 38.8
+      }
+    },
+    "git_refresh_ms": 131.3
+  }
+}
+rc=0 wall_django_s=72
+uptime after: 16:23  up  4:20, 2 users, load averages: 5.49 4.74 5.27
+sha256 after=8a793003ad911d855e2c3718c2e621ddb76ce91dd6ea30e2f476c26ac395054c OK
