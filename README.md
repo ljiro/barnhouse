@@ -65,7 +65,8 @@ downloads the release archive for your platform:
 cargo binstall --git https://github.com/ljiro/barnhouse --tag vX.Y.Z barnhouse-cli
 ```
 
-A plain `cargo binstall barnhouse-cli` looks the crate up on crates.io and does
+Use a tag from the first release that contains the binstall metadata; for older
+tags (such as `v0.2.0`) it falls back to building from source. A plain `cargo binstall barnhouse-cli` looks the crate up on crates.io and does
 not work: Barnhouse is not published there.
 
 From source, with the Rust toolchain pinned in `rust-toolchain.toml`
