@@ -7,37 +7,13 @@ use barnhouse_domain::ports::{IndexStore, OpenMode};
 use barnhouse_domain::{RepositoryId, SymbolKind};
 use barnhouse_repositories::GitCli;
 use barnhouse_shared::CancelToken;
+use barnhouse_testkit::{commit_all, git};
 use barnhouse_workspace::WorkspaceLayout;
 
 use super::*;
 use crate::ErrorKind;
 use crate::repository::{RegisterRepository, RepositoryService};
 use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
-
-fn git(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
-        .args([
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
-
-fn commit_all(dir: &Path, msg: &str) {
-    git(dir, &["add", "-A"]);
-    git(dir, &["commit", "-q", "-m", msg]);
-}
 
 struct Fx {
     _tmp: tempfile::TempDir,

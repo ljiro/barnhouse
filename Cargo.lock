@@ -130,6 +130,7 @@ dependencies = [
  "barnhouse-knowledge",
  "barnhouse-repositories",
  "barnhouse-shared",
+ "barnhouse-testkit",
  "barnhouse-workspace",
  "blake3",
  "serde",
