@@ -1,0 +1,28 @@
+terraform: B p50s [142.9, 144.4, 144.0] mean 143.77 spread 1.50 (1.04% of median 144.00)
+  A p50s [142.2, 142.8, 142.4] mean 142.47
+  diff mean_A-mean_B = -1.30 ms (-0.90%); threshold max(2% mB=2.88, spreadB=1.50) = 2.88; ratio diff/threshold = -0.45
+  FAILS rule: False; 20% gate trips: False
+  after_edit with_output present: True
+  with_output identical across arms: True
+  after_edit keys: ['max_ms', 'p50_ms', 'p95_ms', 'runs', 'with_output']
+  per-arm p50 / p95 / runs:
+    B1: p50 142.9 p95 155.7 runs 30
+    A1: p50 142.2 p95 155.4 runs 30
+    A2: p50 142.8 p95 157.8 runs 30
+    B2: p50 144.4 p95 156.9 runs 30
+    B3: p50 144.0 p95 156.6 runs 30
+    A3: p50 142.4 p95 155.7 runs 30
+django: B p50s [297.6, 297.3, 298.2] mean 297.70 spread 0.90 (0.30% of median 297.60)
+  A p50s [295.5, 296.5, 297.0] mean 296.33
+  diff mean_A-mean_B = -1.37 ms (-0.46%); threshold max(2% mB=5.95, spreadB=0.90) = 5.95; ratio diff/threshold = -0.23
+  FAILS rule: False; 20% gate trips: False
+  after_edit with_output present: True
+  with_output identical across arms: True
+  after_edit keys: ['max_ms', 'p50_ms', 'p95_ms', 'runs', 'with_output']
+  per-arm p50 / p95 / runs:
+    B1: p50 297.6 p95 310.8 runs 30
+    A1: p50 295.5 p95 309.8 runs 30
+    A2: p50 296.5 p95 322.6 runs 30
+    B2: p50 297.3 p95 313.6 runs 30
+    B3: p50 298.2 p95 312.9 runs 30
+    A3: p50 297.0 p95 322.1 runs 30

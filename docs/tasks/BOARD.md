@@ -46,7 +46,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42Q2 | One `one_line`, one `truncate_chars` | quality / Sonnet | done | — | Keeps a threat-model promise. **Security** review |
 | 42Q3 | Windows home for `setup` and `doctor` | implementer / Sonnet | done | — | — |
 | 42Q6 | One `write_atomic`, one `io_error` | quality / Sonnet | done | — | Allowed changes: permissions kept, directory fsync |
-| 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | committed | 42P0 | Git port kept only if hook and search p50 hold. **Security** review |
+| 42Q4 | One bounded subprocess runner | quality / Sonnet; clerk times | measured (kept) | 42P0 | Git port kept: paired `search` no change (D −0.02 ms, S 0.09, control `memory_search` ok, shim proof: 0 Git calls), hook Terraform −0.9%, Django −0.5% (rule threshold 2%); no gain claimed. Report `docs/performance/phase42q4-git-port-timing-2026-12-20.md`. **Security** review |
 | 42Q5 | Mechanical sweep | janitor / Haiku | approved | 42Q2 | — |
 | 42Q7 | `barnhouse-testkit` | quality / Sonnet, then janitor / Haiku | approved | Wave 2 merged | Runs alone |
 | 42P1 | Python/Go hook breakdown | implementer / Sonnet patch; clerk / Haiku times | measured | 42P0 | Its rule opens or drops 42P4 |

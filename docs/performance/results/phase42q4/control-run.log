@@ -1,0 +1,14 @@
+ctl barnhouse-before-42Q4 1 exit=0
+ctl barnhouse-before-42Q4 2 exit=0
+ctl barnhouse-before-42Q4 3 exit=0
+ctl barnhouse-before-42Q4 4 exit=0
+ctl barnhouse-before-42Q4 5 exit=0
+ctl barnhouse-after-42Q4 1 exit=0
+ctl barnhouse-after-42Q4 2 exit=0
+ctl barnhouse-after-42Q4 3 exit=0
+ctl barnhouse-after-42Q4 4 exit=0
+ctl barnhouse-after-42Q4 5 exit=0
+LOG_AFTER_CONTROL lines=       0
+proof search exit=0
+LOG_AFTER_PROOF lines=       4
+CONTROL_DONE

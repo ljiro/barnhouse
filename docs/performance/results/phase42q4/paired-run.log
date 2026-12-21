@@ -1,0 +1,32 @@
+run 1/5 done (start barnhouse-before-42Q4, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True})
+run 2/5 done (start barnhouse-after-42Q4, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True})
+run 3/5 done (start barnhouse-before-42Q4, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True})
+run 4/5 done (start barnhouse-after-42Q4, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True})
+run 5/5 done (start barnhouse-before-42Q4, identical {'trace': True, 'context_compile': True, 'search': True, 'memory_search': True})
+
+binary                      command          per-run p50 ms                                  mean  spread  %med
+barnhouse-before-42Q4       trace            258.8, 162.4, 261.5, 260.9, 150.0              218.7   111.5  43.1  ratio vs first (diagnostic): 1.000
+barnhouse-before-42Q4       context_compile  269.1, 171.6, 269.6, 268.7, 158.7              227.5   110.9  41.3  ratio vs first (diagnostic): 1.000
+barnhouse-before-42Q4       search           153.9, 57.6, 154.5, 153.6, 45.9                113.1   108.6  70.7  ratio vs first (diagnostic): 1.000
+barnhouse-before-42Q4       memory_search    4.8, 4.8, 4.8, 4.8, 4.8                          4.8     0.1   2.1  ratio vs first (diagnostic): 1.000
+barnhouse-after-42Q4        trace            258.3, 161.6, 260.8, 260.0, 149.2              218.0   111.6  43.2  ratio vs first (diagnostic): 0.996
+barnhouse-after-42Q4        context_compile  269.0, 170.8, 269.3, 268.4, 157.8              227.1   111.4  41.5  ratio vs first (diagnostic): 0.998
+barnhouse-after-42Q4        search           153.9, 57.6, 154.5, 153.6, 45.9                113.1   108.6  70.7  ratio vs first (diagnostic): 0.999
+barnhouse-after-42Q4        memory_search    4.9, 4.9, 4.8, 4.8, 4.8                          4.8     0.1   2.5  ratio vs first (diagnostic): 0.996
+(%med = machine_state_spread_pct: max-min of the absolute per-run p50s as % of their median; for the first binary it is the BEFORE's; diagnostic only)
+
+paired against barnhouse-before-42Q4 (d_r = binary p50 - BEFORE p50 in the same run; floor 2.0% of M)
+barnhouse-after-42Q4  trace: d_r ms (%): -0.46 (-0.2%), -0.81 (-0.5%), -0.79 (-0.3%), -0.91 (-0.3%), -0.87 (-0.6%)
+    D -0.81 ms  S 0.45 ms  M 258.8 ms  faster 5 slower 0 of 5  VERDICT: no change
+barnhouse-after-42Q4  context_compile: d_r ms (%): -0.07 (-0.0%), -0.80 (-0.5%), -0.32 (-0.1%), -0.30 (-0.1%), -0.87 (-0.6%)
+    D -0.32 ms  S 0.80 ms  M 268.7 ms  faster 5 slower 0 of 5  VERDICT: no change
+barnhouse-after-42Q4  search: d_r ms (%): -0.04 (-0.0%), +0.02 (+0.0%), -0.05 (-0.0%), +0.04 (+0.0%), -0.02 (-0.0%)
+    D -0.02 ms  S 0.09 ms  M 153.6 ms  faster 3 slower 2 of 5  VERDICT: no change
+barnhouse-after-42Q4  memory_search: d_r ms (%): +0.04 (+0.8%), +0.02 (+0.4%), -0.04 (-0.8%), +0.02 (+0.4%), -0.03 (-0.6%)
+    D +0.02 ms  S 0.08 ms  M 4.8 ms  faster 2 slower 3 of 5  VERDICT: no change
+
+control (memory_search): ok
+
+identical stdout between binaries (allow-listed volatile packet fields removed where one binary differs from itself): trace=True, context_compile=True (differing paths: $.data.created_at, $.data.id), search=True, memory_search=True
+load average at the start of each run: run 1: 4.16 3.57 3.67; run 2: 4.60 3.79 3.75; run 3: 4.33 3.83 3.76; run 4: 4.06 3.87 3.78; run 5: 4.10 3.90 3.79
+PAIRED_EXIT=0

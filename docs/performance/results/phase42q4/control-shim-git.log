@@ -1,0 +1,4 @@
+-c core.fsmonitor=false -c core.quotePath=false -C /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/timing/q4/shim-work/repo status --porcelain=v2 --branch -z --untracked-files=no --ignore-submodules=dirty
+-c core.fsmonitor=false -c core.quotePath=false -C /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/timing/q4/shim-work/repo ls-files -z -- :(glob)**/.gitattributes
+-c core.fsmonitor=false -c core.quotePath=false -C /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/timing/q4/shim-work/repo var -l
+-c core.fsmonitor=false -c core.quotePath=false -C /private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/timing/q4/shim-work/repo ls-files -v -z -- .

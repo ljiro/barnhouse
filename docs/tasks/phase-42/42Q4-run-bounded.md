@@ -80,3 +80,8 @@ Written before any 42Q4 measurement. The decision rule above stays as written; t
    revert `b078930` alone. **Invalid runs:** the paired control check FAILs, the outputs differ, or a repository's B hook p50s range over
    more than 20% of their median (item 6). In any of these cases, give no verdict, neither keep nor revert. Stop and call the architect
    with the numbers. Do not re-run first.
+
+## Timing result (2026-12-21)
+KEEP the Git port. Shim proof held (0 Git calls from 10 `memory search` runs; 4 from one `search`); paired `search` no change (D −0.02 ms,
+S 0.09 ms, control ok); hook Terraform −0.9%, Django −0.5%, both inside the 2% threshold; outputs identical, no gate tripped. The AFTER
+binary's commit was not recorded (likely the branch tip `4a5053f`). Report: `docs/performance/phase42q4-git-port-timing-2026-12-20.md`.

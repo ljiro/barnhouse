@@ -1,0 +1,222 @@
+{
+  "binaries": [
+    {
+      "path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-before-42Q4",
+      "sha256": "292590686dc94ea417afeb2bdce5358bf3b21d207f6a73dfd77b358cd816621c"
+    },
+    {
+      "path": "/private/tmp/claude-501/-Users-liammorales-Projects-barnhouse/def94e78-a534-4acb-b936-0a026467328e/scratchpad/bin/barnhouse-after-42Q4",
+      "sha256": "40233a70ae90d4f55389276133b587850c51ca94d6b3981a88e055c8ccc611b9"
+    }
+  ],
+  "summary": {
+    "barnhouse-before-42Q4": {
+      "trace": {
+        "per_run_p50_ms": [
+          258.78,
+          162.36,
+          261.54,
+          260.92,
+          150.02
+        ],
+        "mean_ms": 218.72,
+        "spread_ms": 111.52,
+        "machine_state_spread_pct": 43.1,
+        "median_sample_ratio_vs_first": 1.0
+      },
+      "context_compile": {
+        "per_run_p50_ms": [
+          269.09,
+          171.61,
+          269.58,
+          268.73,
+          158.72
+        ],
+        "mean_ms": 227.55,
+        "spread_ms": 110.86,
+        "machine_state_spread_pct": 41.3,
+        "median_sample_ratio_vs_first": 1.0
+      },
+      "search": {
+        "per_run_p50_ms": [
+          153.94,
+          57.6,
+          154.51,
+          153.59,
+          45.93
+        ],
+        "mean_ms": 113.11,
+        "spread_ms": 108.58,
+        "machine_state_spread_pct": 70.7,
+        "median_sample_ratio_vs_first": 1.0
+      },
+      "memory_search": {
+        "per_run_p50_ms": [
+          4.85,
+          4.84,
+          4.85,
+          4.75,
+          4.83
+        ],
+        "mean_ms": 4.82,
+        "spread_ms": 0.1,
+        "machine_state_spread_pct": 2.1,
+        "median_sample_ratio_vs_first": 1.0
+      }
+    },
+    "barnhouse-after-42Q4": {
+      "trace": {
+        "per_run_p50_ms": [
+          258.32,
+          161.55,
+          260.75,
+          260.01,
+          149.15
+        ],
+        "mean_ms": 217.96,
+        "spread_ms": 111.6,
+        "machine_state_spread_pct": 43.2,
+        "median_sample_ratio_vs_first": 0.9964
+      },
+      "context_compile": {
+        "per_run_p50_ms": [
+          269.02,
+          170.81,
+          269.26,
+          268.43,
+          157.85
+        ],
+        "mean_ms": 227.07,
+        "spread_ms": 111.41,
+        "machine_state_spread_pct": 41.5,
+        "median_sample_ratio_vs_first": 0.9978
+      },
+      "search": {
+        "per_run_p50_ms": [
+          153.9,
+          57.62,
+          154.46,
+          153.63,
+          45.91
+        ],
+        "mean_ms": 113.1,
+        "spread_ms": 108.55,
+        "machine_state_spread_pct": 70.7,
+        "median_sample_ratio_vs_first": 0.9993
+      },
+      "memory_search": {
+        "per_run_p50_ms": [
+          4.89,
+          4.86,
+          4.81,
+          4.77,
+          4.8
+        ],
+        "mean_ms": 4.83,
+        "spread_ms": 0.12,
+        "machine_state_spread_pct": 2.5,
+        "median_sample_ratio_vs_first": 0.9958
+      }
+    }
+  },
+  "paired": {
+    "floor_pct": 2.0,
+    "control": {
+      "command": "memory_search",
+      "valid": true,
+      "reason": ""
+    },
+    "binaries": {
+      "barnhouse-after-42Q4": {
+        "trace": {
+          "d_ms": [
+            -0.46,
+            -0.81,
+            -0.79,
+            -0.91,
+            -0.87
+          ],
+          "d_pct_of_before": [
+            -0.18,
+            -0.5,
+            -0.3,
+            -0.35,
+            -0.58
+          ],
+          "D_ms": -0.81,
+          "S_ms": 0.45,
+          "M_ms": 258.78,
+          "faster_runs": 5,
+          "slower_runs": 0,
+          "verdict": "no change"
+        },
+        "context_compile": {
+          "d_ms": [
+            -0.07,
+            -0.8,
+            -0.32,
+            -0.3,
+            -0.87
+          ],
+          "d_pct_of_before": [
+            -0.03,
+            -0.47,
+            -0.12,
+            -0.11,
+            -0.55
+          ],
+          "D_ms": -0.32,
+          "S_ms": 0.8,
+          "M_ms": 268.73,
+          "faster_runs": 5,
+          "slower_runs": 0,
+          "verdict": "no change"
+        },
+        "search": {
+          "d_ms": [
+            -0.04,
+            0.02,
+            -0.05,
+            0.04,
+            -0.02
+          ],
+          "d_pct_of_before": [
+            -0.03,
+            0.03,
+            -0.03,
+            0.03,
+            -0.04
+          ],
+          "D_ms": -0.02,
+          "S_ms": 0.09,
+          "M_ms": 153.59,
+          "faster_runs": 3,
+          "slower_runs": 2,
+          "verdict": "no change"
+        },
+        "memory_search": {
+          "d_ms": [
+            0.04,
+            0.02,
+            -0.04,
+            0.02,
+            -0.03
+          ],
+          "d_pct_of_before": [
+            0.82,
+            0.41,
+            -0.82,
+            0.42,
+            -0.62
+          ],
+          "D_ms": 0.02,
+          "S_ms": 0.08,
+          "M_ms": 4.84,
+          "faster_runs": 2,
+          "slower_runs": 3,
+          "verdict": "no change"
+        }
+      }
+    }
+  }
+}
