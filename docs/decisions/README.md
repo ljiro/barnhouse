@@ -76,5 +76,5 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0070](0070-compact-freshness-path-set.md) | The freshness check's tracked-path set is a compact sorted buffer | implemented; cold RSS at 100,000 files 39.3 → 35.3 MB (v0.1.0: 30.6 MB); freshness result identical (differential test) | 41f |
 | [0071](0071-grouping-aware-packet-estimates.md) | Packet item estimates that know the grouping (`[context] grouped_estimate`) | not adopted 2026-12-19: pooled eval of 360 tasks shows no gain (recall@10 −0.003 at 2,000 tokens, identical at 8,000); code not merged | 41h |
 | [0072](0072-mcp-prompts.md) | MCP prompts: `recover`, `checkpoint`, `start-task`, `before-edit` | implemented 2026-12-20; agent benefit not measured | 42C3 |
-| [0073](0073-user-scope-stays-pinned.md) | User-scope installs stay pinned until workspaces are trusted | accepted 2026-12-21 (file arrives with 42C4) | 42C4 |
+| [0073](0073-user-scope-stays-pinned.md) | User-scope installs stay pinned until workspaces are trusted | accepted 2026-12-21 | 42C4 |
 | [0074](0074-half-narrow-python-impact.md) | Half-narrow Python impact queries for the after-edit hook | accepted 2026-12-21; Django hook -61.8% in the best case | 42P4 |

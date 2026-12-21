@@ -149,7 +149,8 @@ that case.
    - **Gate (tightened, openly):** a repository's run is invalid if the BEFORE **or** the AFTER per-run p50s range over more than 20% of
      their median. Item 6 gates only one arm. Here the keep claim rests on the AFTER runs, and a two-mode AFTER (see item 1's 175/290 ms)
      could fake a 5% gain.
-   - **Hook output:** `after_edit.with_output` and `pre_edit.with_output` must be equal in all 6 runs of a repository, and
+   - **Hook output:** `after_edit.with_output` and `pre_edit.with_output` must each be constant across the 6 runs of a repository
+     (each field equal to itself in every run, not to the other field; wording amended 2026-12-21, meaning unchanged), and
      `stderr_count` must be 0 in all of them. (The files are picked deterministically by `spread`, so the counts are comparable.) If not,
      the run is invalid. This checks only that each hook produced output. Byte identity of the text rests on tests 1–4 (differential
      `analyze_impact`), which must be green on `e012767` before timing. The timing does not prove it.
@@ -199,3 +200,29 @@ that case.
 **Uncertain:** whether `get` in Django takes the fallback (step 4 classifies it by grep, which approximates the parser's callee
 extraction). The time of the named read on the fallback is unmeasured until arm C runs. TS/JS keys are now always on the full path. That
 is not a regression against `fca1284`, but the design's TS benefit is unclaimed.
+
+## Architect ruling on Part 1 (Go), 2026-12-21
+**Decision: open a Go task, `42P9-go-import-fanout.md`, status `proposed`. No idle repeat is needed before the user approves it.**
+The fix is to share import rows instead of cloning them per edge. Its identity follows from how it is built, it is small, and it has a
+drop rule written now. The clerk's `with_output` reading is the intended one, and step 3's wording is amended to match.
+
+1. **Go task: yes.** The share is 26.5% / 26.7% (band 20–30%). `graph.resolve` is 36.8 ms of a 142–143 ms hook, and `graph.go_modules`
+   is 0.9 ms, so 42P2 already did its part. The remaining cost is allocation, visible in `build_graph` (`graph.rs`). `resolve_go`'s
+   `lookup` returns `packages.get(&dir).cloned()`, which allocates one `String` per target file. Then each target does
+   `.incoming.entry(path.clone())…push((row.path.clone(), row.clone()))` and `.outgoing.entry(row.path.clone())…push((target,
+   row.clone()))`. That is about 10 allocations per edge, times 126,827 edges. Of the three options, **shared rows (`Rc<ImportRow>`) plus
+   one `outgoing` lookup per row** was chosen. Package-level edges expanded lazily would change the meaning for every consumer
+   (`traverse`, `importers`, `build_calls_for`, `import_step`), which would then have to rebuild the insertion order. A Go neighbourhood
+   restriction is a new narrow path: the graph is cached whole and shared with `call_index` and `importers`, and `import_needles` is
+   `None` for Go for a good reason. Both cost more and carry more identity risk. The brief has the tests, the arms and the rule.
+2. **Idle repeat: not required.** The two runs agree to 0.1 ms on `build_graph`. On the hook total, 42P4's own arm B BEFORE runs
+   (load ≤ 2.1, plain binary) gave 139.9–140.5 ms, against 142.2–143.3 ms for the instrumented build at load 6.7: about 2% higher, and
+   that includes the profiling overhead. Suppose the whole ~3 ms difference had landed in `build_graph`. The share would then be
+   35/140 = 25%, still inside the band. The ruling rests on the identified per-edge allocation cost, not on the 30% line. 42P9's BEFORE
+   runs are taken idle, under a load gate, and they serve as the repeat.
+3. **`with_output`:** yes, "each field constant across the 6 runs of a repository" is the intended reading. Pre equal to after was never
+   meant, because the pre-edit hook prints nothing for these edits. Step 3's sentence was amended in place, with the same meaning.
+
+**Uncertain:** the `Rc` saving is **unmeasured**. The estimate is 2 of ~10 allocations left per edge, about 10–18 ms off
+`graph.resolve`. The cost of dropping the cached graph at exit is not in any span. Go call-index edits (symbol changes) are still
+unmeasured.
