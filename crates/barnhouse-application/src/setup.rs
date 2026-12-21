@@ -497,9 +497,16 @@ fn read_existing(path: &Path) -> AppResult<Option<String>> {
             path.display(),
             MAX_CONFIG_BYTES / 1024 / 1024
         ))),
-        Ok(_) => fs::read_to_string(path)
-            .map(Some)
-            .map_err(|e| io_error(path, e)),
+        Ok(_) => match fs::read_to_string(path) {
+            Ok(t) => Ok(Some(t)),
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+                Err(AppError::InvalidInput(format!(
+                    "{} is not valid UTF-8 text; move it aside and run setup again",
+                    path.display()
+                )))
+            }
+            Err(e) => Err(io_error(path, e)),
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(io_error(path, e)),
     }
@@ -603,6 +610,10 @@ enum SkillOwner {
     Edited,
 }
 
+/// Known limits (documented in the threat model): a `SKILL.md` that is itself a
+/// symlink is read and written at its target (as for other files in the home
+/// directory), including by `--remove`; and the CLI lines quote paths for a
+/// POSIX shell, so a Windows `cmd` user sees single quotes.
 fn skill_owner(text: &str) -> SkillOwner {
     let mut marker = None;
     let mut offset = 0;
@@ -722,6 +733,17 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             return Err(AppError::InvalidInput(format!(
                 "the {what} path contains a control or bidirectional-formatting character; refusing to print or write it"
             )));
+        }
+    }
+    if request.skill.is_some() {
+        // The paths are written into inline-code spans of the skill text: a
+        // backtick would close the span and let the rest read as prose.
+        for (what, v) in [("program", &program), ("workspace", &ws)] {
+            if v.contains('`') {
+                return Err(AppError::InvalidInput(format!(
+                    "the {what} path contains a backtick, which --skill cannot write safely into the skill text; use a path without one"
+                )));
+            }
         }
     }
     let mut notes = Vec::new();
@@ -1292,13 +1314,23 @@ pub fn integration_problems(
     // write now (a newer text, another program or workspace, or an edit).
     for base in [root, home] {
         let p = base.join(".claude/skills/barnhouse/SKILL.md");
-        let Ok(text) = fs::read_to_string(&p) else {
+        // The file is repository-controlled: a bounded regular-file read
+        // (a FIFO, a device or a huge file is skipped, never opened to the end).
+        let Ok(Some(text)) = read_existing(&p) else {
             continue;
         };
-        if skill_owner(&text) != SkillOwner::Foreign && text != expected_skill {
+        let owner = skill_owner(&text);
+        if owner != SkillOwner::Foreign && text != expected_skill {
+            let hint = if owner == SkillOwner::Edited {
+                "; edited files need --force"
+            } else {
+                ""
+            };
             out.push((
                 p,
-                "skill outdated: run `barnhouse setup claude-code --skill` (or `opencode`)".into(),
+                format!(
+                    "skill outdated: run `barnhouse setup claude-code --skill` (or `opencode`){hint}"
+                ),
             ));
         }
     }

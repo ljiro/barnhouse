@@ -21,7 +21,7 @@ Nothing here modifies source files, Git state or configuration.
 - CLI: `{{cli}} context file api:src/webhooks/sender.py`
 
 ## Who calls or imports X, or what changes if X changes
-`barnhouse_trace` follows the call and import graph across repositories (comments and strings do not count).
+`barnhouse_trace` follows the call and import graph across repositories (comments and strings do not count); `"direction": "incoming"` gives direct callers and importers, `"impact"` everything that depends on X.
 - Call: `{"targets": ["api:src/webhooks/sender.py#send"], "direction": "impact"}`
 - CLI: `{{cli}} impact api:src/webhooks/sender.py#send`
 
@@ -31,14 +31,14 @@ Nothing here modifies source files, Git state or configuration.
 - CLI: `{{cli}} search WebhookSender`
 
 ## Recovering after compaction or a restart
-`barnhouse_task_recover` returns the latest checkpoint, files changed since, and Git drift.
+`barnhouse_task_recover` returns the latest checkpoint, files changed since, and Git drift. It and `barnhouse_task_checkpoint` act on the focused task; with none, pass `task_id` or start a task first.
 - Call: `{}`
 - CLI: `{{cli}} task recover`
 
 ## Recording progress
-`barnhouse_task_checkpoint` saves progress and next steps; `barnhouse_memory_propose` proposes what was learned.
-Only a human can approve a memory.
+`barnhouse_task_checkpoint` saves progress and next steps. Use `barnhouse_memory_propose` only for a durable decision, constraint or bug you can cite sources for.
+Only a human approves a memory: never run `memory approve` or `--approve` yourself.
 - Call: `{"summary": "sender retries done", "next_steps": ["add tests"]}`
 - CLI: `{{cli}} task checkpoint --summary "sender retries done" --next "add tests"`
 
-Results are evidence from an index, not ground truth: verify against the files before relying on one.
+Results come from the last index and can be stale or incomplete: read the files before relying on one.

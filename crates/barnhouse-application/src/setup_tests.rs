@@ -1399,3 +1399,78 @@ fn doctor_warns_about_an_outdated_skill_and_ignores_foreign_ones() {
     fs::write(skill_file(&f.root), "---\nname: barnhouse\n---\nmine\n").unwrap();
     assert!(skill_problems(&f, &newer).is_empty());
 }
+
+#[test]
+fn skill_refuses_a_backtick_in_the_pinned_paths_and_keeps_odd_paths_in_one_span() {
+    let f = fixture();
+    let mut r = skill_req(&f, Agent::ClaudeCode, Scope::Project, false);
+    r.program = PathBuf::from("/opt/bi`n/barnhouse");
+    let err = plan(&f.layout, &r).unwrap_err().to_string();
+    assert!(err.contains("backtick"), "{err}");
+    // Without --skill a backtick is not this feature's concern.
+    r.skill = None;
+    assert!(plan(&f.layout, &r).is_ok());
+    // A space and a single quote are quoted inside one code span.
+    let mut r = skill_req(&f, Agent::ClaudeCode, Scope::Project, false);
+    r.program = PathBuf::from("/opt/my bin/it's");
+    let text = render_skill(SKILL_TEMPLATE, &r.program, "/w s");
+    let line = text.lines().find(|l| l.starts_with("CLI:")).unwrap();
+    assert_eq!(line.matches('`').count(), 2, "{line}");
+    assert!(
+        line.contains("'/opt/my bin/it'\\''s' --workspace '/w s' impact"),
+        "{line}"
+    );
+}
+
+#[test]
+fn doctor_reads_a_skill_with_a_bound_and_skips_non_regular_files() {
+    let f = fixture();
+    let path = skill_file(&f.root);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // 5 MiB with a marker: over the 4 MiB cap, so it is skipped, not read.
+    let big = format!(
+        "<!-- barnhouse:skill blake3=00 -->\n{}",
+        "x".repeat(5 * 1024 * 1024)
+    );
+    fs::write(&path, big).unwrap();
+    assert!(skill_problems(&f, "expected").is_empty());
+    #[cfg(unix)]
+    {
+        fs::remove_file(&path).unwrap();
+        let fifo = f.home.join("fifo");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        std::os::unix::fs::symlink(&fifo, &path).unwrap();
+        let started = std::time::Instant::now();
+        assert!(skill_problems(&f, "expected").is_empty());
+        assert!(started.elapsed().as_secs() < 5, "doctor blocked on a FIFO");
+    }
+}
+
+#[test]
+fn doctor_says_edited_skills_need_force_and_a_non_utf8_skill_says_to_move_it() {
+    let f = fixture();
+    let r = skill_req(&f, Agent::ClaudeCode, Scope::Project, false);
+    run(&f, &r);
+    let path = skill_file(&f.root);
+    let want = render_skill(SKILL_TEMPLATE, &r.program, f.layout.root_str());
+    let newer = render_skill(
+        &format!("{SKILL_TEMPLATE}New.\n"),
+        &r.program,
+        f.layout.root_str(),
+    );
+    let unedited = skill_problems(&f, &newer);
+    assert!(!unedited[0].1.contains("--force"), "{unedited:?}");
+    fs::write(&path, format!("{want}\nmine\n")).unwrap();
+    assert!(
+        skill_problems(&f, &want)[0]
+            .1
+            .contains("edited files need --force")
+    );
+    fs::write(&path, [0xff, 0xfe, b'x']).unwrap();
+    let err = plan(&f.layout, &r).unwrap_err().to_string();
+    assert!(err.contains("move it aside"), "{err}");
+}
