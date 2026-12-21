@@ -69,6 +69,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42U4 | Error hints per kind | implementer / Sonnet | done | — | — |
 | 42U5 | `#:schema` and local schema; `config path` / `validate` | implementer / Sonnet | approved | — | Never rewrite an existing config. **Security** review |
 | 42U7 | Binstall, provenance, install docs | implementer / Sonnet | done | 42U2 if approved | Signing is the user's decision Not exercised on GitHub: the attest step, `gh attestation verify`, a binstall install from a tag that carries the metadata (first tag after this). |
+| 42U8 | A read-only open of an older database says what to do, not "no such column" | implementer / Sonnet | proposed | — | Needs the user's go. Found by the 42P5 clerk: `index status` on a schema-15 copy fails with a raw SQL error and does not migrate. Brief `docs/tasks/phase-42/42U8-readonly-old-schema.md` |
 
 ## Later
 
