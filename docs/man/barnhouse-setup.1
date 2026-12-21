@@ -4,7 +4,7 @@
 .SH NAME
 barnhouse\-setup \- Add Barnhouse\*(Aqs MCP server (and Claude Code hooks) to an agent\*(Aqs configuration. Shows the exact change and writes only after you confirm; backups are kept
 .SH SYNOPSIS
-\fBbarnhouse setup\fR [\fB\-\-scope\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-yes\fR] [\fB\-\-remove\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-instructions\fR] [\fB\-\-program\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIAGENT\fR> 
+\fBbarnhouse setup\fR [\fB\-\-scope\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-yes\fR] [\fB\-\-remove\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-instructions\fR] [\fB\-\-skill\fR] [\fB\-\-force\fR] [\fB\-\-program\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIAGENT\fR> 
 .SH DESCRIPTION
 Add Barnhouse\*(Aqs MCP server (and Claude Code hooks) to an agent\*(Aqs configuration. Shows the exact change and writes only after you confirm; backups are kept
 .SH OPTIONS
@@ -47,6 +47,12 @@ Increase log verbosity (\-v info, \-vv debug, \-vvv trace). Logs go to stderr
 .TP
 \fB\-\-instructions\fR
 Also write a short "when to use Barnhouse" block between marker comments into the agent\*(Aqs rules file (CLAUDE.md, AGENTS.md, GEMINI.md or .cursor/rules/barnhouse.mdc). With \-\-remove, requires the block
+.TP
+\fB\-\-skill\fR
+Also write a Barnhouse skill, `.claude/skills/barnhouse/SKILL.md` (project) or `~/.claude/skills/barnhouse/SKILL.md` (user), which Claude Code and OpenCode load on demand (claude\-code and opencode only; its benefit is unmeasured). With \-\-remove, deletes it
+.TP
+\fB\-\-force\fR
+With \-\-skill: overwrite or delete a SKILL.md that Barnhouse did not write or that was edited since (the previous contents are backed up)
 .TP
 \fB\-\-program\fR \fI<PATH>\fR
 Barnhouse executable agents should run (default: this one)

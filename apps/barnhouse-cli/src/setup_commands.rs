@@ -231,6 +231,50 @@ fn written(applied: &[setup::AppliedFile]) -> String {
 }
 
 #[cfg(test)]
+mod skill_tests {
+    /// The skill names only real MCP tools, and its CLI lines are real commands.
+    #[test]
+    fn skill_names_real_tools_and_real_commands() {
+        let skill = barnhouse_claude_code::SKILL;
+        let real: std::collections::BTreeSet<&str> =
+            barnhouse_mcp::TOOLS.iter().map(|t| t.name).collect();
+        let named: Vec<&str> = skill
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| w.starts_with("barnhouse_"))
+            .collect();
+        assert!(!named.is_empty());
+        for n in &named {
+            assert!(real.contains(n), "{n} is not an MCP tool");
+        }
+        // Everything the rules block and the server instructions send agents to is here too.
+        for n in [
+            "barnhouse_trace",
+            "barnhouse_file_context",
+            "barnhouse_context_compile",
+            "barnhouse_search",
+        ] {
+            assert!(named.contains(&n), "{n}");
+        }
+        for line in skill.lines().filter(|l| l.contains("{{cli}}")) {
+            let args = line.split("{{cli}}").nth(1).unwrap().trim_end_matches('`');
+            assert!(
+                [
+                    "context compile",
+                    "context file",
+                    "impact",
+                    "search",
+                    "task recover",
+                    "task checkpoint"
+                ]
+                .iter()
+                .any(|c| args.trim_start().starts_with(c)),
+                "{line}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
 mod home_tests {
     use super::{pick_home, problems_message};
 

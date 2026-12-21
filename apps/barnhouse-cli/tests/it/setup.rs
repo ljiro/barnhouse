@@ -190,3 +190,90 @@ fn older_claude_code_hooks_are_reported_updated_and_removed() {
         assert!(read().get("hooks").is_none());
     }
 }
+
+#[test]
+fn setup_skill_writes_pinned_text_warns_in_doctor_and_is_removed() {
+    let (_tmp, root, home) = workspace();
+    let skill = root.join(".claude/skills/barnhouse/SKILL.md");
+    // Dry run shows it; nothing is written.
+    barnhouse(&root, &home)
+        .args(["setup", "opencode", "--skill", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("SKILL.md (skill, new file)"))
+        .stdout(predicate::str::contains("unmeasured"));
+    assert!(!skill.exists());
+
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--skill", "--yes"])
+        .assert()
+        .success();
+    let text = fs::read_to_string(&skill).unwrap();
+    assert!(text.starts_with("---\nname: barnhouse\n"));
+    let ws = root.display().to_string();
+    assert!(
+        text.contains(&format!("--workspace {ws} context compile")),
+        "{text}"
+    );
+    assert!(!text.contains("{{cli}}"));
+
+    let doctor = || {
+        let out = barnhouse(&root, &home).arg("doctor").output().unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    assert!(!doctor().contains("skill outdated"));
+    // Editing it makes doctor warn, and setup refuses to overwrite it.
+    fs::write(&skill, format!("{text}\nmy note\n")).unwrap();
+    assert!(doctor().contains("skill outdated"));
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--skill", "--yes"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--force"));
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--skill", "--force", "--yes"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&skill).unwrap(), text);
+
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--skill", "--remove", "--yes"])
+        .assert()
+        .success();
+    assert!(!skill.exists());
+}
+
+#[test]
+fn setup_skill_user_scope_and_unsupported_agents() {
+    let (_tmp, root, home) = workspace();
+    barnhouse(&root, &home)
+        .args([
+            "setup",
+            "claude-code",
+            "--scope",
+            "user",
+            "--skill",
+            "--yes",
+        ])
+        .assert()
+        .success();
+    let text = fs::read_to_string(home.join(".claude/skills/barnhouse/SKILL.md")).unwrap();
+    assert!(
+        text.contains(&format!("--workspace {}", root.display())),
+        "{text}"
+    );
+    for agent in ["cursor", "codex", "gemini"] {
+        barnhouse(&root, &home)
+            .args(["setup", agent, "--skill", "--dry-run"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(
+                "--skill is for claude-code and opencode",
+            ));
+    }
+    // --force needs --skill.
+    barnhouse(&root, &home)
+        .args(["setup", "claude-code", "--force", "--dry-run"])
+        .assert()
+        .failure();
+}

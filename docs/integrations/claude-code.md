@@ -86,6 +86,21 @@ always exits 0 and reports problems on stderr.
    `.claude/settings.local.json` (yours only). Claude Code holds hooks back
    until the folder is trusted.
 
+## Skill (optional)
+
+`barnhouse setup claude-code --skill` writes `.claude/skills/barnhouse/SKILL.md` (project) or `~/.claude/skills/barnhouse/SKILL.md`
+(`--scope user`). Claude Code loads it on demand (it also picks up edits during a session; `/reload-skills` if a new one does not appear). A skill costs only its name and description in every session; the body loads when the agent finds it relevant,
+unlike the instructions block, which is always in context. **Whether it makes agents call Barnhouse more or work better is unmeasured.**
+The text names one MCP tool per situation (a new task, before an edit, callers and impact, definitions, recovery after compaction,
+checkpoints) with an example call, and the CLI equivalent for when the MCP server is not connected. The CLI lines are pinned with
+`--workspace <root>` and the program path, also at user scope (ADR 0073): nothing in it finds a workspace from the working directory.
+
+The file carries a marker line with a hash of its text. Setup rewrites an unedited file of its own (a newer text, another program or
+workspace) without asking for more than the usual confirmation, but refuses a `SKILL.md` that Barnhouse did not write or that you edited,
+unless you pass `--force` (the previous contents are backed up first). `--skill --remove` deletes it (and its directory when empty);
+a plain `--remove` deletes it only when unedited. Only claude-code and opencode have `--skill`; there is no local scope.
+`barnhouse doctor` warns "skill outdated: run `barnhouse setup claude-code --skill`" when the file differs from what setup would write now.
+
 ## Instructions block (optional)
 
 `barnhouse setup claude-code --instructions` also writes a short "when to use

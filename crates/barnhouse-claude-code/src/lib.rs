@@ -649,4 +649,29 @@ mod tests {
                 <= 60
         );
     }
+
+    #[test]
+    fn skill_text_fits_its_limits() {
+        let (front, body) = SKILL
+            .strip_prefix("---\n")
+            .and_then(|r| r.split_once("\n---\n"))
+            .unwrap();
+        let description = front
+            .lines()
+            .find_map(|l| l.strip_prefix("description: "))
+            .unwrap();
+        assert!(description.chars().count() <= 300, "{}", description.len());
+        assert!(
+            !description.contains(['<', '>']),
+            "angle brackets are escaped"
+        );
+        assert!(front.lines().any(|l| l == "name: barnhouse"));
+        assert!(body.lines().count() <= 60, "{}", body.lines().count());
+        assert_eq!(body.matches("<!-- barnhouse:skill -->").count(), 1);
+        assert!(SKILL.contains("unmeasured"));
+        // Every CLI line is pinned through the placeholder, never a bare command.
+        for line in SKILL.lines().filter(|l| l.contains("barnhouse ")) {
+            assert!(!line.contains("`barnhouse "), "{line}");
+        }
+    }
 }
