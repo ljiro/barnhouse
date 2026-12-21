@@ -515,6 +515,17 @@ mod reference {
              newer version is refused by an older binary. \"Unset\" in the Default column means the key is \
              absent unless you add it (the description says what absence means). Barnhouse never \
              rewrites the file on its own.\n\n\
+             ## Editor validation\n\n\
+             `barnhouse init` writes `#:schema ./config.schema.json` as the first line of a new \
+             `config.toml` and the matching schema to `.barnhouse/config.schema.json` (Taplo and Even \
+             Better TOML read the directive; relative paths resolve from the file's directory; no URL, \
+             nothing is fetched, and the schema always matches the binary that wrote the file). \
+             `barnhouse config migrate` does the same for the file it rewrites, unless it already has a \
+             `#:schema` line. An existing config is never changed otherwise: run \
+             `barnhouse config schema --install` to write the schema file, then add the printed line at \
+             the top yourself. `barnhouse config path` prints the file's location and \
+             `barnhouse config validate [FILE]` checks it without opening the database (exit 3 with \
+             every diagnostic when invalid).\n\n\
              ## Version 1\n\n\
              This reference describes configuration version 2. A `version = 1` file still loads \
              unchanged: it may set keys that were parsed and ignored (the `[orchestration]` table, \
@@ -785,4 +796,28 @@ fn migrated_file_equals_the_original_effective_configuration() {
         let back = parse(&to_toml_string(&m.config).unwrap(), origin()).unwrap();
         assert_eq!(back, m.config);
     }
+}
+
+#[test]
+fn schema_directive_is_added_once_and_survives_an_edit() {
+    let cfg = Config::new(&Slug::new("w").unwrap(), "W");
+    let text = with_schema_directive(&to_toml_string(&cfg).unwrap());
+    assert_eq!(text.lines().next(), Some(SCHEMA_DIRECTIVE));
+    assert!(has_schema_directive(&text));
+    assert_eq!(with_schema_directive(&text), text, "not added twice");
+    // A directive after the first key does not count (Taplo ignores it too).
+    assert!(!has_schema_directive("version = 2\n#:schema ./x.json\n"));
+    // The format-preserving edit keeps line 1.
+    let entry = RepositoryEntry {
+        id: "app".into(),
+        path: "./app".into(),
+        role: None,
+        languages: vec![],
+    };
+    let (edited, _) = edit::add_repository(&text, origin(), &entry).unwrap();
+    assert_eq!(edited.lines().next(), Some(SCHEMA_DIRECTIVE));
+    // The schema file text is what `config schema` prints.
+    let schema = serde_json::to_string_pretty(&json_schema()).unwrap();
+    assert_eq!(schema_file_text(2).unwrap(), format!("{schema}\n"));
+    assert!(schema_file_text(3).is_none());
 }

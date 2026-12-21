@@ -4,6 +4,10 @@ Generated from [`schemas/config.v2.schema.json`](../../schemas/config.v2.schema.
 
 The file is `.barnhouse/config.toml` in the workspace. Keys the schema does not list are rejected (`additionalProperties: false`), so a configuration that sets a key added in a newer version is refused by an older binary. "Unset" in the Default column means the key is absent unless you add it (the description says what absence means). Barnhouse never rewrites the file on its own.
 
+## Editor validation
+
+`barnhouse init` writes `#:schema ./config.schema.json` as the first line of a new `config.toml` and the matching schema to `.barnhouse/config.schema.json` (Taplo and Even Better TOML read the directive; relative paths resolve from the file's directory; no URL, nothing is fetched, and the schema always matches the binary that wrote the file). `barnhouse config migrate` does the same for the file it rewrites, unless it already has a `#:schema` line. An existing config is never changed otherwise: run `barnhouse config schema --install` to write the schema file, then add the printed line at the top yourself. `barnhouse config path` prints the file's location and `barnhouse config validate [FILE]` checks it without opening the database (exit 3 with every diagnostic when invalid).
+
 ## Version 1
 
 This reference describes configuration version 2. A `version = 1` file still loads unchanged: it may set keys that were parsed and ignored (the `[orchestration]` table, `indexing.incremental`, `indexing.watch_files`, `context.include_provenance` and the keys removed in ADR 0063), each with a warning. Version 2 rejects them. `barnhouse config migrate` shows the change and rewrites a version 1 file after you confirm; see the [upgrading guide](upgrading.md) and ADR 0065. The version 1 schema stays in [`schemas/config.v1.schema.json`](../../schemas/config.v1.schema.json).
