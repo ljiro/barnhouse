@@ -4,6 +4,7 @@
 Usage: python3 -I -B scripts/paired-bench.py --barnhouse BEFORE --barnhouse AFTER [--barnhouse ...]
            --repo CLONE --target FILE --samples N --warmup 5 --runs R --out DIR [--git-state refreshed|fresh]
            [--control search|trace|context_compile|memory_search] [--floor-pct 2]
+            [--impact LABEL=PATH#QUALIFIED ...]
        python3 -I -B scripts/paired-bench.py --selftest
 
 Use it whenever the binaries share a schema (no migration between them). Per run: clone --repo (`git clone --no-hardlinks`),
@@ -36,6 +37,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -121,14 +123,28 @@ def masked(value, paths):
     return value
 
 
-def commands(binary, target, word):
-    return {
+def parse_impact(value):
+    """`LABEL=PATH#QUALIFIED` -> (label, spec); raises ValueError. LABEL is [a-z0-9_]+ and the spec contains `#` (42P4 ruling)."""
+    label, sep, spec = value.partition("=")
+    if not sep or not re.fullmatch(r"[a-z0-9_]+", label):
+        raise ValueError(f"--impact {value!r}: expected LABEL=PATH#QUALIFIED with LABEL matching [a-z0-9_]+")
+    path, hash_, qualified = spec.partition("#")
+    if not path or not hash_ or not qualified:
+        raise ValueError(f"--impact {value!r}: the value after `=` must be PATH#QUALIFIED")
+    return label, spec
+
+
+def commands(binary, target, word, impacts=()):
+    cmds = {
         "trace": [binary, "trace", f"app:{target}", "--direction", "incoming", "--depth", "3", "--json"],
         "context_compile": [binary, "context", "compile", f"change how {word} works", "--json"],
         "search": [binary, "search", word, "--json"],
         # Spawns no Git: process start + config + SQLite open (the control for changes to Git calls; 42Q4 ruling).
         "memory_search": [binary, "memory", "search", word, "--json"],
     }
+    for label, spec in impacts:
+        cmds[f"impact_{label}"] = [binary, "impact", f"app:{spec}", "--depth", "1", "--json"]
+    return cmds
 
 
 def check_schema(binaries, ws):
@@ -168,7 +184,7 @@ def one_run(args, binaries, run_index, work):
     run(ws, first, "index", "-q")
     schema = check_schema(binaries, ws)
     word = os.path.splitext(os.path.basename(args.target))[0]
-    cmds = {b: commands(b, args.target, word) for b in binaries}
+    cmds = {b: commands(b, args.target, word, args.impacts) for b in binaries}
     names = list(cmds[first])
     identical, self_identical, masked_keys = {}, {}, {}
     for name in names:
@@ -267,6 +283,19 @@ def selftest():
         ok = valid == want
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name}: valid {valid} (want {want}){' - ' + why if why else ''}")
+    parsed = parse_impact("common=django/db/models/query.py#QuerySet.get")
+    ok = parsed == ("common", "django/db/models/query.py#QuerySet.get")
+    argv = commands("B", "t.py", "t", [parsed])["impact_common"]
+    ok = ok and argv == ["B", "impact", "app:django/db/models/query.py#QuerySet.get", "--depth", "1", "--json"]
+    ok = ok and list(commands("B", "t.py", "t")) == ["trace", "context_compile", "search", "memory_search"]
+    for badval in ("Bad=a.py#X", "x=a.py", "=a.py#X", "a.py#X"):
+        try:
+            parse_impact(badval)
+            ok = False
+        except ValueError:
+            pass
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} --impact parse check")
     print("selftest: " + ("FAILED" if bad else "passed"))
     return 1 if bad else 0
 
@@ -337,6 +366,8 @@ def main():
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--out", metavar="DIR")
     parser.add_argument("--control", default="search", metavar="NAME", help="negative-control command the change does not touch: trace, context_compile, search or memory_search (default search; memory_search spawns no Git)")
+    parser.add_argument("--impact", action="append", default=[], metavar="LABEL=PATH#QUALIFIED",
+                        help="repeatable; adds the command impact_LABEL = `impact app:PATH#QUALIFIED --depth 1 --json`")
     parser.add_argument("--floor-pct", type=float, default=2.0, help="improves/worsens needs |D| above this %% of M (default 2)")
     parser.add_argument("--selftest", action="store_true", help="check the paired statistic on fixed inputs and exit")
     parser.add_argument("--git-state", choices=["refreshed", "fresh"], default="refreshed")
@@ -349,6 +380,15 @@ def main():
         die(f"unknown --control {args.control!r}: use trace, context_compile, search or memory_search")
     if args.floor_pct < 0:
         die("--floor-pct must not be negative")
+    args.impacts = []
+    for value in args.impact:
+        try:
+            label, spec = parse_impact(value)
+        except ValueError as e:
+            die(str(e))
+        if any(label == seen for seen, _ in args.impacts):
+            die(f"--impact label {label!r} given twice")
+        args.impacts.append((label, spec))
     binaries = [os.path.abspath(b) for b in args.barnhouse]
     if len(binaries) < 2:
         die("need at least two --barnhouse binaries")
