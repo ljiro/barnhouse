@@ -45,7 +45,7 @@ original is only read); pass --sizes "" to measure only that.
   profile  With --profile and a binary built with the Phase 39a profiling
            patch (`BH_PROF=1` prints `PROF` lines on stderr), the per-step
            time of each hook: p50 over the samples of the summed time per
-           label, and the mean number of calls (`hooks.*_profile`).
+           label, and the mean number of calls (`hooks.*_profile`; `COUNT` lines: mean per label in `hooks.*_profile_counts`).
 
 Pinned real repositories for the Phase 40h baseline (make a full local clone,
 with no `--filter`, and check out the commit; `--repo` then clones that
@@ -149,20 +149,41 @@ def peak_rss(binary, cwd, *args, stdin=None):
 
 
 def profile_lines(err):
-    """Split barnhouse's stderr into (profile records, everything else)."""
-    records, rest = [], []
+    """Split barnhouse's stderr into (profile records, everything else, counts).
+
+    `COUNT<TAB>label<TAB>n` lines are counts, not times: they go into the
+    third element (a list of (label, n)) and never into the ms records or the
+    rest (so not into `stderr_count`)."""
+    records, rest, counts = [], [], []
     for line in err.splitlines():
-        if line.startswith("PROF\t"):
+        if line.startswith("COUNT\t"):
+            _, label, n = line.split("\t")
+            counts.append((label, float(n)))
+        elif line.startswith("PROF\t"):
             _, depth, label, ms = line.split("\t")
             records.append((int(depth), label, float(ms)))
         elif line.strip():
             rest.append(line)
-    return records, "\n".join(rest)
+    return records, "\n".join(rest), counts
 
 
 def nearest_rank(xs, q):
     xs = sorted(xs)
     return xs[math.ceil(q * len(xs)) - 1]
+
+
+class Counts:
+    """Mean per label of `COUNT` lines, over the runs that printed one."""
+
+    def __init__(self):
+        self.values = {}
+
+    def add(self, counts):
+        for label, n in counts:
+            self.values.setdefault(label, []).append(n)
+
+    def report(self):
+        return {label: round(statistics.mean(v), 2) for label, v in self.values.items()}
 
 
 class Profile:
@@ -304,12 +325,14 @@ def hooks(binary, ws, repo, files, editor):
     pre_times, post_times, read_times, warnings = [], [], [], []
     pre_outputs = post_outputs = 0
     profiles = {"pre_edit": Profile(), "after_edit": Profile(), "read": Profile()}
+    counts = {"pre_edit": Counts(), "after_edit": Counts(), "read": Counts()}
 
     def hook(event, kind):
         elapsed, out, err = run(binary, repo, *hook_command(binary, ws), stdin=json.dumps(event))
-        records, err = profile_lines(err)
+        records, err, count_lines = profile_lines(err)
         if records:
             profiles[kind].add(records)
+        counts[kind].add(count_lines)
         # Hooks always exit 0; problems show only on stderr.
         if err.strip():
             warnings.append(err.strip()[:300])
@@ -339,6 +362,8 @@ def hooks(binary, ws, repo, files, editor):
     if PROFILE:
         for kind, profile in profiles.items():
             result[f"{kind}_profile"] = profile.report()
+            if counts[kind].values:
+                result[f"{kind}_profile_counts"] = counts[kind].report()
     return result
 
 
