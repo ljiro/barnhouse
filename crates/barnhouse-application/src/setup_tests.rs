@@ -55,6 +55,8 @@ fn request(f: &Fx, agent: Agent, scope: Scope, remove: bool) -> SetupRequest {
         remove,
         claude_hooks: hooks("/opt/bin/barnhouse", f.layout.root_str()),
         instructions: None,
+        skill: None,
+        force: false,
     }
 }
 
@@ -141,7 +143,8 @@ fn claude_code_project_setup_keeps_other_settings_and_is_undone() {
         integration_problems(
             &f.layout,
             &f.home,
-            &request(&f, Agent::ClaudeCode, Scope::Project, false).claude_hooks
+            &request(&f, Agent::ClaudeCode, Scope::Project, false).claude_hooks,
+            ""
         )
         .iter()
         .all(|(_, m)| m.contains("does not exist"))
@@ -276,7 +279,7 @@ fn doctor_finds_stale_integrations() {
     // Newer hooks than the installed ones (e.g. after enabling prompt context).
     let mut newer = request(&f, Agent::ClaudeCode, Scope::Project, false).claude_hooks;
     newer["UserPromptSubmit"] = newer["SessionStart"].clone();
-    let problems = integration_problems(&f.layout, &f.home, &newer);
+    let problems = integration_problems(&f.layout, &f.home, &newer, "");
     let text: Vec<String> = problems
         .iter()
         .map(|(p, m)| format!("{}: {m}", p.display()))
@@ -879,7 +882,7 @@ fn doctor_flags_an_opencode_entry_for_another_workspace() {
         r#"{"mcp":{"servers":{"barnhouse":{"type":"local","command":["barnhouse","mcp","serve","--workspace","/elsewhere"]}}}}"#,
     )
     .unwrap();
-    let problems = integration_problems(&f.layout, &f.home, &json!({}));
+    let problems = integration_problems(&f.layout, &f.home, &json!({}), "");
     assert!(
         problems
             .iter()
@@ -895,7 +898,7 @@ fn doctor_flattens_untrusted_values_from_agent_configs() {
         r#"{"mcp":{"servers":{"barnhouse":{"type":"local","command":["/x\u001b[31m\ny\u2028z","--workspace","/w\u001b\n"]}}}}"#,
     )
     .unwrap();
-    let problems = integration_problems(&f.layout, &f.home, &json!({}));
+    let problems = integration_problems(&f.layout, &f.home, &json!({}), "");
     assert!(!problems.is_empty());
     for (_, m) in &problems {
         assert!(
@@ -1156,4 +1159,243 @@ fn user_scope_pins_every_client() {
         "{:?}",
         p.notes
     );
+}
+
+// ---- 42C2: the skill ----
+
+const SKILL_TEMPLATE: &str = "---\nname: barnhouse\ndescription: test\n---\n<!-- barnhouse:skill -->\n# Barnhouse\nCLI: `{{cli}} impact a:b.rs`\n";
+
+fn skill_req(f: &Fx, agent: Agent, scope: Scope, remove: bool) -> SetupRequest {
+    let mut r = request(f, agent, scope, remove);
+    r.skill = Some(SKILL_TEMPLATE.to_owned());
+    r
+}
+
+fn skill_file(base: &Path) -> PathBuf {
+    base.join(".claude/skills/barnhouse/SKILL.md")
+}
+
+#[test]
+fn skill_is_written_pinned_and_marked_for_claude_code_and_opencode() {
+    for agent in [Agent::ClaudeCode, Agent::OpenCode] {
+        let f = fixture();
+        let p = run(&f, &skill_req(&f, agent, Scope::Project, false));
+        assert!(p.files.iter().any(|x| x.purpose == "skill"), "{p:#?}");
+        let text = fs::read_to_string(skill_file(&f.root)).unwrap();
+        let ws = f.layout.root_str();
+        assert!(
+            text.contains(&format!(
+                "/opt/bin/barnhouse --workspace {ws} impact a:b.rs"
+            )),
+            "{text}"
+        );
+        assert!(!text.contains("{{cli}}"));
+        assert_eq!(text.matches("<!-- barnhouse:skill blake3=").count(), 1);
+        assert!(text.starts_with("---\n"), "front matter stays first");
+        assert_eq!(skill_owner(&text), SkillOwner::Ours);
+    }
+}
+
+#[test]
+fn skill_rewrite_is_idempotent_and_updates_an_unedited_older_one() {
+    let f = fixture();
+    let r = skill_req(&f, Agent::ClaudeCode, Scope::Project, false);
+    run(&f, &r);
+    let before = fs::read_to_string(skill_file(&f.root)).unwrap();
+    let again = plan(&f.layout, &r).unwrap();
+    assert!(again.files.is_empty(), "{again:#?}");
+    assert!(again.notes.iter().any(|n| n.contains("already up to date")));
+    // A newer template replaces our unedited file without --force.
+    let mut newer = r.clone();
+    newer.skill = Some(format!("{SKILL_TEMPLATE}Newer line.\n"));
+    run(&f, &newer);
+    let after = fs::read_to_string(skill_file(&f.root)).unwrap();
+    assert_ne!(before, after);
+    assert!(after.contains("Newer line."));
+}
+
+#[test]
+fn skill_refuses_an_edited_or_foreign_file_until_force() {
+    let f = fixture();
+    let r = skill_req(&f, Agent::ClaudeCode, Scope::Project, false);
+    run(&f, &r);
+    let path = skill_file(&f.root);
+    // Edited after Barnhouse wrote it.
+    let edited = format!("{}\nmy own note\n", fs::read_to_string(&path).unwrap());
+    fs::write(&path, &edited).unwrap();
+    let err = plan(&f.layout, &r).unwrap_err().to_string();
+    assert!(err.contains("edited") && err.contains("--force"), "{err}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    // Not ours at all (no marker).
+    fs::write(&path, "---\nname: barnhouse\n---\nmine\n").unwrap();
+    let err = plan(&f.layout, &r).unwrap_err().to_string();
+    assert!(err.contains("not written by Barnhouse"), "{err}");
+    // --force writes it, with a backup of what was there.
+    let mut forced = r.clone();
+    forced.force = true;
+    let p = plan(&f.layout, &forced).unwrap();
+    let applied = apply(&f.layout, &p).unwrap();
+    assert!(applied[0].backup.is_some());
+    assert_eq!(
+        fs::read_to_string(applied[0].backup.as_ref().unwrap()).unwrap(),
+        "---\nname: barnhouse\n---\nmine\n"
+    );
+    assert_eq!(
+        skill_owner(&fs::read_to_string(&path).unwrap()),
+        SkillOwner::Ours
+    );
+}
+
+#[test]
+fn skill_remove_deletes_ours_and_its_empty_directory() {
+    let f = fixture();
+    run(&f, &skill_req(&f, Agent::OpenCode, Scope::Project, false));
+    let p = run(&f, &skill_req(&f, Agent::OpenCode, Scope::Project, true));
+    assert!(p.files.iter().any(|x| x.delete && x.purpose == "skill"));
+    assert!(!skill_file(&f.root).exists());
+    assert!(!f.root.join(".claude/skills/barnhouse").exists());
+    // Removing again says so and changes nothing.
+    let p = plan(
+        &f.layout,
+        &skill_req(&f, Agent::OpenCode, Scope::Project, true),
+    )
+    .unwrap();
+    assert!(p.files.is_empty());
+    assert!(p.notes.iter().any(|n| n.contains("no Barnhouse skill")));
+}
+
+#[test]
+fn skill_remove_keeps_an_edited_file_unless_forced_and_plain_remove_is_quiet() {
+    let f = fixture();
+    run(&f, &skill_req(&f, Agent::ClaudeCode, Scope::Project, false));
+    let path = skill_file(&f.root);
+    let edited = format!("{}\nmine\n", fs::read_to_string(&path).unwrap());
+    fs::write(&path, &edited).unwrap();
+    // Explicit remove refuses.
+    let err = plan(
+        &f.layout,
+        &skill_req(&f, Agent::ClaudeCode, Scope::Project, true),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("--force"), "{err}");
+    // A plain `setup --remove` leaves the edited skill alone and still succeeds.
+    let p = plan(
+        &f.layout,
+        &request(&f, Agent::ClaudeCode, Scope::Project, true),
+    )
+    .unwrap();
+    assert!(p.files.iter().all(|x| x.purpose != "skill"));
+    // Even with force in the request, a plain remove never deletes a skill it was not asked about.
+    let mut plain = request(&f, Agent::ClaudeCode, Scope::Project, true);
+    plain.force = true;
+    let p = plan(&f.layout, &plain).unwrap();
+    assert!(p.files.iter().all(|x| x.purpose != "skill"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    // --force --remove deletes it.
+    let mut forced = skill_req(&f, Agent::ClaudeCode, Scope::Project, true);
+    forced.force = true;
+    run(&f, &forced);
+    assert!(!path.exists());
+}
+
+#[test]
+fn plain_remove_deletes_an_unedited_skill_of_ours() {
+    let f = fixture();
+    run(&f, &skill_req(&f, Agent::ClaudeCode, Scope::Project, false));
+    run(&f, &request(&f, Agent::ClaudeCode, Scope::Project, true));
+    assert!(!skill_file(&f.root).exists());
+}
+
+#[test]
+fn user_scope_skill_goes_to_home_and_stays_pinned_to_the_workspace() {
+    let f = fixture();
+    run(&f, &skill_req(&f, Agent::ClaudeCode, Scope::User, false));
+    let text = fs::read_to_string(skill_file(&f.home)).unwrap();
+    assert!(
+        text.contains(&format!("--workspace {} impact", f.layout.root_str())),
+        "{text}"
+    );
+    assert!(!skill_file(&f.root).exists());
+    // Every `barnhouse` command line in the file carries the pin (ADR 0073).
+    for line in text.lines().filter(|l| l.contains("/opt/bin/barnhouse")) {
+        assert!(line.contains("--workspace"), "{line}");
+    }
+}
+
+#[test]
+fn skill_is_refused_for_other_agents_and_for_local_scope() {
+    let f = fixture();
+    for agent in [Agent::Cursor, Agent::Codex, Agent::Gemini] {
+        let err = plan(&f.layout, &skill_req(&f, agent, Scope::Project, false))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("--skill is for claude-code and opencode")
+                && err.contains("--instructions"),
+            "{err}"
+        );
+    }
+    let err = plan(
+        &f.layout,
+        &skill_req(&f, Agent::ClaudeCode, Scope::Local, false),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("no local scope"), "{err}");
+}
+
+#[test]
+fn skill_refuses_control_characters_in_the_pinned_paths() {
+    let f = fixture();
+    let mut r = skill_req(&f, Agent::ClaudeCode, Scope::Project, false);
+    r.program = PathBuf::from("/opt/bin/bar\nnhouse");
+    let err = plan(&f.layout, &r).unwrap_err().to_string();
+    assert!(err.contains("control"), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn skill_refuses_a_symlinked_directory_that_leaves_the_workspace() {
+    let f = fixture();
+    let outside = f.home.join("elsewhere");
+    fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, f.root.join(".claude")).unwrap();
+    let err = plan(
+        &f.layout,
+        &skill_req(&f, Agent::ClaudeCode, Scope::Project, false),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("outside the workspace"), "{err}");
+}
+
+fn skill_problems(f: &Fx, expected: &str) -> Vec<(PathBuf, String)> {
+    integration_problems(&f.layout, &f.home, &json!({}), expected)
+        .into_iter()
+        .filter(|(_, m)| m.starts_with("skill"))
+        .collect()
+}
+
+#[test]
+fn doctor_warns_about_an_outdated_skill_and_ignores_foreign_ones() {
+    let f = fixture();
+    let r = skill_req(&f, Agent::ClaudeCode, Scope::Project, false);
+    run(&f, &r);
+    let want = render_skill(SKILL_TEMPLATE, &r.program, f.layout.root_str());
+    assert!(skill_problems(&f, &want).is_empty());
+    let newer = render_skill(
+        &format!("{SKILL_TEMPLATE}New.\n"),
+        &r.program,
+        f.layout.root_str(),
+    );
+    let problems = skill_problems(&f, &newer);
+    assert!(
+        problems.iter().any(|(p, m)| p == &skill_file(&f.root)
+            && m.starts_with("skill outdated: run `barnhouse setup")),
+        "{problems:?}"
+    );
+    // A SKILL.md Barnhouse did not write is not our business.
+    fs::write(skill_file(&f.root), "---\nname: barnhouse\n---\nmine\n").unwrap();
+    assert!(skill_problems(&f, &newer).is_empty());
 }

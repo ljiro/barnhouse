@@ -74,7 +74,9 @@ pub fn integration_check(layout: &WorkspaceLayout) -> Option<Check> {
             "home directory unknown: user-scope integrations not checked",
         ));
     };
-    let problems = setup::integration_problems(layout, &home, &claude_hooks(layout, &program));
+    let skill = setup::render_skill(claude_code::SKILL, &program, layout.root_str());
+    let problems =
+        setup::integration_problems(layout, &home, &claude_hooks(layout, &program), &skill);
     Some(if problems.is_empty() {
         Check::new(
             "integrations.agents",
@@ -184,6 +186,8 @@ pub fn run(args: &SetupArgs, layout: &WorkspaceLayout, out: &Output) -> AppResul
             instructions: args
                 .instructions
                 .then(|| barnhouse_mcp::AGENT_RULES.to_owned()),
+            skill: args.skill.then(|| claude_code::SKILL.to_owned()),
+            force: args.force,
         },
     )?;
     let write = if plan.files.is_empty() || args.dry_run {

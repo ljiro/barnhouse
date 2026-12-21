@@ -504,6 +504,15 @@ pub struct SetupArgs {
     /// .cursor/rules/barnhouse.mdc). With --remove, requires the block.
     #[arg(long)]
     pub instructions: bool,
+    /// Also write a Barnhouse skill, `.claude/skills/barnhouse/SKILL.md` (project) or
+    /// `~/.claude/skills/barnhouse/SKILL.md` (user), which Claude Code and OpenCode load on demand
+    /// (claude-code and opencode only; its benefit is unmeasured). With --remove, deletes it.
+    #[arg(long)]
+    pub skill: bool,
+    /// With --skill: overwrite or delete a SKILL.md that Barnhouse did not write or that was
+    /// edited since (the previous contents are backed up).
+    #[arg(long, requires = "skill")]
+    pub force: bool,
     /// Barnhouse executable agents should run (default: this one).
     #[arg(long, value_name = "PATH")]
     pub program: Option<PathBuf>,

@@ -121,6 +121,14 @@ pub struct SetupRequest {
     /// with `None` it is left alone, except that `remove` still strips a
     /// block that is there.
     pub instructions: Option<String>,
+    /// The skill template (`barnhouse_claude_code::SKILL`). With `Some`, setup
+    /// writes `.claude/skills/barnhouse/SKILL.md` (Claude Code and OpenCode
+    /// only); with `remove` it deletes that file. With `None` it is left
+    /// alone, except that `remove` still deletes an unedited one of ours.
+    pub skill: Option<String>,
+    /// Overwrite or delete a `SKILL.md` that Barnhouse did not write or that
+    /// was edited since (the previous contents are backed up).
+    pub force: bool,
 }
 
 /// One file to change.
@@ -544,6 +552,117 @@ enum TargetKind {
     Instructions {
         front: Option<&'static str>,
     },
+    /// `.claude/skills/barnhouse/SKILL.md`, rendered for this program and workspace.
+    Skill,
+}
+
+/// Prefix of the line that marks a `SKILL.md` as written by Barnhouse.
+const SKILL_MARKER: &str = "<!-- barnhouse:skill";
+/// Placeholder in the skill template for the pinned command.
+const SKILL_CLI: &str = "{{cli}}";
+
+/// The text of `SKILL.md` for `program` and the workspace: the template with
+/// `{{cli}}` replaced by the quoted program and `--workspace <root>` (user-scope
+/// skills are pinned like every other command setup writes, ADR 0073), and the
+/// marker line carrying a hash of everything else.
+pub fn render_skill(template: &str, program: &Path, workspace: &str) -> String {
+    let cli = format!(
+        "{} --workspace {}",
+        shell_quote(&program.display().to_string()),
+        shell_quote(workspace)
+    );
+    let body = template.replace(SKILL_CLI, &cli);
+    let mut marked = String::with_capacity(body.len() + 160);
+    let mut placed = false;
+    let mut offset = 0;
+    for line in body.split_inclusive('\n') {
+        if !placed && line.trim() == "<!-- barnhouse:skill -->" {
+            let rest = format!("{}{}", &body[..offset], &body[offset + line.len()..]);
+            let hash = blake3::hash(rest.as_bytes()).to_hex();
+            let nl = if line.ends_with("\r\n") { "\r\n" } else { "\n" };
+            marked.push_str(&format!(
+                "{SKILL_MARKER} blake3={hash} (written by `barnhouse setup --skill`; if you edit this file setup stops overwriting it unless --force) -->{nl}"
+            ));
+            placed = true;
+        } else {
+            marked.push_str(line);
+        }
+        offset += line.len();
+    }
+    marked
+}
+
+/// Who wrote a `SKILL.md`.
+#[derive(Debug, PartialEq, Eq)]
+enum SkillOwner {
+    /// No Barnhouse marker (or more than one).
+    Foreign,
+    /// Barnhouse wrote it and nothing changed since.
+    Ours,
+    /// Barnhouse wrote it; someone edited it.
+    Edited,
+}
+
+fn skill_owner(text: &str) -> SkillOwner {
+    let mut marker = None;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with(SKILL_MARKER) && t.ends_with("-->") {
+            if marker.is_some() {
+                return SkillOwner::Foreign;
+            }
+            marker = Some((offset, line));
+        }
+        offset += line.len();
+    }
+    let Some((at, line)) = marker else {
+        return SkillOwner::Foreign;
+    };
+    let Some(recorded) = line
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("blake3="))
+    else {
+        return SkillOwner::Edited;
+    };
+    let rest = format!("{}{}", &text[..at], &text[at + line.len()..]);
+    if blake3::hash(rest.as_bytes()).to_hex().as_str() == recorded {
+        SkillOwner::Ours
+    } else {
+        SkillOwner::Edited
+    }
+}
+
+fn skill_refusal(path: &Path, owner: Option<SkillOwner>, verb: &str) -> AppError {
+    let why = if owner == Some(SkillOwner::Edited) {
+        "was edited after Barnhouse wrote it"
+    } else {
+        "was not written by Barnhouse"
+    };
+    AppError::InvalidInput(format!(
+        "{} {why}; not going to {verb} it. Pass --force to {verb} it (the previous contents are backed up)",
+        path.display()
+    ))
+}
+
+/// Where the skill file lives, or why this agent and scope have none.
+fn skill_path(request: &SetupRequest, root: &Path, home: &Path) -> AppResult<PathBuf> {
+    if !matches!(request.agent, Agent::ClaudeCode | Agent::OpenCode) {
+        return Err(AppError::InvalidInput(format!(
+            "--skill is for claude-code and opencode, which read .claude/skills; {} has no skills (use --instructions for its rules file)",
+            request.agent.as_str()
+        )));
+    }
+    let base = match request.scope {
+        Scope::Project => root,
+        Scope::User => home,
+        Scope::Local => {
+            return Err(AppError::InvalidInput(
+                "a skill has no local scope; use --scope project or --scope user".into(),
+            ));
+        }
+    };
+    Ok(base.join(".claude/skills/barnhouse/SKILL.md"))
 }
 
 /// The rules file the instructions block goes into, and the front matter
@@ -736,6 +855,29 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             _ => {}
         }
     }
+    if request.skill.is_some() {
+        // Explicit: an unsupported agent or scope is an error.
+        let path = skill_path(request, root, home)?;
+        targets.push(Target {
+            path,
+            purpose: "skill".into(),
+            kind: TargetKind::Skill,
+        });
+        if !request.remove {
+            notes.push(
+                "The skill's benefit for agents is unmeasured. If it does not show up, start a new session (Claude Code: /reload-skills).".into(),
+            );
+        }
+    } else if request.remove
+        && let Ok(path) = skill_path(request, root, home)
+        && path.is_file()
+    {
+        targets.push(Target {
+            path,
+            purpose: "skill".into(),
+            kind: TargetKind::Skill,
+        });
+    }
     if request.scope != Scope::User && !request.remove {
         notes.push(format!(
             "Start {} from {} so it finds these files.",
@@ -746,8 +888,13 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
 
     let mut files = Vec::new();
     for t in targets {
-        let explicit = request.instructions.is_some();
-        let optional = matches!(t.kind, TargetKind::Instructions { .. }) && !explicit;
+        let explicit = match t.kind {
+            TargetKind::Instructions { .. } => request.instructions.is_some(),
+            TargetKind::Skill => request.skill.is_some(),
+            _ => true,
+        };
+        let optional =
+            matches!(t.kind, TargetKind::Instructions { .. } | TargetKind::Skill) && !explicit;
         let path = match resolve_target(layout, request.scope, t.path) {
             Ok(p) => p,
             Err(_) if optional => continue,
@@ -807,6 +954,39 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             }
             TargetKind::CodexToml => {
                 edit_codex_toml(&path, &before, &program, &ws, request.remove)?
+            }
+            TargetKind::Skill => {
+                let owner = existing.as_deref().map(skill_owner);
+                let writable = (request.force && explicit) || owner == Some(SkillOwner::Ours);
+                if request.remove {
+                    match &existing {
+                        None => {
+                            notes.push(format!("no Barnhouse skill at {}", path.display()));
+                            continue;
+                        }
+                        Some(_) if writable => {
+                            delete = true;
+                            String::new()
+                        }
+                        Some(_) if optional => continue,
+                        Some(_) => return Err(skill_refusal(&path, owner, "delete")),
+                    }
+                } else {
+                    let want = render_skill(
+                        request.skill.as_deref().unwrap_or_default(),
+                        &request.program,
+                        &ws,
+                    );
+                    match &existing {
+                        None => want,
+                        Some(t) if *t == want => {
+                            notes.push(format!("skill already up to date at {}", path.display()));
+                            want
+                        }
+                        Some(_) if writable => want,
+                        Some(_) => return Err(skill_refusal(&path, owner, "overwrite")),
+                    }
+                }
             }
             TargetKind::Instructions { front } => {
                 let body = if request.remove {
@@ -925,6 +1105,12 @@ pub fn apply(layout: &WorkspaceLayout, plan: &SetupPlan) -> AppResult<Vec<Applie
         };
         if f.delete {
             fs::remove_file(&f.path).map_err(|e| io_error(&f.path, e))?;
+            if f.purpose == "skill" {
+                // Only an empty directory goes; anything else in it stays.
+                if let Some(dir) = f.path.parent() {
+                    let _ = fs::remove_dir(dir);
+                }
+            }
             applied.push(AppliedFile {
                 path: f.path.clone(),
                 backup,
@@ -945,11 +1131,13 @@ pub fn apply(layout: &WorkspaceLayout, plan: &SetupPlan) -> AppResult<Vec<Applie
 
 /// What an agent configuration currently says about Barnhouse, for
 /// `doctor`: (file, problem) pairs for entries that point at a missing
-/// program or another workspace, or Claude Code hooks that are out of date.
+/// program or another workspace, Claude Code hooks that are out of date, or a
+/// Barnhouse skill that differs from `expected_skill`.
 pub fn integration_problems(
     layout: &WorkspaceLayout,
     home: &Path,
     expected_hooks: &Value,
+    expected_skill: &str,
 ) -> Vec<(PathBuf, String)> {
     let root = layout.root();
     let ws = layout.root_str();
@@ -1097,6 +1285,20 @@ pub fn integration_problems(
             out.push((
                 p.clone(),
                 "Barnhouse hooks are out of date; run `barnhouse setup claude-code` again".into(),
+            ));
+        }
+    }
+    // The skill: a file Barnhouse wrote that differs from what setup would
+    // write now (a newer text, another program or workspace, or an edit).
+    for base in [root, home] {
+        let p = base.join(".claude/skills/barnhouse/SKILL.md");
+        let Ok(text) = fs::read_to_string(&p) else {
+            continue;
+        };
+        if skill_owner(&text) != SkillOwner::Foreign && text != expected_skill {
+            out.push((
+                p,
+                "skill outdated: run `barnhouse setup claude-code --skill` (or `opencode`)".into(),
             ));
         }
     }

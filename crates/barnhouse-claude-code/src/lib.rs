@@ -333,6 +333,11 @@ pub fn settings(
     json!({ "hooks": hooks })
 }
 
+/// The Barnhouse skill (`.claude/skills/barnhouse/SKILL.md`), read by Claude Code and OpenCode.
+/// `{{cli}}` stands for the pinned command (`<program> --workspace <root>`) that `setup --skill`
+/// fills in; the `<!-- barnhouse:skill -->` line becomes the ownership marker.
+pub const SKILL: &str = include_str!("../assets/skill/SKILL.md");
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
