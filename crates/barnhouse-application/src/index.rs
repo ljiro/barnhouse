@@ -17,6 +17,7 @@ use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
 use crate::repository::{LocalRepositoryService, resolve_entry_path, workspace_id};
+use crate::workspace::Check;
 
 #[derive(Debug, Clone, Default)]
 pub struct IndexRequest {
@@ -246,7 +247,70 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             git,
         }
     }
+
+    /// `doctor`'s `index.freshness`: warns for a repository whose current
+    /// snapshot is not at `HEAD` (the classification of the freshness labels,
+    /// one `working_state` per repository) and for edits deferred in the
+    /// refresh queue for longer than [`QUEUE_BACKLOG_SECONDS`]. Read-only:
+    /// a read-only connection, no index lock.
+    pub fn freshness_check(&self, layout: &WorkspaceLayout, now_unix: i64) -> Option<Check> {
+        use crate::workspace::CheckStatus::{Pass, Warn};
+        let cfg = config::load(&layout.config_path()).ok()?;
+        let store = self
+            .stores
+            .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+            .ok()?;
+        let mut problems = Vec::new();
+        for entry in &cfg.repositories {
+            let Ok(id) = RepositoryId::new(entry.id.clone()) else {
+                continue;
+            };
+            let Ok(Some(current)) = store.current_snapshot(&id) else {
+                continue; // never indexed: `index.coverage` reports it
+            };
+            let root = resolve_entry_path(layout, entry);
+            let live = self.git.working_state(&root).ok();
+            let (state, detail) = barnhouse_domain::classify_index_freshness(
+                Some(&current),
+                live.as_ref().map(barnhouse_domain::LiveGitState::from),
+                PARSER_VERSION,
+            );
+            if state == FreshnessState::Stale {
+                problems.push(format!(
+                    "`{}`: {detail}; run `barnhouse index {}`",
+                    entry.id, entry.id
+                ));
+            }
+        }
+        match store.queued_refresh_oldest() {
+            Ok(rows) => {
+                for (id, count, oldest) in rows {
+                    let age = now_unix - oldest.unix_seconds();
+                    if age > QUEUE_BACKLOG_SECONDS {
+                        problems.push(format!(
+                            "`{id}`: {count} deferred edit(s), the oldest {} min old; \
+                             run `barnhouse db maintain` or `barnhouse index refresh`",
+                            age / 60
+                        ));
+                    }
+                }
+            }
+            Err(e) => problems.push(format!("cannot read the refresh queue: {e}")),
+        }
+        Some(if problems.is_empty() {
+            Check::new(
+                "index.freshness",
+                Pass,
+                "every index is at HEAD; no refresh backlog",
+            )
+        } else {
+            Check::new("index.freshness", Warn, problems.join("; "))
+        })
+    }
 }
+
+/// Deferred edits older than this (10 minutes) are a backlog.
+pub const QUEUE_BACKLOG_SECONDS: i64 = 600;
 
 fn select<'c>(cfg: &'c Config, ids: &[String]) -> AppResult<Vec<&'c RepositoryEntry>> {
     if ids.is_empty() {

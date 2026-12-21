@@ -634,7 +634,7 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
         };
 
         match self.git.version() {
-            Ok(v) => checks.push(Check::new("git.available", Pass, v)),
+            Ok(v) => checks.push(git_version_check(&v)),
             Err(e) => {
                 let status = if cfg.repositories.is_empty() {
                     Warn
@@ -784,6 +784,41 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
             Err(e) => checks.push(Check::new("repositories.records", Fail, e.to_string())),
         }
         checks
+    }
+}
+
+/// First Git version with `GIT_NO_LAZY_FETCH` (see the threat model).
+const GIT_MIN_VERSION: (u32, u32) = (2, 45);
+
+/// `(major, minor)` of `git --version` output such as
+/// `git version 2.39.5 (Apple Git-154)` or `git version 2.45.0.windows.1`.
+pub(crate) fn parse_git_version(text: &str) -> Option<(u32, u32)> {
+    let token = text
+        .trim()
+        .strip_prefix("git version")?
+        .split_whitespace()
+        .next()?;
+    let mut parts = token.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    Some((major, minor))
+}
+
+/// `git.available`: passes with the version; warns when Git is older than
+/// 2.45 (it never fails on the version).
+pub(crate) fn git_version_check(version: &str) -> Check {
+    let shown = barnhouse_shared::text::one_line(version);
+    match parse_git_version(version) {
+        Some(v) if v < GIT_MIN_VERSION => Check::new(
+            "git.available",
+            CheckStatus::Warn,
+            format!(
+                "{shown}; older than {}.{}: Barnhouse works, but lazy-fetch protection \
+                 (GIT_NO_LAZY_FETCH) is off in partial clones; upgrade Git",
+                GIT_MIN_VERSION.0, GIT_MIN_VERSION.1
+            ),
+        ),
+        _ => Check::new("git.available", CheckStatus::Pass, shown.into_owned()),
     }
 }
 

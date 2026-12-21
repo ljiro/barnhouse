@@ -844,3 +844,100 @@ fn an_edit_refresh_keeps_the_stored_remote_and_index_updates_it() {
         Some("https://example.invalid/api.git")
     );
 }
+
+// 42U3: `doctor`'s `index.freshness`.
+
+fn freshness_check_at(f: &Fx, now: i64) -> crate::workspace::Check {
+    svc().freshness_check(&f.layout, now).unwrap()
+}
+
+#[test]
+fn doctor_freshness_passes_when_indexed_at_head() {
+    let f = fixture(&["backend"]);
+    run(&f, &[]);
+    let check = freshness_check_at(&f, Timestamp::now().unix_seconds());
+    assert_eq!(check.id, "index.freshness");
+    assert_eq!(
+        check.status,
+        crate::workspace::CheckStatus::Pass,
+        "{}",
+        check.detail
+    );
+}
+
+#[test]
+fn doctor_freshness_warns_when_head_moved() {
+    let f = fixture(&["backend", "frontend"]);
+    run(&f, &[]);
+    let dir = f.root.join("backend");
+    fs::write(dir.join("src/new.ts"), "export const a = 1;\n").unwrap();
+    commit_all(&dir, "more");
+    let check = freshness_check_at(&f, Timestamp::now().unix_seconds());
+    assert_eq!(check.status, crate::workspace::CheckStatus::Warn);
+    assert!(check.detail.contains("`backend`"), "{}", check.detail);
+    assert!(
+        check.detail.contains("barnhouse index backend"),
+        "{}",
+        check.detail
+    );
+    assert!(!check.detail.contains("frontend"), "{}", check.detail);
+    // Read-only: no new snapshot appeared.
+    assert_eq!(status(&f, "backend").freshness.state, FreshnessState::Stale);
+}
+
+#[test]
+fn doctor_freshness_ignores_uncommitted_changes_and_never_indexed() {
+    let f = fixture(&["backend", "frontend"]);
+    run(&f, &["backend"]);
+    fs::write(f.root.join("backend/README.md"), "# changed\n").unwrap();
+    let check = freshness_check_at(&f, Timestamp::now().unix_seconds());
+    assert_eq!(
+        check.status,
+        crate::workspace::CheckStatus::Pass,
+        "{}",
+        check.detail
+    );
+}
+
+fn queue_edit(f: &Fx) {
+    let db = f.layout.state_dir().join("state/barnhouse.db");
+    let store = SqliteStore::open(&db, OpenMode::ExistingOnly).unwrap();
+    store
+        .enqueue_refresh(
+            &RepositoryId::new("backend").unwrap(),
+            &["src/index.ts".to_owned()],
+        )
+        .unwrap();
+}
+
+#[test]
+fn doctor_freshness_warns_for_a_deferred_edit_older_than_ten_minutes() {
+    let f = fixture(&["backend"]);
+    run(&f, &[]);
+    queue_edit(&f);
+    // Just queued: fine.
+    let now = Timestamp::now().unix_seconds();
+    let young = freshness_check_at(&f, now);
+    assert_eq!(
+        young.status,
+        crate::workspace::CheckStatus::Pass,
+        "{}",
+        young.detail
+    );
+    // Nine minutes later: still fine; eleven: a backlog.
+    let at = |minutes: i64| now + minutes * 60;
+    let nine = freshness_check_at(&f, at(9));
+    assert_eq!(
+        nine.status,
+        crate::workspace::CheckStatus::Pass,
+        "{}",
+        nine.detail
+    );
+    let old = freshness_check_at(&f, at(11));
+    assert_eq!(old.status, crate::workspace::CheckStatus::Warn);
+    assert!(old.detail.contains("`backend`"), "{}", old.detail);
+    assert!(old.detail.contains("db maintain"), "{}", old.detail);
+    // The check did not drain the queue.
+    let queued = store(&f).queued_refresh_counts().unwrap();
+    assert_eq!(queued.len(), 1);
+}

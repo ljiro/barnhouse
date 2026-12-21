@@ -500,3 +500,55 @@ fn the_untracked_cache_hint_goes_away_once_the_user_enables_it() {
     git(&repo, &["update-index", "--force-untracked-cache"]);
     assert_eq!(untracked_cache_hint(&f, 5).status, CheckStatus::Pass);
 }
+
+// 42U3: the Git version warning.
+
+#[test]
+fn parses_git_versions_from_every_platform() {
+    for (text, expected) in [
+        ("git version 2.39.5 (Apple Git-154)", Some((2, 39))),
+        ("git version 2.45.1", Some((2, 45))),
+        ("git version 2.43.0", Some((2, 43))),
+        ("git version 2.45.0.windows.1", Some((2, 45))),
+        ("git version 2.9.5", Some((2, 9))),
+        ("git version 10.1.0", Some((10, 1))),
+        ("git version 2.47.0.vfs.0.1\n", Some((2, 47))),
+        ("git version", None),
+        ("not git", None),
+        ("git version x.y", None),
+    ] {
+        assert_eq!(parse_git_version(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn old_git_warns_and_never_fails() {
+    use crate::workspace::CheckStatus::{Pass, Warn};
+    let old = git_version_check("git version 2.39.5 (Apple Git-154)");
+    assert_eq!(old.id, "git.available");
+    assert_eq!(old.status, Warn);
+    assert!(old.detail.contains("2.39.5"), "{}", old.detail);
+    assert!(old.detail.contains("GIT_NO_LAZY_FETCH"), "{}", old.detail);
+    assert!(old.detail.contains("works"), "{}", old.detail);
+
+    let edge = git_version_check("git version 2.44.9");
+    assert_eq!(edge.status, Warn);
+    for ok in [
+        "git version 2.45.0",
+        "git version 2.45.0.windows.1",
+        "git version 2.50.1 (Apple Git-155)",
+        "git version 3.0.0",
+    ] {
+        let c = git_version_check(ok);
+        assert_eq!(c.status, Pass, "{ok}");
+        assert_eq!(c.detail, ok);
+    }
+    // An unparsable string is not a reason to warn.
+    assert_eq!(git_version_check("git version weird").status, Pass);
+    // Output is one line.
+    assert!(
+        !git_version_check("git version 2.1\nsecond\x1b[31m")
+            .detail
+            .contains('\n')
+    );
+}

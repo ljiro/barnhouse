@@ -1,19 +1,36 @@
 //! `barnhouse db ...`. Translation and rendering only.
 
+use barnhouse_application::backups::{self, PruneReport};
 use barnhouse_application::{
     AppError, AppResult, DatabaseService, IndexService, LocalDatabaseService,
 };
 use barnhouse_database::SqliteStoreProvider;
+use barnhouse_domain::ports::MaintenanceReport;
 use barnhouse_repositories::GitCli;
+use barnhouse_shared::text::one_line;
+use serde::Serialize;
 
 use crate::cli::{Cli, Command, DbCommand};
 use crate::commands::{cancel_on_ctrl_c, services};
 use crate::exit::Exit;
 use crate::output::Output;
 
+/// `db maintain --json`: the maintenance report, unchanged, plus `backups`
+/// when `--prune-backups` was given.
+#[derive(Serialize)]
+struct MaintainOutput<'a> {
+    #[serde(flatten)]
+    maintenance: &'a MaintenanceReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backups: Option<&'a PruneReport>,
+}
+
 pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
     match &cli.command {
-        Command::Db(DbCommand::Maintain { dry_run }) => {
+        Command::Db(DbCommand::Maintain {
+            dry_run,
+            prune_backups,
+        }) => {
             let svc = services(cli, git)?;
             let layout = &svc.layout;
             let maintained =
@@ -28,7 +45,14 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                 tracing::warn!(error = %e, "refresh after maintenance failed");
             }
             let r = maintained?;
-            out.success(&r, || {
+            let pruned = prune_backups
+                .map(|keep| backups::prune(layout, keep, *dry_run))
+                .transpose()?;
+            let report = MaintainOutput {
+                maintenance: &r,
+                backups: pruned.as_ref(),
+            };
+            out.success(&report, || {
                 let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
                 let verb = if r.dry_run { "Would remove" } else { "Removed" };
                 let mut s = format!(
@@ -52,6 +76,19 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                         mb(r.bytes_before),
                         mb(r.bytes_after)
                     ));
+                }
+                if let Some(p) = &pruned {
+                    let verb = if p.dry_run { "Would delete" } else { "Deleted" };
+                    s.push_str(&format!(
+                        "{verb} {} automatic backups ({}), keeping the newest {} of each kind ({} kept).\n",
+                        p.deleted.len(),
+                        mb(p.bytes_freed),
+                        p.keep,
+                        p.kept
+                    ));
+                    for path in &p.deleted {
+                        s.push_str(&format!("  {}\n", one_line(&path.display().to_string())));
+                    }
                 }
                 s
             });

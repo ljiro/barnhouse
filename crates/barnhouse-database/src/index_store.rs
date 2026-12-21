@@ -529,6 +529,33 @@ impl IndexStore for SqliteStore {
         Ok(out)
     }
 
+    fn queued_refresh_oldest(&self) -> Result<Vec<(RepositoryId, u64, Timestamp)>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT repository_id, COUNT(*), MIN(queued_at) FROM index_refresh_queue
+                 GROUP BY repository_id ORDER BY repository_id",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, n, at) = row.map_err(backend)?;
+            let id = RepositoryId::new(id).map_err(|e| corrupt(e.to_string()))?;
+            let at = Timestamp::parse(&at).map_err(|e| corrupt(e.to_string()))?;
+            out.push((id, to_u64(n), at));
+        }
+        Ok(out)
+    }
+
     fn previous_snapshot(
         &self,
         repository: &RepositoryId,

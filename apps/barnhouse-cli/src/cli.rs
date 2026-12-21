@@ -796,6 +796,17 @@ pub enum DbCommand {
         /// Report what would be removed without changing anything.
         #[arg(long)]
         dry_run: bool,
+        /// Also delete Barnhouse's automatic backups (pre-migration, pre-restore, setup,
+        /// config) beyond the newest N of each kind; N defaults to 2 and the newest of a
+        /// kind is always kept. Files written by `db backup` are never touched.
+        #[arg(
+            long,
+            value_name = "N",
+            num_args = 0..=1,
+            default_missing_value = "2",
+            require_equals = true
+        )]
+        prune_backups: Option<usize>,
     },
     /// Write a consistent copy of the workspace database (never overwrites).
     Backup {

@@ -5,6 +5,7 @@ pub mod activity;
 pub mod affected;
 pub mod agent;
 pub mod backends;
+pub mod backups;
 pub mod changes;
 pub mod check;
 pub mod config_migrate;

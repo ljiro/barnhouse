@@ -355,7 +355,20 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                 report.add(check);
             }
             report.add(mcp_handshake_check(layout, git));
-            if let Ok(size) = LocalDatabaseService::new(SqliteStoreProvider).size(layout) {
+            if let Some(check) = svc
+                .index
+                .freshness_check(layout, barnhouse_shared::Timestamp::now().unix_seconds())
+            {
+                report.add(check);
+            }
+            let size = LocalDatabaseService::new(SqliteStoreProvider).size(layout);
+            let database_bytes = size.as_ref().map_or(0, |s| s.bytes);
+            if let Some(check) =
+                barnhouse_application::backups::backups_check(layout, database_bytes)
+            {
+                report.add(check);
+            }
+            if let Ok(size) = size {
                 let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
                 // Worth maintaining when a quarter of the file is reclaimable.
                 let heavy = size.free_bytes * 4 > size.bytes

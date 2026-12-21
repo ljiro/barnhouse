@@ -187,6 +187,12 @@ pub trait IndexStore {
     /// Number of queued paths per repository (only repositories with any).
     fn queued_refresh_counts(&self) -> Result<Vec<(RepositoryId, u64)>, StoreError>;
 
+    /// Per repository with queued paths: how many, and when the oldest was
+    /// queued (`doctor` reads this to find a refresh backlog).
+    fn queued_refresh_oldest(
+        &self,
+    ) -> Result<Vec<(RepositoryId, u64, barnhouse_shared::Timestamp)>, StoreError>;
+
     /// The complete snapshot that was current before the current one (its
     /// file versions are retained), if any.
     fn previous_snapshot(
