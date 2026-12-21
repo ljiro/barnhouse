@@ -84,6 +84,65 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         Ok(Some((std::rc::Rc::new(graph), std::rc::Rc::new(index))))
     }
 
+    /// The whole import graph and a call index holding only what a depth-1
+    /// call trace of `keys` can read: the calls named like the keys and the
+    /// symbols those calls can resolve to. Answers like the full index for
+    /// those keys (`CallIndex::incoming` reads only calls with the key's last
+    /// name, and `resolve` only definitions with that name or an imported
+    /// alias of it). `None` (use the full index) when a key or a candidate
+    /// call is in Go, or a key is not defined. Never cached: it is partial.
+    pub(super) fn half_narrow(
+        &self,
+        repository: &RepositoryId,
+        keys: &[SymbolKey],
+    ) -> BackendResult<Option<(std::rc::Rc<ImportGraph>, std::rc::Rc<CallIndex>)>> {
+        // Only Python is known to name symbols by the last segment of their
+        // qualified name (TS `namespace A.B` does not), and Go is out of scope.
+        if keys.is_empty() || keys.iter().any(|k| !is_python(&k.path)) {
+            return Ok(None);
+        }
+        let names: BTreeSet<String> = keys
+            .iter()
+            .map(|k| {
+                k.qualified
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        let names: Vec<String> = names.into_iter().collect();
+        let calls = self
+            .store
+            .current_calls_named(repository, &names)
+            .map_err(store_err)?;
+        if calls.iter().any(|c| !is_python(&c.path)) {
+            return Ok(None);
+        }
+        let callers: BTreeSet<String> = calls.iter().map(|c| c.path.clone()).collect();
+        let graph = self.graph(repository)?;
+        // Names a called name may stand for (`from x import a as b`).
+        let mut wanted: BTreeSet<String> = names.iter().cloned().collect();
+        for path in &callers {
+            for (_, row) in graph.outgoing.get(path).into_iter().flatten() {
+                for b in &row.bindings {
+                    if b.imported != "*" && names.binary_search(&b.local).is_ok() {
+                        wanted.insert(b.imported.clone());
+                    }
+                }
+            }
+        }
+        let symbols = self
+            .store
+            .current_symbols_named(repository, &wanted.into_iter().collect::<Vec<_>>())
+            .map_err(store_err)?;
+        let index = Self::build_calls_for(&graph, &symbols, calls, Some(&callers));
+        if !keys.iter().all(|k| index.defines(&k.path, &k.qualified)) {
+            return Ok(None);
+        }
+        Ok(Some((graph, std::rc::Rc::new(index))))
+    }
+
     /// The import graph of `rows` alone, resolved against the files they can
     /// name (whole-repository resolution is not needed for relative imports).
     pub(super) fn narrow_graph(

@@ -1583,3 +1583,267 @@ fn truncate_matches_the_old_body() {
         assert_eq!(truncate(text.clone()), old_truncate(text));
     }
 }
+
+// ---- 42P4: half-narrow Python impact -------------------------------------
+
+/// A Django-like tree: packages, absolute and relative imports, aliases, a
+/// star import, `self`/`cls`, constructors, module calls, same-name
+/// functions, a shadowing variable, a dotted receiver, a TS caller and a Go
+/// package.
+const HALF_FILES: &[(&str, &str)] = &[
+    ("pkg/__init__.py", "from .core import run\n"),
+    (
+        "pkg/core.py",
+        "def run():\n    return get()\n\n\ndef get():\n    return 1\n\n\ndef dup():\n    return 2\n\n\nclass Model:\n    def save(self):\n        return self.get()\n\n    def get(self):\n        return dup()\n\n    @classmethod\n    def make(cls):\n        return cls.get(cls)\n",
+    ),
+    (
+        "pkg/utils.py",
+        "def foo():\n    return 1\n\n\ndef helper():\n    return foo()\n\n\ndef dup():\n    return 3\n\n\ndef shared_name():\n    return 4\n",
+    ),
+    (
+        "pkg/other.py",
+        "def bar():\n    return 5\n\n\ndef unrelated():\n    return bar()\n",
+    ),
+    (
+        "pkg/views.py",
+        "import pkg.core as c\nfrom . import utils\nfrom .core import run, Model\nfrom .utils import foo as bar\nfrom pkg.core import *\n\n\nclass View:\n    def get(self):\n        return self.render()\n\n    def render(self):\n        run()\n        bar()\n        utils.helper()\n        c.get()\n        Model().save()\n        Model.get(1)\n        self.repo.find_page()\n        return self.get()\n\n    def find_page(self):\n        return 1\n\n\ndef index():\n    dup()\n    return get()\n",
+    ),
+    (
+        "pkg/shadow.py",
+        "from .utils import helper\n\nhelper = 5\n\n\ndef use():\n    return helper()\n",
+    ),
+    (
+        "pkg/stars.py",
+        "from .utils import *\n\n\ndef star():\n    foo()\n    return helper()\n",
+    ),
+    (
+        "pkg/ambig.py",
+        "from .utils import shared_name\n\n\ndef ambig():\n    shared_name()\n    unrelated()\n    dup()\n",
+    ),
+    (
+        "web/app.ts",
+        "import { shared_name } from './x';\n\nexport function tsUse() {\n  shared_name();\n}\n",
+    ),
+    (
+        "tool/main.go",
+        "package main\n\nfunc main() { run() }\n\nfunc run() { golocal() }\n\nfunc golocal() {}\n",
+    ),
+];
+
+/// The whole battery of targets: every symbol alone, windows of 2 and 3
+/// symbols, and each file with its symbols (what the hook sends).
+fn half_battery(f: &Fx) -> Vec<Vec<NodeRef>> {
+    let store: &SqliteStore = &f.store;
+    let symbols = store.current_symbols(&repo_id()).unwrap();
+    let nodes: Vec<NodeRef> = symbols
+        .iter()
+        .map(|s| sym_node(&s.path, &s.qualified_name))
+        .collect();
+    let mut out: Vec<Vec<NodeRef>> = nodes.iter().map(|n| vec![n.clone()]).collect();
+    for w in nodes.windows(2) {
+        out.push(w.to_vec());
+    }
+    for w in nodes.windows(3) {
+        out.push(w.to_vec());
+    }
+    for step in [5, 11] {
+        for i in 0..nodes.len().saturating_sub(step) {
+            out.push(vec![nodes[i].clone(), nodes[i + step].clone()]);
+        }
+    }
+    for hit in store.current_files(&repo_id()).unwrap() {
+        let mut together = vec![file(&hit.path)];
+        together.extend(
+            symbols
+                .iter()
+                .filter(|s| s.path == hit.path)
+                .map(|s| sym_node(&s.path, &s.qualified_name)),
+        );
+        out.push(together);
+    }
+    out
+}
+
+/// `serde_json` text of an impact result, or its error text.
+fn impact_json(
+    b: &NativeBackend<'_, SqliteStore, FakeGit>,
+    targets: &[NodeRef],
+    depth: u8,
+    limit: u32,
+    narrowing: bool,
+) -> String {
+    let request = ImpactRequest {
+        targets: targets.to_vec(),
+        depth,
+        limit,
+    };
+    match b.analyze_impact(&request, narrowing, &CancelToken::new()) {
+        Ok(page) => serde_json::to_string(&page).unwrap(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// Byte-for-byte equality of the half-narrow and the full answer for the
+/// whole battery. Returns (queries, queries answered by the half index,
+/// steps seen).
+fn compare_half(f: &Fx) -> (usize, usize, usize) {
+    let (mut queries, mut half, mut steps) = (0, 0, 0);
+    for targets in half_battery(f) {
+        for limit in [1, 3, 200] {
+            let narrow = backend(f, &CLEAN);
+            let narrowed = impact_json(&narrow, &targets, 1, limit, true);
+            let full = backend(f, &CLEAN);
+            let whole = impact_json(&full, &targets, 1, limit, false);
+            assert_eq!(narrowed, whole, "{targets:?} limit {limit}");
+            queries += 1;
+            // The half index is never cached; the full one is.
+            half += usize::from(
+                narrow.call_cache.borrow().is_empty() && !full.call_cache.borrow().is_empty(),
+            );
+            steps += whole.matches("\"relationship\"").count();
+        }
+    }
+    (queries, half, steps)
+}
+
+#[test]
+fn half_narrow_impact_is_byte_identical_to_the_full_index() {
+    let f = fixture_files(HALF_FILES, true);
+    let (queries, half, steps) = compare_half(&f);
+    assert!(queries > 300, "{queries}");
+    assert!(half > 100, "the half path ran for {half} of {queries}");
+    assert!(steps > 300, "{steps}");
+}
+
+#[test]
+fn half_narrow_runs_and_never_fills_the_call_cache() {
+    let f = fixture_files(HALF_FILES, true);
+    let b = backend(&f, &CLEAN);
+    let json = impact_json(&b, &[sym_node("pkg/utils.py", "helper")], 1, 50, true);
+    assert!(json.contains("views.py"), "{json}");
+    assert!(b.call_cache.borrow().is_empty());
+    assert!(b.graph_cache.borrow().contains_key(&repo_id()));
+    // The same query without narrowing builds the full index.
+    let full = backend(&f, &CLEAN);
+    assert_eq!(
+        impact_json(&full, &[sym_node("pkg/utils.py", "helper")], 1, 50, false),
+        json
+    );
+    assert!(!full.call_cache.borrow().is_empty());
+}
+
+#[test]
+fn half_narrow_falls_back_to_the_full_index() {
+    let f = fixture_files(HALF_FILES, true);
+    let full_index_used = |targets: &[NodeRef], depth: u8| {
+        let b = backend(&f, &CLEAN);
+        let narrowed = impact_json(&b, targets, depth, 50, true);
+        let whole = impact_json(&backend(&f, &CLEAN), targets, depth, 50, false);
+        assert_eq!(narrowed, whole, "{targets:?} depth {depth}");
+        !b.call_cache.borrow().is_empty()
+    };
+    // A Go key, a Go caller (`run` is called from main.go), a TS caller.
+    assert!(full_index_used(&[sym_node("tool/main.go", "golocal")], 1));
+    assert!(full_index_used(&[sym_node("pkg/core.py", "run")], 1));
+    assert!(full_index_used(
+        &[sym_node("pkg/utils.py", "shared_name")],
+        1
+    ));
+    // Depth 2 needs other names.
+    assert!(full_index_used(&[sym_node("pkg/utils.py", "helper")], 2));
+    // An unknown symbol is the same error text as today.
+    let nope = [sym_node("pkg/utils.py", "nope")];
+    assert!(full_index_used(&nope, 1));
+    let b = backend(&f, &CLEAN);
+    let text = impact_json(&b, &nope, 1, 50, true);
+    assert!(
+        text.starts_with("error: ") && text.contains("`nope` is not defined"),
+        "{text}"
+    );
+    // File targets alone never use the call index.
+    assert!(!full_index_used(&[file("pkg/utils.py")], 1));
+    // The half path itself, for contrast.
+    assert!(!full_index_used(&[sym_node("pkg/utils.py", "helper")], 1));
+}
+
+#[test]
+fn half_narrow_matches_on_an_incrementally_updated_index() {
+    fn strip(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(m) => {
+                // Two fixtures differ in snapshot identity and its labels only.
+                for k in ["snapshot_id", "commit_sha", "freshness"] {
+                    m.remove(k);
+                }
+                m.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let edited: Vec<(&str, String)> = HALF_FILES
+        .iter()
+        .map(|(p, t)| {
+            let text = match *p {
+                "pkg/utils.py" => format!("{t}\n\ndef added():\n    return helper()\n"),
+                "pkg/views.py" => t.replace(
+                    "run()\n        bar()",
+                    "run()\n        added()\n        bar()",
+                ),
+                _ => (*t).to_owned(),
+            };
+            (*p, text)
+        })
+        .collect();
+    let edited_refs: Vec<(&str, &str)> = edited.iter().map(|(p, t)| (*p, t.as_str())).collect();
+    // Incremental: index the originals, edit two files, reindex.
+    let inc = fixture_files(HALF_FILES, true);
+    for (path, text) in &edited {
+        if HALF_FILES.iter().any(|(p, t)| p == path && t != text) {
+            fs::write(inc.root.join(path), text).unwrap();
+        }
+    }
+    let snap = NewSnapshot {
+        id: Uid::new(),
+        job_id: Uid::new(),
+        repository_id: repo_id(),
+        commit_sha: Some("c2".into()),
+        branch: Some("main".into()),
+        dirty: false,
+        parser_version: PARSER_VERSION.into(),
+        full_rebuild: false,
+        started_at: Timestamp::now(),
+    };
+    index_repository(
+        &inc.store,
+        &inc.root,
+        &snap,
+        &IndexOptions::default(),
+        &CancelToken::new(),
+        &|_| {},
+    )
+    .unwrap();
+    let fresh = fixture_files(&edited_refs, true);
+    let (q, half, _) = compare_half(&inc);
+    assert!(q > 300 && half > 100, "{q} {half}");
+    compare_half(&fresh);
+    let git = FakeGit {
+        head: "c2",
+        dirty: false,
+    };
+    let mut same = 0;
+    for targets in half_battery(&fresh) {
+        let (bi, bf) = (backend(&inc, &git), backend(&fresh, &git));
+        let (mut a, mut c) = (
+            serde_json::from_str::<serde_json::Value>(&impact_json(&bi, &targets, 1, 200, true))
+                .unwrap_or_default(),
+            serde_json::from_str::<serde_json::Value>(&impact_json(&bf, &targets, 1, 200, true))
+                .unwrap_or_default(),
+        );
+        strip(&mut a);
+        strip(&mut c);
+        assert_eq!(a, c, "{targets:?}");
+        same += 1;
+    }
+    assert!(same > 100);
+}

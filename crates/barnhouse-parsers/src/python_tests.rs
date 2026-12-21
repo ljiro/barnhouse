@@ -208,3 +208,21 @@ fn collapse_ws_matches_the_old_body() {
         assert_eq!(super::collapse_ws(i), old_collapse_ws(i), "{i:?}");
     }
 }
+
+/// 42P4's half-narrow impact reads symbols by `name`, which is only complete
+/// if `name` is the last `.` segment of `qualified_name`.
+#[test]
+fn symbol_name_is_the_last_qualified_segment() {
+    let nested = "class A:\n    class B:\n        def m(self):\n            pass\n    x = 1\n\ndef f():\n    def inner():\n        pass\n\nasync def g(): pass\n@d\nclass C:\n    @property\n    def p(self): pass\n";
+    for src in [APP, nested] {
+        let x = extract(src);
+        assert!(!x.symbols.is_empty());
+        for s in &x.symbols {
+            assert_eq!(
+                s.name,
+                s.qualified_name.rsplit('.').next().unwrap(),
+                "{s:?}"
+            );
+        }
+    }
+}

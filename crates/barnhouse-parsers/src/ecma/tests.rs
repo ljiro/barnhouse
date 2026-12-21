@@ -476,3 +476,37 @@ fn records_call_sites_with_callers() {
     // Built-ins and chained calls are not kept.
     assert!(!calls.iter().any(|c| c.0 == "log"), "{calls:?}");
 }
+
+/// 42P4's half-narrow impact reads symbols by `name`, which is only complete
+/// if `name` is the last `.` segment of `qualified_name`. TS, TSX, JS and JSX
+/// keep it except for a dotted `namespace A.B` (name `A.B`); that is why
+/// `half_narrow` falls back to the full index for any non-Python call or key.
+#[test]
+fn symbol_name_is_the_last_qualified_segment() {
+    let js = "const fs = require('fs');\nclass Store {\n  items = [];\n  static s = 1;\n  #priv = 2;\n  constructor() {}\n  add(x) {}\n  get size() { return 1; }\n  static make() {}\n}\nfunction* gen() {}\nmodule.exports = Store;\nmodule.exports.helper = function () {};\nexports.other = 1;\nexport default function () {}\nconst obj = { m() {}, n: () => 1 };\n";
+    let ts = "export enum Color { Red, Green }\nnamespace A.B { export function f() {} }\ndeclare module 'x' { export function g(): void; }\nexport abstract class K<T> { abstract run(): void; private a = 1; constructor(public b: number) {} }\nexport default class {}\nexport type T = { a: number };\nexport interface I { m(): void; p: string; [k: string]: any }\nexport const h = () => 1;\nexport const { d1, d2 } = o;\n";
+    let tsx = "export const C = () => <div/>;\nexport default function App() { return <C/>; }\nclass W { render() { return <b/>; } }\n";
+    let cases = [
+        ("a.ts", TS),
+        ("a.ts", ts),
+        ("a.tsx", tsx),
+        ("a.js", js),
+        ("a.jsx", tsx),
+        ("a.mjs", js),
+    ];
+    let (mut seen, mut dotted) = (0, 0);
+    for (path, src) in cases {
+        let x = extract(path, src);
+        for s in &x.symbols {
+            seen += 1;
+            if s.name != s.qualified_name.rsplit('.').next().unwrap() {
+                // The only known exception: the whole dotted namespace name.
+                assert_eq!(s.kind, SymbolKind::Namespace, "{path}: {s:?}");
+                assert_eq!(s.name, s.qualified_name, "{path}: {s:?}");
+                dotted += 1;
+            }
+        }
+    }
+    assert!(seen > 30, "{seen}");
+    assert_eq!(dotted, 1, "the dotted namespace is the one exception");
+}

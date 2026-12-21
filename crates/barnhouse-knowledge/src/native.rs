@@ -361,9 +361,25 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
         symbols: &[SymbolHit],
         calls: Vec<barnhouse_domain::search::CallRow>,
     ) -> CallIndex {
+        Self::build_calls_for(graph, symbols, calls, None)
+    }
+
+    /// [`build_calls`](Self::build_calls); with `only`, bindings and stars are
+    /// built for those caller files alone (resolution reads only the calling
+    /// file's) and the Go package siblings are skipped (the caller does not
+    /// pass Go calls).
+    fn build_calls_for(
+        graph: &ImportGraph,
+        symbols: &[SymbolHit],
+        calls: Vec<barnhouse_domain::search::CallRow>,
+        only: Option<&BTreeSet<String>>,
+    ) -> CallIndex {
         let mut bindings: BTreeMap<String, BTreeMap<String, Binding>> = BTreeMap::new();
         let mut stars: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (from, targets) in &graph.outgoing {
+            if only.is_some_and(|o| !o.contains(from)) {
+                continue;
+            }
             let py = is_python(from);
             if is_go(from) {
                 let local = bindings.entry(from.clone()).or_default();
@@ -439,13 +455,15 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             .outgoing
             .keys()
             .chain(graph.incoming.keys())
-            .filter(|p| is_go(p))
+            .filter(|p| only.is_none() && is_go(p))
             .collect();
         let mut go_dirs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-        for p in go_files
-            .into_iter()
-            .chain(symbols.iter().map(|s| &s.path).filter(|p| is_go(p)))
-        {
+        for p in go_files.into_iter().chain(
+            symbols
+                .iter()
+                .map(|s| &s.path)
+                .filter(|p| only.is_none() && is_go(p)),
+        ) {
             go_dirs.entry(dir_of(p)).or_default().insert(p.clone());
         }
         for files in go_dirs.values() {
@@ -895,6 +913,10 @@ impl<S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'_, S, G> {
                 check(cancel)?;
                 let keys = symbols.get(repo).map_or(&[][..], Vec::as_slice);
                 if let Some(data) = self.narrow(repo, paths, keys)? {
+                    narrow.insert(repo.clone(), data);
+                } else if let Some(keys) = symbols.get(repo)
+                    && let Some(data) = self.half_narrow(repo, keys)?
+                {
                     narrow.insert(repo.clone(), data);
                 }
             }
