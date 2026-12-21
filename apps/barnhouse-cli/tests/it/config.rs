@@ -443,3 +443,84 @@ fn validate_accepts_a_valid_file_and_rejects_an_invalid_one_with_all_diagnostics
         .assert()
         .success();
 }
+
+// ---- 42U5 review fixes: bounded read, flattened output ----
+
+#[test]
+fn validate_of_a_missing_file_exits_with_the_io_code() {
+    let tmp = tempfile::tempdir().unwrap();
+    barnhouse(tmp.path())
+        .args(["config", "validate", "nope.toml"])
+        .assert()
+        .code(8);
+}
+
+#[test]
+fn validate_refuses_a_file_over_1_mib() {
+    let tmp = tempfile::tempdir().unwrap();
+    let big = tmp.path().join("big.toml");
+    let mut text = String::from("version = 2\n");
+    text.push_str(&"# padding padding padding\n".repeat(2 * 1024 * 1024 / 26));
+    assert!(text.len() > 1024 * 1024 + 1);
+    fs::write(&big, text).unwrap();
+    barnhouse(tmp.path())
+        .args(["config", "validate"])
+        .arg(&big)
+        .assert()
+        .code(8)
+        .stderr(predicate::str::contains("too large"));
+}
+
+#[cfg(unix)]
+#[test]
+fn validate_refuses_a_fifo_without_blocking() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fifo = tmp.path().join("pipe.toml");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !made {
+        eprintln!("skipped: mkfifo is not available");
+        return;
+    }
+    barnhouse(tmp.path())
+        .args(["config", "validate"])
+        .arg(&fifo)
+        .timeout(std::time::Duration::from_secs(20))
+        .assert()
+        .code(8)
+        .stderr(predicate::str::contains("not a regular file"));
+}
+
+#[test]
+fn validate_output_never_carries_an_escape_byte() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bad = tmp.path().join("bad.toml");
+    fs::write(&bad, "version = 2\na = \"\u{1b}]0;x\n").unwrap();
+    let out = barnhouse(tmp.path())
+        .args(["config", "validate"])
+        .arg(&bad)
+        .assert()
+        .code(3)
+        .get_output()
+        .clone();
+    assert!(!out.stdout.contains(&0x1b), "stdout has ESC");
+    assert!(!out.stderr.contains(&0x1b), "stderr has ESC");
+    // The same through invalid values and a hostile key in a diagnostic.
+    let bad2 = tmp.path().join("bad2.toml");
+    fs::write(
+        &bad2,
+        "version = 2\n[workspace]\nid = \"\u{1b}[31mX\"\nname = \"W\"\n",
+    )
+    .unwrap();
+    let out = barnhouse(tmp.path())
+        .args(["config", "validate"])
+        .arg(&bad2)
+        .assert()
+        .code(3)
+        .get_output()
+        .clone();
+    assert!(!out.stderr.contains(&0x1b) && !out.stdout.contains(&0x1b));
+}

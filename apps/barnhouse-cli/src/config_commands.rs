@@ -6,7 +6,8 @@ use std::path::Path;
 
 use barnhouse_application::config_migrate::{self, ConfigMigration};
 use barnhouse_application::{AppError, AppResult};
-use barnhouse_workspace::WorkspaceLayout;
+use barnhouse_shared::text::{one_line, truncate_chars};
+use barnhouse_workspace::{WorkspaceError, WorkspaceLayout};
 use serde_json::json;
 
 use crate::cli::Cli;
@@ -113,31 +114,109 @@ pub fn install_schema(layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit>
     Ok(Exit::Success)
 }
 
-/// `barnhouse config path`.
+/// `barnhouse config path`. The path goes through `one_line` in human output
+/// (it can contain control characters); JSON escapes them.
 pub fn path(layout: &WorkspaceLayout, out: &Output) -> AppResult<Exit> {
     let path = layout.config_path();
-    out.success(&json!({ "path": path }), || format!("{}\n", path.display()));
+    out.success(&json!({ "path": path }), || {
+        format!("{}\n", shown(&path.to_string_lossy(), 1000))
+    });
     Ok(Exit::Success)
 }
 
+/// Longest config file `validate` reads (a real one is a few KiB).
+const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
+
+/// Text for a terminal: one line, bounded.
+fn shown(text: &str, max: usize) -> String {
+    truncate_chars(&one_line(text), max).into_owned()
+}
+
+fn io_failure(path: &Path, message: &str, kind: std::io::ErrorKind) -> AppError {
+    AppError::Workspace(WorkspaceError::io(path, std::io::Error::new(kind, message)))
+}
+
+/// Read a config file for `validate`: regular files only (a FIFO or device
+/// would block or never end), at most [`MAX_CONFIG_BYTES`]. `config::load`
+/// is unchanged for its other callers.
+fn read_bounded(path: &Path) -> AppResult<String> {
+    use std::io::Read as _;
+    let io = |e: std::io::Error| AppError::Workspace(WorkspaceError::io(path, e));
+    // Look before opening: opening a FIFO for reading blocks.
+    if !std::fs::metadata(path).map_err(io)?.is_file() {
+        return Err(io_failure(
+            path,
+            "not a regular file",
+            std::io::ErrorKind::InvalidInput,
+        ));
+    }
+    let file = std::fs::File::open(path).map_err(io)?;
+    if !file.metadata().map_err(io)?.is_file() {
+        return Err(io_failure(
+            path,
+            "not a regular file",
+            std::io::ErrorKind::InvalidInput,
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_CONFIG_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io)?;
+    if bytes.len() as u64 > MAX_CONFIG_BYTES {
+        return Err(io_failure(
+            path,
+            "too large (more than 1 MiB)",
+            std::io::ErrorKind::InvalidInput,
+        ));
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| io_failure(path, "not valid UTF-8", std::io::ErrorKind::InvalidData))
+}
+
 /// `barnhouse config validate [FILE]`: parse and validate without opening the
-/// database. Errors (invalid config: exit 3 with every diagnostic) go through
-/// the usual error path.
+/// database. Invalid configs exit 3 with every diagnostic through the usual
+/// error path; every text that can quote the file (diagnostics, TOML syntax
+/// errors, the path) is flattened first.
 pub fn validate(cli: &Cli, file: Option<&Path>, out: &Output) -> AppResult<Exit> {
+    use barnhouse_config::{ConfigError, Diagnostic, DiagnosticList};
     let path = match file {
         Some(f) => f.to_owned(),
         None => locate(cli)?.config_path(),
     };
-    let cfg = barnhouse_config::load(&path)?;
-    let warnings: Vec<String> = cfg.warnings().iter().map(ToString::to_string).collect();
+    // Used only in messages: a flattened copy, so errors cannot carry ESC.
+    let origin = std::path::PathBuf::from(shown(&path.to_string_lossy(), 1000));
+    let text = read_bounded(&path)?;
+    let clean = |s: &str| shown(s, 400);
+    let cfg = barnhouse_config::parse(&text, &origin).map_err(|e| match e {
+        ConfigError::Invalid { path, diagnostics } => ConfigError::Invalid {
+            path,
+            diagnostics: DiagnosticList(
+                diagnostics
+                    .0
+                    .iter()
+                    .map(|d| Diagnostic::new(clean(&d.key), clean(&d.message)))
+                    .collect(),
+            ),
+        },
+        ConfigError::Syntax { path, message } => ConfigError::Syntax {
+            path,
+            message: clean(&message),
+        },
+        other => other,
+    })?;
+    let warnings: Vec<String> = cfg
+        .warnings()
+        .iter()
+        .map(|w| clean(&w.to_string()))
+        .collect();
     if !cli.global.quiet {
         for w in &warnings {
-            eprintln!("warning: config.toml {w}");
+            eprintln!("warning: {} {w}", origin.display());
         }
     }
     out.success(
         &json!({ "path": path, "valid": true, "version": cfg.version, "warnings": warnings }),
-        || format!("{} is valid (version {}).\n", path.display(), cfg.version),
+        || format!("{} is valid (version {}).\n", origin.display(), cfg.version),
     );
     Ok(Exit::Success)
 }

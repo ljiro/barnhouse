@@ -217,6 +217,12 @@ impl WorkspaceLayout {
         let dir = self.state_dir();
         self.ensure_within_root(&dir)?;
         let path = self.schema_path();
+        // `write_atomic` copies the mode of what `path` resolves to; through a
+        // symlink that would be the target's. Remove the link itself first
+        // (only this file: `write_atomic` is unchanged for other callers).
+        if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+            fs::remove_file(&path).map_err(io_err(&path))?;
+        }
         write_atomic(&path, text.as_bytes()).map_err(|source| WorkspaceError::io(&path, source))?;
         Ok(path)
     }
@@ -530,6 +536,29 @@ mod tests {
         write_atomic(&path, b"").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"");
         assert_eq!(leftovers(tmp.path()), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn schema_file_replaces_a_symlink_and_does_not_take_the_targets_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = WorkspaceLayout::at(tmp.path()).unwrap();
+        fs::create_dir_all(layout.state_dir()).unwrap();
+        let target = tmp.path().join("target.txt");
+        fs::write(&target, "keep").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o777)).unwrap();
+        std::os::unix::fs::symlink(&target, layout.schema_path()).unwrap();
+        layout.write_schema_file("{}\n").unwrap();
+        let meta = fs::symlink_metadata(layout.schema_path()).unwrap();
+        assert!(meta.file_type().is_file());
+        assert_ne!(meta.permissions().mode() & 0o777, 0o777);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "keep");
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o777
+        );
+        assert_eq!(fs::read_to_string(layout.schema_path()).unwrap(), "{}\n");
     }
 
     #[cfg(unix)]

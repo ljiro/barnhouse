@@ -52,3 +52,6 @@ and [README.md](README.md) first.
 
 ## Done when
 Gate green; `changelog.d/42U5.md` (Added: "`config path`, `config validate`, editor validation for new configs"); board row `committed`.
+
+## Follow-up
+- The generic error renderer does not flatten error text (toml errors quote source lines): a hostile `config.toml` can reach the terminal in every command; not fixed here.

@@ -148,3 +148,11 @@ Tests: `excludes_secret_files_without_reading_them`, `never_follows_symlinks`,
 - `barnhouse-config`: rejects absolute / `..` storage paths
 - `barnhouse-shared`: slug IDs reject `/`, `..`, control characters
 - CLI: `reinit_exits_5_and_preserves_config`, `doctor_detects_missing_database_without_recreating_it`
+
+## Config schema file and `config validate` (42U5)
+
+| Threat | Mitigation | Tests |
+|---|---|---|
+| `config validate FILE` reading a FIFO, device or huge file | Regular files only (checked before and after opening, so a FIFO is never opened for reading), at most 1 MiB, else exit 8; `config::load` is unchanged for other callers. A file swapped for a FIFO between the check and the open is not covered | `validate_refuses_a_fifo_without_blocking`, `validate_refuses_a_file_over_1_mib`, `validate_of_a_missing_file_exits_with_the_io_code` |
+| Terminal escapes from a hostile config reaching the terminal through `validate` | Diagnostics, warnings, TOML syntax errors (which quote source lines) and the path pass through `one_line` and a 400-character cap before printing. **Open:** the generic error renderer of other commands does not flatten error text, so a hostile `config.toml` can still reach the terminal elsewhere | `validate_output_never_carries_an_escape_byte` |
+| The schema writer writing outside the workspace or through a symlink | The state directory must resolve inside the root; the file is replaced atomically; a symlink at `config.schema.json` is removed and replaced, never followed, and the new file does not take the link target's mode. `config.toml` is never touched by `schema --install` | `schema_install_replaces_a_symlink_instead_of_following_it`, `schema_install_writes_the_file_and_never_touches_config_toml`, `schema_file_replaces_a_symlink_and_does_not_take_the_targets_mode` |
