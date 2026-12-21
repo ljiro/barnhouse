@@ -143,6 +143,17 @@ barnhouse setup codex --instructions      # also a short "when to use" block in 
 barnhouse doctor                          # checks the integrations it finds
 ```
 
+Project and local scope write files inside the workspace and pin it. User scope
+(files in your home directory) is for every project, so it pins no workspace where the agent is
+documented to start the server in the project (OpenCode, Gemini CLI, and Claude
+Code's hooks, which receive the session directory): each project then uses its
+own workspace, and a project without one is skipped silently. Claude Code's,
+Cursor's and Codex's user-scope MCP entries stay pinned to the workspace `setup`
+ran in, because their docs do not say where the server starts
+([ADR 0073](../decisions/0073-user-scope-finds-the-project-workspace.md)).
+`barnhouse doctor` warns about a user-scope entry written before this change
+that still pins a workspace; re-run `barnhouse setup <agent> --scope user`.
+
 To watch what agents ask for, read, edit and are given while they work, open
 `barnhouse ui` and press `7`, or run `barnhouse activity --follow` in a
 second terminal.
