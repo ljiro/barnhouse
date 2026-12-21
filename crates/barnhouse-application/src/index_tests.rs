@@ -848,7 +848,7 @@ fn an_edit_refresh_keeps_the_stored_remote_and_index_updates_it() {
 // 42U3: `doctor`'s `index.freshness`.
 
 fn freshness_check_at(f: &Fx, now: i64) -> crate::workspace::Check {
-    svc().freshness_check(&f.layout, now).unwrap()
+    svc().freshness_check(&f.layout, now)
 }
 
 #[test]

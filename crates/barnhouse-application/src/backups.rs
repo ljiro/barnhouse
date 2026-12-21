@@ -7,9 +7,15 @@
 //! - setup: `.barnhouse/backups/setup/<stamp>/` (a directory per run)
 //! - config: `.barnhouse/backups/config/<stamp>/` (a directory per run)
 //!
-//! Anything else (`db backup <dest>` files, even inside those directories)
-//! does not match these patterns and is never listed or deleted. Symbolic
-//! links are skipped, never followed.
+//! (`<database dir>` is `.barnhouse/state/` by default, so the database backups
+//! and the other two kinds live in different `backups/` directories.)
+//!
+//! The stamps have exact shapes (`20261201T000000000Z` in database file names,
+//! `2026-12-01T00-00-00-000Z` in run directories). Anything else
+//! (`db backup <dest>` files, strays such as `notes/`, even inside those
+//! directories) does not match and is never counted, sized or deleted.
+//! Symbolic links are skipped, never followed; a backup directory that is a
+//! symbolic link is refused.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -77,24 +83,44 @@ pub struct PruneReport {
     pub keep: usize,
     pub kept: usize,
     pub deleted: Vec<PathBuf>,
+    /// Entries that could not be deleted, with the reason; the rest went on.
+    pub failed: Vec<(PathBuf, String)>,
     pub bytes_freed: u64,
 }
 
-fn stamp_ok(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+/// `text` has the shape of `pattern`: `D` is an ASCII digit, any other
+/// character stands for itself.
+fn has_shape(text: &str, pattern: &str) -> bool {
+    text.len() == pattern.len()
+        && text.bytes().zip(pattern.bytes()).all(|(t, p)| match p {
+            b'D' => t.is_ascii_digit(),
+            _ => t == p,
+        })
+}
+
+/// `Timestamp::to_rfc3339` without `-`, `:` and `.`
+/// (`backup::automatic_backup_path`).
+fn db_stamp_ok(s: &str) -> bool {
+    has_shape(s, "DDDDDDDDTDDDDDDDDDZ")
+}
+
+/// `Timestamp::to_rfc3339` with `:` and `.` replaced by `-` (`setup.rs`,
+/// `config_migrate.rs`).
+fn run_stamp_ok(s: &str) -> bool {
+    has_shape(s, "DDDD-DD-DDTDD-DD-DD-DDDZ")
 }
 
 /// Kind and stamp of a database backup file name, if it is one of ours.
 fn parse_db_backup(name: &str) -> Option<(BackupKind, String)> {
     let stem = name.strip_suffix(".db")?;
     if let Some(stamp) = stem.strip_prefix("pre-restore-") {
-        return stamp_ok(stamp).then(|| (BackupKind::PreRestore, stamp.to_owned()));
+        return db_stamp_ok(stamp).then(|| (BackupKind::PreRestore, stamp.to_owned()));
     }
     let rest = stem.strip_prefix("pre-migration-v")?;
     let (from, rest) = rest.split_once("-to-v")?;
     let (to, stamp) = rest.split_once('-')?;
     let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
-    (digits(from) && digits(to) && stamp_ok(stamp))
+    (digits(from) && digits(to) && db_stamp_ok(stamp))
         .then(|| (BackupKind::PreMigration, stamp.to_owned()))
 }
 
@@ -155,7 +181,7 @@ fn scan_run_directories(dir: &Path, kind: BackupKind, out: &mut Vec<BackupEntry>
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if stamp_ok(&name.replace(['.', ':'], "-")) {
+        if run_stamp_ok(&name) {
             out.push(BackupEntry {
                 kind,
                 path: entry.path(),
@@ -166,14 +192,52 @@ fn scan_run_directories(dir: &Path, kind: BackupKind, out: &mut Vec<BackupEntry>
     }
 }
 
-/// Every automatic backup, oldest first within each kind.
-pub fn inventory(layout: &WorkspaceLayout, database: &Path) -> Vec<BackupEntry> {
-    let mut out = Vec::new();
-    scan_database_backups(database, &mut out);
-    let base = layout.state_dir().join("backups");
-    scan_run_directories(&base.join("setup"), BackupKind::Setup, &mut out);
-    scan_run_directories(&base.join("config"), BackupKind::Config, &mut out);
-    out.sort_by(|a, b| (a.kind, &a.stamp, &a.path).cmp(&(b.kind, &b.stamp, &b.path)));
+/// The automatic backups found, and the backup directories that were refused.
+#[derive(Debug, Default)]
+pub struct Inventory {
+    /// Oldest first within each kind.
+    pub entries: Vec<BackupEntry>,
+    /// Backup directories that exist but are not real directories (a symbolic
+    /// link): never scanned.
+    pub refused: Vec<PathBuf>,
+}
+
+/// `Some(true)` for a real directory, `Some(false)` for anything else that
+/// exists (a symbolic link, a file), `None` when nothing is there.
+fn real_dir(path: &Path) -> Option<bool> {
+    fs::symlink_metadata(path).ok().map(|m| m.is_dir())
+}
+
+/// Every automatic backup in the known directories.
+pub fn inventory(layout: &WorkspaceLayout, database: &Path) -> Inventory {
+    let mut out = Inventory::default();
+    let mut entries = Vec::new();
+    let db_dir = database
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(BACKUP_DIR);
+    match real_dir(&db_dir) {
+        Some(true) => scan_database_backups(database, &mut entries),
+        Some(false) => out.refused.push(db_dir),
+        None => {}
+    }
+    let base = layout.state_dir().join(BACKUP_DIR);
+    match real_dir(&base) {
+        Some(true) => {
+            for (name, kind) in [("setup", BackupKind::Setup), ("config", BackupKind::Config)] {
+                let dir = base.join(name);
+                match real_dir(&dir) {
+                    Some(true) => scan_run_directories(&dir, kind, &mut entries),
+                    Some(false) => out.refused.push(dir),
+                    None => {}
+                }
+            }
+        }
+        Some(false) => out.refused.push(base),
+        None => {}
+    }
+    entries.sort_by(|a, b| (a.kind, &a.stamp, &a.path).cmp(&(b.kind, &b.stamp, &b.path)));
+    out.entries = entries;
     out
 }
 
@@ -181,17 +245,36 @@ fn mb(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / 1_000_000.0)
 }
 
-/// `doctor`'s `backups.size`. `database_bytes` is the database's size.
-pub fn backups_check(layout: &WorkspaceLayout, database_bytes: u64) -> Option<Check> {
-    let cfg = config::load(&layout.config_path()).ok()?;
-    let entries = inventory(layout, &layout.database_path(&cfg));
-    Some(summarize(&entries, database_bytes))
+/// `doctor`'s `backups.size`. `database_bytes` is the database's size, or
+/// `None` when it could not be read (the size comparison is then skipped).
+pub fn backups_check(layout: &WorkspaceLayout, database_bytes: Option<u64>) -> Check {
+    let cfg = match config::load(&layout.config_path()) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            return Check::new(
+                "backups.size",
+                CheckStatus::Warn,
+                format!("cannot read backups: {e}"),
+            );
+        }
+    };
+    let found = inventory(layout, &layout.database_path(&cfg));
+    summarize(&found.entries, &found.refused, database_bytes)
 }
 
-pub(crate) fn summarize(entries: &[BackupEntry], database_bytes: u64) -> Check {
+pub(crate) fn summarize(
+    entries: &[BackupEntry],
+    refused: &[PathBuf],
+    database_bytes: Option<u64>,
+) -> Check {
     let total: u64 = entries.iter().map(|e| e.bytes).sum();
-    if entries.is_empty() {
-        return Check::new("backups.size", CheckStatus::Pass, "no automatic backups");
+    let mut notes = Vec::new();
+    if !refused.is_empty() {
+        let names: Vec<String> = refused.iter().map(|p| p.display().to_string()).collect();
+        notes.push(format!(
+            "ignored (not a real directory): {}",
+            names.join(", ")
+        ));
     }
     let per_kind: Vec<String> = BackupKind::ALL
         .iter()
@@ -207,16 +290,29 @@ pub(crate) fn summarize(entries: &[BackupEntry], database_bytes: u64) -> Check {
             })
         })
         .collect();
-    let heavy = total > database_bytes || total > WARN_TOTAL_BYTES;
-    let mut detail = format!("{}: {} in total", per_kind.join(", "), mb(total));
+    let heavy = total > WARN_TOTAL_BYTES || database_bytes.is_some_and(|d| total > d);
+    let mut detail = if entries.is_empty() {
+        "no automatic backups".to_owned()
+    } else {
+        format!("{}: {} in total", per_kind.join(", "), mb(total))
+    };
+    if database_bytes.is_none() && !entries.is_empty() {
+        notes.push("database size unknown, not compared".to_owned());
+    }
     if heavy {
-        detail.push_str(
-            "; run `barnhouse db maintain --prune-backups` to keep the newest two of each kind",
+        notes.push(
+            "run `barnhouse db maintain --prune-backups` to keep the newest two of each kind"
+                .to_owned(),
         );
     }
+    for n in notes {
+        detail.push_str("; ");
+        detail.push_str(&n);
+    }
+    let warn = heavy || !refused.is_empty();
     Check::new(
         "backups.size",
-        if heavy {
+        if warn {
             CheckStatus::Warn
         } else {
             CheckStatus::Pass
@@ -226,10 +322,19 @@ pub(crate) fn summarize(entries: &[BackupEntry], database_bytes: u64) -> Check {
 }
 
 /// Delete automatic backups beyond the newest `keep` of each kind (at least
-/// one is always kept). With `dry_run`, only list them.
+/// one is always kept: `keep = 0` acts as 1). With `dry_run`, only list them.
+/// A deletion that fails is recorded in `failed` and does not stop the rest;
+/// an entry that is already gone is skipped. A backup directory that is a
+/// symbolic link is an error, before anything is deleted.
 pub fn prune(layout: &WorkspaceLayout, keep: usize, dry_run: bool) -> AppResult<PruneReport> {
     let cfg = config::load(&layout.config_path())?;
-    let entries = inventory(layout, &layout.database_path(&cfg));
+    let found = inventory(layout, &layout.database_path(&cfg));
+    if let Some(dir) = found.refused.first() {
+        return Err(AppError::InvalidInput(format!(
+            "{} is not a real directory (a symbolic link?); refusing to delete backups there",
+            dir.display()
+        )));
+    }
     let keep = keep.max(1);
     let mut report = PruneReport {
         dry_run,
@@ -237,7 +342,7 @@ pub fn prune(layout: &WorkspaceLayout, keep: usize, dry_run: bool) -> AppResult<
         ..PruneReport::default()
     };
     for kind in BackupKind::ALL {
-        let of_kind: Vec<&BackupEntry> = entries.iter().filter(|e| e.kind == kind).collect();
+        let of_kind: Vec<&BackupEntry> = found.entries.iter().filter(|e| e.kind == kind).collect();
         let surplus = of_kind.len().saturating_sub(keep);
         report.kept += of_kind.len() - surplus;
         for e in &of_kind[..surplus] {
@@ -251,7 +356,8 @@ pub fn prune(layout: &WorkspaceLayout, keep: usize, dry_run: bool) -> AppResult<
                     Ok(()) => {}
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
                     Err(err) => {
-                        return Err(AppError::Workspace(WorkspaceError::io(&e.path, err)));
+                        report.failed.push((e.path.clone(), err.to_string()));
+                        continue;
                     }
                 }
             }

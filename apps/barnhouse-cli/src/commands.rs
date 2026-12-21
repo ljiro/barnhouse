@@ -355,19 +355,15 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                 report.add(check);
             }
             report.add(mcp_handshake_check(layout, git));
-            if let Some(check) = svc
-                .index
-                .freshness_check(layout, barnhouse_shared::Timestamp::now().unix_seconds())
-            {
-                report.add(check);
-            }
+            report.add(
+                svc.index
+                    .freshness_check(layout, barnhouse_shared::Timestamp::now().unix_seconds()),
+            );
             let size = LocalDatabaseService::new(SqliteStoreProvider).size(layout);
-            let database_bytes = size.as_ref().map_or(0, |s| s.bytes);
-            if let Some(check) =
-                barnhouse_application::backups::backups_check(layout, database_bytes)
-            {
-                report.add(check);
-            }
+            report.add(barnhouse_application::backups::backups_check(
+                layout,
+                size.as_ref().ok().map(|s| s.bytes),
+            ));
             if let Ok(size) = size {
                 let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_000_000.0);
                 // Worth maintaining when a quarter of the file is reclaimable.
@@ -395,33 +391,67 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                     ),
                 ));
             }
-            out.success(&report, || {
-                let mut s = String::new();
-                let _ = writeln!(s, "Barnhouse doctor: {}", report.root.display());
-                for c in &report.checks {
-                    let tag = match c.status {
-                        CheckStatus::Pass => "ok  ",
-                        CheckStatus::Warn => "warn",
-                        CheckStatus::Fail => "FAIL",
-                    };
-                    let _ = writeln!(s, "  [{tag}] {:<22} {}", c.id, c.detail);
-                }
-                let _ = writeln!(
-                    s,
-                    "{}",
-                    if report.ok {
-                        "Healthy."
-                    } else {
-                        "Problems found."
-                    }
-                );
-                s
-            });
+            out.success(&report, || render_doctor(&report));
             Ok(if report.ok {
                 Exit::Success
             } else {
                 Exit::Unhealthy
             })
         }
+    }
+}
+
+/// Human output of `doctor`. Details may carry text from stores and paths, so
+/// each is flattened to one line.
+fn render_doctor(report: &barnhouse_application::workspace::ValidationReport) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "Barnhouse doctor: {}", report.root.display());
+    for c in &report.checks {
+        let tag = match c.status {
+            CheckStatus::Pass => "ok  ",
+            CheckStatus::Warn => "warn",
+            CheckStatus::Fail => "FAIL",
+        };
+        let _ = writeln!(
+            s,
+            "  [{tag}] {:<22} {}",
+            barnhouse_shared::text::one_line(&c.id),
+            barnhouse_shared::text::one_line(&c.detail)
+        );
+    }
+    let _ = writeln!(
+        s,
+        "{}",
+        if report.ok {
+            "Healthy."
+        } else {
+            "Problems found."
+        }
+    );
+    s
+}
+
+#[cfg(test)]
+mod doctor_render_tests {
+    use super::*;
+    use barnhouse_application::workspace::{Check, ValidationReport};
+
+    #[test]
+    fn doctor_details_are_printed_on_one_line() {
+        let report = ValidationReport {
+            root: std::path::PathBuf::from("/w"),
+            ok: true,
+            checks: vec![Check::new(
+                "index.freshness",
+                CheckStatus::Warn,
+                "cannot read index: /x\ny\x1b[31mz\r\nw",
+            )],
+            store_health: None,
+        };
+        let text = render_doctor(&report);
+        assert!(text.contains("cannot read index: /x y [31mz w"), "{text}");
+        assert!(!text.contains('\x1b'), "{text:?}");
+        // header, one check, verdict
+        assert_eq!(text.lines().count(), 3, "{text:?}");
     }
 }

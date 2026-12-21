@@ -89,10 +89,22 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                     for path in &p.deleted {
                         s.push_str(&format!("  {}\n", one_line(&path.display().to_string())));
                     }
+                    for (path, why) in &p.failed {
+                        s.push_str(&format!(
+                            "  FAILED {}: {}\n",
+                            one_line(&path.display().to_string()),
+                            one_line(why)
+                        ));
+                    }
                 }
                 s
             });
-            Ok(Exit::Success)
+            // Everything is printed first; a failed deletion is the exit code.
+            Ok(if pruned.as_ref().is_some_and(|p| !p.failed.is_empty()) {
+                Exit::Io
+            } else {
+                Exit::Success
+            })
         }
         Command::Db(DbCommand::Backup { destination }) => {
             let svc = services(cli, git)?;

@@ -798,7 +798,7 @@ pub enum DbCommand {
         dry_run: bool,
         /// Also delete Barnhouse's automatic backups (pre-migration, pre-restore, setup,
         /// config) beyond the newest N of each kind; N defaults to 2 and the newest of a
-        /// kind is always kept. Files written by `db backup` are never touched.
+        /// kind is always kept (0 acts as 1). Files written by `db backup` are never touched.
         #[arg(
             long,
             value_name = "N",

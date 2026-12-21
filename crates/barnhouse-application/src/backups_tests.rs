@@ -101,6 +101,11 @@ fn parses_only_our_database_backup_names() {
         "mine.db",
         "pre-restore-.db",
         "pre-restore-2026.db.bak",
+        "pre-restore-9999.db",
+        "pre-restore-x.db",
+        "pre-restore-20261201T000000000.db",
+        "pre-restore-20261201T00000000Z.db",
+        "pre-restore-2026-12-01T00-00-00-000Z.db",
         "pre-migration-vX-to-v2-2026.db",
         "pre-migration-v1-to-v2-.db",
         "pre-restore-a b.db",
@@ -144,7 +149,7 @@ fn prune_keeps_the_newest_n_of_each_kind() {
         &f.layout,
         &f.db_backups.parent().unwrap().join("barnhouse.db"),
     );
-    assert_eq!(left.len(), 8);
+    assert_eq!(left.entries.len(), 8);
     assert!(
         f.db_backups
             .join("pre-migration-v14-to-v15-20261204T000000000Z.db")
@@ -239,15 +244,15 @@ fn json_lists_the_deleted_files() {
 #[test]
 fn check_passes_small_and_warns_when_larger_than_the_database() {
     let f = fixture();
-    let none = backups_check(&f.layout, 1_000).unwrap();
+    let none = backups_check(&f.layout, Some(1_000));
     assert_eq!(none.status, CheckStatus::Pass);
     populate(&f);
     // 350 + 150 + 30 + 60 bytes in total.
-    let small = backups_check(&f.layout, 1_000_000).unwrap();
+    let small = backups_check(&f.layout, Some(1_000_000));
     assert_eq!(small.status, CheckStatus::Pass, "{}", small.detail);
     assert!(small.detail.contains("4 pre-migration"), "{}", small.detail);
     assert!(small.detail.contains("3 config"), "{}", small.detail);
-    let big = backups_check(&f.layout, 500).unwrap();
+    let big = backups_check(&f.layout, Some(500));
     assert_eq!(big.status, CheckStatus::Warn);
     assert!(big.detail.contains("--prune-backups"), "{}", big.detail);
 }
@@ -260,6 +265,170 @@ fn check_warns_above_one_gibibyte() {
         bytes: WARN_TOTAL_BYTES + 1,
         stamp: "s".into(),
     }];
-    let check = summarize(&entries, u64::MAX);
+    let check = summarize(&entries, &[], Some(u64::MAX));
     assert_eq!(check.status, CheckStatus::Warn);
+}
+
+#[test]
+fn run_directory_stamps_have_an_exact_shape() {
+    assert!(run_stamp_ok("2026-12-01T00-00-00-000Z"));
+    for bad in [
+        "notes",
+        "zzz",
+        "2026-12-01T00:00:00.000Z",
+        "2026-12-01T00-00-00-000",
+        "2026-12-01T00-00-00-00Z",
+        "x026-12-01T00-00-00-000Z",
+        "",
+    ] {
+        assert!(!run_stamp_ok(bad), "{bad}");
+    }
+    assert!(db_stamp_ok("20261201T000000000Z"));
+    assert!(!db_stamp_ok("9999"));
+    assert!(!db_stamp_ok("2026120100000000Z"));
+}
+
+#[test]
+fn a_stray_directory_does_not_displace_a_real_backup() {
+    let f = fixture();
+    let base = f.layout.state_dir().join("backups/setup");
+    for stamp in [
+        "2026-12-01T00-00-00-000Z",
+        "2026-12-02T00-00-00-000Z",
+        "2026-12-03T00-00-00-000Z",
+    ] {
+        file(&base.join(stamp).join("0-x"), 10);
+    }
+    file(&base.join("notes").join("keep-me"), 10);
+    file(&base.join("zzz").join("keep-me"), 10);
+    let report = prune(&f.layout, 1, false).unwrap();
+    assert_eq!(
+        names(&report),
+        vec!["2026-12-01T00-00-00-000Z", "2026-12-02T00-00-00-000Z"]
+    );
+    assert!(base.join("notes/keep-me").exists());
+    assert!(base.join("zzz/keep-me").exists());
+    assert!(base.join("2026-12-03T00-00-00-000Z").exists());
+    assert_eq!(report.kept, 1);
+}
+
+#[test]
+fn misshapen_database_backup_names_are_never_listed() {
+    let f = fixture();
+    for name in ["pre-restore-9999.db", "pre-restore-x.db"] {
+        file(&f.db_backups.join(name), 7);
+    }
+    for stamp in ["20261201T000000000Z", "20261202T000000000Z"] {
+        file(&f.db_backups.join(format!("pre-restore-{stamp}.db")), 5);
+    }
+    let found = inventory(
+        &f.layout,
+        &f.db_backups.parent().unwrap().join("barnhouse.db"),
+    );
+    assert_eq!(found.entries.len(), 2);
+    assert_eq!(found.entries.iter().map(|e| e.bytes).sum::<u64>(), 10);
+    let report = prune(&f.layout, 1, false).unwrap();
+    assert_eq!(names(&report), vec!["pre-restore-20261201T000000000Z.db"]);
+    assert!(f.db_backups.join("pre-restore-9999.db").exists());
+    assert!(f.db_backups.join("pre-restore-x.db").exists());
+    assert!(
+        f.db_backups
+            .join("pre-restore-20261202T000000000Z.db")
+            .exists()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_backup_directory_is_refused() {
+    let f = fixture();
+    let outside = f.layout.root().join("elsewhere");
+    for stamp in ["2026-12-01T00-00-00-000Z", "2026-12-02T00-00-00-000Z"] {
+        file(&outside.join(stamp).join("data"), 5);
+    }
+    let base = f.layout.state_dir().join("backups");
+    fs::create_dir_all(&base).unwrap();
+    std::os::unix::fs::symlink(&outside, base.join("setup")).unwrap();
+    // Doctor: ignored, named, never counted.
+    let check = backups_check(&f.layout, Some(1_000_000));
+    assert_eq!(check.status, CheckStatus::Warn);
+    assert!(
+        check.detail.contains("not a real directory"),
+        "{}",
+        check.detail
+    );
+    assert!(
+        check.detail.contains("no automatic backups"),
+        "{}",
+        check.detail
+    );
+    // Prune: an error, nothing deleted.
+    let err = prune(&f.layout, 1, false).unwrap_err();
+    assert!(err.to_string().contains("not a real directory"), "{err}");
+    assert!(outside.join("2026-12-01T00-00-00-000Z/data").exists());
+    assert!(outside.join("2026-12-02T00-00-00-000Z/data").exists());
+    // The same for the database's own backups directory.
+    fs::remove_file(base.join("setup")).unwrap();
+    fs::remove_dir_all(&f.db_backups).unwrap();
+    std::os::unix::fs::symlink(&outside, &f.db_backups).unwrap();
+    assert!(prune(&f.layout, 1, false).is_err());
+}
+
+#[test]
+fn an_unknown_database_size_skips_the_comparison() {
+    let f = fixture();
+    populate(&f);
+    let check = backups_check(&f.layout, None);
+    assert_eq!(check.status, CheckStatus::Pass, "{}", check.detail);
+    assert!(
+        check.detail.contains("database size unknown"),
+        "{}",
+        check.detail
+    );
+}
+
+#[test]
+fn an_unreadable_configuration_is_a_warning_not_silence() {
+    let f = fixture();
+    fs::write(f.layout.config_path(), "not = [valid").unwrap();
+    let check = backups_check(&f.layout, Some(1));
+    assert_eq!(check.status, CheckStatus::Warn);
+    assert!(
+        check.detail.starts_with("cannot read backups"),
+        "{}",
+        check.detail
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_deletion_is_reported_and_the_rest_goes_on() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture();
+    populate(&f);
+    // Lock the parent of the setup runs: the two surplus setup runs cannot go.
+    let setup = f.layout.state_dir().join("backups/setup");
+    fs::set_permissions(&setup, fs::Permissions::from_mode(0o555)).unwrap();
+    let probe = setup.join("probe");
+    let locked = fs::create_dir(&probe).is_err(); // false when running as root
+    let report = prune(&f.layout, 1, false);
+    fs::set_permissions(&setup, fs::Permissions::from_mode(0o755)).unwrap();
+    let report = report.unwrap();
+    if !locked {
+        return; // root ignores permissions; nothing to prove here
+    }
+    assert_eq!(report.failed.len(), 2, "{report:?}");
+    // Other kinds were still pruned, and failures cost no bytes_freed.
+    assert!(
+        !f.db_backups
+            .join("pre-restore-20261201T000000000Z.db")
+            .exists()
+    );
+    assert!(
+        report.deleted.iter().all(|p| !p.starts_with(&setup)),
+        "{report:?}"
+    );
+    // 3 pre-migration (100) + 2 pre-restore (50) + 2 config (20); the two
+    // setup runs (10 each) failed and are not counted.
+    assert_eq!(report.bytes_freed, 300 + 100 + 40, "{report:?}");
 }

@@ -253,20 +253,38 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
     /// one `working_state` per repository) and for edits deferred in the
     /// refresh queue for longer than [`QUEUE_BACKLOG_SECONDS`]. Read-only:
     /// a read-only connection, no index lock.
-    pub fn freshness_check(&self, layout: &WorkspaceLayout, now_unix: i64) -> Option<Check> {
+    pub fn freshness_check(&self, layout: &WorkspaceLayout, now_unix: i64) -> Check {
         use crate::workspace::CheckStatus::{Pass, Warn};
-        let cfg = config::load(&layout.config_path()).ok()?;
-        let store = self
+        let unreadable = |what: String| {
+            Check::new(
+                "index.freshness",
+                Warn,
+                format!("cannot read index: {what}"),
+            )
+        };
+        let cfg = match config::load(&layout.config_path()) {
+            Ok(cfg) => cfg,
+            Err(e) => return unreadable(e.to_string()),
+        };
+        let store = match self
             .stores
             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
-            .ok()?;
+        {
+            Ok(store) => store,
+            Err(e) => return unreadable(e.to_string()),
+        };
         let mut problems = Vec::new();
         for entry in &cfg.repositories {
             let Ok(id) = RepositoryId::new(entry.id.clone()) else {
                 continue;
             };
-            let Ok(Some(current)) = store.current_snapshot(&id) else {
-                continue; // never indexed: `index.coverage` reports it
+            let current = match store.current_snapshot(&id) {
+                Ok(Some(current)) => current,
+                Ok(None) => continue, // never indexed: `index.coverage` reports it
+                Err(e) => {
+                    problems.push(format!("cannot read index of `{}`: {e}", entry.id));
+                    continue;
+                }
             };
             let root = resolve_entry_path(layout, entry);
             let live = self.git.working_state(&root).ok();
@@ -297,7 +315,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             }
             Err(e) => problems.push(format!("cannot read the refresh queue: {e}")),
         }
-        Some(if problems.is_empty() {
+        if problems.is_empty() {
             Check::new(
                 "index.freshness",
                 Pass,
@@ -305,7 +323,7 @@ impl<P: StoreProvider<Store: crate::stores::IndexStores> + Clone, G: GitInspecto
             )
         } else {
             Check::new("index.freshness", Warn, problems.join("; "))
-        })
+        }
     }
 }
 
