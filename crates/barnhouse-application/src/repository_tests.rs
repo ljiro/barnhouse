@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
@@ -8,26 +7,7 @@ use barnhouse_repositories::GitCli;
 use super::*;
 use crate::workspace::{InitializeWorkspace, LocalWorkspaceService, WorkspaceService};
 use crate::{ErrorKind, doctor};
-
-fn git(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
-        .args([
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
+use barnhouse_testkit::git;
 
 fn make_repo(dir: &Path) {
     fs::create_dir_all(dir).unwrap();
