@@ -1,0 +1,371 @@
+diff --git a/apps/barnhouse-cli/src/agent_commands.rs b/apps/barnhouse-cli/src/agent_commands.rs
+index 93eb78d..1c7856d 100644
+--- a/apps/barnhouse-cli/src/agent_commands.rs
++++ b/apps/barnhouse-cli/src/agent_commands.rs
+@@ -324,6 +324,7 @@ fn refresh_edited(
+         return None;
+     }
+     use barnhouse_application::IndexService as _;
++    let _p = barnhouse_shared::prof::span("refresh");
+     services
+         .index
+         .refresh(
+diff --git a/crates/barnhouse-application/src/edit_context.rs b/crates/barnhouse-application/src/edit_context.rs
+index 4934ff0..b157eb6 100644
+--- a/crates/barnhouse-application/src/edit_context.rs
++++ b/crates/barnhouse-application/src/edit_context.rs
+@@ -263,7 +263,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+     LocalEditContextService<P, G>
+ {
+     fn locate(&self, layout: &WorkspaceLayout, target: &str) -> AppResult<(RepositoryId, String)> {
++        let _p = barnhouse_shared::prof::span("config.load locate");
+         let cfg = config::load(&layout.config_path())?;
++        drop(_p);
+         let roots = crate::agent::repository_roots(layout, &cfg);
+         crate::agent::locate(target, &roots).ok_or_else(|| {
+             AppError::InvalidInput(format!(
+@@ -364,7 +366,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         dependents: bool,
+         cancel: &CancelToken,
+     ) -> AppResult<FileContext> {
++        let _p = barnhouse_shared::prof::span("config.load compute");
+         let cfg = config::load(&layout.config_path())?;
++        drop(_p);
+         let mut warnings = Vec::new();
+         let mut ctx = FileContext {
+             repository_id: repo.to_string(),
+@@ -377,10 +381,12 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+             warnings: Vec::new(),
+         };
+         let (current_defs, current_file) = {
++            let _p = barnhouse_shared::prof::span("db.open compute#1");
+             let store = self
+                 .stores
+                 .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+                 .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
++            drop(_p);
+             let current = store
+                 .current_snapshot(repo)
+                 .map_err(|e| AppError::store_context("snapshot lookup failed", e))?;
+@@ -435,10 +441,12 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         ctx.truncated = truncated;
+         // Not through `impact`: a removed name resolves to nothing there.
+         if let Some(file) = current_file.filter(|_| !ctx.removed_symbols.is_empty()) {
++            let _p = barnhouse_shared::prof::span("db.open compute#2");
+             let store = self
+                 .stores
+                 .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+                 .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
++            drop(_p);
+             let importers = ctx
+                 .dependents
+                 .iter()
+@@ -478,10 +486,12 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         let mut targets = vec![file.clone()];
+         targets.extend(symbols.iter().map(|q| format!("{file}#{q}")));
+         let mut seen = BTreeSet::new();
+-        match self
+-            .knowledge
+-            .impact_unlabelled(layout, &targets, 1, MAX_DEPENDENTS, cancel)
+-        {
++        let _imp = barnhouse_shared::prof::span("impact.total");
++        let impact_result =
++            self.knowledge
++                .impact_unlabelled(layout, &targets, 1, MAX_DEPENDENTS, cancel);
++        drop(_imp);
++        match impact_result {
+             Ok(report) => {
+                 truncated = report.steps.len() >= MAX_DEPENDENTS as usize;
+                 for step in report.steps {
+@@ -606,12 +616,16 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         client: &ClientInfo,
+         session_id: &str,
+     ) -> AppResult<Option<String>> {
++        let _p = barnhouse_shared::prof::span("config.load compaction_notes");
+         let cfg = config::load(&layout.config_path())?;
++        drop(_p);
+         let ws = crate::repository::workspace_id(&cfg)?;
++        let _p = barnhouse_shared::prof::span("db.open compaction_notes");
+         let store = self
+             .stores
+             .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+             .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
++        drop(_p);
+         let err = |e| AppError::store_context("cannot read the session", e);
+         let Some(session) = store
+             .find_session(&ws, &client.kind, session_id)
+@@ -732,7 +746,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         dependents: bool,
+         cancel: &CancelToken,
+     ) -> AppResult<FileContext> {
++        let _p = barnhouse_shared::prof::span("config.load file_context");
+         let cfg = config::load(&layout.config_path())?;
++        drop(_p);
+         let ws = crate::repository::workspace_id(&cfg)?;
+         let (repo, path) = self.locate(layout, target)?;
+         self.compute(layout, &ws, &repo, &path, dependents, cancel)
+@@ -744,7 +760,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         request: DeliveryRequest,
+         cancel: &CancelToken,
+     ) -> AppResult<Delivery> {
++        let _p = barnhouse_shared::prof::span("config.load deliver");
+         let cfg = config::load(&layout.config_path())?;
++        drop(_p);
+         let cx = cfg.context.clone().unwrap_or_default();
+         let enabled = match request.moment {
+             Moment::Prompt(_) => cx.prompt_time,
+@@ -838,7 +856,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+             if ctx.dependents.is_empty() {
+                 continue;
+             }
++            let _r = barnhouse_shared::prof::span("render.after_edit");
+             let (text, shown) = render_after_edit(&file, &ctx, AFTER_EDIT_CHARS);
++            drop(_r);
+             if shown == 0 {
+                 continue;
+             }
+@@ -852,7 +872,9 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+                     .to_hex()
+                     .to_string(),
+             });
++            let _r = barnhouse_shared::prof::span("render.after_edit_count");
+             let short = render_after_edit_count(&file, &ctx);
++            drop(_r);
+             g.after.push((key, text, short));
+         }
+         Ok(g)
+@@ -867,10 +889,12 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         request: &DeliveryRequest,
+     ) -> AppResult<Option<Gathered>> {
+         let mut g = Gathered::default();
++        let _p = barnhouse_shared::prof::span("db.open gather_session_end");
+         let store = self
+             .stores
+             .open(&layout.database_path(cfg), OpenMode::ReadOnly)
+             .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
++        drop(_p);
+         let Some(session) = store
+             .find_session(ws, &request.client.kind, &request.session_id)
+             .map_err(|e| AppError::store_context("session lookup failed", e))?
+@@ -964,10 +988,12 @@ impl<P: StoreProvider<Store: crate::stores::EditStores> + Clone, G: GitInspector
+         gathered: Gathered,
+     ) -> AppResult<Delivery> {
+         let offers = &gathered.offers;
++        let _p = barnhouse_shared::prof::span("db.open give");
+         let store = self
+             .stores
+             .open(&layout.database_path(cfg), OpenMode::ExistingOnly)
+             .map_err(|e| AppError::store_context("cannot open workspace database", e))?;
++        drop(_p);
+         let seen = Self::seen_session(&store, ws, &request.client, &request.session_id)?;
+         let limits = cfg.activity.unwrap_or_default();
+         let agent = request.agent.clone().unwrap_or_default();
+diff --git a/crates/barnhouse-knowledge/src/native.rs b/crates/barnhouse-knowledge/src/native.rs
+index a9d05e7..ad39d5e 100644
+--- a/crates/barnhouse-knowledge/src/native.rs
++++ b/crates/barnhouse-knowledge/src/native.rs
+@@ -347,8 +347,12 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+         let mut read = Some(self.store.current_symbols(repository).map_err(store_err)?);
+         let graph = self.graph_reading(repository, &mut read)?;
+         let symbols = read.unwrap_or_default();
++        let _p = barnhouse_shared::prof::span("call_index.read_calls");
+         let calls = self.store.current_calls(repository).map_err(store_err)?;
++        drop(_p);
++        let _p = barnhouse_shared::prof::span("call_index.build_calls");
+         let index = std::rc::Rc::new(Self::build_calls(&graph, &symbols, calls));
++        drop(_p);
+         self.call_cache
+             .borrow_mut()
+             .insert(repository.clone(), std::rc::Rc::clone(&index));
+@@ -907,6 +911,7 @@ impl<S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'_, S, G> {
+             }
+         }
+         // One step needs only the rows around the targets.
++        let _n = barnhouse_shared::prof::span("impact.narrow");
+         let mut narrow = BTreeMap::new();
+         if narrowing && request.depth == 1 {
+             for (repo, paths) in &by_repo {
+@@ -921,6 +926,7 @@ impl<S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'_, S, G> {
+                 }
+             }
+         }
++        drop(_n);
+         for (repo, keys) in &symbols {
+             if narrow.contains_key(repo) {
+                 continue; // checked while narrowing
+@@ -943,6 +949,7 @@ impl<S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'_, S, G> {
+                 Some(data) => data.clone(),
+                 None => (self.graph(&repo)?, self.call_index(&repo)?),
+             };
++            let _t = barnhouse_shared::prof::span("impact.call_trace");
+             let page = self.call_trace(
+                 (&graph, &index),
+                 &repo,
+@@ -963,6 +970,7 @@ impl<S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'_, S, G> {
+                 Some((graph, _)) => graph.clone(),
+                 None => self.graph(&repo)?,
+             };
++            let _t = barnhouse_shared::prof::span("impact.traverse");
+             let page = self.traverse(
+                 &graph,
+                 &repo,
+diff --git a/crates/barnhouse-knowledge/src/native/graph.rs b/crates/barnhouse-knowledge/src/native/graph.rs
+index e969108..190da1f 100644
+--- a/crates/barnhouse-knowledge/src/native/graph.rs
++++ b/crates/barnhouse-knowledge/src/native/graph.rs
+@@ -82,12 +82,16 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+         if let Some(g) = self.graph_cache.borrow().get(repository) {
+             return Ok(std::rc::Rc::clone(g));
+         }
++        let _r = barnhouse_shared::prof::span("graph.read_files_imports");
+         let files = self.store.current_files(repository).map_err(store_err)?;
+         let snapshot = files.first().map(|f| f.snapshot.clone());
+         let paths: BTreeSet<String> = files.into_iter().map(|f| f.path).collect();
+         let rows = self.store.current_imports(repository).map_err(store_err)?;
++        drop(_r);
++        let _b = barnhouse_shared::prof::span("build_graph");
+         let graph =
+             std::rc::Rc::new(self.build_graph(repository, snapshot, &paths, rows, symbols)?);
++        drop(_b);
+         self.graph_cache
+             .borrow_mut()
+             .insert(repository.clone(), std::rc::Rc::clone(&graph));
+@@ -157,6 +161,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+                     .or_default()
+                     .push(p.clone());
+             }
++            let _g = barnhouse_shared::prof::span("graph.go_modules");
+             match symbols {
+                 // Already read by the caller: filter, read nothing twice.
+                 Some(symbols) => {
+@@ -178,13 +183,17 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+                     }
+                 }
+             }
++            drop(_g);
+         }
++        let _res = barnhouse_shared::prof::span("graph.resolve");
++        let mut resolve_edges = 0usize;
+         for row in rows {
+             if is_go(&row.path) {
+                 let targets = match resolve_go(&row.specifier, &go_modules, &go_packages) {
+                     GoTarget::Files(files) => files.into_iter().map(Target::File).collect(),
+                     GoTarget::External => vec![Target::Package(row.specifier.clone())],
+                 };
++                resolve_edges += targets.len();
+                 for target in targets {
+                     if let Target::File(path) = &target {
+                         graph
+@@ -232,6 +241,8 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+                 .or_default()
+                 .push((target, row));
+         }
++        drop(_res);
++        barnhouse_shared::prof::count("graph.resolve_edges", resolve_edges);
+         Ok(graph)
+     }
+ }
+diff --git a/crates/barnhouse-knowledge/src/native/traverse.rs b/crates/barnhouse-knowledge/src/native/traverse.rs
+index bb34a91..913fd6b 100644
+--- a/crates/barnhouse-knowledge/src/native/traverse.rs
++++ b/crates/barnhouse-knowledge/src/native/traverse.rs
+@@ -46,10 +46,12 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
+             })
+             .collect();
+         let names: Vec<String> = names.into_iter().collect();
++        let _p = barnhouse_shared::prof::span("narrow.read_calls_named");
+         let calls = self
+             .store
+             .current_calls_named(repository, &names)
+             .map_err(store_err)?;
++        drop(_p);
+         let callers: BTreeSet<&str> = calls.iter().map(|c| c.path.as_str()).collect();
+         if callers.len() > NARROW_CALLER_FILES || callers.iter().any(|p| whole_set(p)) {
+             return Ok(None);
+diff --git a/crates/barnhouse-repositories/src/lib.rs b/crates/barnhouse-repositories/src/lib.rs
+index c16020b..3180f6d 100644
+--- a/crates/barnhouse-repositories/src/lib.rs
++++ b/crates/barnhouse-repositories/src/lib.rs
+@@ -216,6 +216,10 @@ impl GitCli {
+                 .collect::<Vec<_>>()
+                 .join(" ")
+         );
++        let _prof =
++            barnhouse_shared::prof::span(args.iter().take(3).fold(String::from("git"), |a, x| {
++                format!("{a} {}", x.to_string_lossy())
++            }));
+         let mut cmd = Command::new(&self.program);
+         cmd.args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"]);
+         if let Some(dir) = cwd {
+diff --git a/crates/barnhouse-shared/src/lib.rs b/crates/barnhouse-shared/src/lib.rs
+index 9db7f4d..b38c90e 100644
+--- a/crates/barnhouse-shared/src/lib.rs
++++ b/crates/barnhouse-shared/src/lib.rs
+@@ -9,6 +9,7 @@ pub mod hints;
+ pub mod id;
+ pub mod paths;
+ pub mod process;
++pub mod prof;
+ pub mod redact;
+ pub mod secrets;
+ pub mod slug;
+diff --git a/crates/barnhouse-shared/src/prof.rs b/crates/barnhouse-shared/src/prof.rs
+new file mode 100644
+index 0000000..b616d8e
+--- /dev/null
++++ b/crates/barnhouse-shared/src/prof.rs
+@@ -0,0 +1,54 @@
++//! Throwaway profiling spans (42P1, ported from 39a). Print
++//! `PROF<TAB>depth<TAB>label<TAB>ms` to stderr on drop when `BH_PROF` is set.
++//! Not for merging.
++use std::cell::Cell;
++use std::sync::OnceLock;
++use std::time::Instant;
++
++thread_local! { static DEPTH: Cell<u32> = const { Cell::new(0) }; }
++
++fn on() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("BH_PROF").is_some())
++}
++
++pub struct Span {
++    label: String,
++    start: Instant,
++    depth: u32,
++}
++
++pub fn span(label: impl Into<String>) -> Option<Span> {
++    if !on() {
++        return None;
++    }
++    let depth = DEPTH.with(|d| {
++        let v = d.get();
++        d.set(v + 1);
++        v
++    });
++    Some(Span {
++        label: label.into(),
++        start: Instant::now(),
++        depth,
++    })
++}
++
++impl Drop for Span {
++    fn drop(&mut self) {
++        DEPTH.with(|d| d.set(self.depth));
++        eprintln!(
++            "PROF\t{}\t{}\t{:.2}",
++            self.depth,
++            self.label,
++            self.start.elapsed().as_secs_f64() * 1000.0
++        );
++    }
++}
++
++/// Print `COUNT<TAB>label<TAB>n` (never a `PROF` line) when `BH_PROF` is set.
++pub fn count(label: &str, n: usize) {
++    if on() {
++        eprintln!("COUNT\t{label}\t{n}");
++    }
++}
