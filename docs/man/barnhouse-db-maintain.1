@@ -4,7 +4,7 @@
 .SH NAME
 barnhouse\-db\-maintain \- Remove index data nothing refers to (old file versions, abandoned snapshots) and compact the database. Memories, tasks, packets and activity are kept
 .SH SYNOPSIS
-\fBbarnhouse db maintain\fR [\fB\-\-dry\-run\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-json\fR] [\fB\-\-prune\-backups\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+\fBbarnhouse db maintain\fR [\-\-dry\-run] [\-\-prune\-backups[=N]] [OPTIONS]
 .SH DESCRIPTION
 Remove index data nothing refers to (old file versions, abandoned snapshots) and compact the database. Memories, tasks, packets and activity are kept
 .SH OPTIONS
@@ -19,7 +19,7 @@ Workspace root. Defaults to the nearest workspace at or above the current direct
 Emit machine\-readable JSON on stdout
 .TP
 \fB\-\-prune\-backups\fR[=\fI<N>\fR]
-Also delete Barnhouse\*(Aqs automatic backups (pre\-migration, pre\-restore, setup, config) beyond the newest N of each kind; N defaults to 2 and the newest of a kind is always kept (0 acts as 1). Files written by `db backup` are never touched
+Also delete Barnhouse\*(Aqs automatic backups (pre\-migration, pre\-restore, setup, config) beyond the newest N of each kind; N defaults to 2 and the newest of a kind is always kept (0 acts as 1). Only names shaped like Barnhouse\*(Aqs own automatic backups are considered; other files, including `db backup` copies, are left alone
 .TP
 \fB\-q\fR, \fB\-\-quiet\fR
 Only print errors

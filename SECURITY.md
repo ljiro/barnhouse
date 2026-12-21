@@ -17,8 +17,8 @@ Barnhouse is local-first. By default it:
 - canonicalizes paths and refuses state directories that resolve outside the
   workspace root (symlink-escape defence);
 - never overwrites an existing workspace configuration;
-- treats `barnhouse doctor` as strictly read-only.
-- deletes files in one place only: `barnhouse db maintain --prune-backups`, on explicit request, removes Barnhouse's own automatic backups (pre-migration, pre-restore, setup, config) in the three known directories, matched by exact name shape, never following symbolic links, always keeping the newest of each kind (`--dry-run` lists them first).
+- treats `barnhouse doctor` as strictly read-only;
+- deletes files in one place only: `barnhouse db maintain --prune-backups`, on explicit request, removes Barnhouse's own automatic backups (pre-migration, pre-restore, setup, config) in the three known directories, matched by exact name shape (a file saved there under exactly such a name would be pruned), skipping symbolic links, always keeping the newest of each kind (`--dry-run` lists them first). Ancestor directories are not checked for links, and the check-then-delete is not atomic; this assumes no hostile local writer to `.barnhouse/`.
 
 Barnhouse never edits source files or runs commands on behalf of agents. It
 changes agent settings only through `barnhouse setup`, after showing the

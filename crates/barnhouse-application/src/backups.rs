@@ -13,9 +13,18 @@
 //! The stamps have exact shapes (`20261201T000000000Z` in database file names,
 //! `2026-12-01T00-00-00-000Z` in run directories). Anything else
 //! (`db backup <dest>` files, strays such as `notes/`, even inside those
-//! directories) does not match and is never counted, sized or deleted.
-//! Symbolic links are skipped, never followed; a backup directory that is a
-//! symbolic link is refused.
+//! directories) does not match and is never counted, sized or deleted. (A file
+//! a user saved there under exactly one of these name shapes is
+//! indistinguishable from ours and would be pruned.)
+//!
+//! Each entry and the directories `backups/`, `backups/setup` and
+//! `backups/config` are checked with `symlink_metadata`: links are skipped and
+//! a linked backup directory is refused. Ancestor directories (`.barnhouse`,
+//! `.barnhouse/state`, the database's parent) are not checked for links, and
+//! check-then-delete is not atomic (the parent is re-checked just before each
+//! delete, which narrows the window only). This assumes no hostile local
+//! writer to `.barnhouse/`. A directory that cannot be read is reported, not
+//! treated as empty.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -124,9 +133,27 @@ fn parse_db_backup(name: &str) -> Option<(BackupKind, String)> {
         .then(|| (BackupKind::PreMigration, stamp.to_owned()))
 }
 
+/// The entries of `dir`; a directory (or an entry) that cannot be read is
+/// recorded in `unreadable` instead of passing for empty.
+fn read_entries(dir: &Path, unreadable: &mut Vec<PathBuf>) -> Vec<fs::DirEntry> {
+    let mut out = Vec::new();
+    match fs::read_dir(dir) {
+        Ok(rd) => {
+            for entry in rd {
+                match entry {
+                    Ok(e) => out.push(e),
+                    Err(_) => unreadable.push(dir.to_owned()),
+                }
+            }
+        }
+        Err(_) => unreadable.push(dir.to_owned()),
+    }
+    out
+}
+
 /// Size of a real file or, for a directory, of the real files below it.
-/// Symbolic links count as nothing.
-fn tree_bytes(path: &Path) -> u64 {
+/// Symbolic links count as nothing. Unreadable directories go to `unreadable`.
+fn tree_bytes(path: &Path, unreadable: &mut Vec<PathBuf>) -> u64 {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return 0;
     };
@@ -136,20 +163,22 @@ fn tree_bytes(path: &Path) -> u64 {
     if !meta.is_dir() {
         return 0;
     }
-    fs::read_dir(path)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| tree_bytes(&e.path()))
+    read_entries(path, unreadable)
+        .iter()
+        .map(|e| tree_bytes(&e.path(), unreadable))
         .sum()
 }
 
-fn scan_database_backups(database: &Path, out: &mut Vec<BackupEntry>) {
+fn scan_database_backups(
+    database: &Path,
+    out: &mut Vec<BackupEntry>,
+    unreadable: &mut Vec<PathBuf>,
+) {
     let dir = database
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(BACKUP_DIR);
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+    for entry in read_entries(&dir, unreadable) {
         let Ok(meta) = fs::symlink_metadata(entry.path()) else {
             continue;
         };
@@ -170,8 +199,13 @@ fn scan_database_backups(database: &Path, out: &mut Vec<BackupEntry>) {
     }
 }
 
-fn scan_run_directories(dir: &Path, kind: BackupKind, out: &mut Vec<BackupEntry>) {
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+fn scan_run_directories(
+    dir: &Path,
+    kind: BackupKind,
+    out: &mut Vec<BackupEntry>,
+    unreadable: &mut Vec<PathBuf>,
+) {
+    for entry in read_entries(dir, unreadable) {
         let Ok(meta) = fs::symlink_metadata(entry.path()) else {
             continue;
         };
@@ -185,7 +219,7 @@ fn scan_run_directories(dir: &Path, kind: BackupKind, out: &mut Vec<BackupEntry>
             out.push(BackupEntry {
                 kind,
                 path: entry.path(),
-                bytes: tree_bytes(&entry.path()),
+                bytes: tree_bytes(&entry.path(), unreadable),
                 stamp: name,
             });
         }
@@ -200,6 +234,9 @@ pub struct Inventory {
     /// Backup directories that exist but are not real directories (a symbolic
     /// link): never scanned.
     pub refused: Vec<PathBuf>,
+    /// Directories that could not be read (permissions, I/O): their
+    /// contents are unknown, not empty.
+    pub unreadable: Vec<PathBuf>,
 }
 
 /// `Some(true)` for a real directory, `Some(false)` for anything else that
@@ -217,7 +254,7 @@ pub fn inventory(layout: &WorkspaceLayout, database: &Path) -> Inventory {
         .unwrap_or_else(|| Path::new("."))
         .join(BACKUP_DIR);
     match real_dir(&db_dir) {
-        Some(true) => scan_database_backups(database, &mut entries),
+        Some(true) => scan_database_backups(database, &mut entries, &mut out.unreadable),
         Some(false) => out.refused.push(db_dir),
         None => {}
     }
@@ -227,7 +264,9 @@ pub fn inventory(layout: &WorkspaceLayout, database: &Path) -> Inventory {
             for (name, kind) in [("setup", BackupKind::Setup), ("config", BackupKind::Config)] {
                 let dir = base.join(name);
                 match real_dir(&dir) {
-                    Some(true) => scan_run_directories(&dir, kind, &mut entries),
+                    Some(true) => {
+                        scan_run_directories(&dir, kind, &mut entries, &mut out.unreadable);
+                    }
                     Some(false) => out.refused.push(dir),
                     None => {}
                 }
@@ -236,6 +275,8 @@ pub fn inventory(layout: &WorkspaceLayout, database: &Path) -> Inventory {
         Some(false) => out.refused.push(base),
         None => {}
     }
+    out.unreadable.sort();
+    out.unreadable.dedup();
     entries.sort_by(|a, b| (a.kind, &a.stamp, &a.path).cmp(&(b.kind, &b.stamp, &b.path)));
     out.entries = entries;
     out
@@ -259,14 +300,12 @@ pub fn backups_check(layout: &WorkspaceLayout, database_bytes: Option<u64>) -> C
         }
     };
     let found = inventory(layout, &layout.database_path(&cfg));
-    summarize(&found.entries, &found.refused, database_bytes)
+    summarize(&found, database_bytes)
 }
 
-pub(crate) fn summarize(
-    entries: &[BackupEntry],
-    refused: &[PathBuf],
-    database_bytes: Option<u64>,
-) -> Check {
+pub(crate) fn summarize(found: &Inventory, database_bytes: Option<u64>) -> Check {
+    let entries = &found.entries;
+    let refused = &found.refused;
     let total: u64 = entries.iter().map(|e| e.bytes).sum();
     let mut notes = Vec::new();
     if !refused.is_empty() {
@@ -275,6 +314,14 @@ pub(crate) fn summarize(
             "ignored (not a real directory): {}",
             names.join(", ")
         ));
+    }
+    if !found.unreadable.is_empty() {
+        let names: Vec<String> = found
+            .unreadable
+            .iter()
+            .map(|p| barnhouse_shared::text::one_line(&p.display().to_string()).into_owned())
+            .collect();
+        notes.push(format!("cannot read {}", names.join(", ")));
     }
     let per_kind: Vec<String> = BackupKind::ALL
         .iter()
@@ -309,7 +356,7 @@ pub(crate) fn summarize(
         detail.push_str("; ");
         detail.push_str(&n);
     }
-    let warn = heavy || !refused.is_empty();
+    let warn = heavy || !refused.is_empty() || !found.unreadable.is_empty();
     Check::new(
         "backups.size",
         if warn {
@@ -335,6 +382,12 @@ pub fn prune(layout: &WorkspaceLayout, keep: usize, dry_run: bool) -> AppResult<
             dir.display()
         )));
     }
+    if let Some(dir) = found.unreadable.first() {
+        return Err(AppError::InvalidInput(format!(
+            "cannot read {}; refusing to delete backups until it can be listed",
+            barnhouse_shared::text::one_line(&dir.display().to_string())
+        )));
+    }
     let keep = keep.max(1);
     let mut report = PruneReport {
         dry_run,
@@ -347,6 +400,23 @@ pub fn prune(layout: &WorkspaceLayout, keep: usize, dry_run: bool) -> AppResult<
         report.kept += of_kind.len() - surplus;
         for e in &of_kind[..surplus] {
             if !dry_run {
+                // Cheap hardening against a swap since the scan: the parent
+                // must still be a real directory and the entry not a link.
+                let parent_ok = e.path.parent().is_some_and(|p| real_dir(p) == Some(true));
+                match fs::symlink_metadata(&e.path) {
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(err) => {
+                        report.failed.push((e.path.clone(), err.to_string()));
+                        continue;
+                    }
+                    Ok(m) if m.is_symlink() || !parent_ok => {
+                        report
+                            .failed
+                            .push((e.path.clone(), "changed since the scan; not deleted".into()));
+                        continue;
+                    }
+                    Ok(_) => {}
+                }
                 let result = if e.kind == BackupKind::Setup || e.kind == BackupKind::Config {
                     fs::remove_dir_all(&e.path)
                 } else {

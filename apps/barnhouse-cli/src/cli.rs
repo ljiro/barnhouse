@@ -792,13 +792,14 @@ pub enum IndexCommand {
 pub enum DbCommand {
     /// Remove index data nothing refers to (old file versions, abandoned snapshots) and
     /// compact the database. Memories, tasks, packets and activity are kept.
+    #[command(override_usage = "barnhouse db maintain [--dry-run] [--prune-backups[=N]] [OPTIONS]")]
     Maintain {
         /// Report what would be removed without changing anything.
         #[arg(long)]
         dry_run: bool,
         /// Also delete Barnhouse's automatic backups (pre-migration, pre-restore, setup,
         /// config) beyond the newest N of each kind; N defaults to 2 and the newest of a
-        /// kind is always kept (0 acts as 1). Files written by `db backup` are never touched.
+        /// kind is always kept (0 acts as 1). Only names shaped like Barnhouse's own automatic backups are considered; other files, including `db backup` copies, are left alone.
         #[arg(
             long,
             value_name = "N",

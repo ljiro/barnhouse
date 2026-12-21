@@ -265,7 +265,11 @@ fn check_warns_above_one_gibibyte() {
         bytes: WARN_TOTAL_BYTES + 1,
         stamp: "s".into(),
     }];
-    let check = summarize(&entries, &[], Some(u64::MAX));
+    let found = Inventory {
+        entries,
+        ..Inventory::default()
+    };
+    let check = summarize(&found, Some(u64::MAX));
     assert_eq!(check.status, CheckStatus::Warn);
 }
 
@@ -431,4 +435,37 @@ fn a_failed_deletion_is_reported_and_the_rest_goes_on() {
     // 3 pre-migration (100) + 2 pre-restore (50) + 2 config (20); the two
     // setup runs (10 each) failed and are not counted.
     assert_eq!(report.bytes_freed, 300 + 100 + 40, "{report:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_directory_is_reported_and_blocks_pruning() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture();
+    populate(&f);
+    let setup = f.layout.state_dir().join("backups/setup");
+    fs::set_permissions(&setup, fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = fs::read_dir(&setup).is_ok(); // true as root
+    let check = backups_check(&f.layout, Some(u64::MAX));
+    let err = prune(&f.layout, 1, false);
+    fs::set_permissions(&setup, fs::Permissions::from_mode(0o755)).unwrap();
+    if readable {
+        return;
+    }
+    assert_eq!(check.status, CheckStatus::Warn);
+    assert!(check.detail.contains("cannot read"), "{}", check.detail);
+    assert!(check.detail.contains("backups/setup"), "{}", check.detail);
+    let err = err.unwrap_err().to_string();
+    assert!(err.contains("backups/setup"), "{err}");
+    // Nothing was deleted, in any kind.
+    assert!(
+        f.db_backups
+            .join("pre-restore-20261201T000000000Z.db")
+            .exists()
+    );
+    assert!(
+        f.db_backups
+            .join("pre-migration-v13-to-v14-20261201T000000000Z.db")
+            .exists()
+    );
 }
