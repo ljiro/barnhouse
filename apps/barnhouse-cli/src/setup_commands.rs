@@ -276,11 +276,12 @@ mod skill_tests {
 
 #[cfg(test)]
 mod home_tests {
-    use super::{pick_home, problems_message};
+    use super::pick_home;
 
     #[cfg(unix)]
     #[test]
     fn problems_message_flattens_paths_and_messages() {
+        use super::problems_message;
         let p = std::path::PathBuf::from("/w/a\u{1b}[31m\nb/opencode.json");
         let m = problems_message(&[(p, "serves workspace x\ny\u{2028}z".into())]);
         assert!(
