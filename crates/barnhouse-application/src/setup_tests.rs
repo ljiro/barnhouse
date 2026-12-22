@@ -780,7 +780,7 @@ fn opencode_jsonc_is_never_rewritten_and_the_command_is_printed() {
         .unwrap();
     assert!(note.contains(&format!(
         "opencode mcp add barnhouse -- /opt/bin/barnhouse mcp serve --workspace {}",
-        f.layout.root_str()
+        shell_quote(f.layout.root_str())
     )));
     assert_eq!(
         fs::read_to_string(f.root.join("opencode.json")).unwrap(),
@@ -1147,7 +1147,7 @@ fn user_scope_pins_every_client() {
         p.notes
             .iter()
             .any(|n| n.starts_with("Add the MCP server with:")
-                && n.contains(&format!("--workspace {ws}"))),
+                && n.contains(&format!("--workspace {}", shell_quote(&ws)))),
         "{:?}",
         p.notes
     );
@@ -1185,7 +1185,8 @@ fn skill_is_written_pinned_and_marked_for_claude_code_and_opencode() {
         let ws = f.layout.root_str();
         assert!(
             text.contains(&format!(
-                "/opt/bin/barnhouse --workspace {ws} impact a:b.rs"
+                "/opt/bin/barnhouse --workspace {} impact a:b.rs",
+                shell_quote(ws)
             )),
             "{text}"
         );
@@ -1313,7 +1314,10 @@ fn user_scope_skill_goes_to_home_and_stays_pinned_to_the_workspace() {
     run(&f, &skill_req(&f, Agent::ClaudeCode, Scope::User, false));
     let text = fs::read_to_string(skill_file(&f.home)).unwrap();
     assert!(
-        text.contains(&format!("--workspace {} impact", f.layout.root_str())),
+        text.contains(&format!(
+            "--workspace {} impact",
+            shell_quote(f.layout.root_str())
+        )),
         "{text}"
     );
     assert!(!skill_file(&f.root).exists());
