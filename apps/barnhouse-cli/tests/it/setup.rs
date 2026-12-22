@@ -18,6 +18,20 @@ fn barnhouse(cwd: &Path, home: &Path) -> Command {
     cmd
 }
 
+/// The workspace path as `setup` prints it in a command line: quoted when it
+/// holds anything but plain path characters (Windows paths always do).
+fn shell_quoted(p: &Path) -> String {
+    let s = p.display().to_string();
+    let plain = s.starts_with('/')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
+    if plain {
+        s
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
 fn workspace() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let base = fs::canonicalize(tmp.path()).unwrap();
@@ -210,7 +224,7 @@ fn setup_skill_writes_pinned_text_warns_in_doctor_and_is_removed() {
         .success();
     let text = fs::read_to_string(&skill).unwrap();
     assert!(text.starts_with("---\nname: barnhouse\n"));
-    let ws = root.display().to_string();
+    let ws = shell_quoted(&root);
     assert!(
         text.contains(&format!("--workspace {ws} context compile")),
         "{text}"
@@ -259,7 +273,7 @@ fn setup_skill_user_scope_and_unsupported_agents() {
         .success();
     let text = fs::read_to_string(home.join(".claude/skills/barnhouse/SKILL.md")).unwrap();
     assert!(
-        text.contains(&format!("--workspace {}", root.display())),
+        text.contains(&format!("--workspace {}", shell_quoted(&root))),
         "{text}"
     );
     for agent in ["cursor", "codex", "gemini"] {
