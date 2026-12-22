@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. It is short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (proposals, decisions, measurements) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-21 (Phase 42 merged locally; push pending).
+Last revised 2026-12-23 (Phase 42 pushed; CI green on `1a7643c`).
 
 ## Direction
 
@@ -39,9 +39,11 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 
 ## Now
 
-Phase 42 ([README](../tasks/phase-42/README.md)): **every approved task is merged to local `main`** (2026-12-21; last gate 910 passed, 2
-ignored, concurrency 5 of 5). `origin/main` is at `022c80c`, so the work is **not pushed**: the push needs the user's go. Dependabot PR #1
-(7 cargo updates, CI green) is open and unmerged. The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducible (see
+Phase 42 ([README](../tasks/phase-42/README.md)): **every approved task is merged and pushed** (last local gate 910 passed, 2 ignored,
+concurrency 5 of 5). The first CI run on `main` after the push (`21a3d71`) failed on Windows, from three test-only bugs and no product bug: an
+import unused on Windows (clippy), and six `setup` tests that expected the workspace path unquoted although `setup` quotes Windows paths in
+printed commands. Fixed in `b7c9e1d`, `7cf3087` and `1a7643c`; **CI run 50988072143 is green on all four jobs** (Ubuntu, macOS, Windows, `deny`;
+Windows took about 12 minutes). Dependabot PR #1 (7 cargo updates, CI green) is open and unmerged. The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducible (see
 `docs/operations/releasing.md`).
 
 Results in one line each (details in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained)): the
@@ -51,7 +53,7 @@ backups; page-cache and `synchronous` changes were rejected; no migration is nee
 
 ## Next (all need the user's go; briefs exist or are noted)
 
-1. **Push** the local commits, then watch the first CI run on `main` (expected: the test totals of the last gate) and decide Dependabot PR #1.
+1. **Decide Dependabot PR #1** (7 cargo updates; its CI was green before the Windows fixes, so rebase or re-run it first).
 2. **42P9 Go import fan-out** (`proposed`, brief by the architect): `graph.resolve` is 36.8 ms of a 142 ms Terraform hook.
 3. **42C8 workspace trust** (`proposed`, needs an architect design and a security review): a per-user trust record and an owner check on the
    config; it is what lets user-scope installs find each project's workspace (ADR 0073).
@@ -63,7 +65,9 @@ backups; page-cache and `synchronous` changes were rejected; no migration is nee
    - signature `collapse_ws` (Go, Python, ECMAScript) uses `split_whitespace` only: trace whether signatures reach packets or MCP text;
    - a compile-level test that a content-search warning reaches `## Warnings`;
    - the run-level timing bimodality in Git-spawning commands (cause unknown; matters for every freshness claim);
-   - not exercised on GitHub: the attest step, `gh attestation verify`, a binstall install, creating a draft release, Windows `setup`.
+   - not exercised on GitHub: the attest step, `gh attestation verify`, a binstall install, creating a draft release, a real Windows `setup` run (only its tests run on Windows CI).
+   - Windows CI lagged the other jobs by a test-only gap twice (24 tests are unix-only): run Windows-sensitive path tests through `shell_quote`
+     rather than comparing raw paths.
 6. **User actions:** delete the merged `phase-42-*` branches (and `phase-42-42P4-go`, `phase-42-42P6`, the unmerged measurement branches); enable
    Dependabot alerts; the Homebrew tap is still 0.1.0 (take the sums from the PUBLISHED v0.2.0 `SHA256SUMS`); back up `.opencode/`.
 
@@ -82,7 +86,7 @@ backups; page-cache and `synchronous` changes were rejected; no migration is nee
 
 ## Open decisions (the user's)
 
-1. Push the Phase 42 commits; approve 42P9, 42C8 and 42U8 (or drop them).
+1. Approve 42P9, 42C8 and 42U8 (or drop them).
 2. Check `setup --instructions`' Cursor `.mdc` output against a real Cursor install.
 3. Still open since Phase 39:
    - an after-edit hook without the repository-wide sync (ADR 0041)
