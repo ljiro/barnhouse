@@ -1,0 +1,59 @@
+[outgoing]
+app/alias.ts
+  File("a.ts") ImportRow { path: "app/alias.ts", specifier: "../a", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "shared", local: "onlyOne" }] }
+app/main.ts
+  File("lib/util.ts") ImportRow { path: "app/main.ts", specifier: "../lib/util", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "help", local: "help" }] }
+  File("a.ts") ImportRow { path: "app/main.ts", specifier: "../a", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "top", local: "top" }] }
+  File("lib/barrel.ts") ImportRow { path: "app/main.ts", specifier: "../lib/barrel", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "dup", local: "dup" }] }
+  Package("express") ImportRow { path: "app/main.ts", specifier: "express", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "default", local: "express" }] }
+  File("a.ts") ImportRow { path: "app/main.ts", specifier: "../a", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "shared", local: "help2" }] }
+app/star.ts
+  File("lib/util.ts") ImportRow { path: "app/star.ts", specifier: "../lib/util", kind: ReExport, type_only: false, line: 1, bindings: [] }
+  File("lib.ts") ImportRow { path: "app/star.ts", specifier: "../lib", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "*", local: "all" }] }
+lib/barrel.ts
+  File("lib/util.ts") ImportRow { path: "lib/barrel.ts", specifier: "./util", kind: ReExport, type_only: false, line: 1, bindings: [] }
+  File("lib.ts") ImportRow { path: "lib/barrel.ts", specifier: ".", kind: ReExport, type_only: false, line: 2, bindings: [] }
+lib/deep/leaf.ts
+  File("lib.ts") ImportRow { path: "lib/deep/leaf.ts", specifier: "..", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "entry", local: "entry" }] }
+  File("lib.ts") ImportRow { path: "lib/deep/leaf.ts", specifier: "../", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "default", local: "main" }] }
+  File("lib/util.ts") ImportRow { path: "lib/deep/leaf.ts", specifier: "../util.js", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "help", local: "help" }] }
+  File("index.ts") ImportRow { path: "lib/deep/leaf.ts", specifier: "../..", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "top", local: "top" }] }
+  File("index.ts") ImportRow { path: "lib/deep/leaf.ts", specifier: "../../.", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "rootIndex", local: "rootIndex" }] }
+lib/deep/other.ts
+  File("lib/util.ts") ImportRow { path: "lib/deep/other.ts", specifier: "./../util", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "help", local: "assist" }] }
+  File("lib/util.ts") ImportRow { path: "lib/deep/other.ts", specifier: "../util", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "*", local: "u" }] }
+  File("lib/user.service.ts") ImportRow { path: "lib/deep/other.ts", specifier: "../user.service", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "UserService", local: "Users" }] }
+  File("lib/types.d.ts") ImportRow { path: "lib/deep/other.ts", specifier: "../types", kind: Static, type_only: true, line: 4, bindings: [ImportBinding { imported: "Shape", local: "Shape" }] }
+  File("lib/view.tsx") ImportRow { path: "lib/deep/other.ts", specifier: "../view.jsx", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "View", local: "View" }] }
+tools/user.py
+  File("tools/gen.py") ImportRow { path: "tools/user.py", specifier: ".gen", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "pyonly", local: "pyonly" }] }
+[incoming]
+a.ts
+  app/alias.ts ImportRow { path: "app/alias.ts", specifier: "../a", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "shared", local: "onlyOne" }] }
+  app/main.ts ImportRow { path: "app/main.ts", specifier: "../a", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "top", local: "top" }] }
+  app/main.ts ImportRow { path: "app/main.ts", specifier: "../a", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "shared", local: "help2" }] }
+index.ts
+  lib/deep/leaf.ts ImportRow { path: "lib/deep/leaf.ts", specifier: "../..", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "top", local: "top" }] }
+  lib/deep/leaf.ts ImportRow { path: "lib/deep/leaf.ts", specifier: "../../.", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "rootIndex", local: "rootIndex" }] }
+lib.ts
+  app/star.ts ImportRow { path: "app/star.ts", specifier: "../lib", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "*", local: "all" }] }
+  lib/barrel.ts ImportRow { path: "lib/barrel.ts", specifier: ".", kind: ReExport, type_only: false, line: 2, bindings: [] }
+  lib/deep/leaf.ts ImportRow { path: "lib/deep/leaf.ts", specifier: "..", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "entry", local: "entry" }] }
+  lib/deep/leaf.ts ImportRow { path: "lib/deep/leaf.ts", specifier: "../", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "default", local: "main" }] }
+lib/barrel.ts
+  app/main.ts ImportRow { path: "app/main.ts", specifier: "../lib/barrel", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "dup", local: "dup" }] }
+lib/types.d.ts
+  lib/deep/other.ts ImportRow { path: "lib/deep/other.ts", specifier: "../types", kind: Static, type_only: true, line: 4, bindings: [ImportBinding { imported: "Shape", local: "Shape" }] }
+lib/user.service.ts
+  lib/deep/other.ts ImportRow { path: "lib/deep/other.ts", specifier: "../user.service", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "UserService", local: "Users" }] }
+lib/util.ts
+  app/main.ts ImportRow { path: "app/main.ts", specifier: "../lib/util", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "help", local: "help" }] }
+  app/star.ts ImportRow { path: "app/star.ts", specifier: "../lib/util", kind: ReExport, type_only: false, line: 1, bindings: [] }
+  lib/barrel.ts ImportRow { path: "lib/barrel.ts", specifier: "./util", kind: ReExport, type_only: false, line: 1, bindings: [] }
+  lib/deep/leaf.ts ImportRow { path: "lib/deep/leaf.ts", specifier: "../util.js", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "help", local: "help" }] }
+  lib/deep/other.ts ImportRow { path: "lib/deep/other.ts", specifier: "./../util", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "help", local: "assist" }] }
+  lib/deep/other.ts ImportRow { path: "lib/deep/other.ts", specifier: "../util", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "*", local: "u" }] }
+lib/view.tsx
+  lib/deep/other.ts ImportRow { path: "lib/deep/other.ts", specifier: "../view.jsx", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "View", local: "View" }] }
+tools/gen.py
+  tools/user.py ImportRow { path: "tools/user.py", specifier: ".gen", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "pyonly", local: "pyonly" }] }

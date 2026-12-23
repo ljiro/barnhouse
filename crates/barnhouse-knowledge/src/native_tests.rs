@@ -1772,7 +1772,7 @@ fn half_narrow_matches_on_an_incrementally_updated_index() {
         match v {
             serde_json::Value::Object(m) => {
                 // Two fixtures differ in snapshot identity and its labels only.
-                for k in ["snapshot_id", "commit_sha", "freshness"] {
+                for k in ["snapshot_id", "commit_sha", "freshness", "backend_version"] {
                     m.remove(k);
                 }
                 m.values_mut().for_each(strip);
@@ -1846,4 +1846,386 @@ fn half_narrow_matches_on_an_incrementally_updated_index() {
         same += 1;
     }
     assert!(same > 100);
+}
+
+// ---- 42P9: import-graph goldens ------------------------------------------
+//
+// Every key and every edge of the import graph, in order, with the whole row,
+// plus the JSON of the queries that read the graph. The golden files are
+// checked in and must not change when the graph shares its rows between edges
+// (`git diff` of `goldens/` across that change is empty). Bless with
+// `BARNHOUSE_UPDATE_GOLDENS=1` only on code whose behaviour is meant to be the
+// reference.
+
+/// A Go module with a package of three files imported by several files, an
+/// aliased import, a dot import, a blank import, external imports and
+/// `_test.go` files.
+const FANOUT_FILES: &[(&str, &str)] = &[
+    ("go.mod", "module example.com/app\n\ngo 1.22\n"),
+    (
+        "pkg/store/a.go",
+        "package store\n\ntype Store struct{}\n\nfunc Open() *Store { return &Store{} }\n\nfunc (s *Store) Get(id string) string { return s.key(id) }\n",
+    ),
+    (
+        "pkg/store/b.go",
+        "package store\n\nfunc (s *Store) key(id string) string { return prefix(id) }\n\nfunc prefix(id string) string { return \"k:\" + id }\n",
+    ),
+    (
+        "pkg/store/c.go",
+        "package store\n\nfunc Close(s *Store) { s.flush() }\n\nfunc (s *Store) flush() {}\n",
+    ),
+    (
+        "pkg/store/store_test.go",
+        "package store\n\nimport \"testing\"\n\nfunc TestOpen(t *testing.T) { Open() }\n",
+    ),
+    (
+        "pkg/util/slug.go",
+        "package util\n\nfunc Slug(s string) string { return s }\n",
+    ),
+    (
+        "pkg/util/trim.go",
+        "package util\n\nfunc Trim(s string) string { return s }\n",
+    ),
+    (
+        "pkg/drivers/sqlite.go",
+        "package drivers\n\nfunc init() {}\n",
+    ),
+    (
+        "cmd/api/main.go",
+        "package main\n\nimport (\n\t\"fmt\"\n\n\t_ \"example.com/app/pkg/drivers\"\n\tst \"example.com/app/pkg/store\"\n\t. \"example.com/app/pkg/util\"\n\t\"github.com/acme/log\"\n)\n\nfunc main() {\n\ts := st.Open()\n\tfmt.Println(Slug(s.Get(\"a\")))\n\tlog.Info(\"up\")\n\tst.Close(s)\n}\n",
+    ),
+    (
+        "cmd/api/main_test.go",
+        "package main\n\nimport (\n\t\"testing\"\n\n\t\"example.com/app/pkg/store\"\n)\n\nfunc TestMain2(t *testing.T) { store.Open() }\n",
+    ),
+    (
+        "cmd/worker/main.go",
+        "package main\n\nimport (\n\t\"example.com/app/pkg/store\"\n\t\"example.com/app/pkg/util\"\n)\n\nfunc run() {\n\ts := store.Open()\n\tutil.Trim(s.Get(\"w\"))\n}\n",
+    ),
+    (
+        "internal/api/handlers.go",
+        "package api\n\nimport \"example.com/app/pkg/store\"\n\nfunc Handle(id string) string { return store.Open().Get(id) }\n",
+    ),
+];
+
+/// A golden file under `goldens/`: compared, or rewritten when
+/// `BARNHOUSE_UPDATE_GOLDENS` is set.
+fn check_golden(name: &str, actual: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("goldens")
+        .join(name);
+    if std::env::var_os("BARNHOUSE_UPDATE_GOLDENS").is_some() {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, actual).unwrap();
+        return;
+    }
+    let want = fs::read_to_string(&path)
+        .unwrap_or_else(|e| {
+            panic!(
+                "{}: {e} (BARNHOUSE_UPDATE_GOLDENS=1 writes it)",
+                path.display()
+            )
+        })
+        .replace("\r\n", "\n");
+    if want != actual {
+        let line = want
+            .lines()
+            .zip(actual.lines())
+            .position(|(w, a)| w != a)
+            .unwrap_or_else(|| want.lines().count().min(actual.lines().count()));
+        panic!(
+            "golden {name} differs at line {}:\n want: {:?}\n  got: {:?}",
+            line + 1,
+            want.lines().nth(line),
+            actual.lines().nth(line)
+        );
+    }
+}
+
+/// Every key of both maps and every edge in order, the whole row of each.
+fn graph_dump(b: &NativeBackend<'_, SqliteStore, FakeGit>) -> String {
+    let graph = b.graph(&repo_id()).unwrap();
+    let mut out = String::from("[outgoing]\n");
+    for (key, edges) in &graph.outgoing {
+        out.push_str(&format!("{key}\n"));
+        for (target, row) in edges {
+            out.push_str(&format!("  {target:?} {row:?}\n"));
+        }
+    }
+    out.push_str("[incoming]\n");
+    for (key, edges) in &graph.incoming {
+        out.push_str(&format!("{key}\n"));
+        for (importer, row) in edges {
+            out.push_str(&format!("  {importer} {row:?}\n"));
+        }
+    }
+    out
+}
+
+/// Drop what differs between two indexes of the same files (snapshot identity
+/// and its labels) or between releases (the parser version).
+fn strip_volatile(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for k in ["snapshot_id", "commit_sha", "freshness", "backend_version"] {
+                m.remove(k);
+            }
+            m.values_mut().for_each(strip_volatile);
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(strip_volatile),
+        _ => {}
+    }
+}
+
+fn stable_json(text: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(mut v) => {
+            strip_volatile(&mut v);
+            serde_json::to_string(&v).unwrap()
+        }
+        Err(_) => text.to_owned(),
+    }
+}
+
+/// `importers()` and `trace` (outgoing, incoming and both, depth 2) from every
+/// file, as `serde_json` text.
+fn query_dump(f: &Fx, git: &FakeGit) -> String {
+    let b = backend(f, git);
+    let mut out = String::from("[importers]\n");
+    out.push_str(&serde_json::to_string(&b.importers(&repo_id()).unwrap()).unwrap());
+    out.push('\n');
+    let mut files: Vec<String> = f
+        .store
+        .current_files(&repo_id())
+        .unwrap()
+        .into_iter()
+        .map(|h| h.path)
+        .collect();
+    files.sort();
+    for path in files {
+        for (name, direction) in [
+            ("outgoing", Direction::Outgoing),
+            ("incoming", Direction::Incoming),
+            ("both", Direction::Both),
+        ] {
+            let page = b
+                .dependency_trace()
+                .unwrap()
+                .trace(
+                    &TraceRequest {
+                        start: file(&path),
+                        direction,
+                        depth: 2,
+                        relationships: vec![],
+                        limit: 200,
+                    },
+                    &CancelToken::new(),
+                )
+                .map_err(|e| e.to_string());
+            let text = match page {
+                Ok(page) => serde_json::to_string(&page).unwrap(),
+                Err(e) => format!("error: {e}"),
+            };
+            out.push_str(&format!("[trace {name} {path}]\n{}\n", stable_json(&text)));
+        }
+    }
+    out
+}
+
+/// `analyze_impact` at depth 1 with narrowing on and off: every symbol as a
+/// single target, and each file together with its symbols.
+fn impact_dump(f: &Fx, git: &FakeGit) -> String {
+    let symbols = f.store.current_symbols(&repo_id()).unwrap();
+    let mut batteries: Vec<Vec<NodeRef>> = symbols
+        .iter()
+        .map(|s| vec![sym_node(&s.path, &s.qualified_name)])
+        .collect();
+    let mut paths: Vec<&str> = symbols.iter().map(|s| s.path.as_str()).collect();
+    paths.sort();
+    paths.dedup();
+    for path in paths {
+        let mut together = vec![file(path)];
+        together.extend(
+            symbols
+                .iter()
+                .filter(|s| s.path == path)
+                .map(|s| sym_node(&s.path, &s.qualified_name)),
+        );
+        batteries.push(together);
+    }
+    let mut out = String::new();
+    for targets in batteries {
+        for narrowing in [true, false] {
+            let b = backend(f, git);
+            let text = impact_json(&b, &targets, 1, 200, narrowing);
+            let names: Vec<String> = targets.iter().map(|t| format!("{t:?}")).collect();
+            out.push_str(&format!(
+                "[impact narrowing={narrowing} {}]\n{}\n",
+                names.join(" + "),
+                stable_json(&text)
+            ));
+        }
+    }
+    out
+}
+
+fn check_graph_goldens(name: &str, f: &Fx, git: &FakeGit, impact: bool) {
+    check_golden(&format!("{name}-graph.txt"), &graph_dump(&backend(f, git)));
+    check_golden(&format!("{name}-queries.txt"), &query_dump(f, git));
+    if impact {
+        check_golden(&format!("{name}-impact.txt"), &impact_dump(f, git));
+    }
+}
+
+#[test]
+fn nested_module_go_graph_matches_the_golden() {
+    let f = fixture_files(
+        &[
+            ("go.mod", "module example.com/shop\n\ngo 1.22\n"),
+            ("tools/go.mod", "module example.com/shop/tools\n\ngo 1.22\n"),
+            ("lib/go.mod", "module example.org/lib\n\ngo 1.22\n"),
+            ("notgo.mod", "module example.com/decoy\n\ngo 1.22\n"),
+            (
+                "store/store.go",
+                "package store\n\nfunc New() int { return 1 }\n",
+            ),
+            ("tools/gen/gen.go", "package gen\n\nfunc Run() {}\n"),
+            ("lib/lib.go", "package lib\n\nfunc L() {}\n"),
+            ("lib/sub/sub.go", "package sub\n\nfunc S() {}\n"),
+            (
+                "main.go",
+                "package main\n\nimport (\n\t\"fmt\"\n\t\"example.com/shop/store\"\n\t\"example.com/shop/tools/gen\"\n\t\"example.org/lib\"\n\t\"example.org/lib/sub\"\n\t\"example.com/decoy/x\"\n)\n\nfunc main() { fmt.Println(store.New()); gen.Run(); lib.L(); sub.S() }\n",
+            ),
+            (
+                "tools/gen/use.go",
+                "package gen\n\nimport \"example.com/shop/store\"\n\nfunc U() { store.New() }\n",
+            ),
+        ],
+        true,
+    );
+    check_graph_goldens("go-nested", &f, &CLEAN, false);
+}
+
+#[test]
+fn go_fan_out_graph_matches_the_golden() {
+    let f = fixture_files(FANOUT_FILES, true);
+    let graph = graph_dump(&backend(&f, &CLEAN));
+    // The shape the golden is meant to cover.
+    for want in [
+        "pkg/store/a.go",
+        "pkg/store/b.go",
+        "pkg/store/c.go",
+        "Package(\"github.com/acme/log\")",
+        "Package(\"fmt\")",
+        // Blank import: no bindings. Dot import: `*`. Alias: `st`.
+        "line: 6, bindings: []",
+        "imported: \"*\", local: \"*\"",
+        "local: \"st\"",
+    ] {
+        assert!(graph.contains(want), "{want} not in {graph}");
+    }
+    let (_, incoming) = graph.split_once("[incoming]\n").unwrap();
+    for target in ["pkg/store/a.go", "pkg/store/b.go", "pkg/store/c.go"] {
+        let at = incoming.find(&format!("\n{target}\n")).unwrap();
+        let importers = incoming[at + target.len() + 2..]
+            .lines()
+            .take_while(|l| l.starts_with("  "))
+            .count();
+        assert!(importers >= 3, "{target}: {importers}");
+    }
+    assert!(
+        !incoming.contains("\npkg/store/store_test.go\n"),
+        "test files are not import targets"
+    );
+    check_graph_goldens("go-fanout", &f, &CLEAN, true);
+}
+
+#[test]
+fn ts_graph_matches_the_golden() {
+    let f = fixture_files(NARROW_FILES, true);
+    check_graph_goldens("ts-narrow", &f, &CLEAN, false);
+}
+
+#[test]
+fn python_graph_matches_the_golden() {
+    let f = fixture_files(HALF_FILES, true);
+    check_graph_goldens("py-half", &f, &CLEAN, false);
+}
+
+#[test]
+fn go_fan_out_goldens_are_the_same_on_an_incrementally_updated_index() {
+    let reindex = |f: &Fx, commit: &str| {
+        let snap = NewSnapshot {
+            id: Uid::new(),
+            job_id: Uid::new(),
+            repository_id: repo_id(),
+            commit_sha: Some(commit.into()),
+            branch: Some("main".into()),
+            dirty: false,
+            parser_version: PARSER_VERSION.into(),
+            full_rebuild: false,
+            started_at: Timestamp::now(),
+        };
+        index_repository(
+            &f.store,
+            &f.root,
+            &snap,
+            &IndexOptions::default(),
+            &CancelToken::new(),
+            &|_| {},
+        )
+        .unwrap();
+    };
+    let dump = |f: &Fx, git: &FakeGit| {
+        (
+            graph_dump(&backend(f, git)),
+            query_dump(f, git),
+            impact_dump(f, git),
+        )
+    };
+    // Two edited files: a new function in the package, a new import.
+    let edited: Vec<(&str, String)> = FANOUT_FILES
+        .iter()
+        .map(|(p, t)| {
+            let text = match *p {
+                "pkg/store/c.go" => format!("{t}\nfunc Reset() {{}}\n"),
+                "cmd/worker/main.go" => t.replace(
+                    "import (\n",
+                    "import (\n\t_ \"example.com/app/pkg/drivers\"\n",
+                ),
+                _ => (*t).to_owned(),
+            };
+            (*p, text)
+        })
+        .collect();
+    let edited_refs: Vec<(&str, &str)> = edited.iter().map(|(p, t)| (*p, t.as_str())).collect();
+    let inc = fixture_files(FANOUT_FILES, true);
+    for (path, text) in &edited {
+        fs::write(inc.root.join(path), text).unwrap();
+    }
+    reindex(&inc, "c2");
+    let head2 = FakeGit {
+        head: "c2",
+        dirty: false,
+    };
+    let fresh = fixture_files(&edited_refs, true);
+    let (inc_graph, inc_queries, inc_impact) = dump(&inc, &head2);
+    let (fresh_graph, fresh_queries, fresh_impact) = dump(&fresh, &CLEAN);
+    assert_ne!(
+        inc_graph,
+        graph_dump(&backend(&fixture_files(FANOUT_FILES, true), &CLEAN))
+    );
+    assert_eq!(inc_graph, fresh_graph);
+    assert_eq!(inc_queries, fresh_queries);
+    assert_eq!(inc_impact, fresh_impact);
+    // Edited back, the incremental index gives the checked-in goldens.
+    for (path, text) in FANOUT_FILES {
+        fs::write(inc.root.join(path), text).unwrap();
+    }
+    reindex(&inc, "c3");
+    let head3 = FakeGit {
+        head: "c3",
+        dirty: false,
+    };
+    check_graph_goldens("go-fanout", &inc, &head3, true);
 }

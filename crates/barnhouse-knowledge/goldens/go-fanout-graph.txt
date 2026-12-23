@@ -1,0 +1,51 @@
+[outgoing]
+cmd/api/main.go
+  Package("fmt") ImportRow { path: "cmd/api/main.go", specifier: "fmt", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "fmt", local: "fmt" }] }
+  File("pkg/drivers/sqlite.go") ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/drivers", kind: Static, type_only: false, line: 6, bindings: [] }
+  File("pkg/store/a.go") ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "st" }] }
+  File("pkg/store/b.go") ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "st" }] }
+  File("pkg/store/c.go") ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "st" }] }
+  File("pkg/util/slug.go") ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 8, bindings: [ImportBinding { imported: "*", local: "*" }] }
+  File("pkg/util/trim.go") ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 8, bindings: [ImportBinding { imported: "*", local: "*" }] }
+  Package("github.com/acme/log") ImportRow { path: "cmd/api/main.go", specifier: "github.com/acme/log", kind: Static, type_only: false, line: 9, bindings: [ImportBinding { imported: "github.com/acme/log", local: "log" }] }
+cmd/api/main_test.go
+  Package("testing") ImportRow { path: "cmd/api/main_test.go", specifier: "testing", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "testing", local: "testing" }] }
+  File("pkg/store/a.go") ImportRow { path: "cmd/api/main_test.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  File("pkg/store/b.go") ImportRow { path: "cmd/api/main_test.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  File("pkg/store/c.go") ImportRow { path: "cmd/api/main_test.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+cmd/worker/main.go
+  File("pkg/store/a.go") ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  File("pkg/store/b.go") ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  File("pkg/store/c.go") ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  File("pkg/util/slug.go") ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "example.com/app/pkg/util", local: "util" }] }
+  File("pkg/util/trim.go") ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "example.com/app/pkg/util", local: "util" }] }
+internal/api/handlers.go
+  File("pkg/store/a.go") ImportRow { path: "internal/api/handlers.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  File("pkg/store/b.go") ImportRow { path: "internal/api/handlers.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  File("pkg/store/c.go") ImportRow { path: "internal/api/handlers.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+pkg/store/store_test.go
+  Package("testing") ImportRow { path: "pkg/store/store_test.go", specifier: "testing", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "testing", local: "testing" }] }
+[incoming]
+pkg/drivers/sqlite.go
+  cmd/api/main.go ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/drivers", kind: Static, type_only: false, line: 6, bindings: [] }
+pkg/store/a.go
+  cmd/api/main.go ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "st" }] }
+  cmd/api/main_test.go ImportRow { path: "cmd/api/main_test.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  cmd/worker/main.go ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  internal/api/handlers.go ImportRow { path: "internal/api/handlers.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+pkg/store/b.go
+  cmd/api/main.go ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "st" }] }
+  cmd/api/main_test.go ImportRow { path: "cmd/api/main_test.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  cmd/worker/main.go ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  internal/api/handlers.go ImportRow { path: "internal/api/handlers.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+pkg/store/c.go
+  cmd/api/main.go ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "st" }] }
+  cmd/api/main_test.go ImportRow { path: "cmd/api/main_test.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  cmd/worker/main.go ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+  internal/api/handlers.go ImportRow { path: "internal/api/handlers.go", specifier: "example.com/app/pkg/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/app/pkg/store", local: "store" }] }
+pkg/util/slug.go
+  cmd/api/main.go ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 8, bindings: [ImportBinding { imported: "*", local: "*" }] }
+  cmd/worker/main.go ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "example.com/app/pkg/util", local: "util" }] }
+pkg/util/trim.go
+  cmd/api/main.go ImportRow { path: "cmd/api/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 8, bindings: [ImportBinding { imported: "*", local: "*" }] }
+  cmd/worker/main.go ImportRow { path: "cmd/worker/main.go", specifier: "example.com/app/pkg/util", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "example.com/app/pkg/util", local: "util" }] }

@@ -1103,3 +1103,75 @@ fn after_edit_prefixes_only_other_repositories() {
     assert!(text.contains("\n- src/ — calls find: b.ts:1"), "{text}");
     assert!(text.contains("\n- web:src/ — calls find: c.ts:1"), "{text}");
 }
+
+/// 42P9: the after-edit text for a Go file whose package is imported by
+/// several files, checked in as a golden (it must not change when the import
+/// graph shares its rows between edges). `BARNHOUSE_UPDATE_GOLDENS=1` rewrites it.
+#[test]
+fn after_edit_text_for_a_go_package_matches_the_golden() {
+    let f = fixture();
+    let files: &[(&str, &str)] = &[
+        ("go.mod", "module example.com/app\n\ngo 1.22\n"),
+        (
+            "pkg/store/a.go",
+            "package store\n\ntype Store struct{}\n\nfunc Open() *Store { return &Store{} }\n\nfunc (s *Store) Get(id string) string { return s.key(id) }\n",
+        ),
+        (
+            "pkg/store/b.go",
+            "package store\n\nfunc (s *Store) key(id string) string { return prefix(id) }\n\nfunc prefix(id string) string { return \"k:\" + id }\n",
+        ),
+        (
+            "pkg/store/c.go",
+            "package store\n\nfunc Close(s *Store) { s.flush() }\n\nfunc (s *Store) flush() {}\n",
+        ),
+        (
+            "pkg/util/slug.go",
+            "package util\n\nfunc Slug(s string) string { return s }\n",
+        ),
+        (
+            "cmd/api/main.go",
+            "package main\n\nimport (\n\t\"fmt\"\n\n\tst \"example.com/app/pkg/store\"\n\t. \"example.com/app/pkg/util\"\n)\n\nfunc main() {\n\ts := st.Open()\n\tfmt.Println(Slug(s.Get(\"a\")))\n\tst.Close(s)\n}\n",
+        ),
+        (
+            "cmd/worker/main.go",
+            "package main\n\nimport \"example.com/app/pkg/store\"\n\nfunc run() { store.Open().Get(\"w\") }\n",
+        ),
+        (
+            "internal/api/handlers.go",
+            "package api\n\nimport \"example.com/app/pkg/store\"\n\nfunc Handle(id string) string { return store.Open().Get(id) }\n",
+        ),
+    ];
+    for (path, content) in files {
+        fs::create_dir_all(f.root.join("backend").join(path).parent().unwrap()).unwrap();
+        add_backend_files(&f, &[(path, content)]);
+    }
+    let edited = files[1]
+        .1
+        .replace("return &Store{}", "return &Store{ }  // edited");
+    let edited = edited.replace(
+        "func (s *Store) Get(id string) string { return s.key(id) }",
+        "func (s *Store) Get(id string) string { return s.key(id) + \"!\" }",
+    );
+    let rel = "backend/pkg/store/a.go";
+    edit_and_refresh(&f, rel, &edited);
+    let file = f.root.join(rel).display().to_string();
+    let text = deliver(&f, "s1", Moment::AfterEdit(vec![file]))
+        .text
+        .unwrap_or_default();
+    assert!(
+        text.contains("dependents of backend:pkg/store/a.go") && text.contains("main.go"),
+        "{text}"
+    );
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("goldens")
+        .join("42P9-go-after-edit.txt");
+    if std::env::var_os("BARNHOUSE_UPDATE_GOLDENS").is_some() {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, &text).unwrap();
+        return;
+    }
+    let want = fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .replace("\r\n", "\n");
+    assert_eq!(want, text);
+}

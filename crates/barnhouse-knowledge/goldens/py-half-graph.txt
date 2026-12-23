@@ -1,0 +1,27 @@
+[outgoing]
+pkg/__init__.py
+  File("pkg/core.py") ImportRow { path: "pkg/__init__.py", specifier: ".core", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "run", local: "run" }] }
+pkg/ambig.py
+  File("pkg/utils.py") ImportRow { path: "pkg/ambig.py", specifier: ".utils", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "shared_name", local: "shared_name" }] }
+pkg/shadow.py
+  File("pkg/utils.py") ImportRow { path: "pkg/shadow.py", specifier: ".utils", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "helper", local: "helper" }] }
+pkg/stars.py
+  File("pkg/utils.py") ImportRow { path: "pkg/stars.py", specifier: ".utils", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "*", local: "*" }] }
+pkg/views.py
+  File("pkg/core.py") ImportRow { path: "pkg/views.py", specifier: "pkg.core", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "pkg.core", local: "c" }] }
+  File("pkg/utils.py") ImportRow { path: "pkg/views.py", specifier: ".utils", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "utils", local: "utils" }] }
+  File("pkg/core.py") ImportRow { path: "pkg/views.py", specifier: ".core", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "run", local: "run" }, ImportBinding { imported: "Model", local: "Model" }] }
+  File("pkg/utils.py") ImportRow { path: "pkg/views.py", specifier: ".utils", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "foo", local: "bar" }] }
+  File("pkg/core.py") ImportRow { path: "pkg/views.py", specifier: "pkg.core", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "*", local: "*" }] }
+[incoming]
+pkg/core.py
+  pkg/__init__.py ImportRow { path: "pkg/__init__.py", specifier: ".core", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "run", local: "run" }] }
+  pkg/views.py ImportRow { path: "pkg/views.py", specifier: "pkg.core", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "pkg.core", local: "c" }] }
+  pkg/views.py ImportRow { path: "pkg/views.py", specifier: ".core", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "run", local: "run" }, ImportBinding { imported: "Model", local: "Model" }] }
+  pkg/views.py ImportRow { path: "pkg/views.py", specifier: "pkg.core", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "*", local: "*" }] }
+pkg/utils.py
+  pkg/ambig.py ImportRow { path: "pkg/ambig.py", specifier: ".utils", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "shared_name", local: "shared_name" }] }
+  pkg/shadow.py ImportRow { path: "pkg/shadow.py", specifier: ".utils", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "helper", local: "helper" }] }
+  pkg/stars.py ImportRow { path: "pkg/stars.py", specifier: ".utils", kind: Static, type_only: false, line: 1, bindings: [ImportBinding { imported: "*", local: "*" }] }
+  pkg/views.py ImportRow { path: "pkg/views.py", specifier: ".utils", kind: Static, type_only: false, line: 2, bindings: [ImportBinding { imported: "utils", local: "utils" }] }
+  pkg/views.py ImportRow { path: "pkg/views.py", specifier: ".utils", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "foo", local: "bar" }] }
