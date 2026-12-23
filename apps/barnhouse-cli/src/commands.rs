@@ -424,6 +424,10 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
             if let Some(check) = crate::setup_commands::integration_check(layout) {
                 report.add(check);
             }
+            report.add(crate::trust_commands::doctor_check(
+                layout,
+                cli.global.workspace.is_some(),
+            ));
             report.add(mcp_handshake_check(layout, git));
             report.add(
                 svc.index

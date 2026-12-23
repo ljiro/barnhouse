@@ -2,9 +2,20 @@
 //! every caller that finds its workspace without `--workspace` resolves it.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::fmt::Write as _;
+use std::io::{BufRead, IsTerminal, Write as _};
+use std::path::{Component, Path, PathBuf};
 
+use barnhouse_application::workspace::{Check, CheckStatus};
+use barnhouse_application::{AppError, AppResult};
+use barnhouse_shared::text::{one_line, truncate_chars};
 use barnhouse_workspace::{TrustList, TrustStore, WorkspaceError, WorkspaceLayout};
+use serde_json::json;
+
+use crate::cli::Cli;
+use crate::commands::{current_dir, locate_owned};
+use crate::exit::Exit;
+use crate::output::Output;
 
 /// Overrides the directory of the trust record. It adds no power: whoever sets
 /// a process's environment can already set `BARNHOUSE_WORKSPACE`. Tests and
@@ -105,6 +116,299 @@ pub(crate) fn shown(path: &Path) -> String {
         300,
     )
     .into_owned()
+}
+
+/// One untrusted text on one line, at most 300 characters.
+fn flat(text: &str) -> String {
+    truncate_chars(&one_line(text), 300).into_owned()
+}
+
+fn store_or_error() -> AppResult<TrustStore> {
+    trust_store().map_err(|problem| AppError::InvalidInput(flat(&problem)))
+}
+
+/// A path as the user would type it after a command name: quoted for a POSIX
+/// shell unless it only holds plain path characters.
+fn quoted(path: &str) -> String {
+    let plain = !path.is_empty()
+        && path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-\\".contains(c));
+    if plain {
+        path.to_owned()
+    } else {
+        format!("'{}'", path.replace('\'', "'\\''"))
+    }
+}
+
+/// `path` with `.` and `..` resolved lexically (for a path that is not on disk).
+fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// A configured repository path as `RepositoryService` resolves it: relative
+/// to the workspace root or absolute, symbolic links resolved when it exists.
+fn resolve_repository(root: &Path, configured: &str) -> PathBuf {
+    let raw = Path::new(configured);
+    let joined = if raw.is_absolute() {
+        raw.to_owned()
+    } else {
+        root.join(raw)
+    };
+    std::fs::canonicalize(&joined).unwrap_or_else(|_| normalize(&joined))
+}
+
+/// What trusting `layout` lets a hook or an MCP server do, from its
+/// configuration (read bounded; a configuration that does not parse is an
+/// error and nothing is trusted). Every value is on one line and capped.
+pub(crate) fn review(layout: &WorkspaceLayout) -> AppResult<String> {
+    let path = layout.config_path();
+    let text = crate::config_commands::read_bounded(&path)?;
+    let cfg = crate::config_commands::parse_flat(&text, &path)?;
+    let root = layout.root();
+    let mut s = String::new();
+    let _ = writeln!(s, "Workspace      {}", shown(root));
+    let _ = writeln!(s, "Config         {}", shown(&path));
+    if cfg.repositories.is_empty() {
+        let _ = writeln!(s, "Repositories   none");
+    }
+    for (i, entry) in cfg.repositories.iter().enumerate() {
+        let resolved = resolve_repository(root, &entry.path);
+        let outside = if resolved.starts_with(root) {
+            ""
+        } else {
+            "  (outside the workspace)"
+        };
+        let _ = writeln!(
+            s,
+            "{}{}  {}{outside}",
+            if i == 0 {
+                "Repositories   "
+            } else {
+                "               "
+            },
+            flat(&entry.id),
+            shown(&resolved)
+        );
+    }
+    let runs = cfg
+        .knowledge
+        .as_ref()
+        .filter(|k| k.backends.iter().any(|b| b == "codebase-memory"))
+        .map(|k| flat(&k.codebase_memory.command));
+    match runs {
+        Some(command) => {
+            let _ = writeln!(s, "Runs programs  codebase-memory: {command}");
+        }
+        None => {
+            let _ = writeln!(s, "Runs programs  none");
+        }
+    }
+    let prompt = cfg.context.as_ref().is_some_and(|c| c.prompt_time);
+    let _ = writeln!(s, "Prompt hook    {}", if prompt { "on" } else { "off" });
+    let _ = writeln!(
+        s,
+        "Hooks and MCP servers started here without --workspace will read this configuration and may run the program above."
+    );
+    Ok(s)
+}
+
+fn confirm() -> AppResult<bool> {
+    eprint!("Trust this workspace? [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut answer)
+        .map_err(|e| AppError::Internal(format!("cannot read the answer: {e}")))?;
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "YES" | "Yes"))
+}
+
+/// The workspace an explicit PATH, `--workspace` or the working directory names.
+fn target(cli: &Cli, path: Option<&Path>) -> AppResult<WorkspaceLayout> {
+    match path {
+        Some(p) => Ok(WorkspaceLayout::open_existing(p)?),
+        None => locate_owned(cli),
+    }
+}
+
+/// `barnhouse workspace trust [PATH] [--yes]`.
+pub(crate) fn trust(cli: &Cli, path: Option<&Path>, yes: bool, out: &Output) -> AppResult<Exit> {
+    let layout = target(cli, path)?;
+    // An explicit PATH or --workspace skips discovery, not the owner check;
+    // there is no override.
+    barnhouse_workspace::check_owner(layout.root())?;
+    let root = layout.root();
+    let store = store_or_error()?;
+    let (list, problem) = store.load();
+    if let Some(problem) = problem {
+        return Err(AppError::InvalidInput(format!(
+            "the trust file cannot be used: {problem}"
+        )));
+    }
+    if list.contains(root) {
+        out.success(&json!({ "root": root, "added": false }), || {
+            format!("Already trusted: {}\n", shown(root))
+        });
+        return Ok(Exit::Success);
+    }
+    let review = review(&layout)?;
+    if !yes {
+        if out.is_json() || !std::io::stdin().is_terminal() {
+            return Err(AppError::InvalidInput(
+                "not asking without a terminal: review .barnhouse/config.toml in the workspace, then pass --yes to trust it"
+                    .into(),
+            ));
+        }
+        out.raw(&review);
+        if !confirm()? {
+            out.raw("Nothing trusted.\n");
+            return Ok(Exit::Success);
+        }
+    }
+    let added = store.add(root)?;
+    out.success(&json!({ "root": root, "added": added }), || {
+        let mut s = String::new();
+        if yes {
+            s.push_str(&review);
+        }
+        let _ = writeln!(
+            s,
+            "Trusted {}. Undo with `barnhouse workspace untrust {}`.",
+            shown(root),
+            flat(&quoted(&root.to_string_lossy()))
+        );
+        s
+    });
+    Ok(Exit::Success)
+}
+
+/// `barnhouse workspace untrust [PATH]`: no confirmation (this only removes
+/// access) and no owner check; the directory may be gone.
+pub(crate) fn untrust(cli: &Cli, path: Option<&Path>, out: &Output) -> AppResult<Exit> {
+    let root = match path.or(cli.global.workspace.as_deref()) {
+        Some(p) => resolve_existing_or_absolute(p)?,
+        // Only finds the root: nothing of the workspace is read.
+        None => WorkspaceLayout::discover(&current_dir()?)?
+            .root()
+            .to_owned(),
+    };
+    let removed = store_or_error()?.remove(&root)?;
+    out.success(&json!({ "root": root, "removed": removed }), || {
+        if removed {
+            format!("Untrusted {}\n", shown(&root))
+        } else {
+            format!("Not trusted: {}\n", shown(&root))
+        }
+    });
+    Ok(Exit::Success)
+}
+
+/// The canonical form of `path` if it exists (so it matches what `trust`
+/// recorded), else `path` itself, which must then be absolute.
+fn resolve_existing_or_absolute(path: &Path) -> AppResult<PathBuf> {
+    match std::fs::canonicalize(path) {
+        Ok(canonical) => Ok(canonical),
+        Err(_) if path.is_absolute() => Ok(path.to_owned()),
+        Err(_) => Err(AppError::InvalidInput(format!(
+            "{} does not exist; give the absolute path that was trusted (see `barnhouse workspace trusted`)",
+            shown(path)
+        ))),
+    }
+}
+
+/// `barnhouse workspace trusted`: the list, whether each root still exists,
+/// the file, and why it was not used when it was not.
+pub(crate) fn trusted(out: &Output) -> AppResult<Exit> {
+    let (file, list, problem) = match trust_store() {
+        Ok(store) => {
+            let (list, problem) = store.load();
+            (Some(store.file_path()), list, problem)
+        }
+        Err(problem) => (None, TrustList::default(), Some(problem)),
+    };
+    let rows: Vec<_> = list
+        .entries()
+        .iter()
+        .map(|e| {
+            json!({
+                "root": e.root,
+                "trusted_at": e.trusted_at,
+                "exists": Path::new(&e.root).exists(),
+            })
+        })
+        .collect();
+    out.success(
+        &json!({ "file": file, "problem": problem, "workspaces": rows }),
+        || {
+            let mut s = String::new();
+            match &file {
+                Some(f) => {
+                    let _ = writeln!(s, "Trust file: {}", shown(f));
+                }
+                None => s.push_str("Trust file: none (no place for it)\n"),
+            }
+            if let Some(problem) = &problem {
+                let _ = writeln!(s, "Problem: {}", flat(problem));
+            }
+            if list.entries().is_empty() {
+                s.push_str("No trusted workspaces.\n");
+            }
+            for e in list.entries() {
+                let _ = writeln!(
+                    s,
+                    "{}  trusted {}{}",
+                    flat(&e.root),
+                    flat(&e.trusted_at),
+                    if Path::new(&e.root).exists() {
+                        ""
+                    } else {
+                        "  (no longer exists)"
+                    }
+                );
+            }
+            s
+        },
+    );
+    Ok(Exit::Success)
+}
+
+/// The doctor check `workspace.trust`.
+pub(crate) fn doctor_check(layout: &WorkspaceLayout, pinned: bool) -> Check {
+    let (list, problem) = match trust_store() {
+        Ok(store) => store.load(),
+        Err(problem) => (TrustList::default(), Some(problem)),
+    };
+    let (status, detail) = if let Some(problem) = problem {
+        (
+            CheckStatus::Warn,
+            format!("trust file ignored: {}", flat(&problem)),
+        )
+    } else if list.contains(layout.root()) {
+        (CheckStatus::Pass, "trusted on this computer".to_owned())
+    } else if pinned {
+        (
+            CheckStatus::Pass,
+            "used through --workspace; not in the trust list, so hooks and MCP servers without --workspace ignore it"
+                .to_owned(),
+        )
+    } else {
+        (
+            CheckStatus::Warn,
+            "not in the trust list; run `barnhouse workspace trust`".to_owned(),
+        )
+    };
+    Check::new("workspace.trust", status, detail)
 }
 
 #[cfg(test)]
