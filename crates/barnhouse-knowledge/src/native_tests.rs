@@ -1117,7 +1117,8 @@ fn go_graph_is_equal_with_the_module_query_and_with_all_symbols() {
         .build_graph(&repo, snapshot, &paths, rows, &mut None)
         .unwrap();
     let show = |g: &ImportGraph| {
-        let edge = |(t, r): &(Target, ImportRow)| format!("{t:?} {} {}", r.specifier, r.line);
+        let edge =
+            |(t, r): &(Target, std::rc::Rc<ImportRow>)| format!("{t:?} {} {}", r.specifier, r.line);
         let out: Vec<String> = g
             .outgoing
             .iter()

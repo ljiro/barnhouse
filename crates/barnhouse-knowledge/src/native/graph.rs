@@ -1,6 +1,7 @@
 //! The import graph of a repository's current snapshot, and resolving import rows into it.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::rc::Rc;
 
 use barnhouse_domain::RepositoryId;
 use barnhouse_domain::knowledge::BackendResult;
@@ -28,10 +29,11 @@ pub(super) fn drop_replaced_rows(rows: &mut Vec<ImportRow>, split: &[ImportRow])
 /// Directed import graph of one repository's current snapshot.
 pub(super) struct ImportGraph {
     pub(super) snapshot: Option<SnapshotRef>,
-    /// importer path → (target, import row)
-    pub(super) outgoing: BTreeMap<String, Vec<(Target, ImportRow)>>,
+    /// importer path → (target, import row). An import row is shared by every
+    /// edge it fans out to (a Go import reaches each file of a package).
+    pub(super) outgoing: BTreeMap<String, Vec<(Target, Rc<ImportRow>)>>,
     /// target path → (importer path, import row)
-    pub(super) incoming: BTreeMap<String, Vec<(String, ImportRow)>>,
+    pub(super) incoming: BTreeMap<String, Vec<(String, Rc<ImportRow>)>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,24 +182,29 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
             }
         }
         for row in rows {
+            let row = Rc::new(row);
             if is_go(&row.path) {
                 let targets = match resolve_go(&row.specifier, &go_modules, &go_packages) {
                     GoTarget::Files(files) => files.into_iter().map(Target::File).collect(),
                     GoTarget::External => vec![Target::Package(row.specifier.clone())],
                 };
+                // No target, no entry (as when the entry was made per target).
+                if targets.is_empty() {
+                    continue;
+                }
+                let outgoing = graph.outgoing.entry(row.path.clone()).or_default();
                 for target in targets {
                     if let Target::File(path) = &target {
-                        graph
-                            .incoming
-                            .entry(path.clone())
-                            .or_default()
-                            .push((row.path.clone(), row.clone()));
+                        // The key is allocated only when it is new.
+                        let edge = (row.path.clone(), Rc::clone(&row));
+                        match graph.incoming.get_mut(path) {
+                            Some(edges) => edges.push(edge),
+                            None => {
+                                graph.incoming.insert(path.clone(), vec![edge]);
+                            }
+                        }
                     }
-                    graph
-                        .outgoing
-                        .entry(row.path.clone())
-                        .or_default()
-                        .push((target, row.clone()));
+                    outgoing.push((target, Rc::clone(&row)));
                 }
                 continue;
             }
@@ -224,7 +231,7 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                     .incoming
                     .entry(path.clone())
                     .or_default()
-                    .push((row.path.clone(), row.clone()));
+                    .push((row.path.clone(), Rc::clone(&row)));
             }
             graph
                 .outgoing
