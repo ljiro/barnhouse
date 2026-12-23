@@ -57,7 +57,7 @@ rustyline = { version = "19.0.0", default-features = false }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 clap_complete = "4.6.12"
 clap_mangen = "0.3.4"
-rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
