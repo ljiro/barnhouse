@@ -51,6 +51,19 @@ barnhouse repo list
 
 Registering only records the path; nothing in the repository changes.
 
+`init` also records that you trust the new workspace. Barnhouse uses a workspace
+it finds from the current directory (no `--workspace`) only if you own it and
+have trusted it, because its `.barnhouse/config.toml` can name a program to run.
+A workspace you did not create here, such as one in a cloned repository, is
+refused with exit 16 until you read its `.barnhouse/config.toml` and run
+`barnhouse workspace trust` in it.
+
+**Upgrading from before this check:** the first command you type in each existing
+workspace, without `--workspace`, fails once with exit 16 and a hint. Run
+`barnhouse workspace trust` there (it shows what the configuration runs, then
+asks). Integrations written by `barnhouse setup` pin `--workspace` and keep
+working unchanged.
+
 ## 3. Index
 
 ```sh

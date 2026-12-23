@@ -2,8 +2,13 @@
 
 `barnhouse mcp serve` serves one workspace over stdio (newline-delimited
 JSON-RPC 2.0). It opens no network listener. The workspace is `--workspace`,
-`BARNHOUSE_WORKSPACE`, or the nearest workspace above the current directory,
-fixed for the life of the process. Logs go to stderr; stdout carries only
+`BARNHOUSE_WORKSPACE`, or the nearest workspace above the current directory
+(used only if the user owns and has trusted it, `barnhouse workspace trust`,
+[ADR 0075](../decisions/0075-workspace-trust.md)), fixed for the life of the
+process. With no usable workspace the server still answers the handshake and
+every tool call fails with kind `not_a_workspace` (none found) or
+`untrusted_workspace` (found, not trusted or not owned; the text tells the
+agent to ask the user and not to run the trust command itself). Logs go to stderr; stdout carries only
 protocol messages.
 
 ```json
@@ -52,7 +57,10 @@ why it may not match. With `auto_refresh = false` these tools never write.
   errors are results with `isError: true`, text `"<kind>: <message>"` and
   `structuredContent.error.kind` — the stable kinds of the CLI
   (`invalid_input`, `not_found`, `already_exists`, `backend`, …) plus
-  `invalid_arguments` and `result_too_large`.
+  `invalid_arguments` and `result_too_large`. A server without a usable
+  workspace fails every call with `not_a_workspace` or `untrusted_workspace`
+  (era-independent: `structuredContent.error.kind` for 2025-06-18 and later,
+  the `"<kind>: <message>"` text for older clients).
 - Results: clients that receive `structuredContent` (2025-06-18 and later)
   get the JSON result there and terse text content; older clients get the
   JSON result (compact) as text content (see [Text content](#text-content)).

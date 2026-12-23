@@ -102,6 +102,17 @@ The MCP adapter (`barnhouse-mcp`, ADR 0009) calls these services with an
 `docs/api/MCP_TOOLS.md`. The terminal interfaces (`barnhouse-tui`, ADR 0011)
 call them as the local human, like the CLI.
 
+## Workspace trust (`barnhouse-workspace`, ADR 0075)
+
+| Item | Contract |
+|---|---|
+| `WorkspaceLayout::discover` | Unchanged: walks up for `.barnhouse/config.toml`. Only for callers that pin or that check afterwards; every unpinned caller uses one of the next two |
+| `WorkspaceLayout::discover_owned(start)` | `discover` plus `check_owner`; no trust check. For `workspace trust`, `config validate`, `config path` (they read or list, never open the database or run a program) |
+| `WorkspaceLayout::discover_trusted(start, &TrustList)` | `discover_owned` plus: the canonical root must be in the list. Errors `WorkspaceError::NotOwned { path, reason }` and `NotTrusted { root, note }` (both `ErrorKind::Untrusted`, `untrusted_workspace`, CLI exit 16); a failing candidate never falls back to an outer workspace |
+| `check_owner(root)`, `check_owner_as(root, euid)` | Unix: `.barnhouse` and `config.toml` via `symlink_metadata`, no links, owned by `euid`, not world-writable; elsewhere `Ok` |
+| `TrustStore::at(dir)` | `load() -> (TrustList, Option<problem>)` (fail closed; missing file is empty, no problem), `add(root) -> bool`, `remove(root) -> bool`, `file_path()`, `lock_path()`. Reads and writes as described in ADR 0075; never writes to a workspace |
+| `TrustList` | `contains(&Path)`, `entries()`, `problem()` |
+
 ## Evidence and provenance model (all subsystems)
 
 Every item returned to an adapter carries:
