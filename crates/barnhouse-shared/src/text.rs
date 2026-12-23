@@ -47,9 +47,93 @@ pub fn truncate_chars(text: &str, max: usize) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// Invisible and direction-changing characters that make a path or a name
+/// read differently from what it is (zero-width and bidirectional controls,
+/// word joiners and invisible operators, the byte order mark, tag characters).
+fn is_deceptive(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+/// `text` with every invisible or direction-changing character (see
+/// [`is_deceptive`]: U+200B–U+200F, U+202A–U+202E, U+2060–U+2064,
+/// U+2066–U+2069, U+FEFF, U+E0000–U+E007F) written out as `\u{XXXX}`
+/// (uppercase hex), so a name such as `a<RLO>b` is shown as it is. Text
+/// without such characters is returned unchanged. Does not touch line
+/// breaks: use it after [`one_line`] (see [`untrusted_line`]).
+#[must_use]
+pub fn visible(text: &str) -> Cow<'_, str> {
+    if !text.chars().any(is_deceptive) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if is_deceptive(c) {
+            out.push_str(&format!("\\u{{{:X}}}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// A text from an untrusted place (a path, a name, a parser message) for a
+/// terminal or an agent: on one line, invisible characters written out, at
+/// most 300 characters.
+#[must_use]
+pub fn untrusted_line(text: &str) -> String {
+    truncate_chars(&visible(&one_line(text)), 300).into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visible_writes_out_invisible_and_direction_changing_characters() {
+        assert_eq!(visible("a\u{202E}b"), "a\\u{202E}b");
+        assert_eq!(
+            visible("\u{200B}\u{200F}\u{FEFF}"),
+            "\\u{200B}\\u{200F}\\u{FEFF}"
+        );
+        assert_eq!(visible("\u{2066}x\u{2069}"), "\\u{2066}x\\u{2069}");
+        assert_eq!(visible("\u{2060}\u{2064}"), "\\u{2060}\\u{2064}");
+        assert_eq!(visible("\u{E0041}\u{E007F}"), "\\u{E0041}\\u{E007F}");
+        assert_eq!(visible("\u{202A}\u{202D}"), "\\u{202A}\\u{202D}");
+        // The ends of every range are covered, the characters just outside are not.
+        for c in [
+            '\u{200A}',
+            '\u{2010}',
+            '\u{2029}',
+            '\u{202F}',
+            '\u{205F}',
+            '\u{2065}',
+            '\u{206A}',
+            '\u{FEFE}',
+            '\u{DFFFF}',
+            '\u{E0080}',
+        ] {
+            assert!(matches!(visible(&c.to_string()), Cow::Borrowed(_)), "{c:?}");
+        }
+        assert!(matches!(visible("plain ünï 日本"), Cow::Borrowed(_)));
+        // `one_line` is unchanged by this: newlines are its job.
+        assert_eq!(one_line("a\u{202E}b"), "a\u{202E}b");
+    }
+
+    #[test]
+    fn untrusted_line_is_one_line_visible_and_capped() {
+        let line = untrusted_line("a\n\u{1b}[0m\u{202E}b");
+        assert_eq!(line, "a [0m\\u{202E}b");
+        assert_eq!(untrusted_line(&"x".repeat(400)).chars().count(), 300);
+        assert_eq!(untrusted_line("plain"), "plain");
+    }
 
     #[test]
     fn one_line_flattens_control_characters() {
