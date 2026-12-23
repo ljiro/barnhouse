@@ -78,6 +78,7 @@ const READ_ONLY_COMMANDS: &[&[&str]] = &[
     &["task", "show", "x"],
     &["backends"],
     &["context", "explain", "x"],
+    &["context", "expand", "x"],
 ];
 
 #[test]
@@ -102,6 +103,7 @@ fn read_only_commands_say_what_to_do_and_leave_the_database_alone() {
 
     // JSON: the stable kind, the same message, no hint.
     let v = json(barnhouse(&root).args(["index", "status"]), 6);
+    assert!(!v["error"]["message"].as_str().unwrap().contains("doctor"));
     assert_eq!(v["error"]["kind"], "storage");
     assert!(
         v["error"]["message"]
@@ -139,4 +141,60 @@ fn the_named_command_migrates_with_a_backup_and_the_readers_then_work() {
         .assert()
         .success();
     barnhouse(&root).arg("check").assert().success();
+}
+
+/// `eval` opens the database read-only after its own checks.
+#[test]
+fn eval_says_what_to_do_on_an_old_database() {
+    let (tmp, root, db) = old_workspace();
+    let dataset = tmp.path().join("eval.json");
+    fs::write(
+        &dataset,
+        r#"{"version":1,"cases":[{"id":"c","task":"t","relevant":["a:src/a.ts"],"repositories":["a"]}]}"#,
+    )
+    .unwrap();
+    let bytes = fs::read(&db).unwrap();
+    barnhouse(&root)
+        .arg("eval")
+        .arg(&dataset)
+        .assert()
+        .code(6)
+        .stderr(
+            predicate::str::contains("version 15 but this build needs")
+                .and(predicate::str::contains("doctor").not()),
+        );
+    assert_eq!(fs::read(&db).unwrap(), bytes);
+}
+
+/// With `auto_refresh` (the default) a query syncs the index first, which writes, so it
+/// migrates the database (with a backup) and answers. With it off, the query opens the
+/// database read-only and gets the message.
+#[test]
+fn search_migrates_under_auto_refresh_and_says_what_to_do_without_it() {
+    let (_tmp, root, db) = old_workspace();
+    let config = root.join(".barnhouse/config.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    assert!(text.contains("auto_refresh = true"));
+    fs::write(
+        &config,
+        text.replace("auto_refresh = true", "auto_refresh = false"),
+    )
+    .unwrap();
+    let bytes = fs::read(&db).unwrap();
+    for args in [&["search", "a"][..], &["symbol", "a"][..]] {
+        barnhouse(&root).args(args).assert().code(6).stderr(
+            predicate::str::contains("version 15 but this build needs")
+                .and(predicate::str::contains("doctor").not()),
+        );
+        assert_eq!(fs::read(&db).unwrap(), bytes, "{args:?}");
+    }
+
+    fs::write(&config, text).unwrap();
+    barnhouse(&root).args(["search", "a"]).assert().success();
+    assert!(schema_version(&db) > 15);
+    assert!(
+        files_in(&db.parent().unwrap().join("backups"))
+            .iter()
+            .any(|n| n.contains("pre-migration-v15-to-v"))
+    );
 }

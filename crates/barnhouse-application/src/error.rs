@@ -89,6 +89,12 @@ fn map_store(context: &str, source: StoreError) -> AppError {
     match source {
         StoreError::RecordNotFound(what) => AppError::NotFound(with(format!("{what} not found"))),
         StoreError::Conflict(m) => AppError::AlreadyExists(with(m)),
+        // The message already says what to do; a context such as "(run
+        // `barnhouse doctor`)" would contradict it (doctor does not migrate).
+        source @ StoreError::SchemaOutdated { .. } => AppError::Store {
+            message: source.to_string(),
+            source,
+        },
         source => AppError::Store {
             message: with(source.to_string()),
             source,
@@ -244,6 +250,23 @@ mod tests {
         ] {
             assert_eq!(e.hint(), None, "{:?}", e.kind());
         }
+    }
+
+    #[test]
+    fn schema_outdated_drops_the_context_that_would_contradict_its_message() {
+        let source = || StoreError::SchemaOutdated {
+            found: 15,
+            needed: 22,
+        };
+        let plain = source().to_string();
+        let e = AppError::store_context(
+            "cannot open workspace database (run `barnhouse doctor`)",
+            source(),
+        );
+        assert_eq!(e.kind(), ErrorKind::Storage);
+        assert_eq!(e.to_string(), plain);
+        assert!(!e.to_string().contains("doctor"));
+        assert_eq!(AppError::from(source()).to_string(), plain);
     }
 
     #[test]
