@@ -15,6 +15,7 @@
 //! `config.toml` is the "initialized" marker and is written last.
 
 pub mod scope;
+pub mod trust;
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -22,8 +23,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use barnhouse_config::Config;
+use barnhouse_shared::text::{one_line, truncate_chars};
 
 pub use scope::{PathScope, ScopeError};
+pub use trust::{TrustEntry, TrustList, TrustStore};
 
 /// How long to wait for another Barnhouse process to release the config lock.
 const CONFIG_LOCK_WAIT: Duration = Duration::from_secs(10);
@@ -64,6 +67,45 @@ pub enum WorkspaceError {
         #[source]
         source: std::io::Error,
     },
+    /// A workspace found from the working directory whose `.barnhouse` or
+    /// `config.toml` is not the user's (ADR 0075). Paths come from the
+    /// candidate, so they are flattened and capped.
+    #[error(
+        "{path} is not used as a Barnhouse workspace: it is {reason}; pass `--workspace` to use it anyway",
+        path = shown(.path)
+    )]
+    NotOwned { path: PathBuf, reason: String },
+    /// A workspace found from the working directory that this user has not
+    /// trusted (ADR 0075). `note` says why the trust file was not used.
+    #[error(
+        "the Barnhouse workspace at {root} is not trusted on this computer{note}",
+        root = shown(.root),
+        note = note_suffix(.note)
+    )]
+    NotTrusted { root: PathBuf, note: Option<String> },
+}
+
+/// A path from an untrusted place on one line, at most 300 characters.
+fn shown(path: &Path) -> String {
+    truncate_chars(&one_line(&path.to_string_lossy()), 300).into_owned()
+}
+
+fn note_suffix(note: &Option<String>) -> String {
+    note.as_deref().map_or_else(String::new, |n| {
+        format!("; {}", truncate_chars(&one_line(n), 300))
+    })
+}
+
+/// The effective user id of this process.
+#[cfg(unix)]
+pub(crate) fn effective_uid() -> u32 {
+    rustix::process::geteuid().as_raw()
+}
+
+/// Not used: there is no owner check outside Unix.
+#[cfg(not(unix))]
+fn effective_uid() -> u32 {
+    0
 }
 
 impl WorkspaceError {
@@ -163,6 +205,33 @@ impl WorkspaceLayout {
             dir = current.parent();
         }
         Err(WorkspaceError::NotFound { start })
+    }
+
+    /// [`discover`](Self::discover) plus the owner check ([`check_owner`]):
+    /// for commands that must work on a workspace before it is trusted
+    /// (`workspace trust`, `config validate`, `config path`). It never
+    /// reads the trust record. A candidate that fails is not replaced by an
+    /// outer workspace.
+    pub fn discover_owned(start: &Path) -> Result<Self, WorkspaceError> {
+        let layout = Self::discover(start)?;
+        check_owner(layout.root())?;
+        Ok(layout)
+    }
+
+    /// [`discover_owned`](Self::discover_owned) plus the trust check: the
+    /// canonical root must be listed in `trust`. Every caller that finds its
+    /// workspace without `--workspace` uses this (ADR 0075). Nothing of the
+    /// candidate is read before both checks pass.
+    pub fn discover_trusted(start: &Path, trust: &TrustList) -> Result<Self, WorkspaceError> {
+        let layout = Self::discover_owned(start)?;
+        if trust.contains(layout.root()) {
+            Ok(layout)
+        } else {
+            Err(WorkspaceError::NotTrusted {
+                root: layout.root,
+                note: trust.problem().map(str::to_owned),
+            })
+        }
     }
 
     /// Like [`WorkspaceLayout::at`] but requires the workspace to be initialized.
@@ -322,6 +391,45 @@ impl WorkspaceLayout {
             Err(e) => Err(e),
         }
     }
+}
+
+/// The owner check for a discovered workspace root, as the real user
+/// (Unix; Windows has no such check, ADR 0075).
+pub fn check_owner(root: &Path) -> Result<(), WorkspaceError> {
+    check_owner_as(root, effective_uid())
+}
+
+/// `<root>/.barnhouse` and `<root>/.barnhouse/config.toml`, looked at with
+/// `symlink_metadata` (links are never followed): neither may be a symbolic
+/// link, both must be owned by `euid`, neither may be writable by others.
+/// Group-writable is allowed (user-private-group systems use umask 002).
+/// Does not climb to a parent on failure.
+pub fn check_owner_as(root: &Path, euid: u32) -> Result<(), WorkspaceError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let state = root.join(STATE_DIR);
+        for path in [state.clone(), state.join(CONFIG_FILE)] {
+            let not_owned = |reason: String| WorkspaceError::NotOwned {
+                path: path.clone(),
+                reason,
+            };
+            let meta = fs::symlink_metadata(&path)
+                .map_err(|e| not_owned(format!("unreadable ({})", e.kind())))?;
+            if meta.file_type().is_symlink() {
+                return Err(not_owned("a symbolic link".to_owned()));
+            }
+            if meta.uid() != euid {
+                return Err(not_owned(format!("owned by uid {}", meta.uid())));
+            }
+            if meta.mode() & 0o002 != 0 {
+                return Err(not_owned("writable by others".to_owned()));
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (root, euid);
+    Ok(())
 }
 
 /// Exclusive advisory lock held while a repository is being indexed.
@@ -848,5 +956,189 @@ mod tests {
         let layout = WorkspaceLayout::at(ws.path()).unwrap();
         let err = layout.create_dirs(&cfg()).unwrap_err();
         assert!(matches!(err, WorkspaceError::Escape { .. }), "{err}");
+    }
+
+    /// An initialized workspace in a fresh directory.
+    fn workspace(tmp: &Path) -> WorkspaceLayout {
+        let layout = WorkspaceLayout::at(tmp).unwrap();
+        layout.create_dirs(&cfg()).unwrap();
+        layout
+            .write_config_new(&to_toml_string(&cfg()).unwrap())
+            .unwrap();
+        layout
+    }
+
+    fn not_owned(result: Result<(), WorkspaceError>) -> String {
+        match result.unwrap_err() {
+            WorkspaceError::NotOwned { reason, .. } => reason,
+            other => panic!("expected NotOwned, got {other}"),
+        }
+    }
+
+    // T2: the owner check.
+    #[cfg(unix)]
+    mod owner {
+        use std::os::unix::fs::PermissionsExt;
+
+        use super::*;
+
+        fn skip_as_root() -> bool {
+            effective_uid() == 0
+        }
+
+        #[test]
+        fn the_real_euid_passes_and_another_one_does_not() {
+            if skip_as_root() {
+                return;
+            }
+            let tmp = tempfile::tempdir().unwrap();
+            let layout = workspace(tmp.path());
+            check_owner(layout.root()).unwrap();
+            check_owner_as(layout.root(), effective_uid()).unwrap();
+            let reason = not_owned(check_owner_as(layout.root(), effective_uid() + 1));
+            assert!(reason.starts_with("owned by uid "), "{reason}");
+        }
+
+        #[test]
+        fn a_symbolic_link_is_refused_never_followed() {
+            if skip_as_root() {
+                return;
+            }
+            // `.barnhouse` a link to a real, owned directory.
+            let tmp = tempfile::tempdir().unwrap();
+            let elsewhere = tempfile::tempdir().unwrap();
+            let real = workspace(elsewhere.path());
+            std::os::unix::fs::symlink(real.state_dir(), tmp.path().join(STATE_DIR)).unwrap();
+            let root = fs::canonicalize(tmp.path()).unwrap();
+            assert_eq!(
+                not_owned(check_owner(&root)),
+                "a symbolic link",
+                "`.barnhouse` as a link"
+            );
+            // `config.toml` a link to a real file.
+            let tmp = tempfile::tempdir().unwrap();
+            let layout = workspace(tmp.path());
+            let target = tmp.path().join("real.toml");
+            fs::rename(layout.config_path(), &target).unwrap();
+            std::os::unix::fs::symlink(&target, layout.config_path()).unwrap();
+            assert_eq!(
+                not_owned(check_owner(layout.root())),
+                "a symbolic link",
+                "`config.toml` as a link"
+            );
+        }
+
+        #[test]
+        fn writable_by_others_is_refused_and_group_writable_passes() {
+            if skip_as_root() {
+                return;
+            }
+            let tmp = tempfile::tempdir().unwrap();
+            let layout = workspace(tmp.path());
+            let set = |path: &Path, mode| {
+                fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+            };
+            set(&layout.config_path(), 0o666);
+            assert_eq!(not_owned(check_owner(layout.root())), "writable by others");
+            set(&layout.config_path(), 0o664);
+            check_owner(layout.root()).unwrap();
+            set(&layout.config_path(), 0o600);
+            set(&layout.state_dir(), 0o777);
+            assert_eq!(not_owned(check_owner(layout.root())), "writable by others");
+            set(&layout.state_dir(), 0o775);
+            check_owner(layout.root()).unwrap();
+        }
+
+        #[test]
+        fn the_message_is_one_line_with_a_hint_to_pass_the_workspace() {
+            if skip_as_root() {
+                return;
+            }
+            let tmp = tempfile::tempdir().unwrap();
+            let hostile = tmp.path().join("a\nb\u{1b}[31m");
+            fs::create_dir(&hostile).unwrap();
+            let layout = workspace(&hostile);
+            let err = check_owner_as(layout.root(), effective_uid() + 1).unwrap_err();
+            let text = err.to_string();
+            assert!(!text.contains('\n') && !text.contains('\u{1b}'), "{text:?}");
+            assert!(text.contains("--workspace"), "{text}");
+        }
+    }
+
+    // T3: resolution.
+    fn trust_list(roots: &[&Path]) -> (tempfile::TempDir, TrustList) {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = TrustStore::at(tmp.path().join("cfg"));
+        for root in roots {
+            store.add(root).unwrap();
+        }
+        let list = store.load().0;
+        (tmp, list)
+    }
+
+    #[test]
+    fn discover_trusted_needs_the_root_to_be_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = workspace(tmp.path());
+        let nested = tmp.path().join("a/b");
+        fs::create_dir_all(&nested).unwrap();
+
+        let (_keep, empty) = trust_list(&[]);
+        match WorkspaceLayout::discover_trusted(&nested, &empty).unwrap_err() {
+            WorkspaceError::NotTrusted { root, note } => {
+                assert_eq!(root, layout.root());
+                assert_eq!(note, None);
+            }
+            other => panic!("expected NotTrusted, got {other}"),
+        }
+        // Owned but unlisted still passes `discover_owned`.
+        assert_eq!(
+            WorkspaceLayout::discover_owned(&nested).unwrap().root(),
+            layout.root()
+        );
+
+        let (_keep, listed) = trust_list(&[layout.root()]);
+        let found = WorkspaceLayout::discover_trusted(&nested, &listed).unwrap();
+        assert_eq!(found.root(), layout.root());
+    }
+
+    #[test]
+    fn a_trust_file_problem_is_reported_in_the_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        workspace(tmp.path());
+        let list = TrustList::unreadable("the trust file is damaged");
+        let err = WorkspaceLayout::discover_trusted(tmp.path(), &list).unwrap_err();
+        assert!(
+            err.to_string().ends_with("; the trust file is damaged"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn an_untrusted_inner_workspace_never_falls_back_to_a_trusted_outer_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let outer = workspace(tmp.path());
+        let inner_dir = tmp.path().join("inner");
+        fs::create_dir(&inner_dir).unwrap();
+        let inner = workspace(&inner_dir);
+        let (_keep, list) = trust_list(&[outer.root()]);
+        fs::create_dir(inner_dir.join("src")).unwrap();
+        match WorkspaceLayout::discover_trusted(&inner_dir.join("src"), &list).unwrap_err() {
+            WorkspaceError::NotTrusted { root, .. } => assert_eq!(root, inner.root()),
+            other => panic!("expected NotTrusted for the inner workspace, got {other}"),
+        }
+        // The outer one, from where only it is found, is fine.
+        let found = WorkspaceLayout::discover_trusted(tmp.path(), &list).unwrap();
+        assert_eq!(found.root(), outer.root());
+    }
+
+    #[test]
+    fn discover_still_reports_not_found_outside_any_workspace() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_keep, list) = trust_list(&[]);
+        assert!(matches!(
+            WorkspaceLayout::discover_trusted(tmp.path(), &list).unwrap_err(),
+            WorkspaceError::NotFound { .. }
+        ));
     }
 }
