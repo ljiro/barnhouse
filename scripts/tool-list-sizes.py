@@ -25,7 +25,7 @@ def main():
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
     ]
-    out = subprocess.run([binary, "mcp", "serve"], cwd=ws, check=True, capture_output=True, text=True,
+    out = subprocess.run([binary, "--workspace", ws, "mcp", "serve"], cwd=ws, check=True, capture_output=True, text=True,
                          input="\n".join(map(json.dumps, reqs)) + "\n").stdout
     resp = {r["id"]: r for r in map(json.loads, out.splitlines()) if "id" in r}
     ins = resp[0]["result"]["instructions"]
