@@ -52,7 +52,12 @@
    validate is refused), prints a review (root, config path, every repository with its resolved path flagged when outside the workspace, the
    codebase-memory program when it is a backend, the prompt hook), and asks; without a terminal it needs `--yes`. `untrust` asks nothing and
    works for a root that no longer exists. `init` trusts the workspace it just created or resumed (Q2); a failure to record it is a warning, never
-   a failed `init`, and an already initialized directory (`AlreadyInitialized`) records nothing. `doctor` has a `workspace.trust` check.
+   a failed `init`, and an already initialized directory (`AlreadyInitialized`) records nothing. **Trust goes to the directory `init` acted on**
+   (`WorkspaceLayout::open_existing` of the path it was given), never to a root read back from the database: a resumed `init` reuses a database that
+   may name another root. A resumed `init` still trusts (the user's answer to Q2 says "new or resumed") and adds a warning that the database was
+   reused as it is, with the way out. Trust governs `config.toml`, which a resumed `init` writes fresh (no repositories, no backends); it never
+   vouched for the database, which is used as found under `--workspace` as well. `workspace trust`'s review therefore shows the database line
+   (exists: used as it is / not created yet). `doctor` has a `workspace.trust` check.
 6. **Writing the record** is done by `trust`, `untrust` and `init` only; never by hooks, MCP or `setup`. It creates its directory 0700 and the
    file 0600, takes an exclusive lock in the same directory, re-reads under it, and replaces the file atomically (`write_atomic`). A file with a
    problem, including a newer `version`, is never overwritten. An empty file (what an interrupted first write leaves) trusts nothing and is not a
@@ -61,8 +66,13 @@
    writable by group or others; its directory (symbolic links followed, since dotfile managers link `~/.config`) likewise. The file is opened
    non-blocking so a FIFO cannot hang a hook. Any failure gives an empty list and a one-line, capped problem string that is shown by `doctor`,
    `workspace trusted` and the untrusted error.
-8. **Untrusted text** (the root, repository paths, the configured command, the trust-file problem) goes through `one_line` and a 300-character cap
-   wherever it is printed: the review, errors, MCP text, `workspace trusted`, `doctor` and the first-run guide.
+8. **Untrusted text** (the root, repository paths, the configured command, the trust-file problem) goes through `untrusted_line` wherever it is
+   printed: `one_line`, then `visible` (zero-width and bidirectional characters, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069,
+   U+FEFF, U+E0000–U+E007F, are written as `\u{XXXX}`), then a 300-character cap. Printed in the review, errors, MCP text, `workspace trusted`,
+   `doctor` and the first-run guide. The MCP text for a workspace that is not owned is built from its parts, not from the error's `Display`,
+   and tells the agent not to change ownership or permissions; the CLI hint for it does not point at `workspace trust`, which refuses it.
+   The hint for an untrusted workspace says an agent must ask the user before trusting. A trust directory that others can write to is refused
+   before the lock file is created in it.
 9. **Not in this ADR's code:** unpinning user scope (task 42C8b, opt-in `setup gemini|opencode --scope user --per-project`). Claude Code, Cursor and
    Codex stay pinned (ADR 0073's table). Nothing `setup` writes changes in 42C8a.
 10. **Options weighed.** (2) Trust bound to the config content (`direnv allow` style): also catches a trusted checkout whose tracked config changes
@@ -85,6 +95,12 @@ shipped database, a symlinked `.barnhouse`, a tampered trust file, an agent gran
   direction is safe; it is not tested.
 - **An agent with a shell** can run `barnhouse workspace trust --yes`. That is the host's permission model, as for the CLI acting as the human for
   memory approvals. The MCP and hook text never tells an agent to do it.
+- **Planted database contents.** A workspace's database is used as found, trusted or pinned: trust vouches for `config.toml`, not for the memory
+  and symbol rows in `.barnhouse/state/barnhouse.db`. A `doctor` check comparing `workspaces.root_path` with the root is a candidate follow-up.
+- **Group and gid.** No gid check: it would change the owner rule, and on macOS every local user's primary group is `staff`, so it would
+  defend nothing there. A group-writable `.barnhouse/` stays not covered (above).
+- **`visible` for hook and packet text.** Hook text and packets still use `one_line` only: `visible` would change hook text and delivery
+  fingerprints and needs `scripts/edit-context-benchmark.py`.
 - **Pinned means trusted by the user's act.** A workspace given with `--workspace` or `BARNHOUSE_WORKSPACE` (including one set by a script in the
   environment) is the user's choice and is not checked, exactly as before.
 
