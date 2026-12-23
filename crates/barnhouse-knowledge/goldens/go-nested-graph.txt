@@ -1,0 +1,23 @@
+[outgoing]
+main.go
+  Package("fmt") ImportRow { path: "main.go", specifier: "fmt", kind: Static, type_only: false, line: 4, bindings: [ImportBinding { imported: "fmt", local: "fmt" }] }
+  File("store/store.go") ImportRow { path: "main.go", specifier: "example.com/shop/store", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "example.com/shop/store", local: "store" }] }
+  File("tools/gen/gen.go") ImportRow { path: "main.go", specifier: "example.com/shop/tools/gen", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/shop/tools/gen", local: "gen" }] }
+  File("tools/gen/use.go") ImportRow { path: "main.go", specifier: "example.com/shop/tools/gen", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/shop/tools/gen", local: "gen" }] }
+  File("lib/lib.go") ImportRow { path: "main.go", specifier: "example.org/lib", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.org/lib", local: "lib" }] }
+  File("lib/sub/sub.go") ImportRow { path: "main.go", specifier: "example.org/lib/sub", kind: Static, type_only: false, line: 8, bindings: [ImportBinding { imported: "example.org/lib/sub", local: "sub" }] }
+  Package("example.com/decoy/x") ImportRow { path: "main.go", specifier: "example.com/decoy/x", kind: Static, type_only: false, line: 9, bindings: [ImportBinding { imported: "example.com/decoy/x", local: "x" }] }
+tools/gen/use.go
+  File("store/store.go") ImportRow { path: "tools/gen/use.go", specifier: "example.com/shop/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/shop/store", local: "store" }] }
+[incoming]
+lib/lib.go
+  main.go ImportRow { path: "main.go", specifier: "example.org/lib", kind: Static, type_only: false, line: 7, bindings: [ImportBinding { imported: "example.org/lib", local: "lib" }] }
+lib/sub/sub.go
+  main.go ImportRow { path: "main.go", specifier: "example.org/lib/sub", kind: Static, type_only: false, line: 8, bindings: [ImportBinding { imported: "example.org/lib/sub", local: "sub" }] }
+store/store.go
+  main.go ImportRow { path: "main.go", specifier: "example.com/shop/store", kind: Static, type_only: false, line: 5, bindings: [ImportBinding { imported: "example.com/shop/store", local: "store" }] }
+  tools/gen/use.go ImportRow { path: "tools/gen/use.go", specifier: "example.com/shop/store", kind: Static, type_only: false, line: 3, bindings: [ImportBinding { imported: "example.com/shop/store", local: "store" }] }
+tools/gen/gen.go
+  main.go ImportRow { path: "main.go", specifier: "example.com/shop/tools/gen", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/shop/tools/gen", local: "gen" }] }
+tools/gen/use.go
+  main.go ImportRow { path: "main.go", specifier: "example.com/shop/tools/gen", kind: Static, type_only: false, line: 6, bindings: [ImportBinding { imported: "example.com/shop/tools/gen", local: "gen" }] }

@@ -1,0 +1,4 @@
+Barnhouse: dependents of backend:pkg/store/a.go (changed: Open):
+- cmd/api/ — imports: main.go:6; calls Open: main.go:11 (main)
+- cmd/worker/ — imports: main.go:3; calls Open: main.go:5 (run)
+- internal/api/ — imports: handlers.go:3; calls Open: handlers.go:5 (Handle)
