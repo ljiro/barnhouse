@@ -10,8 +10,14 @@ publish.workspace = true
 [dependencies]
 barnhouse-config.workspace = true
 barnhouse-shared.workspace = true
+serde.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 tracing.workspace = true
+
+# `geteuid` and `O_NONBLOCK` without `unsafe` (the workspace forbids it).
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 
 [dev-dependencies]
 tempfile.workspace = true
