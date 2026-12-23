@@ -16,4 +16,5 @@ mod memory;
 mod old_schema;
 mod repo;
 mod setup;
+mod trust;
 mod typed_flags;

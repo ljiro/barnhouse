@@ -314,6 +314,25 @@ pub struct InitArgs {
 pub enum WorkspaceCommand {
     /// Show workspace identity, storage and schema status.
     Status,
+    /// Trust a workspace on this computer. Hooks, MCP servers and commands run without
+    /// --workspace use a workspace found from the current directory only if it is trusted
+    /// and owned by you. Shows what the workspace's configuration runs, then asks.
+    Trust {
+        /// The workspace root. Defaults to --workspace or the workspace found from the
+        /// current directory.
+        path: Option<PathBuf>,
+        /// Trust without asking (required when there is no terminal).
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Stop trusting a workspace (it may no longer exist). Asks nothing: this only removes access.
+    Untrust {
+        /// The workspace root. Defaults to --workspace or the workspace found from the
+        /// current directory.
+        path: Option<PathBuf>,
+    },
+    /// List the workspaces this user trusts, and the file they are kept in.
+    Trusted,
 }
 
 #[derive(Debug, Subcommand)]

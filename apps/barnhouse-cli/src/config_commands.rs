@@ -139,7 +139,7 @@ fn io_failure(path: &Path, message: &str, kind: std::io::ErrorKind) -> AppError 
 /// Read a config file for `validate`: regular files only (a FIFO or device
 /// would block or never end), at most [`MAX_CONFIG_BYTES`]. `config::load`
 /// is unchanged for its other callers.
-fn read_bounded(path: &Path) -> AppResult<String> {
+pub(crate) fn read_bounded(path: &Path) -> AppResult<String> {
     use std::io::Read as _;
     let io = |e: std::io::Error| AppError::Workspace(WorkspaceError::io(path, e));
     // Look before opening: opening a FIFO for reading blocks.
@@ -173,23 +173,15 @@ fn read_bounded(path: &Path) -> AppResult<String> {
         .map_err(|_| io_failure(path, "not valid UTF-8", std::io::ErrorKind::InvalidData))
 }
 
-/// `barnhouse config validate [FILE]`: parse and validate without opening the
-/// database. Invalid configs exit 3 with every diagnostic through the usual
-/// error path; every text that can quote the file (diagnostics, TOML syntax
-/// errors, the path) is flattened first.
-pub fn validate(cli: &Cli, file: Option<&Path>, out: &Output) -> AppResult<Exit> {
+/// Parse a config with every text that can quote the file (diagnostics, TOML
+/// syntax errors) flattened to one line and capped, so errors cannot carry ESC.
+pub(crate) fn parse_flat(
+    text: &str,
+    origin: &Path,
+) -> Result<barnhouse_config::Config, barnhouse_config::ConfigError> {
     use barnhouse_config::{ConfigError, Diagnostic, DiagnosticList};
-    let path = match file {
-        Some(f) => f.to_owned(),
-        // Reads and parses only (no program is resolved or run): the owner
-        // check applies, trust is not needed (ADR 0075).
-        None => locate_owned(cli)?.config_path(),
-    };
-    // Used only in messages: a flattened copy, so errors cannot carry ESC.
-    let origin = std::path::PathBuf::from(shown(&path.to_string_lossy(), 1000));
-    let text = read_bounded(&path)?;
     let clean = |s: &str| shown(s, 400);
-    let cfg = barnhouse_config::parse(&text, &origin).map_err(|e| match e {
+    barnhouse_config::parse(text, origin).map_err(|e| match e {
         ConfigError::Invalid { path, diagnostics } => ConfigError::Invalid {
             path,
             diagnostics: DiagnosticList(
@@ -205,11 +197,28 @@ pub fn validate(cli: &Cli, file: Option<&Path>, out: &Output) -> AppResult<Exit>
             message: clean(&message),
         },
         other => other,
-    })?;
+    })
+}
+
+/// `barnhouse config validate [FILE]`: parse and validate without opening the
+/// database. Invalid configs exit 3 with every diagnostic through the usual
+/// error path; every text that can quote the file (diagnostics, TOML syntax
+/// errors, the path) is flattened first.
+pub fn validate(cli: &Cli, file: Option<&Path>, out: &Output) -> AppResult<Exit> {
+    let path = match file {
+        Some(f) => f.to_owned(),
+        // Reads and parses only (no program is resolved or run): the owner
+        // check applies, trust is not needed (ADR 0075).
+        None => locate_owned(cli)?.config_path(),
+    };
+    // Used only in messages: a flattened copy, so errors cannot carry ESC.
+    let origin = std::path::PathBuf::from(shown(&path.to_string_lossy(), 1000));
+    let text = read_bounded(&path)?;
+    let cfg = parse_flat(&text, &origin)?;
     let warnings: Vec<String> = cfg
         .warnings()
         .iter()
-        .map(|w| clean(&w.to_string()))
+        .map(|w| shown(&w.to_string(), 400))
         .collect();
     if !cli.global.quiet {
         for w in &warnings {

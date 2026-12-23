@@ -189,6 +189,40 @@ mod tests {
     }
 
     #[test]
+    fn the_first_run_guide_names_a_workspace_that_is_not_trusted() {
+        use barnhouse_workspace::{TrustStore, WorkspaceLayout};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("hostile\u{1b}[31m\nname");
+        std::fs::create_dir(&root).unwrap();
+        let layout = WorkspaceLayout::at(&root).unwrap();
+        let cfg = barnhouse_config::Config::new(&"w".parse().unwrap(), "W");
+        layout.create_dirs(&cfg).unwrap();
+        layout
+            .write_config_new(&barnhouse_config::to_toml_string(&cfg).unwrap())
+            .unwrap();
+        let store = TrustStore::at(tmp.path().join("trust"));
+
+        let untrusted = guide_for(Some(&root), &store.load().0);
+        assert!(
+            untrusted.contains("(not trusted on this computer)")
+                && untrusted.contains("barnhouse workspace trust"),
+            "{untrusted}"
+        );
+        assert!(!untrusted.contains('\u{1b}'), "{untrusted:?}");
+        assert!(!untrusted.contains("barnhouse init"), "{untrusted}");
+
+        store.add(layout.root()).unwrap();
+        let trusted = guide_for(Some(&root), &store.load().0);
+        assert!(trusted.contains("Workspace: "), "{trusted}");
+        assert!(!trusted.contains("not trusted"), "{trusted}");
+
+        // Nothing found: the getting-started guide.
+        let nothing = tempfile::tempdir().unwrap();
+        let plain = guide_for(Some(nothing.path()), &store.load().0);
+        assert!(plain.contains("barnhouse init"), "{plain}");
+    }
+
+    #[test]
     fn other_commands_always_ask_git() {
         let [first, second, _] = looks(&["barnhouse", "doctor"]);
         assert!(first.is_empty());

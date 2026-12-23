@@ -31,6 +31,15 @@ Print version
 barnhouse\-workspace\-status(1)
 Show workspace identity, storage and schema status
 .TP
+barnhouse\-workspace\-trust(1)
+Trust a workspace on this computer. Hooks, MCP servers and commands run without \-\-workspace use a workspace found from the current directory only if it is trusted and owned by you. Shows what the workspace\*(Aqs configuration runs, then asks
+.TP
+barnhouse\-workspace\-untrust(1)
+Stop trusting a workspace (it may no longer exist). Asks nothing: this only removes access
+.TP
+barnhouse\-workspace\-trusted(1)
+List the workspaces this user trusts, and the file they are kept in
+.TP
 barnhouse\-workspace\-help(1)
 Print this message or the help of the given subcommand(s)
 .SH VERSION

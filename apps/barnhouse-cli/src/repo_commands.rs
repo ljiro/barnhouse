@@ -63,6 +63,14 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
             Ok(Exit::Success)
         }
 
+        Command::Workspace(WorkspaceCommand::Trust { path, yes }) => {
+            crate::trust_commands::trust(cli, path.as_deref(), *yes, out)
+        }
+        Command::Workspace(WorkspaceCommand::Untrust { path }) => {
+            crate::trust_commands::untrust(cli, path.as_deref(), out)
+        }
+        Command::Workspace(WorkspaceCommand::Trusted) => crate::trust_commands::trusted(out),
+
         Command::Workspace(WorkspaceCommand::Status) => {
             let svc = services(cli, git)?;
             let layout = &svc.layout;

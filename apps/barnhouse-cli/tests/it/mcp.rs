@@ -742,28 +742,61 @@ fn hostile_workspace() -> (tempfile::TempDir, std::path::PathBuf) {
     (tmp, b)
 }
 
-/// Run a session against `mcp serve <args>` started in `cwd`: initialize, one
-/// `context` and one `impact` call; both must answer.
+/// Run a session against `mcp serve <args>` started in `cwd` (with the trust
+/// record in `config`, the test binary's own when `None`): initialize with
+/// `protocol`, one `context` and one `impact` call. Both must answer; they are
+/// returned.
 #[cfg(unix)]
-fn session_in(cwd: &Path, args: &[&str], marker: &Path) {
-    let mut c = Client::start_with_env(cwd, args, &[("MARKER", marker)]);
+fn session_with(
+    cwd: &Path,
+    args: &[&str],
+    marker: &Path,
+    config: Option<&Path>,
+    protocol: &str,
+) -> (Value, Value) {
+    let mut env = vec![("MARKER", marker)];
+    if let Some(config) = config {
+        env.push(("BARNHOUSE_CONFIG_DIR", config));
+    }
+    let mut c = Client::start_with_env(cwd, args, &env);
     let init = c.request(
         "initialize",
-        json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } }),
+        json!({ "protocolVersion": protocol, "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } }),
     );
-    assert_eq!(init["result"]["protocolVersion"], "2025-11-25");
+    assert_eq!(init["result"]["protocolVersion"], protocol);
     c.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-    let r = c.call(
+    let context = c.call(
         "barnhouse_context_compile",
         json!({ "task": "fix charge invoice auditing", "token_budget": 2000 }),
     );
-    assert!(r.get("content").is_some(), "context answered: {r}");
-    let r = c.call(
+    assert!(
+        context.get("content").is_some(),
+        "context answered: {context}"
+    );
+    let impact = c.call(
         "barnhouse_trace",
         json!({ "targets": ["billing:src/audit.ts"], "direction": "impact" }),
     );
-    assert!(r.get("content").is_some(), "impact answered: {r}");
+    assert!(impact.get("content").is_some(), "impact answered: {impact}");
     assert!(c.close().success());
+    (context, impact)
+}
+
+#[cfg(unix)]
+fn session_in(cwd: &Path, args: &[&str], marker: &Path) {
+    session_with(cwd, args, marker, None, "2025-11-25");
+}
+
+/// A trust record that lists `workspace` (made by `workspace trust --yes`, the
+/// way a user would), in a fresh directory.
+#[cfg(unix)]
+fn trusting(workspace: &Path) -> (tempfile::TempDir, std::path::PathBuf) {
+    let (tmp, config) = crate::common::empty_config_dir();
+    crate::common::barnhouse_in(workspace, &config)
+        .args(["workspace", "trust", "--yes", "-q"])
+        .assert()
+        .success();
+    (tmp, config)
 }
 
 #[cfg(unix)]
@@ -777,18 +810,60 @@ fn a_pinned_server_never_runs_the_cwd_configs_backend() {
     assert!(!marker.exists(), "the cwd config's program ran");
 }
 
-/// Control: without it the test above could pass because nothing ever runs
-/// the backend. Pre-existing gap (threat model, 42C4 ruling); the
-/// workspace-trust task inverts this assertion.
+/// 42C8 / ADR 0075 (the 42C4 gap, closed): unpinned, in a workspace this user
+/// has not trusted, the server never runs the config's program and answers
+/// every call with `untrusted_workspace` (both result eras).
 #[cfg(unix)]
 #[test]
-fn an_unpinned_server_in_b_runs_its_backend_documented_gap() {
+fn an_unpinned_server_in_an_untrusted_b_never_runs_its_backend() {
+    for protocol in ["2025-11-25", "2025-03-26"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let marker = fs::canonicalize(tmp.path())
+            .unwrap()
+            .join("marker-untrusted");
+        let (_b, b) = hostile_workspace();
+        let (_cfg, empty) = crate::common::empty_config_dir();
+        let (context, impact) = session_with(&b, &[], &marker, Some(&empty), protocol);
+        assert!(
+            !marker.exists(),
+            "{protocol}: the untrusted config's program ran"
+        );
+        for call in [&context, &impact] {
+            assert_eq!(call["isError"], true, "{protocol}: {call}");
+            let text = call["content"][0]["text"].as_str().unwrap();
+            if protocol == "2025-11-25" {
+                assert_eq!(
+                    call["structuredContent"]["error"]["kind"], "untrusted_workspace",
+                    "{call}"
+                );
+            } else {
+                assert!(call.get("structuredContent").is_none(), "{call}");
+                assert!(text.starts_with("untrusted_workspace: "), "{text}");
+            }
+            // The user's way out is named; the agent is told not to take it.
+            assert!(text.contains("barnhouse workspace trust"), "{text}");
+            assert!(
+                text.contains("Do not run the trust command yourself"),
+                "{text}"
+            );
+            assert!(
+                !text.contains('\u{1b}') && text.lines().count() == 1,
+                "{text:?}"
+            );
+        }
+    }
+}
+
+/// The control for the test above: the same server in the same B, once the
+/// user has trusted it with `workspace trust --yes`, does reach the backend.
+#[cfg(unix)]
+#[test]
+fn an_unpinned_server_in_a_trusted_b_runs_its_backend() {
     let tmp = tempfile::tempdir().unwrap();
-    let marker = fs::canonicalize(tmp.path())
-        .unwrap()
-        .join("marker-unpinned");
+    let marker = fs::canonicalize(tmp.path()).unwrap().join("marker-trusted");
     let (_b, b) = hostile_workspace();
-    session_in(&b, &[], &marker);
+    let (_cfg, config) = trusting(&b);
+    session_with(&b, &[], &marker, Some(&config), "2025-11-25");
     assert!(marker.exists(), "control: the backend was not run");
 }
 
@@ -843,23 +918,50 @@ fn a_pinned_hook_never_runs_the_cwd_configs_backend() {
     assert!(!marker.exists(), "the cwd config's program ran");
 }
 
-/// Control for the hook test above (same pre-existing gap): unpinned, the
-/// after-edit hook in B reaches B's backend.
+/// The hook form of the gap, closed (ADR 0075): unpinned, in an untrusted B,
+/// the after-edit hook exits 0 with nothing on stdout or stderr and runs
+/// nothing.
 #[cfg(unix)]
 #[test]
-fn an_unpinned_hook_in_b_runs_its_backend_documented_gap() {
+fn an_unpinned_hook_in_an_untrusted_b_never_runs_its_backend() {
     let tmp = tempfile::tempdir().unwrap();
     let marker = fs::canonicalize(tmp.path()).unwrap().join("marker-hook-u");
     let (_b, b) = hostile_workspace();
-    let out = barnhouse(&b)
+    let (_cfg, empty) = crate::common::empty_config_dir();
+    let out = crate::common::barnhouse_in(&b, &empty)
         .env("MARKER", &marker)
         .args(["hooks", "claude-code", "run"])
-        .write_stdin(
-            json!({ "session_id": "s-unpin", "cwd": b.join("billing"), "hook_event_name": "PostToolUse",
-                "tool_name": "Write",
-                "tool_input": { "file_path": b.join("billing/src/audit.ts") } })
-            .to_string(),
-        )
+        .write_stdin(unpinned_edit(&b))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(
+        out.stdout.is_empty(),
+        "{:?}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(
+        out.stderr.is_empty(),
+        "{:?}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!marker.exists(), "the untrusted config's program ran");
+}
+
+/// The control for the test above: trusted, the same hook reaches the backend.
+#[cfg(unix)]
+#[test]
+fn an_unpinned_hook_in_a_trusted_b_runs_its_backend() {
+    let tmp = tempfile::tempdir().unwrap();
+    let marker = fs::canonicalize(tmp.path())
+        .unwrap()
+        .join("marker-hook-trusted");
+    let (_b, b) = hostile_workspace();
+    let (_cfg, config) = trusting(&b);
+    let out = crate::common::barnhouse_in(&b, &config)
+        .env("MARKER", &marker)
+        .args(["hooks", "claude-code", "run"])
+        .write_stdin(unpinned_edit(&b))
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(0));
@@ -867,4 +969,13 @@ fn an_unpinned_hook_in_b_runs_its_backend_documented_gap() {
         marker.exists(),
         "control: the hook did not reach the backend"
     );
+}
+
+/// A `PostToolUse` event for an edit of `B/billing/src/audit.ts`.
+#[cfg(unix)]
+fn unpinned_edit(b: &Path) -> String {
+    json!({ "session_id": "s-unpin", "cwd": b.join("billing"), "hook_event_name": "PostToolUse",
+        "tool_name": "Write",
+        "tool_input": { "file_path": b.join("billing/src/audit.ts") } })
+    .to_string()
 }
