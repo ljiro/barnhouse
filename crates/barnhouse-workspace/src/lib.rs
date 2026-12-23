@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use barnhouse_config::Config;
-use barnhouse_shared::text::{one_line, truncate_chars};
+use barnhouse_shared::text::untrusted_line;
 
 pub use scope::{PathScope, ScopeError};
 pub use trust::{TrustEntry, TrustList, TrustStore};
@@ -85,15 +85,15 @@ pub enum WorkspaceError {
     NotTrusted { root: PathBuf, note: Option<String> },
 }
 
-/// A path from an untrusted place on one line, at most 300 characters.
+/// A path from an untrusted place on one line, invisible characters written
+/// out, at most 300 characters.
 fn shown(path: &Path) -> String {
-    truncate_chars(&one_line(&path.to_string_lossy()), 300).into_owned()
+    untrusted_line(&path.to_string_lossy())
 }
 
 fn note_suffix(note: &Option<String>) -> String {
-    note.as_deref().map_or_else(String::new, |n| {
-        format!("; {}", truncate_chars(&one_line(n), 300))
-    })
+    note.as_deref()
+        .map_or_else(String::new, |n| format!("; {}", untrusted_line(n)))
 }
 
 /// The effective user id of this process.
@@ -968,19 +968,19 @@ mod tests {
         layout
     }
 
-    fn not_owned(result: Result<(), WorkspaceError>) -> String {
-        match result.unwrap_err() {
-            WorkspaceError::NotOwned { reason, .. } => reason,
-            other => panic!("expected NotOwned, got {other}"),
-        }
-    }
-
     // T2: the owner check.
     #[cfg(unix)]
     mod owner {
         use std::os::unix::fs::PermissionsExt;
 
         use super::*;
+
+        fn not_owned(result: Result<(), WorkspaceError>) -> String {
+            match result.unwrap_err() {
+                WorkspaceError::NotOwned { reason, .. } => reason,
+                other => panic!("expected NotOwned, got {other}"),
+            }
+        }
 
         fn skip_as_root() -> bool {
             effective_uid() == 0
