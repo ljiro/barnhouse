@@ -127,7 +127,7 @@ impl DatabaseMaintenance for SqliteStoreProvider {
             )));
         }
         drop(conn);
-        let store = SqliteStore::open(source, OpenMode::ReadOnly)?;
+        let store = SqliteStore::open(source, OpenMode::ReadOnlyAnySchema)?;
         Ok((status, store.list_workspaces()?))
     }
 

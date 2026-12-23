@@ -288,6 +288,101 @@ fn restoring_an_older_backup_migrates_it() {
     assert_eq!(schema_version(&old), 2);
 }
 
+/// A read-only open never migrates: an older database is refused with a
+/// message that says what to do (not a raw "no such column" from the first
+/// query), the file stays byte-identical, and nothing is created next to it.
+/// A current database opens as before, `ReadOnlyAnySchema` accepts old ones
+/// (doctor, backup inspection) and a newer one is still `SchemaTooNew`.
+#[test]
+fn read_only_open_of_an_older_fixture_says_how_to_migrate_and_changes_nothing() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/databases");
+    let mut fixtures: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "db"))
+        .collect();
+    fixtures.sort();
+    let (mut older, mut current) = (0, 0);
+    for fixture in fixtures {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("state/barnhouse.db");
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        std::fs::copy(&fixture, &db).unwrap();
+        let from = schema_version(&db);
+        let listing = |d: &Path| {
+            let mut names: Vec<_> = std::fs::read_dir(d)
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        let bytes = std::fs::read(&db).unwrap();
+        let files = listing(db.parent().unwrap());
+
+        let result = SqliteStore::open(&db, OpenMode::ReadOnly);
+        if from < LATEST_VERSION {
+            older += 1;
+            let err = result.err().unwrap_or_else(|| {
+                panic!("{}: an older database opened read-only", fixture.display())
+            });
+            assert!(
+                matches!(
+                    err,
+                    StoreError::SchemaOutdated { found, needed }
+                        if found == from && needed == LATEST_VERSION
+                ),
+                "{}: {err:?}",
+                fixture.display()
+            );
+            let text = err.to_string();
+            assert!(!text.contains('\n'), "{text}");
+            assert!(
+                text.contains(&format!(
+                    "version {from} but this build needs {LATEST_VERSION}"
+                )) && text.contains("barnhouse repo list")
+                    && text.contains("a backup is written first"),
+                "{text}"
+            );
+            SqliteStore::open(&db, OpenMode::ReadOnlyAnySchema)
+                .unwrap_or_else(|e| panic!("{}: {e}", fixture.display()));
+        } else {
+            current += 1;
+            result.unwrap_or_else(|e| panic!("{}: {e}", fixture.display()));
+        }
+        assert_eq!(std::fs::read(&db).unwrap(), bytes, "{}", fixture.display());
+        assert_eq!(
+            listing(db.parent().unwrap()),
+            files,
+            "{}",
+            fixture.display()
+        );
+        assert_eq!(schema_version(&db), from);
+        assert!(backups(&db).is_empty(), "read-only must not back up");
+    }
+    assert!(
+        older > 10 && current >= 1,
+        "{older} older, {current} current"
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("newer.db");
+    drop(SqliteStore::open(&db, OpenMode::CreateIfMissing).unwrap());
+    Connection::open(&db)
+        .unwrap()
+        .execute(
+            "INSERT INTO schema_migrations VALUES (999, 'future', 'c', '2030-01-01T00:00:00.000Z')",
+            [],
+        )
+        .unwrap();
+    for mode in [OpenMode::ReadOnly, OpenMode::ReadOnlyAnySchema] {
+        assert!(matches!(
+            SqliteStore::open(&db, mode).err(),
+            Some(StoreError::SchemaTooNew { found: 999, .. })
+        ));
+    }
+}
+
 /// Every committed fixture database (real data from earlier schema versions)
 /// must open, migrate to the latest schema with a backup, and keep its data.
 #[test]

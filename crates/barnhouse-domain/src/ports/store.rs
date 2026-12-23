@@ -28,6 +28,14 @@ pub enum StoreError {
          upgrade Barnhouse"
     )]
     SchemaTooNew { found: u32, supported: u32 },
+    /// A read-only open found a database older than this build. Read-only
+    /// never migrates, so the reader cannot continue.
+    #[error(
+        "database schema is at version {found} but this build needs {needed}; run a command that \
+         writes, such as `barnhouse repo list` or `barnhouse index`, to migrate it (a backup is \
+         written first)"
+    )]
+    SchemaOutdated { found: u32, needed: u32 },
     #[error(
         "applied migration {version} ({name}) does not match the bundled migration; \
          the database may have been modified or created by an incompatible build"
@@ -49,9 +57,14 @@ pub enum OpenMode {
     /// Fail with [`StoreError::NotFound`] if the database does not exist;
     /// apply pending migrations otherwise.
     ExistingOnly,
-    /// Open without modifying anything (no migrations, no writes). Used by
-    /// diagnostics such as `barnhouse doctor`.
+    /// Open without modifying anything (no migrations, no writes). Fails
+    /// with [`StoreError::SchemaOutdated`] when the database is older than
+    /// this build: queries would otherwise hit columns it does not have.
     ReadOnly,
+    /// Like `ReadOnly`, but accepts an older schema. Only for callers that
+    /// report on or copy the database without querying current columns
+    /// (`barnhouse doctor`, inspecting a backup before a restore).
+    ReadOnlyAnySchema,
 }
 
 /// Schema migration status of a store.

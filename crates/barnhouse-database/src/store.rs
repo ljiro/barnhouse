@@ -143,7 +143,9 @@ impl SqliteStore {
     /// Open a database.
     ///
     /// * `CreateIfMissing` / `ExistingOnly`: read-write; pending migrations are applied.
-    /// * `ReadOnly`: never modifies the file; migrations are not applied.
+    /// * `ReadOnly`: never modifies the file; migrations are not applied, so a
+    ///   database older than this build is refused (`StoreError::SchemaOutdated`).
+    /// * `ReadOnlyAnySchema`: the same, but an older database is accepted.
     pub fn open(path: &Path, mode: OpenMode) -> Result<Self, StoreError> {
         let exists = path.is_file();
         if !exists && mode != OpenMode::CreateIfMissing {
@@ -151,7 +153,7 @@ impl SqliteStore {
                 path: path.display().to_string(),
             });
         }
-        let read_only = mode == OpenMode::ReadOnly;
+        let read_only = matches!(mode, OpenMode::ReadOnly | OpenMode::ReadOnlyAnySchema);
         let flags = if read_only {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX
         } else {
@@ -187,8 +189,21 @@ impl SqliteStore {
                 tracing::info!(?applied, db = %path.display(), "database migrated");
             }
         } else {
-            // Validate the schema even in read-only mode.
-            migrations::status(&conn)?;
+            // Validate the schema even in read-only mode. Read-only never
+            // migrates, so an older database (version 0 is a database not yet
+            // bootstrapped, as in the read-write branch) is refused with a
+            // message that says what to do, instead of the raw "no such column"
+            // from the first query that touches a newer column.
+            let status = migrations::status(&conn)?;
+            if mode == OpenMode::ReadOnly
+                && status.current_version > 0
+                && status.current_version < migrations::LATEST_VERSION
+            {
+                return Err(StoreError::SchemaOutdated {
+                    found: status.current_version,
+                    needed: migrations::LATEST_VERSION,
+                });
+            }
         }
         Ok(Self {
             conn,
