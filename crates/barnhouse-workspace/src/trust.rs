@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use barnhouse_shared::Timestamp;
-use barnhouse_shared::text::{one_line, truncate_chars};
+use barnhouse_shared::text::untrusted_line;
 use serde::{Deserialize, Serialize};
 
 use crate::{WorkspaceError, lock_file, write_atomic};
@@ -35,8 +35,6 @@ pub const FORMAT_VERSION: u32 = 1;
 const MAX_BYTES: u64 = 1024 * 1024;
 /// How long a writer waits for another Barnhouse process.
 const LOCK_WAIT: Duration = Duration::from_secs(10);
-/// The longest an untrusted text (a path, a parser message) is shown.
-const SHOWN_CHARS: usize = 300;
 
 const HEADER: &str = "# Workspaces this user trusts. Without --workspace, Barnhouse uses a workspace's\n\
 # .barnhouse/config.toml only if its root is listed here.\n\
@@ -93,9 +91,10 @@ impl TrustList {
     }
 }
 
-/// An untrusted text on one line, at most [`SHOWN_CHARS`] characters.
+/// An untrusted text on one line, invisible characters written out, at most
+/// 300 characters.
 fn flat(text: &str) -> String {
-    truncate_chars(&one_line(text), SHOWN_CHARS).into_owned()
+    untrusted_line(text)
 }
 
 /// The trust record in one directory.
@@ -254,6 +253,22 @@ impl TrustStore {
         }
         dir.create(&self.dir)
             .map_err(|e| WorkspaceError::io(&self.dir, e))?;
+        // Before the lock file is created in it: a directory others can write
+        // to is refused without leaving anything behind.
+        #[cfg(unix)]
+        {
+            let problem = fs::metadata(&self.dir)
+                .map_err(|e| WorkspaceError::io(&self.dir, e))
+                .and_then(|meta| {
+                    check_private(&meta, &self.dir, "directory").map_err(|problem| {
+                        WorkspaceError::io(
+                            &file,
+                            std::io::Error::new(std::io::ErrorKind::InvalidData, problem),
+                        )
+                    })
+                });
+            problem?;
+        }
 
         let lock_path = self.lock_path();
         let _lock =
@@ -347,7 +362,7 @@ fn check_private(meta: &fs::Metadata, path: &Path, what: &str) -> Result<(), Str
     }
     if meta.mode() & 0o022 != 0 {
         return Err(format!(
-            "the {what} {shown} is writable by group or others (mode {:o})",
+            "the {what} {shown} is writable by group or others (mode {:o}); run `chmod go-w` on it",
             meta.mode() & 0o777
         ));
     }
@@ -544,10 +559,30 @@ mod tests {
             let (list, problem) = store.load();
             let problem = problem.expect("a problem");
             assert!(problem.contains("directory"), "{problem}");
+            assert!(problem.ends_with("run `chmod go-w` on it"), "{problem}");
             assert!(list.entries().is_empty());
             assert!(store.add(&root("b")).is_err());
             fs::set_permissions(store.dir(), fs::Permissions::from_mode(0o700)).unwrap();
             assert_eq!(roots(&store.load().0), ["/work/a"]);
+        }
+
+        #[test]
+        fn a_fresh_writable_directory_is_refused_before_the_lock_file_is_made() {
+            let (_tmp, store) = store();
+            fs::create_dir(store.dir()).unwrap();
+            fs::set_permissions(store.dir(), fs::Permissions::from_mode(0o777)).unwrap();
+            let err = store.add(&root("a")).unwrap_err().to_string();
+            assert!(err.contains("writable by group or others"), "{err}");
+            assert!(
+                !store.lock_path().exists(),
+                "the lock file was created in a directory others can write to"
+            );
+            assert!(!store.file_path().exists());
+            assert!(
+                store.remove(&root("a")).is_ok(),
+                "nothing to remove, nothing created"
+            );
+            assert!(!store.lock_path().exists());
         }
 
         #[test]
