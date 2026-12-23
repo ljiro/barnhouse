@@ -13,6 +13,7 @@ fn barnhouse(cwd: &Path, home: &Path) -> Command {
     let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
     cmd.current_dir(cwd)
         .env("HOME", home)
+        .env("BARNHOUSE_CONFIG_DIR", crate::common::config_dir())
         .env_remove("BARNHOUSE_WORKSPACE")
         .env_remove("BARNHOUSE_LOG");
     cmd

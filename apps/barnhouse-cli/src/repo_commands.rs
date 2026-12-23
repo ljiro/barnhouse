@@ -22,13 +22,22 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                 (Some(p), _) | (None, Some(p)) => p.clone(),
                 (None, None) => current_dir()?,
             };
-            let result = LocalWorkspaceService::new(SqliteStoreProvider).initialize(
+            let mut result = LocalWorkspaceService::new(SqliteStoreProvider).initialize(
                 InitializeWorkspace {
                     root,
                     id: args.id.clone(),
                     name: args.name.clone(),
                 },
             )?;
+            // The user just created it (new or resumed): trust it. An
+            // existing workspace never gets here (`AlreadyInitialized`).
+            // A failure is a warning, never a failed `init` (ADR 0075).
+            if let Err(problem) = crate::trust_commands::trust_created(&result.workspace.root_path)
+            {
+                result.warnings.push(format!(
+                    "could not record trust: {problem}; run `barnhouse workspace trust`"
+                ));
+            }
             out.success(&result, || {
                 let mut s = String::new();
                 let verb = if result.resumed {

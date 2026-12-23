@@ -18,9 +18,18 @@ use serde_json::{Value, json};
 /// Parallel agent sessions (hook streams or MCP servers) per test.
 const SESSIONS: usize = 8;
 
+/// The trust record of this test binary (`BARNHOUSE_CONFIG_DIR`, ADR 0075):
+/// `init` trusts each workspace a test creates, and the developer's real file
+/// is never touched.
+fn config_dir() -> &'static Path {
+    static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| tempfile::tempdir().unwrap()).path()
+}
+
 fn barnhouse(cwd: &Path) -> Command {
     let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("barnhouse"));
     cmd.current_dir(cwd)
+        .env("BARNHOUSE_CONFIG_DIR", config_dir())
         .env_remove("BARNHOUSE_WORKSPACE")
         .env_remove("BARNHOUSE_LOG")
         .env("BARNHOUSE_DIAG_FILE", diag_file(cwd))

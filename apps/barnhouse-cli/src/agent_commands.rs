@@ -273,9 +273,11 @@ pub fn claude_code(
             };
             let ws = match workspace {
                 Some(p) => WorkspaceLayout::open_existing(p).ok(),
+                // A workspace that is not owned or not trusted is "no
+                // workspace" here (ADR 0075).
                 None => std::env::current_dir()
                     .ok()
-                    .and_then(|d| WorkspaceLayout::discover(&d).ok()),
+                    .and_then(|d| crate::trust_commands::discover_trusted(&d).ok()),
             };
             // The prompt and Stop hooks are only offered when the workspace
             // enables them.
@@ -402,9 +404,19 @@ fn run_hook(workspace: Option<&Path>, git: &GitCli) -> Result<(), String> {
         // fails to open is an error worth showing.
         Some(w) => WorkspaceLayout::open_existing(w),
         // Nothing pinned (user-scope hooks, ADR 0073): a project without a
-        // Barnhouse workspace is normal, so the hook stays silent.
-        None => match WorkspaceLayout::discover(&start) {
-            Err(barnhouse_workspace::WorkspaceError::NotFound { .. }) => return Ok(()),
+        // Barnhouse workspace is normal, so the hook stays silent. So is one
+        // that is not owned by the user or not trusted (ADR 0075): its
+        // configuration is not read, nothing is opened or run, and the hook
+        // adds no text for the agent to act on.
+        None => match crate::trust_commands::discover_trusted(&start) {
+            Err(
+                e @ (barnhouse_workspace::WorkspaceError::NotFound { .. }
+                | barnhouse_workspace::WorkspaceError::NotTrusted { .. }
+                | barnhouse_workspace::WorkspaceError::NotOwned { .. }),
+            ) => {
+                tracing::debug!(error = %e, "hook: no usable workspace; nothing done");
+                return Ok(());
+            }
             found => found,
         },
     }

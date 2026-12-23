@@ -31,6 +31,9 @@ pub enum Exit {
     Drift = 14,
     /// `check --fail-on` found findings at or above the threshold.
     CheckFailed = 15,
+    /// A workspace found from the working directory is not owned by the user
+    /// or not trusted (`barnhouse workspace trust`).
+    Untrusted = 16,
     /// Interrupted by the user (Ctrl-C).
     Cancelled = 130,
 }
@@ -54,5 +57,6 @@ pub fn for_error(err: &AppError) -> Exit {
         ErrorKind::Storage => Exit::Storage,
         ErrorKind::Io => Exit::Io,
         ErrorKind::Internal => Exit::Internal,
+        ErrorKind::Untrusted => Exit::Untrusted,
     }
 }

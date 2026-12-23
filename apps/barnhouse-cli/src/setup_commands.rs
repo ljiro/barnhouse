@@ -23,7 +23,7 @@ pub fn this_program() -> AppResult<PathBuf> {
         .map_err(|e| AppError::Internal(format!("cannot locate this executable: {e}")))
 }
 
-fn home() -> AppResult<PathBuf> {
+pub(crate) fn home() -> AppResult<PathBuf> {
     pick_home(
         std::env::var_os("HOME"),
         std::env::var_os("USERPROFILE"),

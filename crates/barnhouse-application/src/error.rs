@@ -24,6 +24,10 @@ pub enum ErrorKind {
     Storage,
     Io,
     Internal,
+    /// A workspace found from the working directory that is not owned by the
+    /// user or not trusted (ADR 0075).
+    #[serde(rename = "untrusted_workspace")]
+    Untrusted,
 }
 
 impl ErrorKind {
@@ -40,6 +44,7 @@ impl ErrorKind {
             ErrorKind::Storage => "storage",
             ErrorKind::Io => "io",
             ErrorKind::Internal => "internal",
+            ErrorKind::Untrusted => "untrusted_workspace",
         }
     }
 }
@@ -133,6 +138,9 @@ impl AppError {
                 | WorkspaceError::NonUtf8 { .. }
                 | WorkspaceError::Escape { .. } => ErrorKind::InvalidInput,
                 WorkspaceError::Io { .. } => ErrorKind::Io,
+                WorkspaceError::NotOwned { .. } | WorkspaceError::NotTrusted { .. } => {
+                    ErrorKind::Untrusted
+                }
             },
             AppError::Store { .. } => ErrorKind::Storage,
             AppError::Internal(_) => ErrorKind::Internal,
@@ -176,6 +184,9 @@ impl AppError {
             ErrorKind::Internal => {
                 Some("this is a bug: please report it with the output of `barnhouse doctor`")
             }
+            ErrorKind::Untrusted => Some(
+                "Barnhouse uses a workspace found from the current directory only if you trust it: review its .barnhouse/config.toml, then run `barnhouse workspace trust` (or pass `--workspace <path>`)",
+            ),
             ErrorKind::Io
             | ErrorKind::NotAWorkspace
             | ErrorKind::InvalidInput
@@ -228,6 +239,14 @@ mod tests {
             }),
             AppError::Backend("/private/path".into()),
             AppError::Internal("/private/path".into()),
+            AppError::Workspace(WorkspaceError::NotTrusted {
+                root: "/private/path".into(),
+                note: None,
+            }),
+            AppError::Workspace(WorkspaceError::NotOwned {
+                path: "/private/path".into(),
+                reason: "writable by others".into(),
+            }),
         ];
         for e in &with_hint {
             let hint = e
@@ -250,6 +269,25 @@ mod tests {
         ] {
             assert_eq!(e.hint(), None, "{:?}", e.kind());
         }
+    }
+
+    #[test]
+    fn untrusted_workspaces_have_their_own_kind_name_and_hint() {
+        let e = AppError::Workspace(WorkspaceError::NotTrusted {
+            root: "/w".into(),
+            note: Some("trust file ignored".into()),
+        });
+        assert_eq!(e.kind(), ErrorKind::Untrusted);
+        assert_eq!(e.kind().as_str(), "untrusted_workspace");
+        assert_eq!(
+            serde_json::to_value(e.kind()).unwrap(),
+            serde_json::json!("untrusted_workspace")
+        );
+        assert!(e.hint().unwrap().contains("barnhouse workspace trust"));
+        assert!(
+            e.to_string()
+                .contains("not trusted on this computer; trust file ignored")
+        );
     }
 
     #[test]

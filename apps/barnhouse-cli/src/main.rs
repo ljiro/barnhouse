@@ -18,6 +18,7 @@ mod output;
 mod render;
 mod repo_commands;
 mod setup_commands;
+mod trust_commands;
 
 use std::process::ExitCode;
 
@@ -99,13 +100,28 @@ fn git_for(cli: &Cli) -> GitCli {
 /// What to do next, depending on where the user is.
 fn first_run_guide() -> String {
     let here = std::env::current_dir().ok();
-    let layout = here
-        .as_deref()
-        .and_then(|d| barnhouse_workspace::WorkspaceLayout::discover(d).ok());
+    guide_for(here.as_deref(), &trust_commands::load_trust())
+}
+
+/// [`first_run_guide`] for a directory and a trust record.
+fn guide_for(here: Option<&std::path::Path>, trust: &barnhouse_workspace::TrustList) -> String {
+    use barnhouse_workspace::{WorkspaceError, WorkspaceLayout};
+    let found = here.map(|d| WorkspaceLayout::discover_trusted(d, trust));
     let mut s =
         String::from("Barnhouse: memory, context and session continuity for coding agents.\n\n");
-    match layout {
-        None => s.push_str(
+    match found {
+        // A workspace is there but is not used: say why, and how to fix it.
+        Some(Err(WorkspaceError::NotTrusted { root, .. })) => {
+            s.push_str(&format!(
+                "Workspace found at {} (not trusted on this computer): review its \
+                 .barnhouse/config.toml, then run `barnhouse workspace trust`\n",
+                trust_commands::shown(&root)
+            ));
+        }
+        Some(Err(e @ WorkspaceError::NotOwned { .. })) => {
+            s.push_str(&format!("{e}\n"));
+        }
+        Some(Err(_)) | None => s.push_str(
             "Get started (in the directory that holds your repositories):\n\
              \n  barnhouse init                      create a workspace here\
              \n  barnhouse repo add <path>           register each repository\
@@ -114,7 +130,7 @@ fn first_run_guide() -> String {
              \n                                      also cursor, codex, gemini, opencode)\
              \n  barnhouse doctor                    check everything\n",
         ),
-        Some(l) => {
+        Some(Ok(l)) => {
             let repos = barnhouse_config::load(&l.config_path())
                 .map(|c| c.repositories.len())
                 .unwrap_or(0);
