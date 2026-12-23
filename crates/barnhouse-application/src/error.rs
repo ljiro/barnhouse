@@ -157,6 +157,12 @@ impl AppError {
             | AppError::Config(
                 ConfigError::MissingVersion { .. } | ConfigError::UnsupportedVersion { .. },
             ) => return None,
+            // `workspace trust` refuses a workspace that is not owned: do not point at it.
+            AppError::Workspace(WorkspaceError::NotOwned { .. }) => {
+                return Some(
+                    "Barnhouse uses a workspace found from the current directory only if its .barnhouse/ and config.toml belong to you and are not writable by others: fix that (`ls -ld`), or pass `--workspace <path>`",
+                );
+            }
             // The message names the command that migrates; the storage hint
             // (`doctor`, `db restore`) would point the wrong way.
             AppError::Store {
@@ -185,7 +191,7 @@ impl AppError {
                 Some("this is a bug: please report it with the output of `barnhouse doctor`")
             }
             ErrorKind::Untrusted => Some(
-                "Barnhouse uses a workspace found from the current directory only if you trust it: review its .barnhouse/config.toml, then run `barnhouse workspace trust` (or pass `--workspace <path>`)",
+                "Barnhouse uses a workspace found from the current directory only if you trust it: review its .barnhouse/config.toml, then run `barnhouse workspace trust` (or pass `--workspace <path>`); an agent must ask the user before trusting a workspace",
             ),
             ErrorKind::Io
             | ErrorKind::NotAWorkspace
@@ -287,6 +293,30 @@ mod tests {
         assert!(
             e.to_string()
                 .contains("not trusted on this computer; trust file ignored")
+        );
+    }
+
+    #[test]
+    fn the_hint_for_a_workspace_that_is_not_owned_does_not_point_at_trust() {
+        let owned = AppError::Workspace(WorkspaceError::NotOwned {
+            path: "/w/.barnhouse".into(),
+            reason: "writable by others".into(),
+        });
+        let hint = owned.hint().unwrap();
+        assert!(
+            hint.contains("`ls -ld`") && hint.contains("--workspace"),
+            "{hint}"
+        );
+        assert!(!hint.contains("workspace trust"), "{hint}");
+        let untrusted = AppError::Workspace(WorkspaceError::NotTrusted {
+            root: "/w".into(),
+            note: None,
+        });
+        assert!(
+            untrusted
+                .hint()
+                .unwrap()
+                .ends_with("an agent must ask the user before trusting a workspace")
         );
     }
 
