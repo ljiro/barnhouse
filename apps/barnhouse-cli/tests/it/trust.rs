@@ -229,11 +229,10 @@ fn a_typed_command_in_an_owned_but_untrusted_workspace_is_refused_unless_pinned(
 
     let v = json(barnhouse_in(&sub, &empty).args(["workspace", "status"]), 16);
     assert_eq!(v["error"]["kind"], "untrusted_workspace", "{v}");
+    let hint = v["error"]["hint"].as_str().unwrap();
+    assert!(hint.contains("barnhouse workspace trust"), "{v}");
     assert!(
-        v["error"]["hint"]
-            .as_str()
-            .unwrap()
-            .contains("barnhouse workspace trust"),
+        hint.ends_with("an agent must ask the user before trusting a workspace"),
         "{v}"
     );
     // Human text: the error and the hint, on stderr.
@@ -449,6 +448,14 @@ fn the_review_shows_what_the_config_runs_and_flattens_hostile_names() {
         "{out}"
     );
     assert!(out.contains("Prompt hook    on"), "{out}");
+    let database_line = out
+        .lines()
+        .find(|l| l.starts_with("Database       "))
+        .unwrap_or_else(|| panic!("no Database line: {out}"));
+    assert!(
+        database_line.ends_with("barnhouse.db  (exists: its contents are used as they are)"),
+        "{database_line}"
+    );
     let outside_line = out
         .lines()
         .find(|l| l.contains(outside_repo.to_str().unwrap()))
@@ -476,6 +483,10 @@ fn a_workspace_with_nothing_to_run_says_none() {
     let tmp = tempfile::tempdir().unwrap();
     let ws = workspace_named(tmp.path(), "w");
     let (_cfg, config) = empty_config_dir();
+    // No database file (a repository can ship a config without one).
+    for file in ["barnhouse.db", "barnhouse.db-wal", "barnhouse.db-shm"] {
+        let _ = fs::remove_file(ws.join(".barnhouse/state").join(file));
+    }
     let out = barnhouse_in(&ws, &config)
         .args(["workspace", "trust", "--yes"])
         .assert()
@@ -484,6 +495,7 @@ fn a_workspace_with_nothing_to_run_says_none() {
         .stdout
         .clone();
     let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("(not created yet)"), "{out}");
     assert!(out.contains("Repositories   none"), "{out}");
     assert!(out.contains("Runs programs  none"), "{out}");
     assert!(out.contains("Prompt hook    off"), "{out}");
@@ -810,6 +822,33 @@ fn a_workspace_owned_by_someone_else_or_with_links_is_refused_even_when_listed()
         .assert()
         .code(16)
         .stderr(predicates::str::contains("writable by others"));
+    // Its hint does not point at `workspace trust`, which refuses it.
+    let v = json(barnhouse_in(&ws, &config).args(["workspace", "status"]), 16);
+    let hint = v["error"]["hint"].as_str().unwrap();
+    assert!(
+        hint.contains("`ls -ld`") && hint.contains("--workspace"),
+        "{v}"
+    );
+    assert!(!hint.contains("workspace trust"), "{v}");
+    // The MCP text for it names the fix and tells the agent not to apply it.
+    let reply = serve_call(&ws, &config);
+    assert_eq!(
+        reply["structuredContent"]["error"]["kind"], "untrusted_workspace",
+        "{reply}"
+    );
+    let text = reply["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("is not used as a Barnhouse workspace: it is writable by others."),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("Do not change ownership or permissions yourself."),
+        "{text}"
+    );
+    assert!(
+        !text.contains("workspace trust") && text.lines().count() == 1,
+        "{text}"
+    );
     barnhouse_in(&ws, &config)
         .args(["-w"])
         .arg(&ws)
@@ -833,4 +872,158 @@ fn a_workspace_owned_by_someone_else_or_with_links_is_refused_even_when_listed()
         .assert()
         .code(16)
         .stderr(predicates::str::contains("a symbolic link"));
+}
+
+/// An unpinned `mcp serve` in `cwd` with one `barnhouse_status` call; the reply to it.
+fn serve_call(cwd: &Path, config: &Path) -> Value {
+    let input = [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+            "protocolVersion":"2025-11-25","capabilities":{},
+            "clientInfo":{"name":"t","version":"1"}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
+            "name":"barnhouse_status","arguments":{}}}),
+    ]
+    .iter()
+    .map(|m| format!("{m}\n"))
+    .collect::<String>();
+    let out = barnhouse_in(cwd, config)
+        .args(["mcp", "serve"])
+        .write_stdin(input)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|v| v["id"] == 2)
+        .expect("a reply to the call")["result"]
+        .clone()
+}
+
+// --- S2: invisible and direction-changing characters -------------------------
+
+#[cfg(unix)]
+#[test]
+fn a_right_to_left_override_in_a_directory_name_is_written_out_in_the_review_and_the_mcp_text() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = workspace_named(tmp.path(), "a\u{202E}b");
+    let (_cfg, config) = empty_config_dir();
+    let literal = "a\\u{202E}b";
+
+    // The MCP text for an untrusted workspace.
+    let reply = serve_call(&ws, &config);
+    let text = reply["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains(literal), "{text}");
+    assert!(!text.contains('\u{202E}'), "{text:?}");
+    // The CLI error.
+    let err = barnhouse_in(&ws, &config)
+        .args(["workspace", "status"])
+        .assert()
+        .code(16)
+        .get_output()
+        .stderr
+        .clone();
+    let err = String::from_utf8(err).unwrap();
+    assert!(
+        err.contains(literal) && !err.contains('\u{202E}'),
+        "{err:?}"
+    );
+    // The review (and the answer after it).
+    let out = barnhouse_in(&ws, &config)
+        .args(["workspace", "trust", "--yes"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        out.contains("Workspace      ") && out.contains(literal),
+        "{out}"
+    );
+    assert!(!out.contains('\u{202E}'), "{out:?}");
+    // The listing.
+    let listing = barnhouse_in(&ws, &config)
+        .args(["workspace", "trusted"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(!String::from_utf8(listing).unwrap().contains('\u{202E}'));
+}
+
+// --- B1 and S1: a resumed `init` ---------------------------------------------
+
+#[test]
+fn a_resumed_init_trusts_the_directory_not_the_database_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(tmp.path()).unwrap();
+    let root = base.join("ws");
+    fs::create_dir(&root).unwrap();
+    let (_cfg, config) = empty_config_dir();
+    barnhouse_in(&root, &config)
+        .args(["init", "--id", "ws", "-q"])
+        .assert()
+        .success();
+    // An interrupted `init`: the database is there, `config.toml` is not, and
+    // the database names another root.
+    fs::remove_file(root.join(".barnhouse/config.toml")).unwrap();
+    {
+        let conn = rusqlite::Connection::open(root.join(".barnhouse/state/barnhouse.db")).unwrap();
+        let changed = conn
+            .execute("UPDATE workspaces SET root_path = '/elsewhere'", [])
+            .unwrap();
+        assert_eq!(changed, 1);
+    }
+    barnhouse_in(&root, &config)
+        .args(["workspace", "untrust"])
+        .arg(&root)
+        .assert()
+        .success();
+
+    let v = json(barnhouse_in(&root, &config).args(["init", "--id", "ws"]), 0);
+    assert_eq!(v["data"]["resumed"], true, "{v}");
+    // Exactly the canonical root of the directory, never '/elsewhere'.
+    assert_eq!(trusted_roots(&config, &root), [root.to_str().unwrap()]);
+    // The resumed database is reported, with what to do if it was not expected.
+    let warnings = v["data"]["warnings"].to_string();
+    assert!(
+        warnings.contains("already held a Barnhouse database, which was reused as it is")
+            && warnings.contains("barnhouse workspace untrust"),
+        "{warnings}"
+    );
+    // And the human line names the directory acted on.
+    fs::remove_file(root.join(".barnhouse/config.toml")).unwrap();
+    let out = barnhouse_in(&root, &config)
+        .args(["init", "--id", "ws"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    let first = out.lines().next().unwrap();
+    assert!(
+        first.ends_with(&format!("at {}", root.to_str().unwrap())),
+        "{first}"
+    );
+    assert_eq!(trusted_roots(&config, &root), [root.to_str().unwrap()]);
+    // A fresh `init` carries no such warning.
+    let fresh = base.join("fresh");
+    fs::create_dir(&fresh).unwrap();
+    let v = json(
+        barnhouse_in(&fresh, &config).args(["init", "--id", "ws"]),
+        0,
+    );
+    assert_eq!(v["data"]["resumed"], false, "{v}");
+    assert!(
+        !v["data"]["warnings"]
+            .to_string()
+            .contains("reused as it is"),
+        "{v}"
+    );
 }

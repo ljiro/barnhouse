@@ -8,6 +8,7 @@ use barnhouse_application::{
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
+use barnhouse_workspace::WorkspaceLayout;
 
 use crate::cli::{Cli, Command, RepoCommand, WorkspaceCommand};
 use crate::commands::{current_dir, services};
@@ -24,16 +25,26 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
             };
             let mut result = LocalWorkspaceService::new(SqliteStoreProvider).initialize(
                 InitializeWorkspace {
-                    root,
+                    root: root.clone(),
                     id: args.id.clone(),
                     name: args.name.clone(),
                 },
             )?;
-            // The user just created it (new or resumed): trust it. An
-            // existing workspace never gets here (`AlreadyInitialized`).
-            // A failure is a warning, never a failed `init` (ADR 0075).
-            if let Err(problem) = crate::trust_commands::trust_created(&result.workspace.root_path)
-            {
+            // The directory `init` acted on, as the file system names it. Never a
+            // value read back from the database: a resumed `init` reuses a database
+            // that may name another root, and trust must go to what the user
+            // pointed at (ADR 0075).
+            let layout = WorkspaceLayout::open_existing(&root)?;
+            // The user just created it (new or resumed): trust it. An existing
+            // workspace never gets here (`AlreadyInitialized`). A failure is a
+            // warning, never a failed `init`.
+            if result.resumed {
+                result.warnings.push(
+                    "this directory already held a Barnhouse database, which was reused as it is; if you did not start `init` here, run `barnhouse workspace untrust`, move .barnhouse/ aside and run `init` again"
+                        .to_owned(),
+                );
+            }
+            if let Err(problem) = crate::trust_commands::trust_created(layout.root()) {
                 result.warnings.push(format!(
                     "could not record trust: {problem}; run `barnhouse workspace trust`"
                 ));
@@ -50,7 +61,7 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                     "{verb} workspace `{}` ({}) at {}",
                     result.workspace.id,
                     result.workspace.name,
-                    result.workspace.root_path.display()
+                    crate::trust_commands::shown(layout.root())
                 );
                 let _ = writeln!(s, "  config:   {}", result.config_path.display());
                 let _ = writeln!(s, "  database: {}", result.database_path.display());
