@@ -723,7 +723,7 @@ impl<P: StoreProvider<Store: RepositoryStore>, G: GitInspector> RepositoryServic
 
         let records = self
             .stores
-            .open(&layout.database_path(&cfg), OpenMode::ReadOnly)
+            .open(&layout.database_path(&cfg), OpenMode::ReadOnlyAnySchema)
             .map_err(AppError::from)
             .and_then(|store| {
                 let ws = workspace_id(&cfg)?;

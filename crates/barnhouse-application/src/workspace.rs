@@ -411,7 +411,7 @@ impl<P: StoreProvider<Store: WorkspaceStore + RepositoryStore>> WorkspaceService
         }
 
         let db = layout.database_path(&cfg);
-        let store = match self.stores.open(&db, OpenMode::ReadOnly) {
+        let store = match self.stores.open(&db, OpenMode::ReadOnlyAnySchema) {
             Ok(s) => {
                 report.push("database.open", Pass, db.display().to_string());
                 s

@@ -143,6 +143,12 @@ impl AppError {
             | AppError::Config(
                 ConfigError::MissingVersion { .. } | ConfigError::UnsupportedVersion { .. },
             ) => return None,
+            // The message names the command that migrates; the storage hint
+            // (`doctor`, `db restore`) would point the wrong way.
+            AppError::Store {
+                source: StoreError::SchemaOutdated { .. },
+                ..
+            } => return None,
             _ => {}
         }
         match self.kind() {
@@ -231,6 +237,10 @@ mod tests {
             AppError::Config(ConfigError::MissingVersion { path: "/x".into() }),
             AppError::Workspace(WorkspaceError::Locked { path: "/x".into() }),
             AppError::Workspace(WorkspaceError::NotAWorkspace { path: "/x".into() }),
+            AppError::from(StoreError::SchemaOutdated {
+                found: 15,
+                needed: 22,
+            }),
         ] {
             assert_eq!(e.hint(), None, "{:?}", e.kind());
         }
