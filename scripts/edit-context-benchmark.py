@@ -42,6 +42,7 @@ Without --replay, files are edited in place for the hook timing and restored wit
 `git checkout -- <path>`.
 """
 
+import atexit
 import json
 import os
 import shutil
@@ -51,6 +52,13 @@ import sys
 import tempfile
 import time
 import re
+
+# 42C8 (ADR 0075): `barnhouse init` trusts the workspace it creates in the user's trust
+# file. Point every Barnhouse subprocess of this script at a private one instead.
+# Binaries from before 42C8 ignore the variable.
+CONFIG_DIR = tempfile.mkdtemp(prefix="barnhouse-config-")
+atexit.register(shutil.rmtree, CONFIG_DIR, True)
+os.environ["BARNHOUSE_CONFIG_DIR"] = CONFIG_DIR
 
 REPLAY = "--replay" in sys.argv
 ARGS = [a for a in sys.argv[1:] if a != "--replay"]

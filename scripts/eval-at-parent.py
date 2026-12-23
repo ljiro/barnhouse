@@ -65,6 +65,7 @@ objects copied in. Blobs missing from a blobless clone are fetched from the
 public repository while running.
 """
 
+import atexit
 import argparse
 import hashlib
 import json
@@ -76,6 +77,13 @@ import subprocess
 import sys
 import tempfile
 import time
+
+# 42C8 (ADR 0075): `barnhouse init` trusts the workspace it creates in the user's trust
+# file. Point every Barnhouse subprocess of this script at a private one instead.
+# Binaries from before 42C8 ignore the variable.
+CONFIG_DIR = tempfile.mkdtemp(prefix="barnhouse-config-")
+atexit.register(shutil.rmtree, CONFIG_DIR, True)
+os.environ["BARNHOUSE_CONFIG_DIR"] = CONFIG_DIR
 
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@", re.M)
 WHOLE_FILE = [(1, 10**9)]

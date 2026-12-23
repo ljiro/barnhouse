@@ -53,6 +53,8 @@ dependencies resolved as of the task commit's date) and network access for
 the first install of each package.
 """
 
+import atexit
+import tempfile
 import argparse
 import hashlib
 import json
@@ -66,6 +68,12 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+
+# 42C8 (ADR 0075): `barnhouse init` trusts the workspace it creates in the user's trust
+# file. Point every Barnhouse subprocess of this script at a private one instead.
+# Binaries from before 42C8 ignore the variable.
+CONFIG_DIR = tempfile.mkdtemp(prefix="barnhouse-config-")
+atexit.register(shutil.rmtree, CONFIG_DIR, True)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TASKS = os.path.join(ROOT, "fixtures", "live-ab", "tasks.json")
@@ -82,6 +90,7 @@ PROMPT = ("{issue}\n\n"
 
 def clean_env(**extra):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(DROP_ENV)}
+    env["BARNHOUSE_CONFIG_DIR"] = CONFIG_DIR  # the prefix filter above drops the caller's
     env.update(extra)
     return env
 

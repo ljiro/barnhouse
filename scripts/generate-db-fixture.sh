@@ -13,6 +13,8 @@ cargo build -q --manifest-path "$repo_root/Cargo.toml" -p barnhouse-cli
 bin="$repo_root/target/debug/barnhouse"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+# 42C8 (ADR 0075): keep `init` out of the user's trust file.
+export BARNHOUSE_CONFIG_DIR="$work/trust"
 
 g() { git -C "$1" -c user.name=Fixture -c user.email=fixture@example.invalid -c init.defaultBranch=main -c commit.gpgsign=false "${@:2}"; }
 mkrepo() {
