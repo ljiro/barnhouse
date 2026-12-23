@@ -292,6 +292,7 @@ fn ctrl_c_cancels_and_preserves_previous_snapshot() {
 
     let child = StdCommand::new(bin())
         .current_dir(&root)
+        .env("BARNHOUSE_CONFIG_DIR", crate::common::config_dir())
         .args(["index", "--json"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -404,6 +405,7 @@ fn watch_reindexes_changes_until_stopped() {
     barnhouse(&root).args(["index", "-q"]).assert().success();
     let mut child = StdCommand::new(bin())
         .current_dir(&root)
+        .env("BARNHOUSE_CONFIG_DIR", crate::common::config_dir())
         .env_remove("BARNHOUSE_WORKSPACE")
         .args(["watch", "--interval-ms", "200"])
         .stdout(Stdio::piped())

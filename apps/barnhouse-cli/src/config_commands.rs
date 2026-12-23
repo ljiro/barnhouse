@@ -11,7 +11,7 @@ use barnhouse_workspace::{WorkspaceError, WorkspaceLayout};
 use serde_json::json;
 
 use crate::cli::Cli;
-use crate::commands::locate;
+use crate::commands::locate_owned;
 use crate::exit::Exit;
 use crate::output::Output;
 
@@ -181,7 +181,9 @@ pub fn validate(cli: &Cli, file: Option<&Path>, out: &Output) -> AppResult<Exit>
     use barnhouse_config::{ConfigError, Diagnostic, DiagnosticList};
     let path = match file {
         Some(f) => f.to_owned(),
-        None => locate(cli)?.config_path(),
+        // Reads and parses only (no program is resolved or run): the owner
+        // check applies, trust is not needed (ADR 0075).
+        None => locate_owned(cli)?.config_path(),
     };
     // Used only in messages: a flattened copy, so errors cannot carry ESC.
     let origin = std::path::PathBuf::from(shown(&path.to_string_lossy(), 1000));

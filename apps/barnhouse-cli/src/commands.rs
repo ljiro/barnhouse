@@ -53,12 +53,66 @@ pub(crate) fn current_dir() -> AppResult<PathBuf> {
         .map_err(|e| AppError::InvalidInput(format!("cannot read current directory: {e}")))
 }
 
-/// Locate the workspace: explicit `--workspace` (must be initialized), or
-/// discovery upward from the current directory.
+/// Locate the workspace: explicit `--workspace` (must be initialized; it skips
+/// the owner and trust checks, ADR 0075), or discovery upward from the current
+/// directory, which uses a workspace only if it is owned by this user and
+/// listed in the trust record.
 pub(crate) fn locate(cli: &Cli) -> AppResult<WorkspaceLayout> {
     match &cli.global.workspace {
         Some(path) => Ok(WorkspaceLayout::open_existing(path)?),
-        None => Ok(WorkspaceLayout::discover(&current_dir()?)?),
+        None => Ok(crate::trust_commands::discover_trusted(&current_dir()?)?),
+    }
+}
+
+/// Like [`locate`], without the trust check, for the commands that work on a
+/// workspace before it is trusted (`workspace trust`, `config validate`,
+/// `config path`): they read or list and never run a program or open the
+/// database. The owner check still applies.
+pub(crate) fn locate_owned(cli: &Cli) -> AppResult<WorkspaceLayout> {
+    match &cli.global.workspace {
+        Some(path) => Ok(WorkspaceLayout::open_existing(path)?),
+        None => Ok(WorkspaceLayout::discover_owned(&current_dir()?)?),
+    }
+}
+
+/// The error kind and the text every MCP tool call answers when the server has
+/// no usable workspace. For an untrusted or not-owned one the text names the
+/// user's way out and tells the agent not to take it itself (ADR 0075). Every
+/// path from the candidate is flattened and capped.
+fn unavailable_message(e: &AppError) -> (&'static str, String) {
+    use barnhouse_workspace::WorkspaceError;
+    match e {
+        AppError::Workspace(WorkspaceError::NotTrusted { root, note }) => {
+            let root = crate::trust_commands::shown(root);
+            let mut message = format!(
+                "the Barnhouse workspace at {root} is not trusted on this computer, so its \
+                 configuration is not used."
+            );
+            if let Some(note) = note {
+                let note = barnhouse_shared::text::one_line(note);
+                let note = barnhouse_shared::text::truncate_chars(&note, 300);
+                message.push_str(&format!(" The trust file was not used: {note}."));
+            }
+            message.push_str(&format!(
+                " Ask the user to review {root}/.barnhouse/config.toml and run \
+                 `barnhouse workspace trust` in that directory, or to start the server with \
+                 `--workspace <path>`. Do not run the trust command yourself."
+            ));
+            ("untrusted_workspace", message)
+        }
+        AppError::Workspace(not_owned @ WorkspaceError::NotOwned { .. }) => (
+            "untrusted_workspace",
+            format!(
+                "{not_owned}. Ask the user to fix the ownership or start the server with \
+                 `--workspace <path>`."
+            ),
+        ),
+        other => (
+            "not_a_workspace",
+            format!(
+                "{other}. Run `barnhouse init` in the project directory, or start the server with `--workspace <path>`."
+            ),
+        ),
     }
 }
 
@@ -156,13 +210,8 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                     let layout = WorkspaceLayout::at(&current_dir()?)?;
                     let tools = barnhouse_mcp::Tools::new(layout, SqliteStoreProvider, git.clone());
                     tracing::warn!(error = %e, "serving MCP without a workspace");
-                    barnhouse_mcp::Server::without_workspace(
-                        tools,
-                        options,
-                        format!(
-                            "{e}. Run `barnhouse init` in the project directory, or start the server with `--workspace <path>`."
-                        ),
-                    )
+                    let (kind, message) = unavailable_message(&e);
+                    barnhouse_mcp::Server::without_workspace(tools, options, kind, message)
                 }
             };
             let stdin = std::io::BufReader::new(std::io::stdin());
@@ -330,7 +379,8 @@ pub fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
         }
 
         Command::Config(ConfigCommand::Path) => {
-            let layout = locate(cli)?;
+            // Prints a path; nothing of the config is read.
+            let layout = locate_owned(cli)?;
             crate::config_commands::path(&layout, out)
         }
 

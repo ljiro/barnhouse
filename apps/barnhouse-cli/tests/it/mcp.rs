@@ -60,6 +60,7 @@ impl Client {
             .current_dir(root)
             .args(["mcp", "serve"])
             .args(args)
+            .env("BARNHOUSE_CONFIG_DIR", crate::common::config_dir())
             .envs(env.iter().copied())
             .env_remove("BARNHOUSE_WORKSPACE")
             .env_remove("BARNHOUSE_LOG")

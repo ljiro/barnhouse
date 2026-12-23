@@ -95,7 +95,15 @@ pub struct Server<P, G> {
     legacy_client: Option<String>,
     /// Set when there is no workspace: the server still completes the
     /// handshake and lists tools, and every call fails with this message.
-    unavailable: Option<String>,
+    unavailable: Option<Unavailable>,
+}
+
+/// Why there is no workspace: the error kind every call answers with
+/// (`not_a_workspace`, or `untrusted_workspace`, ADR 0075) and the text.
+#[derive(Debug)]
+struct Unavailable {
+    kind: &'static str,
+    message: String,
 }
 
 /// Which protocol rules apply to one request.
@@ -156,24 +164,30 @@ where
         }
     }
 
-    /// A server for a directory that is not a Barnhouse workspace. `tools`
-    /// must not be used: `message` (with the fix) is the answer to every
-    /// call, so the agent sees why instead of "failed to connect".
+    /// A server for a directory that has no usable Barnhouse workspace (none,
+    /// or one that is not trusted). `tools` must not be used: `message` (with
+    /// the fix) is the answer to every call, under the error `kind`, so the
+    /// agent sees why instead of "failed to connect".
     pub fn without_workspace(
         tools: Tools<P, G>,
         options: ServerOptions,
+        kind: &'static str,
         message: impl Into<String>,
     ) -> Self {
         let mut server = Self::new(tools, options);
-        server.unavailable = Some(message.into());
+        server.unavailable = Some(Unavailable {
+            kind,
+            message: message.into(),
+        });
         server
     }
 
     fn instructions(&self) -> String {
         match &self.unavailable {
-            Some(m) => format!(
-                "Barnhouse is not usable here: {m} Every tool call will fail until a \
-                 workspace exists; restart the MCP server afterwards."
+            Some(u) => format!(
+                "Barnhouse is not usable here: {} Every tool call will fail until this is \
+                 fixed; restart the MCP server afterwards.",
+                u.message
             ),
             None => INSTRUCTIONS.to_owned(),
         }
@@ -385,8 +399,8 @@ where
                 None,
             );
         };
-        if let Some(message) = &self.unavailable {
-            let out = tools::Output::failure("not_a_workspace", message);
+        if let Some(unavailable) = &self.unavailable {
+            let out = tools::Output::failure(unavailable.kind, &unavailable.message);
             let result = json!({
                 "content": [{ "type": "text", "text": out.text }],
                 "isError": true,
