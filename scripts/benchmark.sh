@@ -64,6 +64,11 @@ select_corpus() { # bash 3.2 compatible (no name references)
 
 workspaces=()
 trap 'rm -rf "${workspaces[@]:-}"' EXIT
+# 42C8 (ADR 0075): `init` trusts the workspace it creates in the user's trust file.
+# Use a private one for this run (builds from before 42C8 ignore the variable).
+BARNHOUSE_CONFIG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/barnhouse-bench-config.XXXXXX")"
+export BARNHOUSE_CONFIG_DIR
+workspaces+=("$BARNHOUSE_CONFIG_DIR")
 
 for corpus in "${corpora[@]}"; do
   select_corpus "$corpus"

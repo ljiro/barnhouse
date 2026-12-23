@@ -18,6 +18,7 @@ Measures, on one workspace with the three repositories:
   interrupted      `index refresh` killed mid-run: consistency afterwards
 """
 
+import atexit
 import json
 import os
 import shutil
@@ -26,6 +27,13 @@ import subprocess
 import sys
 import tempfile
 import time
+
+# 42C8 (ADR 0075): `barnhouse init` trusts the workspace it creates in the user's trust
+# file. Point every Barnhouse subprocess of this script at a private one instead.
+# Binaries from before 42C8 ignore the variable.
+CONFIG_DIR = tempfile.mkdtemp(prefix="barnhouse-config-")
+atexit.register(shutil.rmtree, CONFIG_DIR, True)
+os.environ["BARNHOUSE_CONFIG_DIR"] = CONFIG_DIR
 
 BIN, CLONES, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 REPOS = ["hono", "zod", "ky"]

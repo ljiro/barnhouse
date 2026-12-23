@@ -17,6 +17,8 @@ are accepted. `--dry-run` renders the corpus and sends nothing.
 DIR holds the clones made by scripts/benchmark.sh.
 """
 
+import atexit
+import shutil
 import argparse
 import json
 import math
@@ -27,6 +29,13 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+
+# 42C8 (ADR 0075): `barnhouse init` trusts the workspace it creates in the user's trust
+# file. Point every Barnhouse subprocess of this script at a private one instead.
+# Binaries from before 42C8 ignore the variable.
+CONFIG_DIR = tempfile.mkdtemp(prefix="barnhouse-config-")
+atexit.register(shutil.rmtree, CONFIG_DIR, True)
+os.environ["BARNHOUSE_CONFIG_DIR"] = CONFIG_DIR
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 API = "https://api.anthropic.com/v1/messages/count_tokens"

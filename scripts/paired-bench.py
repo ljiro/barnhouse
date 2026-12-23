@@ -32,6 +32,8 @@ every `BARNHOUSE_*` variable (scale-benchmark.py strips only BARNHOUSE_WORKSPACE
 cannot open the shared workspace, or on bad arguments. Hooks mutate the repository: time them as separate-arm runs instead.
 Run under `caffeinate -is` with nothing else building or benchmarking. Smoke runs are not measurements.
 """
+import atexit
+import tempfile
 import argparse
 import hashlib
 import json
@@ -44,6 +46,12 @@ import subprocess
 import sys
 import time
 
+# 42C8 (ADR 0075): `barnhouse init` trusts the workspace it creates in the user's trust
+# file. Point every Barnhouse subprocess of this script at a private one instead.
+# Binaries from before 42C8 ignore the variable.
+CONFIG_DIR = tempfile.mkdtemp(prefix="barnhouse-config-")
+atexit.register(shutil.rmtree, CONFIG_DIR, True)
+
 CONTROL_REL = 0.01  # the control's |D| may be at most this share of its M ...
 CONTROL_ABS_MS = 1.0  # ... or this many ms, whichever is larger
 
@@ -53,7 +61,8 @@ def environment():
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("GIT_") and not k.startswith("BARNHOUSE_")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               GIT_AUTHOR_DATE="2026-01-01T00:00:00Z", GIT_COMMITTER_DATE="2026-01-01T00:00:00Z")
+               GIT_AUTHOR_DATE="2026-01-01T00:00:00Z", GIT_COMMITTER_DATE="2026-01-01T00:00:00Z",
+               BARNHOUSE_CONFIG_DIR=CONFIG_DIR)
     return env
 
 

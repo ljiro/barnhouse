@@ -63,6 +63,7 @@ directory under --work (default: the system temp directory), removed
 afterwards. OUT_JSON is rewritten after every size.
 """
 
+import atexit
 import argparse
 import hashlib
 import json
@@ -78,6 +79,12 @@ import sys
 import tempfile
 import time
 
+# 42C8 (ADR 0075): `barnhouse init` trusts the workspace it creates in the user's trust
+# file. Point every Barnhouse subprocess of this script at a private one instead.
+# Binaries from before 42C8 ignore the variable.
+CONFIG_DIR = tempfile.mkdtemp(prefix="barnhouse-config-")
+atexit.register(shutil.rmtree, CONFIG_DIR, True)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERBS = ["load", "save", "parse", "render", "validate", "merge", "resolve", "format"]
 NOUNS = ["User", "Session", "Order", "Invoice", "Route", "Config", "Token", "Report", "Cache", "Queue"]
@@ -91,7 +98,8 @@ def environment():
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("GIT_") and k not in ("BARNHOUSE_WORKSPACE", "BARNHOUSE_LOG")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               GIT_AUTHOR_DATE="2026-01-01T00:00:00Z", GIT_COMMITTER_DATE="2026-01-01T00:00:00Z")
+               GIT_AUTHOR_DATE="2026-01-01T00:00:00Z", GIT_COMMITTER_DATE="2026-01-01T00:00:00Z",
+               BARNHOUSE_CONFIG_DIR=CONFIG_DIR)
     return env
 
 
