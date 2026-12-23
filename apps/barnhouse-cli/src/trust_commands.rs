@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 
 use barnhouse_application::workspace::{Check, CheckStatus};
 use barnhouse_application::{AppError, AppResult};
-use barnhouse_shared::text::{one_line, truncate_chars};
+use barnhouse_shared::text::untrusted_line;
 use barnhouse_workspace::{TrustList, TrustStore, WorkspaceError, WorkspaceLayout};
 use serde_json::json;
 
@@ -103,24 +103,22 @@ pub(crate) fn discover_trusted(start: &Path) -> Result<WorkspaceLayout, Workspac
 /// one line and capped.
 pub(crate) fn trust_created(root: &Path) -> Result<(), String> {
     let store = trust_store()?;
-    store.add(root).map(|_| ()).map_err(|e| {
-        let text = barnhouse_shared::text::one_line(&e.to_string()).into_owned();
-        barnhouse_shared::text::truncate_chars(&text, 300).into_owned()
-    })
+    store
+        .add(root)
+        .map(|_| ())
+        .map_err(|e| untrusted_line(&e.to_string()))
 }
 
-/// An untrusted text on one line, at most 300 characters.
+/// An untrusted path on one line, invisible characters written out, at most
+/// 300 characters.
 pub(crate) fn shown(path: &Path) -> String {
-    barnhouse_shared::text::truncate_chars(
-        &barnhouse_shared::text::one_line(&path.to_string_lossy()),
-        300,
-    )
-    .into_owned()
+    untrusted_line(&path.to_string_lossy())
 }
 
-/// One untrusted text on one line, at most 300 characters.
+/// One untrusted text on one line, invisible characters written out, at most
+/// 300 characters.
 fn flat(text: &str) -> String {
-    truncate_chars(&one_line(text), 300).into_owned()
+    untrusted_line(text)
 }
 
 fn store_or_error() -> AppResult<TrustStore> {
@@ -179,6 +177,18 @@ pub(crate) fn review(layout: &WorkspaceLayout) -> AppResult<String> {
     let mut s = String::new();
     let _ = writeln!(s, "Workspace      {}", shown(root));
     let _ = writeln!(s, "Config         {}", shown(&path));
+    // The database is not vouched for by trust: whatever is there is used as it is.
+    let database = layout.database_path(&cfg);
+    let _ = writeln!(
+        s,
+        "Database       {}  {}",
+        shown(&database),
+        if std::fs::symlink_metadata(&database).is_ok() {
+            "(exists: its contents are used as they are)"
+        } else {
+            "(not created yet)"
+        }
+    );
     if cfg.repositories.is_empty() {
         let _ = writeln!(s, "Repositories   none");
     }

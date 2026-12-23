@@ -80,18 +80,20 @@ pub(crate) fn locate_owned(cli: &Cli) -> AppResult<WorkspaceLayout> {
 /// user's way out and tells the agent not to take it itself (ADR 0075). Every
 /// path from the candidate is flattened and capped.
 fn unavailable_message(e: &AppError) -> (&'static str, String) {
+    use barnhouse_shared::text::untrusted_line;
     use barnhouse_workspace::WorkspaceError;
     match e {
         AppError::Workspace(WorkspaceError::NotTrusted { root, note }) => {
-            let root = crate::trust_commands::shown(root);
+            let root = untrusted_line(&root.to_string_lossy());
             let mut message = format!(
                 "the Barnhouse workspace at {root} is not trusted on this computer, so its \
                  configuration is not used."
             );
             if let Some(note) = note {
-                let note = barnhouse_shared::text::one_line(note);
-                let note = barnhouse_shared::text::truncate_chars(&note, 300);
-                message.push_str(&format!(" The trust file was not used: {note}."));
+                message.push_str(&format!(
+                    " The trust file was not used: {}.",
+                    untrusted_line(note)
+                ));
             }
             message.push_str(&format!(
                 " Ask the user to review {root}/.barnhouse/config.toml and run \
@@ -100,11 +102,16 @@ fn unavailable_message(e: &AppError) -> (&'static str, String) {
             ));
             ("untrusted_workspace", message)
         }
-        AppError::Workspace(not_owned @ WorkspaceError::NotOwned { .. }) => (
+        // Built from the parts, not from `Display`: the CLI hint of this error
+        // names commands, and an agent must not be pointed at any of them.
+        AppError::Workspace(WorkspaceError::NotOwned { path, reason }) => (
             "untrusted_workspace",
             format!(
-                "{not_owned}. Ask the user to fix the ownership or start the server with \
-                 `--workspace <path>`."
+                "{} is not used as a Barnhouse workspace: it is {}. Ask the user to fix the \
+                 ownership or to start the server with `--workspace <path>`. Do not change \
+                 ownership or permissions yourself.",
+                untrusted_line(&path.to_string_lossy()),
+                untrusted_line(reason)
             ),
         ),
         other => (
