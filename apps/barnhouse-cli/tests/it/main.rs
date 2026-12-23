@@ -13,6 +13,7 @@ mod knowledge;
 mod map;
 mod mcp;
 mod memory;
+mod old_schema;
 mod repo;
 mod setup;
 mod typed_flags;

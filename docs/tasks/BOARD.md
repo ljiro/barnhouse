@@ -69,7 +69,7 @@ Phase 42 was proposed 2026-12-19 after a repository review ([findings](phase-42/
 | 42U4 | Error hints per kind | implementer / Sonnet | done | — | — |
 | 42U5 | `#:schema` and local schema; `config path` / `validate` | implementer / Sonnet | done | — | Never rewrite an existing config. **Security** review Reviewer + security rounds (bounded `validate` read, flattened output, schema symlink mode); gate 892 passed, concurrency 5 of 5. Not exercised: Taplo/editor behaviour, Windows. Follow-up: the generic error renderer does not flatten error text (toml errors quote source lines). |
 | 42U7 | Binstall, provenance, install docs | implementer / Sonnet | done | 42U2 if approved | Signing is the user's decision Not exercised on GitHub: the attest step, `gh attestation verify`, a binstall install from a tag that carries the metadata (first tag after this). |
-| 42U8 | A read-only open of an older database says what to do, not "no such column" | implementer / Sonnet | proposed | — | Needs the user's go. Found by the 42P5 clerk: `index status` on a schema-15 copy fails with a raw SQL error and does not migrate. Brief `docs/tasks/phase-42/42U8-readonly-old-schema.md` |
+| 42U8 | A read-only open of an older database says what to do, not "no such column" | implementer / Sonnet | committed | — | Approved 2026-12-23; branch `phase-42-42U8`; needs a reviewer (error text is user-facing). Found by the 42P5 clerk: `index status` on a schema-15 copy fails with a raw SQL error and does not migrate. Brief `docs/tasks/phase-42/42U8-readonly-old-schema.md` |
 
 ## Later
 
