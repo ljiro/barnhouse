@@ -875,6 +875,7 @@ fn a_workspace_owned_by_someone_else_or_with_links_is_refused_even_when_listed()
 }
 
 /// An unpinned `mcp serve` in `cwd` with one `barnhouse_status` call; the reply to it.
+#[cfg(unix)]
 fn serve_call(cwd: &Path, config: &Path) -> Value {
     let input = [
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
