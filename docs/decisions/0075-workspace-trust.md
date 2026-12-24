@@ -1,7 +1,7 @@
 # ADR 0075: A workspace found from the working directory is used only if it is owned and trusted
 
 - Status: accepted (2026-12-23; the user approved the design and answered its five questions the same day). 42C8a (trust core) is implemented;
-  42C8b (opt-in unpinning of user scope) is not. Windows has no owner check. Agent benefit: not applicable (a safety change); the cost of the
+  42C8b (opt-in unpinning of user scope) is implemented (2026-12-24). Windows has no owner check. Agent benefit: not applicable (a safety change); the cost of the
   unpinned hook is unmeasured.
 - Date: 2026-12-23
 - Phase: 42 (task 42C8; follows ADR 0073)
@@ -73,8 +73,11 @@
    and tells the agent not to change ownership or permissions; the CLI hint for it does not point at `workspace trust`, which refuses it.
    The hint for an untrusted workspace says an agent must ask the user before trusting. A trust directory that others can write to is refused
    before the lock file is created in it.
-9. **Not in this ADR's code:** unpinning user scope (task 42C8b, opt-in `setup gemini|opencode --scope user --per-project`). Claude Code, Cursor and
-   Codex stay pinned (ADR 0073's table). Nothing `setup` writes changes in 42C8a.
+9. **Opt-in unpinning (42C8b):** `setup gemini|opencode --scope user --per-project` writes Gemini's entry, or prints OpenCode's command, without
+   `--workspace`. The plan shows the workspace review and `trust: <root>`, and records that root only after the user confirms or passes `--yes`;
+   any other agent or scope is refused. Claude Code, Cursor and Codex stay pinned (ADR 0073's table). Nothing `setup` writes changes by default.
+   Like `workspace trust`, the confirmation checks only that stdin is a terminal: an agent with a pseudo-terminal could answer it (the host's
+   permission model applies, as for `workspace trust --yes`).
 10. **Options weighed.** (2) Trust bound to the config content (`direnv allow` style): also catches a trusted checkout whose tracked config changes
     on `git pull`, but every `repo add` and config edit would have to re-record the hash and a hand edit would silently turn hooks off; rejected, the
     residual risk is recorded below. (3) Ignoring program-running keys in discovered configs: rejected in ADR 0073 (4a).
@@ -116,4 +119,4 @@ shipped database, a symlinked `.barnhouse`, a tampered trust file, an agent gran
 - An unpinned hook does one bounded read of a file usually under 1 KiB and two `lstat`s; a pinned hook does nothing new. **Unmeasured.**
 - Tests and scripts set `BARNHOUSE_CONFIG_DIR` (every test binary has its own; the benchmark scripts that run `init` point it at a private
   directory) so that they never touch the developer's real file. Do not use `XDG_CONFIG_HOME` for that: Git also reads it.
-- 42C8b (unpinning Gemini CLI and OpenCode user scope, opt-in) comes after this is merged, with its own security review.
+- 42C8b (unpinning Gemini CLI and OpenCode user scope, opt-in) followed, with its own security review (point 9).
