@@ -5,7 +5,7 @@ Usage: tool-list-sizes.py BARNHOUSE [WORKSPACE]
 Model-visible fields only (name, description, inputSchema), compact JSON.
 `o200k_base` tokens when tiktoken is installed; Claude's tokenizer counts more.
 """
-import json, subprocess, sys
+import json, os, subprocess, sys
 
 try:
     import tiktoken
@@ -17,7 +17,7 @@ def tok(s): return len(ENC.encode(s)) if ENC else 0
 
 def main():
     binary = sys.argv[1]
-    ws = sys.argv[2] if len(sys.argv) > 2 else "."
+    ws = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else ".")
     reqs = [
         {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
             "protocolVersion": "2025-11-25", "capabilities": {},
