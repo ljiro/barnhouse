@@ -103,3 +103,15 @@ mB and mA are the means of the per-run `after_edit` p50s, and S_B = max−min of
 The size of the saving (allocation count is a proxy, not a time). The cost of dropping the cached graph at process exit is in no span;
 the hook total includes it. Go edits that change a function (the full Go call index) are covered only by arm G's `impact` command, not by
 a hook arm.
+
+## Architect ruling (2026-12-24, arm G)
+**No re-run. Arm G is not tripped.** The rule fails arm G only on a `worsens` verdict. In `scripts/paired-bench.py`
+`paired_stats`, `worsens` requires `slower == len(d)`, so all 5 runs must be slower. Runs 1 and 2 both started inside the load gate
+(2.77, 2.84), and in both AFTER is faster on `impact_go` (−35.7, −38.4 ms) and on `trace` (−34.7 ms). That leaves at most 3 of 5 runs
+that could be slower, so `worsens` cannot happen whatever runs 3–5 show. This applies the written rule and does not loosen it. Run 3
+(start load 3.9) is **excluded** as a gate breach, and the ruling does not depend on it. The other gates hold on the valid runs: outputs
+are identical across binaries, and the `search` control is flat (d = 0.00, +0.17 ms) and not all one sign.
+
+Limits: arm G has no paired statistic, so do **not** claim that Go `impact` improved. Report it as "guard not tripped (2 valid runs of 5;
+improvement unmeasured)". KEEP still requires tests 1–4 to be green, and the timing report does not cover them. Then KEEP is decided by
+arm B (+33.37 ms > 7.55) and arms A and G.
