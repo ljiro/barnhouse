@@ -71,7 +71,7 @@ pub enum WorkspaceError {
     /// `config.toml` is not the user's (ADR 0075). Paths come from the
     /// candidate, so they are flattened and capped.
     #[error(
-        "{path} is not used as a Barnhouse workspace: it is {reason}; pass `--workspace` to use it anyway",
+        "{path} is not used as a Barnhouse workspace: it is {reason}; an agent must ask the user before using `--workspace`",
         path = shown(.path)
     )]
     NotOwned { path: PathBuf, reason: String },

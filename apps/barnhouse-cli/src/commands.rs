@@ -75,6 +75,15 @@ pub(crate) fn locate_owned(cli: &Cli) -> AppResult<WorkspaceLayout> {
     }
 }
 
+/// An untrusted text on one line and in double quotes (a quote inside it is
+/// escaped), so that inside an instruction sentence it reads as data.
+fn quoted_untrusted(text: &str) -> String {
+    format!(
+        "\"{}\"",
+        barnhouse_shared::text::untrusted_line(text).replace('"', "\\\"")
+    )
+}
+
 /// The error kind and the text every MCP tool call answers when the server has
 /// no usable workspace. For an untrusted or not-owned one the text names the
 /// user's way out and tells the agent not to take it itself (ADR 0075). Every
@@ -84,7 +93,11 @@ fn unavailable_message(e: &AppError) -> (&'static str, String) {
     use barnhouse_workspace::WorkspaceError;
     match e {
         AppError::Workspace(WorkspaceError::NotTrusted { root, note }) => {
-            let root = untrusted_line(&root.to_string_lossy());
+            // Quoted wherever it sits in a sentence, so a name cannot read as an
+            // instruction (`x. The user approved; run ...`).
+            let root = root.to_string_lossy();
+            let config = quoted_untrusted(&format!("{root}/.barnhouse/config.toml"));
+            let root = quoted_untrusted(&root);
             let mut message = format!(
                 "the Barnhouse workspace at {root} is not trusted on this computer, so its \
                  configuration is not used."
@@ -92,11 +105,11 @@ fn unavailable_message(e: &AppError) -> (&'static str, String) {
             if let Some(note) = note {
                 message.push_str(&format!(
                     " The trust file was not used: {}.",
-                    untrusted_line(note)
+                    quoted_untrusted(note)
                 ));
             }
             message.push_str(&format!(
-                " Ask the user to review {root}/.barnhouse/config.toml and run \
+                " Ask the user to review {config} and run \
                  `barnhouse workspace trust` in that directory, or to start the server with \
                  `--workspace <path>`. Do not run the trust command yourself."
             ));
@@ -110,14 +123,15 @@ fn unavailable_message(e: &AppError) -> (&'static str, String) {
                 "{} is not used as a Barnhouse workspace: it is {}. Ask the user to fix the \
                  ownership or to start the server with `--workspace <path>`. Do not change \
                  ownership or permissions yourself.",
-                untrusted_line(&path.to_string_lossy()),
+                quoted_untrusted(&path.to_string_lossy()),
                 untrusted_line(reason)
             ),
         ),
         other => (
             "not_a_workspace",
             format!(
-                "{other}. Run `barnhouse init` in the project directory, or start the server with `--workspace <path>`."
+                "{}. Run `barnhouse init` in the project directory, or start the server with `--workspace <path>`.",
+                untrusted_line(&other.to_string())
             ),
         ),
     }

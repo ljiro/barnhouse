@@ -160,7 +160,7 @@ impl AppError {
             // `workspace trust` refuses a workspace that is not owned: do not point at it.
             AppError::Workspace(WorkspaceError::NotOwned { .. }) => {
                 return Some(
-                    "Barnhouse uses a workspace found from the current directory only if its .barnhouse/ and config.toml belong to you and are not writable by others: fix that (`ls -ld`), or pass `--workspace <path>`",
+                    "Barnhouse uses a workspace found from the current directory only if its .barnhouse/ and config.toml belong to you and are not writable by others: fix that (`ls -ld`), or pass `--workspace <path>`; an agent must ask the user before using `--workspace`",
                 );
             }
             // The message names the command that migrates; the storage hint
@@ -306,6 +306,18 @@ mod tests {
         assert!(
             hint.contains("`ls -ld`") && hint.contains("--workspace"),
             "{hint}"
+        );
+        assert!(!hint.contains("anyway"), "{hint}");
+        assert!(
+            hint.ends_with("an agent must ask the user before using `--workspace`"),
+            "{hint}"
+        );
+        assert!(
+            owned
+                .to_string()
+                .ends_with("an agent must ask the user before using `--workspace`")
+                && !owned.to_string().contains("anyway"),
+            "{owned}"
         );
         assert!(!hint.contains("workspace trust"), "{hint}");
         let untrusted = AppError::Workspace(WorkspaceError::NotTrusted {
