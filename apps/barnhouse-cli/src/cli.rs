@@ -535,6 +535,11 @@ pub struct SetupArgs {
     /// Barnhouse executable agents should run (default: this one).
     #[arg(long, value_name = "PATH")]
     pub program: Option<PathBuf>,
+    /// gemini and opencode with --scope user only: write the server entry (printed command for
+    /// opencode) without --workspace, so it serves the project it starts in when that project's
+    /// workspace is trusted. Trusts this workspace once you confirm. Everything else stays pinned.
+    #[arg(long, conflicts_with = "remove")]
+    pub per_project: bool,
 }
 
 #[derive(Debug, Args)]

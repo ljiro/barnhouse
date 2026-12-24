@@ -129,6 +129,11 @@ pub struct SetupRequest {
     /// Overwrite or delete a `SKILL.md` that Barnhouse did not write or that
     /// was edited since (the previous contents are backed up).
     pub force: bool,
+    /// Write the MCP entry (Gemini CLI) or print the command (OpenCode)
+    /// without `--workspace`, so the server serves the project it starts in
+    /// if that project has a trusted workspace (ADR 0075). Only Gemini CLI
+    /// and OpenCode at user scope; anything else is an error.
+    pub per_project: bool,
 }
 
 /// One file to change.
@@ -158,6 +163,11 @@ pub struct SetupPlan {
     pub files: Vec<PlannedFile>,
     /// Steps Barnhouse does not do itself (e.g. files it never edits).
     pub notes: Vec<String>,
+    /// The workspace root to record as trusted once the plan is confirmed
+    /// (`--per-project`). `plan` and `apply` never write the trust record
+    /// themselves: the caller does, after the user confirms.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trust: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -231,18 +241,25 @@ fn to_json(m: &Map<String, Value>) -> String {
     s
 }
 
-fn server_args(workspace: &str) -> Vec<String> {
-    ["mcp", "serve", "--workspace", workspace]
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
+/// The arguments of the MCP server entry. `Some(root)` pins `--workspace root`
+/// (every scope and agent, ADR 0073). `None` is the per-project form, used
+/// only for Gemini CLI's user-scope entry and OpenCode's user-scope command
+/// with `--per-project`: the server finds a *trusted* workspace from its
+/// working directory (ADR 0075).
+fn server_args(workspace: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = ["mcp", "serve"].into_iter().map(str::to_owned).collect();
+    if let Some(workspace) = workspace {
+        args.push("--workspace".into());
+        args.push(workspace.to_owned());
+    }
+    args
 }
 
 /// Add or remove `mcpServers.barnhouse` in a JSON settings object.
 fn edit_mcp_json(
     m: &mut Map<String, Value>,
     program: &str,
-    workspace: &str,
+    workspace: Option<&str>,
     remove: bool,
     extra: &[(&str, Value)],
 ) {
@@ -312,7 +329,7 @@ fn edit_codex_toml(
     let mut entry = toml_edit::Table::new();
     entry.insert("command", toml_edit::value(program));
     let mut args = toml_edit::Array::new();
-    for a in server_args(workspace) {
+    for a in server_args(Some(workspace)) {
         args.push(a);
     }
     entry.insert("args", toml_edit::value(args));
@@ -331,7 +348,12 @@ fn opencode_mcp_is_v2(mcp: &Value) -> bool {
 
 /// Add or remove `mcp.servers.barnhouse` in an OpenCode `opencode.json`
 /// (V2 shape). The caller has checked the shape with [`opencode_mcp_is_v2`].
-fn edit_opencode_json(m: &mut Map<String, Value>, program: &str, workspace: &str, remove: bool) {
+fn edit_opencode_json(
+    m: &mut Map<String, Value>,
+    program: &str,
+    workspace: Option<&str>,
+    remove: bool,
+) {
     if remove {
         let mut now_empty = false;
         if let Some(Value::Object(mcp)) = m.get_mut("mcp") {
@@ -746,6 +768,18 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             }
         }
     }
+    if request.per_project
+        && !(matches!(request.agent, Agent::Gemini | Agent::OpenCode)
+            && request.scope == Scope::User)
+    {
+        return Err(AppError::InvalidInput(format!(
+            "--per-project is only for gemini and opencode with --scope user, not {} with --scope {}: every other integration stays pinned to its workspace because it is not known to start its server in the project (ADR 0073, ADR 0075)",
+            request.agent.as_str(),
+            request.scope.as_str()
+        )));
+    }
+    // `None`: the per-project form, without `--workspace`.
+    let pin: Option<&str> = (!request.per_project).then_some(ws.as_str());
     let mut notes = Vec::new();
     let mut targets: Vec<Target> = Vec::new();
     let unsupported = |what: &str| {
@@ -756,9 +790,10 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
         ))
     };
     let mcp_command = format!(
-        "{} mcp serve --workspace {}",
+        "{} mcp serve{}",
         shell_quote(&program),
-        shell_quote(&ws)
+        pin.map(|w| format!(" --workspace {}", shell_quote(w)))
+            .unwrap_or_default()
     );
     match (request.agent, request.scope) {
         (Agent::ClaudeCode, scope) => {
@@ -907,6 +942,17 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
             layout.root().display()
         ));
     }
+    // The per-project form serves a project's workspace only once the user has
+    // trusted it, and this one is trusted when the plan is confirmed (the
+    // caller records it; nothing here writes the trust record).
+    let trust = (request.per_project && !request.remove).then(|| root.to_path_buf());
+    if trust.is_some() {
+        notes.push(format!("trust: {ws}"));
+        notes.push(
+            "Projects without a trusted Barnhouse workspace get a server that explains how to trust one."
+                .into(),
+        );
+    }
 
     let mut files = Vec::new();
     for t in targets {
@@ -934,7 +980,7 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
         let after = match &t.kind {
             TargetKind::McpJson(extra) => {
                 let mut m = parse_json(&path, &before)?;
-                edit_mcp_json(&mut m, &program, &ws, request.remove, extra);
+                edit_mcp_json(&mut m, &program, pin, request.remove, extra);
                 to_json(&m)
             }
             TargetKind::ClaudeHooks => {
@@ -970,7 +1016,7 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
                     // Nothing of ours to remove: keep the file byte for byte.
                     before.clone()
                 } else {
-                    edit_opencode_json(&mut m, &program, &ws, request.remove);
+                    edit_opencode_json(&mut m, &program, pin, request.remove);
                     to_json(&m)
                 }
             }
@@ -1085,6 +1131,7 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
         remove: request.remove,
         files,
         notes,
+        trust,
     })
 }
 
@@ -1175,6 +1222,8 @@ pub fn integration_problems(
                 format!("program {} does not exist", shown(&command)),
             ));
         }
+        // An entry without `--workspace` is the per-project form (`setup
+        // --per-project`, ADR 0075): current, not a problem.
         let pinned = args
             .windows(2)
             .find(|w| w[0] == "--workspace")

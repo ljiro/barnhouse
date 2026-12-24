@@ -57,6 +57,7 @@ fn request(f: &Fx, agent: Agent, scope: Scope, remove: bool) -> SetupRequest {
         instructions: None,
         skill: None,
         force: false,
+        per_project: false,
     }
 }
 
@@ -1477,4 +1478,161 @@ fn doctor_says_edited_skills_need_force_and_a_non_utf8_skill_says_to_move_it() {
     fs::write(&path, [0xff, 0xfe, b'x']).unwrap();
     let err = plan(&f.layout, &r).unwrap_err().to_string();
     assert!(err.contains("move it aside"), "{err}");
+}
+
+// ---- 42C8b: opt-in per-project (unpinned) user scope ----
+
+fn per_project(f: &Fx, agent: Agent, scope: Scope, remove: bool) -> SetupRequest {
+    let mut r = request(f, agent, scope, remove);
+    r.per_project = true;
+    r
+}
+
+#[test]
+fn user_scope_per_project_unpins_only_gemini_and_opencode() {
+    // Gemini CLI: the user-scope entry loses `--workspace`; the default keeps it.
+    let f = fixture();
+    let pinned = plan(&f.layout, &request(&f, Agent::Gemini, Scope::User, false)).unwrap();
+    assert!(pinned.trust.is_none());
+    assert!(pinned.files[0].after.contains("--workspace"));
+    assert!(!pinned.notes.iter().any(|n| n.starts_with("trust:")));
+
+    let p = plan(&f.layout, &per_project(&f, Agent::Gemini, Scope::User, false)).unwrap();
+    assert_eq!(p.files.len(), 1);
+    assert_eq!(p.files[0].path, f.home.join(".gemini/settings.json"));
+    apply(&f.layout, &p).unwrap();
+    let s = read(&f.home.join(".gemini/settings.json"));
+    assert_eq!(
+        s["mcpServers"][SERVER_NAME]["args"],
+        json!(["mcp", "serve"]),
+        "{s}"
+    );
+    assert_eq!(s["mcpServers"][SERVER_NAME]["command"], "/opt/bin/barnhouse");
+    // The plan names the workspace it will trust, and says what other projects get.
+    assert_eq!(p.trust.as_deref(), Some(f.layout.root()));
+    assert!(
+        p.notes
+            .iter()
+            .any(|n| *n == format!("trust: {}", f.layout.root_str())),
+        "{:?}",
+        p.notes
+    );
+    assert!(p.notes.iter().any(|n| {
+        n == "Projects without a trusted Barnhouse workspace get a server that explains how to trust one."
+    }));
+    // Idempotent.
+    assert!(
+        plan(&f.layout, &per_project(&f, Agent::Gemini, Scope::User, false))
+            .unwrap()
+            .files
+            .is_empty()
+    );
+
+    // OpenCode: only the printed command changes (user scope is never written).
+    let p = plan(&f.layout, &per_project(&f, Agent::OpenCode, Scope::User, false)).unwrap();
+    assert!(p.files.is_empty());
+    let printed = p
+        .notes
+        .iter()
+        .find(|n| n.contains("opencode mcp add"))
+        .unwrap();
+    assert!(
+        printed.ends_with("opencode mcp add barnhouse --global -- /opt/bin/barnhouse mcp serve"),
+        "{printed}"
+    );
+    assert!(!printed.contains("--workspace"), "{printed}");
+    assert_eq!(p.trust.as_deref(), Some(f.layout.root()));
+    // The pinned default is unchanged.
+    let p = plan(&f.layout, &request(&f, Agent::OpenCode, Scope::User, false)).unwrap();
+    assert!(
+        p.notes
+            .iter()
+            .any(|n| n.contains("mcp serve --workspace")),
+        "{:?}",
+        p.notes
+    );
+    assert!(p.trust.is_none());
+}
+
+#[test]
+fn per_project_is_refused_for_claude_code_cursor_codex_and_project_scope() {
+    let f = fixture();
+    for (agent, scope) in [
+        (Agent::ClaudeCode, Scope::User),
+        (Agent::ClaudeCode, Scope::Project),
+        (Agent::ClaudeCode, Scope::Local),
+        (Agent::Cursor, Scope::User),
+        (Agent::Cursor, Scope::Project),
+        (Agent::Codex, Scope::User),
+        (Agent::Codex, Scope::Project),
+        (Agent::Gemini, Scope::Project),
+        (Agent::Gemini, Scope::Local),
+        (Agent::OpenCode, Scope::Project),
+        (Agent::OpenCode, Scope::Local),
+    ] {
+        let e = plan(&f.layout, &per_project(&f, agent, scope, false)).unwrap_err();
+        assert!(matches!(e, AppError::InvalidInput(_)), "{agent:?} {scope:?}");
+        let text = e.to_string();
+        assert!(
+            text.contains("0073") && text.contains("0075"),
+            "{agent:?} {scope:?}: {text}"
+        );
+    }
+    // Nothing was written anywhere.
+    assert!(!f.home.join(".gemini").exists() && !f.home.join(".cursor").exists());
+}
+
+#[test]
+fn doctor_treats_the_unpinned_gemini_user_entry_as_current() {
+    let f = fixture();
+    run(&f, &per_project(&f, Agent::Gemini, Scope::User, false));
+    let args = read(&f.home.join(".gemini/settings.json"))["mcpServers"][SERVER_NAME]["args"].clone();
+    assert_eq!(args, json!(["mcp", "serve"]));
+    // The program in the entry does not exist: that is still reported, but no
+    // problem is about the missing pin.
+    let problems = integration_problems(&f.layout, &f.home, &json!({}), "");
+    assert!(
+        problems.iter().all(|(_, m)| !m.contains("serves workspace")),
+        "{problems:?}"
+    );
+    // With an existing program the entry is wholly current.
+    let program = f.root.join("barnhouse");
+    fs::write(&program, "").unwrap();
+    let mut r = per_project(&f, Agent::Gemini, Scope::User, false);
+    r.program = program;
+    run(&f, &r);
+    assert!(integration_problems(&f.layout, &f.home, &json!({}), "").is_empty());
+    // A pin to another workspace is still reported (project file, as before).
+    let other = f.root.join(".gemini/settings.json");
+    fs::create_dir_all(other.parent().unwrap()).unwrap();
+    fs::write(
+        &other,
+        json!({ "mcpServers": { SERVER_NAME: { "command": r.program,
+            "args": ["mcp", "serve", "--workspace", "/elsewhere"] } } })
+        .to_string(),
+    )
+    .unwrap();
+    let problems = integration_problems(&f.layout, &f.home, &json!({}), "");
+    assert!(
+        problems.iter().any(|(_, m)| m.contains("serves workspace")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn remove_deletes_the_pinned_and_the_unpinned_gemini_entry() {
+    for per_project_form in [false, true] {
+        let f = fixture();
+        let settings = f.home.join(".gemini/settings.json");
+        fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        fs::write(&settings, r#"{ "theme": "x" }"#).unwrap();
+        let mut add = request(&f, Agent::Gemini, Scope::User, false);
+        add.per_project = per_project_form;
+        run(&f, &add);
+        assert!(read(&settings)["mcpServers"][SERVER_NAME].is_object());
+        let rm = request(&f, Agent::Gemini, Scope::User, true);
+        let p = run(&f, &rm);
+        assert!(p.trust.is_none(), "removing never trusts");
+        assert_eq!(read(&settings), json!({ "theme": "x" }), "{per_project_form}");
+    }
 }

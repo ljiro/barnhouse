@@ -9,6 +9,7 @@ use barnhouse_application::setup::{self, SetupPlan, SetupRequest};
 use barnhouse_application::workspace::{Check, CheckStatus};
 use barnhouse_application::{AppError, AppResult};
 use barnhouse_claude_code as claude_code;
+use barnhouse_shared::text::untrusted_line;
 use barnhouse_workspace::WorkspaceLayout;
 use serde_json::{Value, json};
 
@@ -151,8 +152,14 @@ fn render(plan: &SetupPlan) -> String {
     s
 }
 
-fn confirm(count: usize) -> AppResult<bool> {
-    eprint!("Write {count} file(s)? Previous versions are backed up. [y/N] ");
+fn confirm(count: usize, trust: bool) -> AppResult<bool> {
+    match (count, trust) {
+        (0, _) => eprint!("Trust this workspace? [y/N] "),
+        (n, true) => eprint!(
+            "Write {n} file(s) and trust this workspace? Previous versions are backed up. [y/N] "
+        ),
+        (n, false) => eprint!("Write {n} file(s)? Previous versions are backed up. [y/N] "),
+    }
     let _ = std::io::stderr().flush();
     let mut answer = String::new();
     std::io::stdin()
@@ -188,20 +195,29 @@ pub fn run(args: &SetupArgs, layout: &WorkspaceLayout, out: &Output) -> AppResul
                 .then(|| barnhouse_mcp::AGENT_RULES.to_owned()),
             skill: args.skill.then(|| claude_code::SKILL.to_owned()),
             force: args.force,
+            per_project: args.per_project,
         },
     )?;
-    let write = if plan.files.is_empty() || args.dry_run {
+    // `--per-project`: the workspace to trust once the plan is confirmed.
+    // Everything that can refuse is checked now, so a refusal writes nothing.
+    let trust = match &plan.trust {
+        Some(root) => Some(prepare_trust(root)?),
+        None => None,
+    };
+    let trust_needed = trust.as_ref().is_some_and(|t| !t.already);
+    let write = if (plan.files.is_empty() && !trust_needed) || args.dry_run {
         false
     } else if args.yes {
         true
     } else if !out.is_json() && std::io::stdin().is_terminal() {
         out.raw(&render(&plan));
-        if !confirm(plan.files.len())? {
+        if !confirm(plan.files.len(), trust_needed)? {
             out.raw("Nothing written.\n");
             return Ok(Exit::Success);
         }
-        let applied = setup::apply(layout, &plan)?;
+        let (applied, added) = commit(layout, &plan, trust.as_ref())?;
         out.raw(&written(&applied));
+        out.raw(&trusted_line(&plan, added));
         return Ok(Exit::Success);
     } else {
         return Err(AppError::InvalidInput(
@@ -213,10 +229,81 @@ pub fn run(args: &SetupArgs, layout: &WorkspaceLayout, out: &Output) -> AppResul
         out.success(&plan, || render(&plan));
         return Ok(Exit::Success);
     }
-    let applied = setup::apply(layout, &plan)?;
-    let data = json!({ "plan": plan, "written": applied });
-    out.success(&data, || format!("{}{}", render(&plan), written(&applied)));
+    let (applied, added) = commit(layout, &plan, trust.as_ref())?;
+    let mut data = json!({ "plan": plan, "written": applied });
+    if let (Some(root), Some(added)) = (&plan.trust, added) {
+        data["trusted"] = json!({ "root": root, "added": added });
+    }
+    out.success(&data, || {
+        format!(
+            "{}{}{}",
+            render(&plan),
+            written(&applied),
+            trusted_line(&plan, added)
+        )
+    });
     Ok(Exit::Success)
+}
+
+/// The trust record, loaded and checked before anything is written.
+struct TrustPlan {
+    store: barnhouse_workspace::TrustStore,
+    root: PathBuf,
+    already: bool,
+}
+
+/// Refuse (before anything is written) what `workspace trust` would refuse: a
+/// root this user does not own, and a trust file that cannot be used.
+fn prepare_trust(root: &Path) -> AppResult<TrustPlan> {
+    barnhouse_workspace::check_owner(root)?;
+    let store = crate::trust_commands::trust_store()
+        .map_err(|problem| AppError::InvalidInput(untrusted_line(&problem)))?;
+    let (list, problem) = store.load();
+    if let Some(problem) = problem {
+        return Err(AppError::InvalidInput(format!(
+            "the trust file cannot be used: {}",
+            untrusted_line(&problem)
+        )));
+    }
+    Ok(TrustPlan {
+        already: list.contains(root),
+        store,
+        root: root.to_path_buf(),
+    })
+}
+
+/// Record trust (if asked for and not yet recorded), then write the files. The
+/// trust comes first: when it fails nothing is written. Returns what was
+/// written and, with `--per-project`, whether the root was newly trusted.
+fn commit(
+    layout: &WorkspaceLayout,
+    plan: &SetupPlan,
+    trust: Option<&TrustPlan>,
+) -> AppResult<(Vec<setup::AppliedFile>, Option<bool>)> {
+    let added = match trust {
+        Some(t) if !t.already => Some(t.store.add(&t.root)?),
+        Some(_) => Some(false),
+        None => None,
+    };
+    let applied = if plan.files.is_empty() {
+        Vec::new()
+    } else {
+        setup::apply(layout, plan)?
+    };
+    Ok((applied, added))
+}
+
+fn trusted_line(plan: &SetupPlan, added: Option<bool>) -> String {
+    match (&plan.trust, added) {
+        (Some(root), Some(true)) => format!(
+            "trusted {}. Undo with `barnhouse workspace untrust`.\n",
+            crate::trust_commands::shown(root)
+        ),
+        (Some(root), Some(false)) => {
+            format!("already trusted: {}\n", crate::trust_commands::shown(root))
+        }
+        _ => String::new(),
+    }
 }
 
 fn written(applied: &[setup::AppliedFile]) -> String {
