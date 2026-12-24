@@ -516,6 +516,12 @@ fn a_directory_name_with_escape_and_newline_is_printed_on_one_line() {
         .clone();
     assert!(!out.contains(&0x1b), "an escape byte reached the terminal");
     let out = String::from_utf8(out).unwrap();
+    // The undo command would name a directory that matches nothing: no path in it.
+    assert!(
+        out.contains("Undo by running `barnhouse workspace untrust` in that directory."),
+        "{out}"
+    );
+    assert!(!out.contains("untrust a"), "{out}");
     let lines: Vec<&str> = out.lines().collect();
     let at = lines
         .iter()
@@ -550,6 +556,33 @@ fn a_directory_name_with_escape_and_newline_is_printed_on_one_line() {
         .clone();
     assert!(!err.contains(&0x1b));
     assert_eq!(String::from_utf8(err).unwrap().lines().count(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn init_prints_a_hostile_directory_name_escaped() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("a\u{202E}b");
+    fs::create_dir_all(&root).unwrap();
+    let (_cfg, config) = empty_config_dir();
+    let out = barnhouse_in(&root, &config)
+        .args(["init"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        !out.contains('\u{202E}'),
+        "a direction override reached the terminal: {out}"
+    );
+    assert!(out.contains("a\\u{202E}b"), "{out}");
+    // Every line that names the directory: the headline, config and database.
+    assert!(
+        out.lines().filter(|l| l.contains("a\\u{202E}b")).count() >= 3,
+        "{out}"
+    );
 }
 
 #[test]

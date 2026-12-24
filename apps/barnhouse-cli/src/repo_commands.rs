@@ -8,6 +8,7 @@ use barnhouse_application::{
 };
 use barnhouse_database::SqliteStoreProvider;
 use barnhouse_repositories::GitCli;
+use barnhouse_shared::text::untrusted_line;
 use barnhouse_workspace::WorkspaceLayout;
 
 use crate::cli::{Cli, Command, RepoCommand, WorkspaceCommand};
@@ -59,14 +60,22 @@ pub(crate) fn run(cli: &Cli, out: &Output, git: &GitCli) -> AppResult<Exit> {
                 let _ = writeln!(
                     s,
                     "{verb} workspace `{}` ({}) at {}",
-                    result.workspace.id,
-                    result.workspace.name,
+                    untrusted_line(&result.workspace.id.to_string()),
+                    untrusted_line(&result.workspace.name.to_string()),
                     crate::trust_commands::shown(layout.root())
                 );
-                let _ = writeln!(s, "  config:   {}", result.config_path.display());
-                let _ = writeln!(s, "  database: {}", result.database_path.display());
+                let _ = writeln!(
+                    s,
+                    "  config:   {}",
+                    crate::trust_commands::shown(&result.config_path)
+                );
+                let _ = writeln!(
+                    s,
+                    "  database: {}",
+                    crate::trust_commands::shown(&result.database_path)
+                );
                 for w in &result.warnings {
-                    let _ = writeln!(s, "warning: {w}");
+                    let _ = writeln!(s, "warning: {}", untrusted_line(w));
                 }
                 let _ = writeln!(s, "Next: barnhouse repo add <path>");
                 s

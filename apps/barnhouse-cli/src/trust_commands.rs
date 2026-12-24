@@ -292,12 +292,22 @@ pub(crate) fn trust(cli: &Cli, path: Option<&Path>, yes: bool, out: &Output) -> 
         if yes {
             s.push_str(&review);
         }
-        let _ = writeln!(
-            s,
-            "Trusted {}. Undo with `barnhouse workspace untrust {}`.",
-            shown(root),
-            flat(&quoted(&root.to_string_lossy()))
-        );
+        let name = root.to_string_lossy();
+        // A path `shown` rewrites would name a directory that matches nothing.
+        if shown(root) == name {
+            let _ = writeln!(
+                s,
+                "Trusted {}. Undo with `barnhouse workspace untrust {}`.",
+                shown(root),
+                flat(&quoted(&name))
+            );
+        } else {
+            let _ = writeln!(
+                s,
+                "Trusted {}. Undo by running `barnhouse workspace untrust` in that directory.",
+                shown(root)
+            );
+        }
         s
     });
     Ok(Exit::Success)
