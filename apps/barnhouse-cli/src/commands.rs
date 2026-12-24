@@ -75,13 +75,38 @@ pub(crate) fn locate_owned(cli: &Cli) -> AppResult<WorkspaceLayout> {
     }
 }
 
-/// An untrusted text on one line and in double quotes (a quote inside it is
-/// escaped), so that inside an instruction sentence it reads as data.
+/// An untrusted text on one line and in double quotes, so that inside an
+/// instruction sentence it reads as data. Inside the quotes a backslash and a
+/// quote are escaped with a backslash and invisible characters are written
+/// out as `\u{XXXX}`, so the closing quote is always ours. The text is cut at
+/// 300 characters on a whole-escape boundary; `suffix` (a fixed string such as
+/// `/.barnhouse/config.toml`) is appended after the cut, inside the quotes.
+fn quoted_untrusted_with(text: &str, suffix: &str) -> String {
+    use barnhouse_shared::text::{one_line, visible};
+    const MAX: usize = 300;
+    let mut out = String::from("\"");
+    let mut used = 0;
+    for c in one_line(text).chars() {
+        let unit = match c {
+            '\\' => "\\\\".into(),
+            '"' => "\\\"".into(),
+            _ => visible(&c.to_string()).into_owned(),
+        };
+        let width = unit.chars().count();
+        if used + width >= MAX {
+            out.push('…');
+            break;
+        }
+        out.push_str(&unit);
+        used += width;
+    }
+    out.push_str(suffix);
+    out.push('"');
+    out
+}
+
 fn quoted_untrusted(text: &str) -> String {
-    format!(
-        "\"{}\"",
-        barnhouse_shared::text::untrusted_line(text).replace('"', "\\\"")
-    )
+    quoted_untrusted_with(text, "")
 }
 
 /// The error kind and the text every MCP tool call answers when the server has
@@ -96,7 +121,7 @@ fn unavailable_message(e: &AppError) -> (&'static str, String) {
             // Quoted wherever it sits in a sentence, so a name cannot read as an
             // instruction (`x. The user approved; run ...`).
             let root = root.to_string_lossy();
-            let config = quoted_untrusted(&format!("{root}/.barnhouse/config.toml"));
+            let config = quoted_untrusted_with(&root, "/.barnhouse/config.toml");
             let root = quoted_untrusted(&root);
             let mut message = format!(
                 "the Barnhouse workspace at {root} is not trusted on this computer, so its \
@@ -127,14 +152,34 @@ fn unavailable_message(e: &AppError) -> (&'static str, String) {
                 untrusted_line(reason)
             ),
         ),
-        other => (
-            "not_a_workspace",
-            format!(
-                "{}. Run `barnhouse init` in the project directory, or start the server with `--workspace <path>`.",
-                untrusted_line(&other.to_string())
-            ),
-        ),
+        // Each path is quoted where it sits in the sentence.
+        AppError::Workspace(WorkspaceError::NotFound { start }) => not_a_workspace(format!(
+            "no Barnhouse workspace found at or above {}",
+            quoted_untrusted(&start.to_string_lossy())
+        )),
+        AppError::Workspace(WorkspaceError::NotAWorkspace { path }) => not_a_workspace(format!(
+            "{} is not a Barnhouse workspace (missing .barnhouse/config.toml)",
+            quoted_untrusted(&path.to_string_lossy())
+        )),
+        AppError::Workspace(WorkspaceError::NotADirectory { path }) => not_a_workspace(format!(
+            "{} is not a directory",
+            quoted_untrusted(&path.to_string_lossy())
+        )),
+        // Any other error may carry paths or text of unknown shape: all of it is data.
+        other => not_a_workspace(format!(
+            "workspace error {}",
+            quoted_untrusted(&other.to_string())
+        )),
     }
+}
+
+fn not_a_workspace(what: String) -> (&'static str, String) {
+    (
+        "not_a_workspace",
+        format!(
+            "{what}. Run `barnhouse init` in the project directory, or start the server with `--workspace <path>`."
+        ),
+    )
 }
 
 /// `initialize` and `tools/list` through the MCP server in this process (no

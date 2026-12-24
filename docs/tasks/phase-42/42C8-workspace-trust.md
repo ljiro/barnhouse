@@ -181,7 +181,7 @@ impl WorkspaceLayout {
 }
 ```
 - New `WorkspaceError` variants:
-  - `NotOwned { path, reason }`: "{path} is not used as a Barnhouse workspace: it is {reason}; pass `--workspace` to use it anyway";
+  - `NotOwned { path, reason }`: "{path} is not used as a Barnhouse workspace: it is {reason}; an agent must ask the user before using `--workspace`";
   - `NotTrusted { root, note: Option<String> }`: "the Barnhouse workspace at {root} is not trusted on this computer{; note}".
 
   Their `Display` passes the paths and the note through `one_line` (I7).

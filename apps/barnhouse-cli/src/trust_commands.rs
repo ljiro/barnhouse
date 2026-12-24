@@ -131,7 +131,7 @@ fn quoted(path: &str) -> String {
     let plain = !path.is_empty()
         && path
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-\\".contains(c));
+            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
     if plain {
         path.to_owned()
     } else {
