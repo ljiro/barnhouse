@@ -1226,7 +1226,16 @@ Python impact) came out of it.
   advertises `readOnlyHint: true` because Claude Code documents parallel read-only calls).
 - **Quality of life (done):** 42U2 (typed flags, completions, man pages), 42U3 (`doctor` freshness/backups/Git version, `db maintain
   --prune-backups` with two security rounds), 42U4 (error hints), 42U5 (`#:schema`, `config path`, `config validate`).
-- **Found, not scheduled:** 42U8 (a read-only open of an older schema fails with a raw SQL error), 42P9, 42C8, the generic error renderer does
+- **Approved and done 2026-12-23/24 (local `main`, not pushed):**
+  - **42U8:** a read-only open of an older schema says what to do (`SchemaOutdated`, exit 6).
+  - **42P9** kept (ADR 0076): Terraform `.go` hook 151.07 → 117.70 ms (−22%); Django and Go `impact` guards not tripped (Go: 2 valid runs of
+    5, improvement unmeasured). The saving is 91% of the `graph.resolve` span, far above the brief's 10–18 ms estimate; not broken down by cause.
+  - **42C8a** workspace trust (ADR 0075): without `--workspace`, a discovered workspace is used only if it is owned by the user and listed in
+    the per-user trust record; `workspace trust|untrust|trusted`, `BARNHOUSE_CONFIG_DIR`, exit 16. Four security rounds (resumed `init` trusted
+    a database value; escapes and quoting of untrusted paths). Windows has no owner check. Deferred: content-bound trust, gid check, `visible`
+    in hook text, a `doctor` check of the database root.
+  - **42C8b** (opt-in `--per-project` for Gemini and OpenCode user scope) follows.
+- **Found, not scheduled:** the generic error renderer does
   not flatten text (toml errors quote source lines), `run_bounded` grandchild pipe hang, signature `collapse_ws`.
 - **What reviews caught:** every task with a security or reviewer pass had a real finding (e.g. 42C4's config-driven program run, 42U3's
   over-broad backup name match, 42U5's unbounded `validate` read). Reviewer claims were verified against the code before acting.

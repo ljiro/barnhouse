@@ -1,6 +1,7 @@
 # ADR 0073: User-scope installs stay pinned until workspaces are trusted
 
-- Status: accepted (2026-12-21). Reduced scope: only the silent unpinned hook shipped. Agent benefit not measured.
+- Status: accepted (2026-12-21). Reduced scope: only the silent unpinned hook shipped. Agent benefit not measured. Gap closed by ADR 0075
+  (2026-12-24): processes started without `--workspace` use a discovered workspace only if it is owned and trusted.
 - Date: 2026-12-21
 - Phase: 42 (task 42C4; follow-up 42C8 workspace trust)
 

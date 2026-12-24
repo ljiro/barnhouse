@@ -523,3 +523,56 @@ is **unmeasured**.
 6. Whether `agent()` / `session_for_process` touches the database for an unavailable server is unverified until P3.
 7. An agent with a shell can run `barnhouse workspace trust --yes` itself. That is the host's permission model, as for the CLI acting
    as the human for memory approvals (threat model, Memory safety). A prompt-injected agent could equally run any other program.
+
+## Architect ruling (2026-12-23, security round 1)
+
+Read on branch `phase-42-42C8a` (5144760..c5ed2ac). No finding changes a user answer; nothing needs to go back to the user.
+
+**DO NOW in 42C8a** (one commit per item or grouped; the new tests are named):
+- **B1** (`repo_commands.rs`, `Command::Init`): trust the directory init acted on, never a database value. After `initialize` succeeds:
+  `let layout = WorkspaceLayout::open_existing(&root)?;` (keep a clone of `root` before it moves), then
+  `trust_created(layout.root())`. Print the "Initialized … at" line with `layout.root()` too (through `shown`), not
+  `result.workspace.root_path`. Test `a_resumed_init_trusts_the_directory_not_the_database_root` (init; delete config.toml;
+  `UPDATE workspaces SET root_path='/elsewhere'`; init again; `workspace trusted --json` lists exactly the canonical root).
+- **S1, partial:** keep auto-trust on resume (the user's Q2 answer says "new or resumed"; see below). When `result.resumed`, push the
+  warning "this directory already held a Barnhouse database, which was reused as it is; if you did not start `init` here, run
+  `barnhouse workspace untrust`, move .barnhouse/ aside and run `init` again". Assert it in the B1 test.
+- **S2:** add `pub fn visible(text: &str) -> Cow<'_, str>` to `barnhouse-shared/src/text.rs` (new function; `one_line` unchanged).
+  It replaces U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF and U+E0000–U+E007F with `\u{XXXX}`
+  (uppercase hex). Add `pub fn untrusted_line(text: &str) -> String` = `truncate_chars(&visible(&one_line(text)), 300)`, and make
+  the five local `shown`/`flat` helpers (`trust_commands.rs`, `workspace/lib.rs` incl. `note_suffix`, `trust.rs`, the MCP text
+  in `commands.rs::unavailable_message`) call it. Unit test in `text.rs`; CLI test: a workspace directory named `a\u{202E}b` shows
+  `a\u{202E}b` literally in the review and in the MCP untrusted text.
+- **S3** (`commands.rs::unavailable_message`): match `WorkspaceError::NotOwned { path, reason }` and build
+  "{untrusted_line(path)} is not used as a Barnhouse workspace: it is {untrusted_line(reason)}. Ask the user to fix the ownership
+  or to start the server with `--workspace <path>`. Do not change ownership or permissions yourself." No `Display` reuse.
+- **NotOwned CLI hint** (`error.rs::hint`): before `match self.kind()`, return for `AppError::Workspace(WorkspaceError::NotOwned{..})`
+  "Barnhouse uses a workspace found from the current directory only if its .barnhouse/ and config.toml belong to you and are not
+  writable by others: fix that (`ls -ld`), or pass `--workspace <path>`" (no "workspace trust", which refuses it).
+- **H5** (`error.rs`, Untrusted hint): append "; an agent must ask the user before trusting a workspace".
+- **H1** (`trust.rs::modify`): after `dir.create`, on Unix `check_private(&fs::metadata(&self.dir)?, &self.dir, "directory")`
+  and return the problem as the error **before** `lock_file`. Test: a fresh 0777 directory → `add` errs and `lock_path()` does not exist.
+- **H3** (`review`): add `Database       {shown(db)}  (exists: its contents are used as they are)` or `(not created yet)`, from
+  `layout.database_path(&cfg)` and `fs::symlink_metadata(..).is_ok()`. Extend T7's review assertion.
+- **H7** (`trust.rs::check_private`, the "writable by group or others" text): append "; run `chmod go-w` on it".
+- **Windows dead code** (`workspace/lib.rs` test helper `fn not_owned`): move it into `mod owner` (or `#[cfg(unix)]` it).
+- **`docs/api/cli.md`**: add `untrusted_workspace` (exit 16) to the error-kind list (docs commit).
+- **`scripts/tool-list-sizes.py`**: it runs `mcp serve` unpinned with `cwd=ws`, so after 42C8a it would measure the untrusted
+  server. Run `[binary, "--workspace", ws, "mcp", "serve"]` (older binaries accept it), and add the script to the scripts/README note.
+
+**S1 ruling (not asked):** the narrowing is not needed. Q2's premise ("the user just created it") holds for `config.toml`, which is
+what trust governs; a resumed init writes a fresh config with no repositories and no backends. The risk the report names (a planted
+database's memory and symbol rows) is the same after a manual `workspace trust` and under `--workspace`: trust never vouched for the
+database. Refusing trust on resume would add one command without closing that. The B1 fix plus the resume warning and H3's database
+line are what this round needs. If the user wants "never on resume" anyway, it is a one-line change; it stays as answered.
+
+**DEFER** (record each in ADR 0075's Threat model / Residuals and the threat-model 42C8 table):
+- **H2** path-only trust: already Uncertain 1; content-bound trust is option 2, a design change for a later task.
+- **H4** gid check: a design change to the owner rule, and no defence on macOS, where every local user's primary group is `staff`
+  (gid 20). Stays Uncertain 3 ("group-writable `.barnhouse/` not covered").
+- **`visible` for hook and packet text:** changes hook text and delivery fingerprints; needs `edit-context-benchmark.py`. Board row.
+- **Planted database contents** (S1's residual): "a workspace's database is used as found, trusted or pinned"; a doctor check
+  comparing `workspaces.root_path` with the root is a candidate follow-up (board row).
+
+**DROP:** the `doctor_check` unpinned-unlisted Warn branch (reachable only if the trust file changes between resolution and the check;
+harmless and correct); duplicate helpers beyond what S2 consolidates.
