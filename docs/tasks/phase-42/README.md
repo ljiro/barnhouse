@@ -1,6 +1,6 @@
 # Phase 42 — Harden, connect, measure the unexplained: task briefs
 
-**Proposed 2026-12-19; every approved task is done and merged to local `main` (2026-12-21).** The status of each task is in [BOARD.md](../BOARD.md); outcomes are in [ROADMAP_HISTORY.md](../../architecture/ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained). Still `proposed` (they need the user's go): 42P9, 42C8, 42U8; not scheduled: 42C6, 42C7, 42U6.
+**Proposed 2026-12-19; every approved task is done and merged to local `main` (2026-12-21).** The status of each task is in [BOARD.md](../BOARD.md); outcomes are in [ROADMAP_HISTORY.md](../../architecture/ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained). 42U8, 42P9 and 42C8 (a and b) were approved and merged to local `main` on 2026-12-24; not scheduled: 42C6, 42C7, 42U6.
 
 The evidence is in [findings-2026-12-19.md](findings-2026-12-19.md), including the addendum from the Haiku scouts. **Every task below has a
 full brief.** The architect wrote the missing ones on 2026-12-19 from quoted scout facts, so the orchestrator never has to design.

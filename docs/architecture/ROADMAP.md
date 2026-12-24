@@ -2,7 +2,7 @@
 
 Where Barnhouse is going next. It is short on purpose: **read this first, then [docs/tasks/BOARD.md](../tasks/BOARD.md)** for the status of
 every task. The full record of Phases 10–41 (proposals, decisions, measurements) is in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md).
-Last revised 2026-12-23 (Phase 42 pushed; CI green on `1a7643c`).
+Last revised 2026-12-24 (42U8, 42P9 and 42C8 merged to local `main`, not pushed; last pushed state: CI green on `1a7643c`).
 
 ## Direction
 
@@ -39,11 +39,16 @@ What is **not** shown is whether agents use it and whether it helps them. A repo
 
 ## Now
 
-Phase 42 ([README](../tasks/phase-42/README.md)): **every approved task is merged and pushed** (last local gate 910 passed, 2 ignored,
-concurrency 5 of 5). The first CI run on `main` after the push (`21a3d71`) failed on Windows, from three test-only bugs and no product bug: an
+Phase 42 ([README](../tasks/phase-42/README.md)): **every approved task is merged to local `main`; the work listed below is not
+pushed** (local gate 1000 passed, concurrency 5 of 5 on 2026-12-24).
+- **Merged 2026-12-24, awaiting your push:** 42U8 (an older schema in a read-only open says what to do), 42P9 (Go import rows shared: Terraform
+  `.go` hook 151.1 → 117.7 ms, −22%; ADR 0076) and 42C8 (workspace trust, ADR 0075: commands, hooks and MCP servers without `--workspace` use a
+  discovered workspace only if it is owned and trusted; `setup --per-project` unpins Gemini and OpenCode user scope). Dependabot PR #1 is merged.
+- **Upgrade note:** the first command typed in each existing workspace without `--workspace` fails once (exit 16) until `barnhouse workspace trust`.
+- **Earlier push:** The first CI run on `main` after the push (`21a3d71`) failed on Windows, from three test-only bugs and no product bug: an
 import unused on Windows (clippy), and six `setup` tests that expected the workspace path unquoted although `setup` quotes Windows paths in
 printed commands. Fixed in `b7c9e1d`, `7cf3087` and `1a7643c`; **CI run 50988072143 is green on all four jobs** (Ubuntu, macOS, Windows, `deny`;
-Windows took about 12 minutes). Dependabot PR #1 (7 cargo updates, CI green) is open and unmerged. The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducible (see
+Windows took about 12 minutes). The dry run's `barnhouse.rb` must never be used: builds are not byte-reproducible (see
 `docs/operations/releasing.md`).
 
 Results in one line each (details in [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained)): the
@@ -53,11 +58,10 @@ backups; page-cache and `synchronous` changes were rejected; no migration is nee
 
 ## Next (all need the user's go; briefs exist or are noted)
 
-1. **Decide Dependabot PR #1** (7 cargo updates; its CI was green before the Windows fixes, so rebase or re-run it first).
-2. **42P9 Go import fan-out** (`proposed`, brief by the architect): `graph.resolve` is 36.8 ms of a 142 ms Terraform hook.
-3. **42C8 workspace trust** (`proposed`, needs an architect design and a security review): a per-user trust record and an owner check on the
-   config; it is what lets user-scope installs find each project's workspace (ADR 0073).
-4. **42U8** (`proposed`): a read-only open of an older schema says what to do instead of a raw SQL error.
+1. **Push `main`** (your go; the local commits are titled "WIP" in places: squash if wanted), then check CI on all four jobs. The Windows job is
+   the first run of 42C8's tests there (no owner check on Windows).
+2. **Trust follow-ups** (board "Later" rows): content-bound trust, a gid check, `visible` for hook and packet text, a `doctor` check of the
+   database root. Also not measured: the hook cost of the unpinned trust read, and the interactive `[y/N]` prompt.
 5. **Follow-ups found, not scheduled:**
    - the generic error renderer does not flatten error text (toml errors quote source lines);
    - `run_bounded`: a grandchild that keeps a pipe open can hang the reader join; `gh` failure stderr is not flattened or capped; Windows
@@ -86,14 +90,14 @@ backups; page-cache and `synchronous` changes were rejected; no migration is nee
 
 ## Open decisions (the user's)
 
-1. Approve 42P9, 42C8 and 42U8 (or drop them).
+1. Push `main` (and decide whether to squash the WIP commits).
 2. Check `setup --instructions`' Cursor `.mdc` output against a real Cursor install.
 3. Still open since Phase 39:
    - an after-edit hook without the repository-wide sync (ADR 0041)
    - Codex hooks
    - 37e via `updatedToolOutput`
 4. A budget for the live A/B: an API key, or headless Claude Code under a subscription with a cap.
-5. Go-only narrowing of `build_graph` (41d): superseded by 42P1's breakdown and now by 42P9.
+5. Go-only narrowing of `build_graph` (41d): superseded by 42P1's breakdown and 42P9 (done).
 
 ## How work is done (summary; details in [TEMPLATE.md](../tasks/TEMPLATE.md))
 

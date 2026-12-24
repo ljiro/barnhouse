@@ -226,7 +226,7 @@ half-narrow Python impact for the after-edit hook (ADR 0074; Django hook 290.8 �
 `doctor` freshness/backups/Git-version checks, `db maintain --prune-backups`, `config path|validate|schema --install` and the `#:schema`
 directive; `barnhouse-testkit` for test Git helpers. User-scope installs stay pinned to a workspace (ADR 0073). Workspace trust (42C8a, ADR 0075): commands, hooks and
 `mcp serve` without `--workspace` use a discovered workspace only if the user owns it and has trusted it
-(`workspace trust|untrust|trusted`, a per-user trust record, exit 16, `untrusted_workspace`); unpinning user scope (42C8b) is not done. Offline timing only; whether agents use the connectors is unmeasured. Details: [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained).
+(`workspace trust|untrust|trusted`, a per-user trust record, exit 16, `untrusted_workspace`); opt-in unpinning for Gemini and OpenCode user scope (`setup --per-project`, 42C8b) records trust only after confirmation. Offline timing only; whether agents use the connectors is unmeasured. Details: [ROADMAP_HISTORY.md](ROADMAP_HISTORY.md#phase-42--harden-connect-measure-the-unexplained).
 
 Phase status and what is proposed next: [ROADMAP.md](ROADMAP.md) (33
 dropped; 34–35 and 37–42 approved and done, with the exceptions in the
