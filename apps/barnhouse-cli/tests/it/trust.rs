@@ -1041,7 +1041,7 @@ fn mcp_serve_outside_any_workspace_quotes_an_instruction_in_the_directory_name()
 fn a_long_root_is_cut_but_the_config_file_name_stays_in_the_text() {
     let tmp = tempfile::tempdir().unwrap();
     let ws = workspace_named(tmp.path(), &"d".repeat(200));
-    let ws = ws.join(&"e".repeat(200));
+    let ws = ws.join("e".repeat(200));
     fs::create_dir_all(&ws).unwrap();
     let (_scratch, scratch) = empty_config_dir();
     barnhouse_in(&ws, &scratch)
