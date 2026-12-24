@@ -53,18 +53,30 @@ pub fn truncate_chars(text: &str, max: usize) -> Cow<'_, str> {
 fn is_deceptive(c: char) -> bool {
     matches!(
         c,
-        '\u{200B}'..='\u{200F}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{180B}'..='\u{180E}'
+            | '\u{200B}'..='\u{200F}'
             | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{2069}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
             | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
 /// `text` with every invisible or direction-changing character (see
-/// [`is_deceptive`]: U+200B–U+200F, U+202A–U+202E, U+2060–U+2064,
-/// U+2066–U+2069, U+FEFF, U+E0000–U+E007F) written out as `\u{XXXX}`
+/// [`is_deceptive`]: soft hyphen, combining grapheme joiner, Arabic letter
+/// mark, Hangul fillers, Mongolian free variation selectors, U+200B–U+200F,
+/// U+202A–U+202E, U+2060–U+206F, variation selectors, U+FEFF, interlinear
+/// annotation marks, tag characters) written out as `\u{XXXX}`
 /// (uppercase hex), so a name such as `a<RLO>b` is shown as it is. Text
 /// without such characters is returned unchanged. Does not touch line
 /// breaks: use it after [`one_line`] (see [`untrusted_line`]).
@@ -107,18 +119,66 @@ mod tests {
         assert_eq!(visible("\u{2060}\u{2064}"), "\\u{2060}\\u{2064}");
         assert_eq!(visible("\u{E0041}\u{E007F}"), "\\u{E0041}\\u{E007F}");
         assert_eq!(visible("\u{202A}\u{202D}"), "\\u{202A}\\u{202D}");
+        // Added in 42C8a round 2: the whole U+2060..=U+206F block (U+2065 is unassigned,
+        // U+206A..=U+206F are deprecated format controls), the Arabic letter mark and more.
+        assert_eq!(
+            visible("\u{2065}\u{206A}\u{206F}"),
+            "\\u{2065}\\u{206A}\\u{206F}"
+        );
+        assert_eq!(visible("\u{061C}"), "\\u{61C}");
+        for c in [
+            '\u{00AD}',
+            '\u{034F}',
+            '\u{115F}',
+            '\u{1160}',
+            '\u{180B}',
+            '\u{180E}',
+            '\u{3164}',
+            '\u{FE00}',
+            '\u{FE0F}',
+            '\u{FFA0}',
+            '\u{FFF9}',
+            '\u{FFFB}',
+            '\u{E0100}',
+            '\u{E01EF}',
+        ] {
+            assert_eq!(
+                visible(&c.to_string()),
+                format!("\\u{{{:X}}}", c as u32),
+                "{c:?}"
+            );
+        }
         // The ends of every range are covered, the characters just outside are not.
         for c in [
+            '\u{00AC}',
+            '\u{00AE}',
+            '\u{034E}',
+            '\u{0350}',
+            '\u{061B}',
+            '\u{061D}',
+            '\u{115E}',
+            '\u{1161}',
+            '\u{180A}',
+            '\u{180F}',
             '\u{200A}',
             '\u{2010}',
             '\u{2029}',
             '\u{202F}',
             '\u{205F}',
-            '\u{2065}',
-            '\u{206A}',
+            '\u{2070}',
+            '\u{3163}',
+            '\u{3165}',
+            '\u{FDFF}',
+            '\u{FE10}',
             '\u{FEFE}',
+            '\u{FF9F}',
+            '\u{FFA1}',
+            '\u{FFF8}',
+            '\u{FFFC}',
             '\u{DFFFF}',
             '\u{E0080}',
+            '\u{E00FF}',
+            '\u{E01F0}',
         ] {
             assert!(matches!(visible(&c.to_string()), Cow::Borrowed(_)), "{c:?}");
         }
