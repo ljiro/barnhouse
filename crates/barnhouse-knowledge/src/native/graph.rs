@@ -188,7 +188,8 @@ impl<'a, S: IndexStore + SearchStore, G: GitInspector> NativeBackend<'a, S, G> {
                     GoTarget::Files(files) => files.into_iter().map(Target::File).collect(),
                     GoTarget::External => vec![Target::Package(row.specifier.clone())],
                 };
-                // No target, no entry (as when the entry was made per target).
+                // A row with no target leaves no `outgoing` entry for its importer
+                // (the entry used to be created once per target, so none was made).
                 if targets.is_empty() {
                     continue;
                 }
