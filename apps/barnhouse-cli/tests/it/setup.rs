@@ -353,7 +353,8 @@ fn per_project_plan_shows_trust_before_confirmation_and_records_it_after() {
             "note: Projects without a trusted Barnhouse workspace get a server that explains how to trust one.",
         ))
         .stdout(predicate::str::contains("\"args\": ["))
-        .stdout(predicate::str::contains("--workspace").not());
+        // The entry is unpinned (the review's own text mentions the flag).
+        .stdout(predicate::str::contains("\"--workspace\"").not());
     assert!(!settings.exists());
     assert!(trusted_roots(&root, &home, &cfg).is_empty());
 
@@ -634,4 +635,159 @@ fn an_unpinned_gemini_entry_serves_a_trusted_project_and_explains_an_untrusted_o
     );
     let text = r["content"][0]["text"].as_str().unwrap();
     assert!(text.contains("barnhouse workspace trust"), "{text}");
+}
+
+// ---- 42C8b round 2: the review, the JSON field, the hints ----
+
+const GEMINI_PER_PROJECT: [&str; 5] = ["setup", "gemini", "--scope", "user", "--per-project"];
+
+/// `workspace trust`'s review comes before the plan and the prompt's question,
+/// in `--yes` output and in a dry run; a broken configuration stops setup
+/// with nothing written or trusted.
+#[test]
+fn per_project_shows_the_trust_review_and_refuses_a_broken_config() {
+    let (_tmp, root, home, cfg) = setup_fixture();
+    let config = root.join(".barnhouse/config.toml");
+    let good = fs::read_to_string(&config).unwrap();
+    fs::write(
+        &config,
+        format!(
+            "{good}\n[knowledge]\nbackends = [\"codebase-memory\", \"native\"]\n[knowledge.codebase_memory]\ncommand = \"x\"\n"
+        ),
+    )
+    .unwrap();
+    let settings = home.join(".gemini/settings.json");
+    for extra in ["--dry-run", "--yes"] {
+        let out = pinned(&root, &home, &cfg)
+            .args(GEMINI_PER_PROJECT)
+            .arg(extra)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{extra}: {text}");
+        let review = text
+            .find("Runs programs  codebase-memory: x")
+            .unwrap_or_else(|| panic!("{extra}: {text}"));
+        assert!(text.contains("Workspace      "), "{text}");
+        assert!(review < text.find("Set up gemini").unwrap(), "{text}");
+        if extra == "--dry-run" {
+            assert!(!settings.exists());
+            assert!(trusted_roots(&root, &home, &cfg).is_empty());
+        }
+    }
+    assert_eq!(
+        trusted_roots(&root, &home, &cfg),
+        [root.display().to_string()]
+    );
+
+    // A configuration that does not parse: nothing written, nothing trusted.
+    let (_tmp, root, home, cfg) = setup_fixture();
+    fs::write(root.join(".barnhouse/config.toml"), "this is = [not toml\n").unwrap();
+    pinned(&root, &home, &cfg)
+        .args(GEMINI_PER_PROJECT)
+        .arg("--yes")
+        .assert()
+        .failure();
+    assert!(!home.join(".gemini").exists());
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+}
+
+/// An already trusted workspace with nothing to write still reports `trusted`
+/// in JSON; after `untrust` the same command needs (and records) trust again
+/// even though it has no file to write.
+#[test]
+fn per_project_json_reports_trust_and_survives_untrust_then_rerun() {
+    let (_tmp, root, home, cfg) = setup_fixture();
+    let json = |extra: &[&str]| -> Value {
+        let out = pinned(&root, &home, &cfg)
+            .args(GEMINI_PER_PROJECT)
+            .args(extra)
+            .arg("--json")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let first = json(&["--yes"]);
+    assert_eq!(first["data"]["trusted"]["added"], true, "{first}");
+    assert_eq!(first["data"]["trusted"]["root"], root.display().to_string());
+    // Nothing to write, already trusted.
+    let again = json(&[]);
+    assert_eq!(again["data"]["trusted"]["added"], false, "{again}");
+    assert_eq!(again["data"]["files"], serde_json::json!([]));
+    assert_eq!(again["data"]["trust"], root.display().to_string());
+    // A dry run records and reports nothing.
+    assert!(json(&["--dry-run"])["data"].get("trusted").is_none());
+
+    // Untrust, rerun: no file to write, but trust is needed.
+    barnhouse_cfg(&root, &home, &cfg)
+        .args(["workspace", "untrust"])
+        .arg(&root)
+        .assert()
+        .success();
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+    pinned(&root, &home, &cfg)
+        .args(GEMINI_PER_PROJECT)
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--yes"))
+        .stderr(predicate::str::contains("record trust"));
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+    let out = pinned(&root, &home, &cfg)
+        .args(GEMINI_PER_PROJECT)
+        .arg("--yes")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("Nothing to change."), "{text}");
+    assert!(
+        text.contains(&format!(
+            "trusted {}. Undo with `barnhouse workspace untrust {}`.",
+            root.display(),
+            shell_quoted(&root)
+        )),
+        "{text}"
+    );
+    assert_eq!(
+        trusted_roots(&root, &home, &cfg),
+        [root.display().to_string()]
+    );
+}
+
+/// The trust is recorded before the files are written; when writing fails,
+/// the error says the workspace is now trusted and how to undo it.
+#[cfg(unix)]
+#[test]
+fn a_failed_write_after_new_trust_says_the_workspace_is_trusted() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_tmp, root, home, cfg) = setup_fixture();
+    let dir = home.join(".gemini");
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+    if fs::write(dir.join("probe"), "").is_ok() {
+        eprintln!("skipped: permissions are not enforced (running as root?)");
+        return;
+    }
+    let out = pinned(&root, &home, &cfg)
+        .args(GEMINI_PER_PROJECT)
+        .arg("--yes")
+        .output()
+        .unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(!out.status.success(), "{err}");
+    assert!(
+        err.contains("the workspace is now trusted; undo with `barnhouse workspace untrust"),
+        "{err}"
+    );
+    assert!(!dir.join("settings.json").exists());
+    assert_eq!(
+        trusted_roots(&root, &home, &cfg),
+        [root.display().to_string()]
+    );
 }

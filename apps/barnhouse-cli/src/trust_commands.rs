@@ -127,7 +127,7 @@ fn store_or_error() -> AppResult<TrustStore> {
 
 /// A path as the user would type it after a command name: quoted for a POSIX
 /// shell unless it only holds plain path characters.
-fn quoted(path: &str) -> String {
+pub(crate) fn quoted(path: &str) -> String {
     let plain = !path.is_empty()
         && path
             .chars()

@@ -1658,3 +1658,60 @@ fn remove_deletes_the_pinned_and_the_unpinned_gemini_entry() {
         );
     }
 }
+
+#[test]
+fn the_trust_note_writes_out_invisible_characters_of_the_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap().join("w\u{200B}s");
+    let home = tmp.path().join("home");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&home).unwrap();
+    LocalWorkspaceService::new(SqliteStoreProvider)
+        .initialize(InitializeWorkspace {
+            root: root.clone(),
+            id: Some("ws".into()),
+            name: None,
+        })
+        .unwrap();
+    let layout = WorkspaceLayout::open_existing(&root).unwrap();
+    let f = Fx {
+        _tmp: tmp,
+        root,
+        home,
+        layout,
+    };
+    let p = plan(
+        &f.layout,
+        &per_project(&f, Agent::Gemini, Scope::User, false),
+    )
+    .unwrap();
+    let note = p.notes.iter().find(|n| n.starts_with("trust: ")).unwrap();
+    assert!(
+        note.contains("w\\u{200B}s") && !note.contains('\u{200B}'),
+        "{note}"
+    );
+    // The root to record stays the real path.
+    assert_eq!(p.trust.as_deref(), Some(f.layout.root()));
+}
+
+#[test]
+fn opencode_says_trust_is_recorded_even_if_the_command_is_never_run() {
+    let f = fixture();
+    let p = plan(
+        &f.layout,
+        &per_project(&f, Agent::OpenCode, Scope::User, false),
+    )
+    .unwrap();
+    assert!(
+        p.notes.iter().any(|n| n
+            == "The workspace is trusted when you confirm, even if you never run the printed command."),
+        "{:?}",
+        p.notes
+    );
+    let p = plan(
+        &f.layout,
+        &per_project(&f, Agent::Gemini, Scope::User, false),
+    )
+    .unwrap();
+    assert!(!p.notes.iter().any(|n| n.contains("never run the printed")));
+}

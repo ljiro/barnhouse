@@ -36,9 +36,12 @@ a local server in the project's directory ([MCP servers docs](https://opencode.a
 workspace of the project you are in, and only if you have trusted it ([ADR 0075](../decisions/0075-workspace-trust.md)). A project without a trusted
 Barnhouse workspace gets a server that explains how to trust one; it never reads that project's configuration.
 
-- The plan shows `trust: <workspace>` before you confirm. After you confirm (or pass `--yes`), `setup` records that workspace as
-  trusted, as `barnhouse workspace trust` would (the owner check applies). With `--dry-run` or a declined confirmation nothing is
-  recorded. Undo with `barnhouse workspace untrust`.
+- Before you confirm, `setup` prints the same review as `barnhouse workspace trust` and the plan with `trust: <workspace>`. After you
+  confirm (or pass `--yes`), it records that workspace as trusted, as `barnhouse workspace trust` would, **even if you never run the
+  printed command** (setup writes no file here, so the confirmation is for the trust alone). The checks run before anything is
+  recorded, also with `--dry-run`: the owner check, the trust file and a configuration that does not parse. With `--dry-run` or a
+  declined confirmation nothing is recorded. Undo with `barnhouse workspace untrust`. `--json` adds `trusted: {root, added}`; without a
+  terminal, `--yes` is needed.
 - Only `gemini` and `opencode` with `--scope user` accept the flag. Claude Code, Cursor and Codex, and project scope, stay pinned;
   any other combination is an error naming ADR 0073 and ADR 0075. It cannot be combined with `--remove`.
 - The user-scope skill (`--skill`) keeps its pinned CLI lines: an agent typing commands in a shell is not covered.

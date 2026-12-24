@@ -33,9 +33,13 @@ not say so, [ADR 0073](../decisions/0073-user-scope-stays-pinned.md)). The works
 `untrusted_workspace` with the steps for you to take; the server never reads that project's configuration and the agent is told not to
 run the trust command itself.
 
-- The plan shows `trust: <workspace>` before you confirm. After you confirm (or pass `--yes`), `setup` records that workspace as
-  trusted, as `barnhouse workspace trust` would (the owner check applies, and an unusable trust file stops `setup` before it writes
-  anything). With `--dry-run`, or when you do not confirm, nothing is written or trusted. Undo with `barnhouse workspace untrust`.
+- Before you confirm, `setup` prints the same review as `barnhouse workspace trust` (repositories, the program codebase-memory would
+  run, the prompt hook, the database) and the plan with `trust: <workspace>`. After you confirm (or pass `--yes`), it records that
+  workspace as trusted, as `barnhouse workspace trust` would. The checks run before anything is written, also with `--dry-run`: the
+  owner check, the trust file (an unusable one stops `setup`) and a configuration that does not parse. With `--dry-run`, or when you
+  do not confirm, nothing is written or trusted. A workspace that is already trusted is not asked about again. Undo with
+  `barnhouse workspace untrust`. `--json` adds `trusted: {root, added}` when trust was recorded or already held (`plan.trust` names
+  the root in every mode); without a terminal, `--yes` is needed to write or to record trust.
 - Other projects need their own `barnhouse workspace trust` (after you reviewed their `.barnhouse/config.toml`).
 - `barnhouse doctor` treats the entry without `--workspace` as current. `barnhouse setup gemini --scope user --remove` removes either
   form.

@@ -947,7 +947,17 @@ pub fn plan(layout: &WorkspaceLayout, request: &SetupRequest) -> AppResult<Setup
     // caller records it; nothing here writes the trust record).
     let trust = (request.per_project && !request.remove).then(|| root.to_path_buf());
     if trust.is_some() {
-        notes.push(format!("trust: {ws}"));
+        // The root is a user's directory name: invisible characters written out.
+        notes.push(format!(
+            "trust: {}",
+            barnhouse_shared::text::untrusted_line(&ws)
+        ));
+        if request.agent == Agent::OpenCode {
+            notes.push(
+                "The workspace is trusted when you confirm, even if you never run the printed command."
+                    .into(),
+            );
+        }
         notes.push(
             "Projects without a trusted Barnhouse workspace get a server that explains how to trust one."
                 .into(),
