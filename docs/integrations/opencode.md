@@ -22,8 +22,27 @@ backed up to `.barnhouse/backups/setup/`.
 | Scope | What happens |
 |---|---|
 | `project` (default) | Adds or replaces only `mcp.servers.barnhouse` in `<workspace>/opencode.json`, creating the file if needed. Other keys, other servers and key order are kept |
-| `user` | Never writes `~/.config/opencode/opencode.json(c)`. Prints `opencode mcp add barnhouse --global -- <barnhouse> mcp serve --workspace <root>` (paths quoted for a POSIX shell; Windows shells differ) for you to run. It pins the workspace `setup` ran in; user scope stays pinned at every agent until workspaces are trusted ([ADR 0073](../decisions/0073-user-scope-stays-pinned.md)) |
+| `user` | Never writes `~/.config/opencode/opencode.json(c)`. Prints `opencode mcp add barnhouse --global -- <barnhouse> mcp serve --workspace <root>` (paths quoted for a POSIX shell; Windows shells differ) for you to run. It pins the workspace `setup` ran in, as every user-scope integration does by default ([ADR 0073](../decisions/0073-user-scope-stays-pinned.md)); `--per-project` prints it without `--workspace` (below) |
 | `local` | Not supported |
+
+### One server for every project: `--per-project` (opt-in)
+
+```sh
+barnhouse setup opencode --scope user --per-project
+```
+
+The printed command is then `opencode mcp add barnhouse --global -- <barnhouse> mcp serve`, without `--workspace`. OpenCode starts
+a local server in the project's directory ([MCP servers docs](https://opencode.ai/docs/mcp-servers/), `cwd`), so the server finds the
+workspace of the project you are in, and only if you have trusted it ([ADR 0075](../decisions/0075-workspace-trust.md)). A project without a trusted
+Barnhouse workspace gets a server that explains how to trust one; it never reads that project's configuration.
+
+- The plan shows `trust: <workspace>` before you confirm. After you confirm (or pass `--yes`), `setup` records that workspace as
+  trusted, as `barnhouse workspace trust` would (the owner check applies). With `--dry-run` or a declined confirmation nothing is
+  recorded. Undo with `barnhouse workspace untrust`.
+- Only `gemini` and `opencode` with `--scope user` accept the flag. Claude Code, Cursor and Codex, and project scope, stay pinned;
+  any other combination is an error naming ADR 0073 and ADR 0075. It cannot be combined with `--remove`.
+- The user-scope skill (`--skill`) keeps its pinned CLI lines: an agent typing commands in a shell is not covered.
+- Not measured: whether agents do better with per-project workspaces.
 
 Barnhouse never rewrites an OpenCode config it cannot round-trip. It prints the equivalent `opencode mcp add barnhouse -- …` command
 instead when `opencode.json` has comments or trailing commas (JSONC), is not an object, or has V1-style `mcp.<name>` entries, or when

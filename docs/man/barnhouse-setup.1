@@ -4,7 +4,7 @@
 .SH NAME
 barnhouse\-setup \- Add Barnhouse\*(Aqs MCP server (and Claude Code hooks) to an agent\*(Aqs configuration. Shows the exact change and writes only after you confirm; backups are kept
 .SH SYNOPSIS
-\fBbarnhouse setup\fR [\fB\-\-scope\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-yes\fR] [\fB\-\-remove\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-instructions\fR] [\fB\-\-skill\fR] [\fB\-\-force\fR] [\fB\-\-program\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIAGENT\fR> 
+\fBbarnhouse setup\fR [\fB\-\-scope\fR] [\fB\-w\fR|\fB\-\-workspace\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-yes\fR] [\fB\-\-remove\fR] [\fB\-v\fR|\fB\-\-verbose\fR]... [\fB\-\-instructions\fR] [\fB\-\-skill\fR] [\fB\-\-force\fR] [\fB\-\-program\fR] [\fB\-\-per\-project\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIAGENT\fR> 
 .SH DESCRIPTION
 Add Barnhouse\*(Aqs MCP server (and Claude Code hooks) to an agent\*(Aqs configuration. Shows the exact change and writes only after you confirm; backups are kept
 .SH OPTIONS
@@ -56,6 +56,9 @@ With \-\-skill: overwrite or delete a SKILL.md that Barnhouse did not write or t
 .TP
 \fB\-\-program\fR \fI<PATH>\fR
 Barnhouse executable agents should run (default: this one)
+.TP
+\fB\-\-per\-project\fR
+gemini and opencode with \-\-scope user only: write the server entry (printed command for opencode) without \-\-workspace, so it serves the project it starts in when that project\*(Aqs workspace is trusted. Trusts this workspace once you confirm. Everything else stays pinned
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help
