@@ -78,3 +78,4 @@ One file per decision, numbered in the order taken; never renumber. A new ADR ta
 | [0072](0072-mcp-prompts.md) | MCP prompts: `recover`, `checkpoint`, `start-task`, `before-edit` | implemented 2026-12-20; agent benefit not measured | 42C3 |
 | [0073](0073-user-scope-stays-pinned.md) | User-scope installs stay pinned until workspaces are trusted | accepted 2026-12-21 | 42C4 |
 | [0074](0074-half-narrow-python-impact.md) | Half-narrow Python impact queries for the after-edit hook | accepted 2026-12-21; Django hook -61.8% in the best case | 42P4 |
+| [0076](0076-share-go-import-rows.md) | Share import rows across the edges of a Go import (`Rc<ImportRow>`) | accepted 2026-12-24; Terraform `.go` hook 151.1 → 117.7 ms (−22%); Django and Go `impact` guards not tripped | 42P9 |
