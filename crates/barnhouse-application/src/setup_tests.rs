@@ -1497,7 +1497,11 @@ fn user_scope_per_project_unpins_only_gemini_and_opencode() {
     assert!(pinned.files[0].after.contains("--workspace"));
     assert!(!pinned.notes.iter().any(|n| n.starts_with("trust:")));
 
-    let p = plan(&f.layout, &per_project(&f, Agent::Gemini, Scope::User, false)).unwrap();
+    let p = plan(
+        &f.layout,
+        &per_project(&f, Agent::Gemini, Scope::User, false),
+    )
+    .unwrap();
     assert_eq!(p.files.len(), 1);
     assert_eq!(p.files[0].path, f.home.join(".gemini/settings.json"));
     apply(&f.layout, &p).unwrap();
@@ -1507,7 +1511,10 @@ fn user_scope_per_project_unpins_only_gemini_and_opencode() {
         json!(["mcp", "serve"]),
         "{s}"
     );
-    assert_eq!(s["mcpServers"][SERVER_NAME]["command"], "/opt/bin/barnhouse");
+    assert_eq!(
+        s["mcpServers"][SERVER_NAME]["command"],
+        "/opt/bin/barnhouse"
+    );
     // The plan names the workspace it will trust, and says what other projects get.
     assert_eq!(p.trust.as_deref(), Some(f.layout.root()));
     assert!(
@@ -1522,14 +1529,21 @@ fn user_scope_per_project_unpins_only_gemini_and_opencode() {
     }));
     // Idempotent.
     assert!(
-        plan(&f.layout, &per_project(&f, Agent::Gemini, Scope::User, false))
-            .unwrap()
-            .files
-            .is_empty()
+        plan(
+            &f.layout,
+            &per_project(&f, Agent::Gemini, Scope::User, false)
+        )
+        .unwrap()
+        .files
+        .is_empty()
     );
 
     // OpenCode: only the printed command changes (user scope is never written).
-    let p = plan(&f.layout, &per_project(&f, Agent::OpenCode, Scope::User, false)).unwrap();
+    let p = plan(
+        &f.layout,
+        &per_project(&f, Agent::OpenCode, Scope::User, false),
+    )
+    .unwrap();
     assert!(p.files.is_empty());
     let printed = p
         .notes
@@ -1545,9 +1559,7 @@ fn user_scope_per_project_unpins_only_gemini_and_opencode() {
     // The pinned default is unchanged.
     let p = plan(&f.layout, &request(&f, Agent::OpenCode, Scope::User, false)).unwrap();
     assert!(
-        p.notes
-            .iter()
-            .any(|n| n.contains("mcp serve --workspace")),
+        p.notes.iter().any(|n| n.contains("mcp serve --workspace")),
         "{:?}",
         p.notes
     );
@@ -1571,7 +1583,10 @@ fn per_project_is_refused_for_claude_code_cursor_codex_and_project_scope() {
         (Agent::OpenCode, Scope::Local),
     ] {
         let e = plan(&f.layout, &per_project(&f, agent, scope, false)).unwrap_err();
-        assert!(matches!(e, AppError::InvalidInput(_)), "{agent:?} {scope:?}");
+        assert!(
+            matches!(e, AppError::InvalidInput(_)),
+            "{agent:?} {scope:?}"
+        );
         let text = e.to_string();
         assert!(
             text.contains("0073") && text.contains("0075"),
@@ -1586,13 +1601,16 @@ fn per_project_is_refused_for_claude_code_cursor_codex_and_project_scope() {
 fn doctor_treats_the_unpinned_gemini_user_entry_as_current() {
     let f = fixture();
     run(&f, &per_project(&f, Agent::Gemini, Scope::User, false));
-    let args = read(&f.home.join(".gemini/settings.json"))["mcpServers"][SERVER_NAME]["args"].clone();
+    let args =
+        read(&f.home.join(".gemini/settings.json"))["mcpServers"][SERVER_NAME]["args"].clone();
     assert_eq!(args, json!(["mcp", "serve"]));
     // The program in the entry does not exist: that is still reported, but no
     // problem is about the missing pin.
     let problems = integration_problems(&f.layout, &f.home, &json!({}), "");
     assert!(
-        problems.iter().all(|(_, m)| !m.contains("serves workspace")),
+        problems
+            .iter()
+            .all(|(_, m)| !m.contains("serves workspace")),
         "{problems:?}"
     );
     // With an existing program the entry is wholly current.
@@ -1633,6 +1651,10 @@ fn remove_deletes_the_pinned_and_the_unpinned_gemini_entry() {
         let rm = request(&f, Agent::Gemini, Scope::User, true);
         let p = run(&f, &rm);
         assert!(p.trust.is_none(), "removing never trusts");
-        assert_eq!(read(&settings), json!({ "theme": "x" }), "{per_project_form}");
+        assert_eq!(
+            read(&settings),
+            json!({ "theme": "x" }),
+            "{per_project_form}"
+        );
     }
 }

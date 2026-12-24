@@ -292,3 +292,346 @@ fn setup_skill_user_scope_and_unsupported_agents() {
         .assert()
         .failure();
 }
+
+// ---- 42C8b: `--per-project` (opt-in unpinned user scope, ADR 0075) ----
+
+/// `barnhouse` with its own trust record `cfg`.
+fn barnhouse_cfg(cwd: &Path, home: &Path, cfg: &Path) -> Command {
+    let mut cmd = barnhouse(cwd, home);
+    cmd.env("BARNHOUSE_CONFIG_DIR", cfg);
+    cmd
+}
+
+/// `setup` and `doctor` in `root`, named with `--workspace` the way a user
+/// bootstraps before anything is trusted.
+fn pinned(root: &Path, home: &Path, cfg: &Path) -> Command {
+    let mut cmd = barnhouse_cfg(root, home, cfg);
+    cmd.arg("--workspace").arg(root);
+    cmd
+}
+
+/// The roots in the trust record `cfg`.
+fn trusted_roots(cwd: &Path, home: &Path, cfg: &Path) -> Vec<String> {
+    let out = barnhouse_cfg(cwd, home, cfg)
+        .args(["workspace", "trusted", "--json"])
+        .output()
+        .unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    v["data"]["workspaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["root"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// A workspace that is NOT in the trust record `cfg` (it is in the test
+/// binary's shared one, from `init`).
+fn setup_fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
+    let (tmp, root, home) = workspace();
+    let cfg = tmp.path().join("cfg");
+    (tmp, root, home, cfg)
+}
+
+#[test]
+fn per_project_plan_shows_trust_before_confirmation_and_records_it_after() {
+    let (_tmp, root, home, cfg) = setup_fixture();
+    let settings = home.join(".gemini/settings.json");
+    let args = ["setup", "gemini", "--scope", "user", "--per-project"];
+
+    // The plan shows the trust line and the note; a dry run changes nothing.
+    pinned(&root, &home, &cfg)
+        .args(args)
+        .arg("--dry-run")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(format!(
+            "note: trust: {}",
+            root.display()
+        )))
+        .stdout(predicate::str::contains(
+            "note: Projects without a trusted Barnhouse workspace get a server that explains how to trust one.",
+        ))
+        .stdout(predicate::str::contains("\"args\": ["))
+        .stdout(predicate::str::contains("--workspace").not());
+    assert!(!settings.exists());
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+
+    // Without a terminal and without --yes: not confirmed, nothing written,
+    // nothing trusted.
+    pinned(&root, &home, &cfg)
+        .args(args)
+        .write_stdin("y\n")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--yes"));
+    assert!(!settings.exists());
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+
+    // A trust file this user cannot rely on refuses the whole setup: no entry
+    // is written without the trust it names.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::create_dir_all(&cfg).unwrap();
+        fs::set_permissions(&cfg, fs::Permissions::from_mode(0o700)).unwrap();
+        let file = cfg.join("trusted-workspaces.toml");
+        fs::write(&file, "version = 1\n").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o666)).unwrap();
+        pinned(&root, &home, &cfg)
+            .args(args)
+            .arg("--yes")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("trust file cannot be used"));
+        assert!(!settings.exists());
+        fs::remove_file(&file).unwrap();
+    }
+
+    // Confirmed: the entry is written without --workspace and the root is trusted.
+    pinned(&root, &home, &cfg)
+        .args(args)
+        .arg("--yes")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("wrote"))
+        .stdout(predicate::str::contains("trusted"));
+    let entry: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(
+        entry["mcpServers"]["barnhouse"]["args"],
+        serde_json::json!(["mcp", "serve"])
+    );
+    assert_eq!(
+        trusted_roots(&root, &home, &cfg),
+        [root.display().to_string()]
+    );
+
+    // Again: nothing to change, already trusted.
+    pinned(&root, &home, &cfg)
+        .args(args)
+        .arg("--yes")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("already trusted"));
+}
+
+#[test]
+fn per_project_opencode_prints_the_unpinned_command_and_trusts_on_yes() {
+    let (_tmp, root, home, cfg) = setup_fixture();
+    let args = ["setup", "opencode", "--scope", "user", "--per-project"];
+    let out = pinned(&root, &home, &cfg)
+        .args(args)
+        .arg("--dry-run")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{text}");
+    let printed = text
+        .lines()
+        .find(|l| l.contains("opencode mcp add barnhouse --global --"))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(printed.ends_with(" mcp serve"), "{printed}");
+    assert!(text.contains(&format!("note: trust: {}", root.display())));
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+
+    // Nothing to write, but the trust still needs a confirmation.
+    pinned(&root, &home, &cfg)
+        .args(args)
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--yes"));
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+    pinned(&root, &home, &cfg)
+        .args(args)
+        .arg("--yes")
+        .assert()
+        .success();
+    assert_eq!(
+        trusted_roots(&root, &home, &cfg),
+        [root.display().to_string()]
+    );
+    // User-scope OpenCode config is never written.
+    assert!(!home.join(".config").exists());
+
+    // Default stays pinned and trusts nothing.
+    let (_tmp, root, home, cfg) = setup_fixture();
+    pinned(&root, &home, &cfg)
+        .args(["setup", "opencode", "--scope", "user", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("mcp serve --workspace"))
+        .stdout(predicate::str::contains("note: trust:").not());
+}
+
+#[test]
+fn per_project_is_refused_by_the_cli_for_the_other_agents_and_scopes() {
+    let (_tmp, root, home, cfg) = setup_fixture();
+    for args in [
+        &["claude-code", "--scope", "user"][..],
+        &["cursor", "--scope", "user"],
+        &["codex", "--scope", "user"],
+        &["claude-code"],
+        &["gemini"],
+        &["opencode", "--scope", "project"],
+    ] {
+        let out = pinned(&root, &home, &cfg)
+            .arg("setup")
+            .args(args)
+            .args(["--per-project", "--yes"])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {err}");
+        assert!(
+            err.contains("ADR 0073") && err.contains("ADR 0075"),
+            "{args:?}: {err}"
+        );
+    }
+    assert!(trusted_roots(&root, &home, &cfg).is_empty());
+    assert!(!home.join(".gemini").exists() && !home.join(".claude").exists());
+    assert!(!home.join(".cursor").exists() && !home.join(".codex").exists());
+    // Removing has nothing to unpin.
+    pinned(&root, &home, &cfg)
+        .args([
+            "setup",
+            "gemini",
+            "--scope",
+            "user",
+            "--per-project",
+            "--remove",
+        ])
+        .assert()
+        .code(2);
+}
+
+#[test]
+fn doctor_accepts_the_unpinned_entry_and_remove_takes_either_form() {
+    let (_tmp, root, home, cfg) = setup_fixture();
+    let settings = home.join(".gemini/settings.json");
+    let gemini = |extra: &[&str]| {
+        pinned(&root, &home, &cfg)
+            .args(["setup", "gemini", "--scope", "user", "--yes"])
+            .args(extra)
+            .assert()
+            .success();
+    };
+    gemini(&["--per-project"]);
+    let out = pinned(&root, &home, &cfg).arg("doctor").output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        text.contains("agent configurations that mention Barnhouse are current"),
+        "{text}"
+    );
+    assert!(text.contains("trusted on this computer"), "{text}");
+    gemini(&["--remove"]);
+    assert!(!fs::read_to_string(&settings).unwrap().contains("barnhouse"));
+
+    // The pinned form is removed the same way.
+    gemini(&[]);
+    assert!(
+        fs::read_to_string(&settings)
+            .unwrap()
+            .contains("--workspace")
+    );
+    gemini(&["--remove"]);
+    assert!(!fs::read_to_string(&settings).unwrap().contains("barnhouse"));
+}
+
+/// Start the server exactly as Gemini would from `entry` (command and args from
+/// the settings file), with `cwd` as its working directory and `cfg` as the
+/// trust record; send one `barnhouse_search` call; return that call's result.
+fn serve_from_entry(entry: &Value, cwd: &Path, cfg: &Path) -> Value {
+    use std::io::Write;
+    use std::process::{Command as Std, Stdio};
+    let e = &entry["mcpServers"]["barnhouse"];
+    let args: Vec<&str> = e["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap())
+        .collect();
+    let mut child = Std::new(e["command"].as_str().unwrap())
+        .args(&args)
+        .current_dir(cwd)
+        .env("BARNHOUSE_CONFIG_DIR", cfg)
+        .env_remove("BARNHOUSE_WORKSPACE")
+        .env_remove("BARNHOUSE_LOG")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for m in [
+        serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-11-25", "capabilities": {},
+            "clientInfo": { "name": "t", "version": "1" } } }),
+        serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "barnhouse_search", "arguments": { "query": "charge" } } }),
+    ] {
+        writeln!(stdin, "{m}").unwrap();
+    }
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|v| v["id"] == 2)
+        .unwrap_or_else(|| panic!("no answer: {}", String::from_utf8_lossy(&out.stdout)))["result"]
+        .clone()
+}
+
+/// End to end: the entry `setup --per-project` wrote starts, in a trusted
+/// project (also from a subdirectory), a server that serves it; in a project
+/// the user has not trusted it answers `untrusted_workspace`.
+#[cfg(unix)]
+#[test]
+fn an_unpinned_gemini_entry_serves_a_trusted_project_and_explains_an_untrusted_one() {
+    let (tmp, root, home, cfg) = setup_fixture();
+    pinned(&root, &home, &cfg)
+        .args([
+            "setup",
+            "gemini",
+            "--scope",
+            "user",
+            "--per-project",
+            "--yes",
+        ])
+        .assert()
+        .success();
+    let entry: Value =
+        serde_json::from_str(&fs::read_to_string(home.join(".gemini/settings.json")).unwrap())
+            .unwrap();
+    assert!(!entry.to_string().contains("--workspace"));
+
+    // Trusted: the workspace is found from the working directory and used.
+    fs::create_dir_all(root.join("sub")).unwrap();
+    for cwd in [root.clone(), root.join("sub")] {
+        let r = serve_from_entry(&entry, &cwd, &cfg);
+        assert_ne!(r["isError"], true, "{}: {r}", cwd.display());
+        assert!(
+            r["structuredContent"]["error"].is_null() && r.get("content").is_some(),
+            "{r}"
+        );
+    }
+
+    // Another project with a workspace of its own that this user never trusted
+    // (made with a different trust record).
+    let other = fs::canonicalize(tmp.path()).unwrap().join("other");
+    fs::create_dir_all(&other).unwrap();
+    let other_cfg = tmp.path().join("other-cfg");
+    barnhouse_cfg(&other, &home, &other_cfg)
+        .args(["init", "--id", "other", "-q"])
+        .assert()
+        .success();
+    assert!(!trusted_roots(&root, &home, &cfg).contains(&other.display().to_string()));
+    let r = serve_from_entry(&entry, &other, &cfg);
+    assert_eq!(r["isError"], true, "{r}");
+    assert_eq!(
+        r["structuredContent"]["error"]["kind"],
+        "untrusted_workspace"
+    );
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("barnhouse workspace trust"), "{text}");
+}

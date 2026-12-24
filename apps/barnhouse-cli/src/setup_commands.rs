@@ -226,7 +226,16 @@ pub fn run(args: &SetupArgs, layout: &WorkspaceLayout, out: &Output) -> AppResul
         ));
     };
     if !write {
-        out.success(&plan, || render(&plan));
+        // Nothing to confirm: a dry run, or everything is already in place.
+        let already = !args.dry_run && trust.as_ref().is_some_and(|t| t.already);
+        out.success(&plan, || {
+            let line = if already {
+                trusted_line(&plan, Some(false))
+            } else {
+                String::new()
+            };
+            format!("{}{line}", render(&plan))
+        });
         return Ok(Exit::Success);
     }
     let (applied, added) = commit(layout, &plan, trust.as_ref())?;
