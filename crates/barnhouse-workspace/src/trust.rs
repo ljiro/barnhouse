@@ -504,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_with_control_characters_round_trips_and_problems_are_one_line() {
+    fn a_path_with_control_characters_round_trips() {
         let (_tmp, store) = store();
         let odd = PathBuf::from("/w/\u{1b}[31m\nx\"y\\z");
         assert!(store.add(&odd).unwrap());
@@ -513,7 +513,15 @@ mod tests {
         assert!(list.contains(&odd));
         let text = fs::read_to_string(store.file_path()).unwrap();
         assert!(!text.contains('\u{1b}'), "escaped in the file: {text:?}");
-        // A problem naming a hostile path stays on one line.
+    }
+
+    /// A problem naming a hostile path stays on one line. Unix only: Windows
+    /// refuses control characters in directory names, so the directory cannot
+    /// be created there.
+    #[cfg(unix)]
+    #[test]
+    fn a_problem_naming_a_path_with_control_characters_is_one_line() {
+        let (_tmp, store) = store();
         let hostile = TrustStore::at(store.dir().join("a\nb\u{1b}[0m"));
         fs::create_dir_all(hostile.dir()).unwrap();
         fs::write(hostile.file_path(), "version = [[[\n").unwrap();

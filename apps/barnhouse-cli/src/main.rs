@@ -192,7 +192,12 @@ mod tests {
     fn the_first_run_guide_names_a_workspace_that_is_not_trusted() {
         use barnhouse_workspace::{TrustStore, WorkspaceLayout};
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join("hostile\u{1b}[31m\nname");
+        // Windows refuses control characters in directory names (error 123).
+        #[cfg(unix)]
+        let name = "hostile\u{1b}[31m\nname";
+        #[cfg(not(unix))]
+        let name = "hostile";
+        let root = tmp.path().join(name);
         std::fs::create_dir(&root).unwrap();
         let layout = WorkspaceLayout::at(&root).unwrap();
         let cfg = barnhouse_config::Config::new(&"w".parse().unwrap(), "W");
