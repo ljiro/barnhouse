@@ -541,6 +541,7 @@ fn doctor_accepts_the_unpinned_entry_and_remove_takes_either_form() {
 /// Start the server exactly as Gemini would from `entry` (command and args from
 /// the settings file), with `cwd` as its working directory and `cfg` as the
 /// trust record; send one `barnhouse_search` call; return that call's result.
+#[cfg(unix)]
 fn serve_from_entry(entry: &Value, cwd: &Path, cfg: &Path) -> Value {
     use std::io::Write;
     use std::process::{Command as Std, Stdio};
